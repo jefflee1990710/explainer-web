@@ -1,3 +1,4 @@
+import { argolinkSeedModel, isArgolinkMediaStatusUrl } from "@/service/argolink/seed-media";
 import { getAppUrl, isPublicHttpUrl } from "@/util/app-url";
 import { isAlicloudStatusUrl } from "@/service/alicloud/dashscope";
 import { fetchAlicloudStatus, submitAlicloudImage } from "@/service/alicloud/generate";
@@ -308,7 +309,7 @@ export async function submitClipVideo(
           prompt: input.prompt,
           motionCamera: input.motionPrompt,
         });
-  if (provider === "openrouter") {
+  if (provider === "openrouter" || argolinkSeedModel(model)) {
     return submitOpenRouterClipVideo(
       {
         model,
@@ -351,7 +352,7 @@ export async function fetchHiggsfieldStatus(statusUrl: string) {
   if (isMinimaxVideoStatusUrl(statusUrl)) {
     return fetchMinimaxVideoStatus(statusUrl);
   }
-  if (isOpenRouterStatusUrl(statusUrl)) {
+  if (isOpenRouterStatusUrl(statusUrl) || isArgolinkMediaStatusUrl(statusUrl)) {
     return fetchOpenRouterStatus(statusUrl);
   }
   if (isAlicloudStatusUrl(statusUrl)) {

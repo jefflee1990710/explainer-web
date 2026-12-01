@@ -18,8 +18,8 @@ export const CHARACTER_BLUEPRINT_PROVIDER_MODEL_ID = "bytedance-seed/seedream-5-
 
 export const CHARACTER_BLUEPRINT_REF_MAX = 8;
 
-// Seedream accepts 14 references. Photos come first; outfit images fill what is left.
-export const CHARACTER_BLUEPRINT_REFERENCE_CAP = 14;
+// ArgoLink Seedream accepts 8 references. Photos come first; outfit images fill what is left.
+export const CHARACTER_BLUEPRINT_REFERENCE_CAP = 8;
 
 const NODE_WIDTH = 280;
 const CHARACTER_NODE_HEIGHT = 460;
@@ -177,13 +177,13 @@ export function characterBlueprintPrompt(input: {
   photoCount: number;
 }): string {
   const lines = [
-    "Character blueprint, one identity portrait, head and shoulders, facing the camera.",
-    "Plain flat light background, evenly lit, no text, no labels, no scene, no border.",
-    "Keep this exact person's face: face shape, eyes, nose, mouth, age, and natural marks. Do not beautify or replace them with a generic face.",
+    "Character blueprint, centered editorial portrait, facing the camera.",
+    "Plain light background, soft even studio lighting, clean composition.",
+    "Use the reference as inspiration for the character's overall appearance style, hairstyle, expression, and clothing.",
   ];
   if (input.photoCount > 0) {
-    const noun = input.photoCount === 1 ? "image is a photo" : "images are photos";
-    lines.push(`The first ${input.photoCount} reference ${noun} of this person.`);
+    const noun = input.photoCount === 1 ? "image" : "images";
+    lines.push(`The first ${input.photoCount} reference ${noun} show the character's visual style.`);
   }
   const name = input.name?.replace(/\s+/g, " ").trim();
   if (name) lines.push(`Character name: ${name}.`);
@@ -193,8 +193,8 @@ export function characterBlueprintPrompt(input: {
   if (outfit) {
     lines.push(
       input.photoCount > 0
-        ? `Later reference images are clothing. Dress them in this outfit and ignore the clothes in the photos: ${outfit}`
-        : `The reference images are clothing. Dress the person in this outfit: ${outfit}`,
+        ? `Later reference images show the outfit style. Use these clothing details for the character: ${outfit}`
+        : `The reference images show the outfit style. Use these clothing details for the character: ${outfit}`,
     );
   } else if (input.photoCount > 0) {
     lines.push("Keep the clothing shown in the reference photos.");
@@ -211,7 +211,9 @@ export function characterBlueprintReferenceUrls(input: {
     const trimmed = url.trim();
     if (!trimmed || urls.includes(trimmed)) continue;
     urls.push(trimmed);
-    if (urls.length >= CHARACTER_BLUEPRINT_REFERENCE_CAP) break;
+    if (urls.length > CHARACTER_BLUEPRINT_REFERENCE_CAP) {
+      throw new Error("ArgoLink Seedream 最多支援 8 張參考圖，請減少照片或穿搭參考圖");
+    }
   }
   return urls;
 }

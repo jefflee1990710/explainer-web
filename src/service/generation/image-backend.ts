@@ -1,3 +1,5 @@
+import { hasArgolinkKey } from "@/service/argolink/client";
+import { argolinkSeedModel } from "@/service/argolink/seed-media";
 import { hasAlicloudKey } from "@/service/alicloud/dashscope";
 import { isDiagramExplainerSkill } from "@/service/director/explainer-family";
 import {
@@ -24,7 +26,7 @@ export type ImageRoute = {
 /**
  * 畫面文字語系與導演類型 → 產圖模型。生成時只讀呢張表。
  * - Explainer 類型影片（白板、剪紙拼貼、3D 摺紙微縮模型）的分鏡畫格使用 Google Nano Banana 2.1（`gemini-nano-banana-2.1`），走 Google AI Studio（最多 14 張參考圖）。
- * - 其餘導演分鏡、場景鎖、封面、生活照、姿勢編輯與角色藍圖一律使用 Seedream 5.0 Pro（`bytedance-seed/seedream-5-0-pro`），走 OpenRouter（最多 14 張參考圖）。
+ * - 其餘導演分鏡、場景鎖、封面、生活照、姿勢編輯與角色藍圖一律使用 Seedream 5.0 Pro（`bytedance-seed/seedream-5-0-pro`），走 ArgoLink（最多 8 張參考圖；舊模型 ID 保留相容）。
  */
 export const SEEDREAM_5_PRO_IMAGE_MODEL = OPENROUTER_SEEDREAM_5_PRO_IMAGE_MODEL;
 export const NANO_BANANA_2_1_IMAGE_MODEL = GOOGLE_STUDIO_NANO_BANANA_2_1_IMAGE_MODEL;
@@ -90,7 +92,9 @@ export function resolveImageRoute(
   if (route.backend === "google" && !hasGoogleStudioKey()) {
     throw new Error(`尚未設定 GOOGLE_GENERATIVE_AI_API_KEY（${route.model}）`);
   }
-  if (route.backend === "openrouter" && !hasOpenRouterKey()) {
+  if (argolinkSeedModel(route.model)) {
+    if (!hasArgolinkKey()) throw new Error(`尚未設定 ARGOLINK_API_KEY（${route.model}）`);
+  } else if (route.backend === "openrouter" && !hasOpenRouterKey()) {
     throw new Error(`尚未設定 OPENROUTER_API_KEY（${route.model}）`);
   }
   if (route.backend === "alicloud" && !hasAlicloudKey()) {

@@ -411,9 +411,11 @@ test("submitOpenRouterClipVideo and fetchOpenRouterStatus handle async video lif
   }
 });
 
-test("submitOpenRouterClipVideo falls back from Seedance to alibaba/wan-3.0 when ByteDance rejects a frame face as real person", async () => {
+test("submitOpenRouterClipVideo routes Seedance Fast to ArgoLink and surfaces rejection without changing models", async () => {
   const prevKey = process.env.OPENROUTER_API_KEY;
   process.env.OPENROUTER_API_KEY = "sk-or-test";
+  const previousArgoKey = process.env.ARGOLINK_API_KEY;
+  process.env.ARGOLINK_API_KEY = "test-argo";
   const postedModels: string[] = [];
   const postedResolutions: string[] = [];
   const fakeFetch: typeof fetch = async (_input, init) => {
@@ -442,7 +444,7 @@ test("submitOpenRouterClipVideo falls back from Seedance to alibaba/wan-3.0 when
   };
 
   try {
-    const submitted = await submitOpenRouterClipVideo(
+    await assert.rejects(submitOpenRouterClipVideo(
       {
         model: "bytedance/seedance-2.0-fast",
         prompt: "paper cutout clip",
@@ -451,20 +453,22 @@ test("submitOpenRouterClipVideo falls back from Seedance to alibaba/wan-3.0 when
         startImageUrl: "https://blob/start.png",
       },
       { fetch: fakeFetch, callbackUrl: null },
-    );
-    assert.deepEqual(postedModels, ["bytedance/seedance-2.0-fast", "alibaba/wan-3.0"]);
-    assert.deepEqual(postedResolutions, ["720p", "480p"]);
-    assert.equal(submitted.request_id, "vid-wan-fallback");
-    assert.equal(submitted.model, "alibaba/wan-3.0");
+    ), /real person/);
+    assert.deepEqual(postedModels, ["seedance-2.0-fast"]);
+    assert.deepEqual(postedResolutions, ["720p"]);
   } finally {
+    if (previousArgoKey === undefined) delete process.env.ARGOLINK_API_KEY;
+    else process.env.ARGOLINK_API_KEY = previousArgoKey;
     if (prevKey === undefined) delete process.env.OPENROUTER_API_KEY;
     else process.env.OPENROUTER_API_KEY = prevKey;
   }
 });
 
-test("submitOpenRouterClipVideo falls back from bytedance/seedance-2.0 to minimax/hailuo-3 (2K) when fallbackModel is minimax/hailuo-3 and ByteDance rejects a frame face", async () => {
+test("Seedance ArgoLink rejection does not silently submit a paid fallback model", async () => {
   const prevKey = process.env.OPENROUTER_API_KEY;
   process.env.OPENROUTER_API_KEY = "sk-or-test";
+  const previousArgoKey = process.env.ARGOLINK_API_KEY;
+  process.env.ARGOLINK_API_KEY = "test-argo";
   const postedModels: string[] = [];
   const postedResolutions: string[] = [];
   const fakeFetch: typeof fetch = async (_input, init) => {
@@ -493,7 +497,7 @@ test("submitOpenRouterClipVideo falls back from bytedance/seedance-2.0 to minima
   };
 
   try {
-    const submitted = await submitOpenRouterClipVideo(
+    await assert.rejects(submitOpenRouterClipVideo(
       {
         model: "bytedance/seedance-2.0",
         fallbackModel: "minimax/hailuo-3",
@@ -503,12 +507,12 @@ test("submitOpenRouterClipVideo falls back from bytedance/seedance-2.0 to minima
         startImageUrl: "https://blob/start.png",
       },
       { fetch: fakeFetch, callbackUrl: null },
-    );
-    assert.deepEqual(postedModels, ["bytedance/seedance-2.0", "minimax/hailuo-3"]);
-    assert.deepEqual(postedResolutions, ["720p", "2K"]);
-    assert.equal(submitted.request_id, "vid-hailuo-fallback");
-    assert.equal(submitted.model, "minimax/hailuo-3");
+    ), /real person/);
+    assert.deepEqual(postedModels, ["seedance-2.0"]);
+    assert.deepEqual(postedResolutions, ["720p"]);
   } finally {
+    if (previousArgoKey === undefined) delete process.env.ARGOLINK_API_KEY;
+    else process.env.ARGOLINK_API_KEY = previousArgoKey;
     if (prevKey === undefined) delete process.env.OPENROUTER_API_KEY;
     else process.env.OPENROUTER_API_KEY = prevKey;
   }

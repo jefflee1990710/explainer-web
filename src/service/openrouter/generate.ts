@@ -1,3 +1,4 @@
+import { argolinkSeedModel, submitArgolinkSeedImage, submitArgolinkSeedVideo, isArgolinkMediaStatusUrl, fetchArgolinkSeedStatus } from "@/service/argolink/seed-media";
 import type { GenerationStatus } from "@/model/generation-job";
 import type { AspectRatio, VoLanguage } from "@/model/project";
 import type { GenerationSubmitResult } from "@/service/alicloud/generate";
@@ -201,6 +202,7 @@ export async function submitOpenRouterImage(
   },
   options?: FetchOptions,
 ): Promise<GenerationSubmitResult> {
+  if (argolinkSeedModel(input.model)) return submitArgolinkSeedImage(input, options?.fetch);
   const key = assertOpenRouterKey();
   const fetchFn = options?.fetch ?? fetch;
   const payload = JSON.stringify(openRouterImageBody(input));
@@ -652,6 +654,9 @@ export async function submitOpenRouterClipVideo(
   },
   options?: FetchOptions & { callbackUrl?: string | null },
 ): Promise<GenerationSubmitResult> {
+  if (input.model && argolinkSeedModel(input.model)) {
+    return submitArgolinkSeedVideo(openRouterClipVideoBody(input) as unknown as Record<string, unknown>, options?.fetch);
+  }
   const key = assertOpenRouterKey();
   const fetchFn = options?.fetch ?? fetch;
   const callbackUrl =
@@ -729,6 +734,7 @@ export async function fetchOpenRouterStatus(
   statusUrl: string,
   options?: FetchOptions,
 ): Promise<GenerationSubmitResult> {
+  if (isArgolinkMediaStatusUrl(statusUrl)) return fetchArgolinkSeedStatus(statusUrl, options?.fetch);
   const key = assertOpenRouterKey();
   const fetchFn = options?.fetch ?? fetch;
   const response = await fetchFn(statusUrl, {
@@ -857,6 +863,9 @@ export async function submitOpenRouterCanvasVideo(
   input: OpenRouterCanvasVideoInput,
   options?: FetchOptions & { callbackUrl?: string | null },
 ): Promise<GenerationSubmitResult> {
+  if (argolinkSeedModel(input.model)) {
+    return submitArgolinkSeedVideo(openRouterCanvasVideoBody(input) as unknown as Record<string, unknown>, options?.fetch);
+  }
   const key = assertOpenRouterKey();
   const fetchFn = options?.fetch ?? fetch;
   const callbackUrl =

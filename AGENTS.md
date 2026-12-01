@@ -1,64 +1,151 @@
-<!-- BEGIN:nextjs-agent-rules -->
-
-# This is NOT the Next.js you know
-
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
-
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-
-<!-- END:nextjs-agent-rules -->
-
 # AGENTS.md
 
-## Project Overview
+## Project overview
 
-Scro is an AI video creation studio centered on a visual node canvas: users plan explainer and talking-head videos, generate media, edit clips, and assemble outputs. It uses Next.js 16 App Router, React 19, TypeScript, Tailwind CSS 4, Zustand and XYFlow; server workflows use MongoDB, Firebase Auth, Stripe, Vercel Blob, external AI providers, FFmpeg, and a separate Vast.ai task worker. The root README is still the create-next-app template; use code and the references below for product behavior.
+Scro (scro.io) is an AI-powered explainer-video and canvas studio. Users script,
+storyboard, generate characters, produce clip videos, and assemble reels inside a
+Next.js web app backed by MongoDB.
 
-## Common Commands
+**Stack:** Next.js 16.3.5 (App Router, webpack mode) · React 19 · TypeScript 5
+strict · MongoDB (native driver, no ORM) · Tailwind CSS v4 · Zustand · Zod ·
+Vercel Blob · Firebase (auth) · Stripe (billing) · FFmpeg · opencut-wasm
 
-```sh
-npm ci
-npm run dev                         # Next.js with Webpack
-npm run build                       # Next.js with Webpack
-npm run start                       # serve a production build
-npx tsc --noEmit
-npx eslint src/                     # or npx eslint src/path/to/file.ts
-npx tsx --test 'src/**/*.test.ts'   # all application unit tests
-npx tsx --test src/path/to/file.test.ts
-npx tsx --test worker/src/runner.test.ts  # worker test
-npm run worker:start                # background worker; requires its environment
+**Seed model routing:** Seedream images and Seedance videos use ArgoLink (`ARGOLINK_API_KEY`), including saved OpenRouter canvas model IDs. Seedream 5.0 Pro accepts up to 8 references, uses image edits when references exist, and costs $0.03 per 1K/2K image at the provider; existing customer pricing is retained. Seedance jobs use ArgoLink status polling; old OpenRouter jobs retain their original polling URLs.
+
+**AI providers:** Google Gemini (storyboard director) · OpenRouter (image + clip
+video) · MiniMax H3 (talking-head) · fal.ai (Scro Swap) · ArgoLink / Sand AI
+MAGI-2 (canvas) · Higgsfield (video gen) · AliCloud DashScope · ElevenLabs
+(voice cloning) · OpenAI (auxiliary)
+
+## Repository layout
+
+```
+explainer-web/
+├── src/
+│   ├── app/           # Next.js App Router pages and API routes
+│   ├── dao/           # MongoDB data-access layer (one file per collection)
+│   ├── model/         # Plain types and Zod schemas — no imports from other layers
+│   ├── service/       # Business logic grouped by domain (canvas, ffmpeg, worker, …)
+│   ├── presentation/  # Next.js Server Actions (bridge between app/ and service/)
+│   ├── types/         # Shared TypeScript type definitions
+│   ├── util/          # Shared utilities
+│   └── opencut/       # OpenCut WASM video-editor integration stubs
+├── worker/
+│   └── src/           # Standalone GPU/CPU background worker (Vast.ai)
+├── scripts/           # Seed and migration scripts (run with tsx)
+├── public/            # Static assets (images, videos, previews)
+├── docs/              # Internal documentation
+├── opencut/           # OpenCut sub-project (excluded from tsconfig and ESLint)
+└── experiments/       # Scratch work (excluded from tsconfig and ESLint)
 ```
 
-There is no root `npm test` script. Tests use `node:test` and `node:assert/strict` via `tsx`; avoid live paid-provider requests in unit tests (test pure logic or inject/mock `fetch`). Prefer `npx eslint src/` over bare `npm run lint` when unrelated local directories are present.
+Key files: `next.config.ts` · `eslint.config.mjs` · `tsconfig.json` · `.env.example`
 
-## Directory Layout
+## Common commands
 
-- `src/app/` — App Router pages and small API entrypoints; API routes generally re-export implementations from `src/presentation/api/`.
-- `src/presentation/` — UI components, studio shell, Server Action wrappers, API handlers and public DTO serialization.
-- `src/service/` — business workflows, provider integrations, director planning, generation queue, billing and auth.
-- `src/service/canvas/` — `core/` pure graph rules, `catalog/` model/pricing specs, `directors/` plans, `execution/` providers and jobs, `use-cases/` orchestration, `legacy/` migrations.
-- `src/service/canvas-agent/` — canvas chat assistant and its graph-editing tools.
-- `src/dao/` and `src/model/` — MongoDB collection accessors versus types and Zod schemas.
-- `src/opencut/` and `opencut/` — vendored editor code and upstream reference; bridge logic is in `src/opencut/embed/` and `src/service/opencut/`.
-- `worker/` — standalone Vast.ai background task worker; `scripts/` contains seed, backfill and migration CLIs.
+```bash
+# Install
+npm install
 
-## Code Style & Conventions
+# Dev server
+npm run dev
 
-- TypeScript is strict (`tsconfig.json`), `@/*` maps to `src/*`; existing files use double quotes, semicolons, named exports for reusable components and `*.test.ts` beside implementation. Client components explicitly start with `"use client"`; server pages/actions use async functions.
-- Canvas browser code and canvas `core/` / `catalog/` cannot value-import MongoDB, `node:*`, or canvas server execution/use-case/legacy modules. Type-only imports are allowed; `eslint.config.mjs` enforces these boundaries. Keep `src/model/canvas*.ts` independent of service, DAO and presentation.
-- Use `@/dao` for collection access in application code. Naming is historical: model `Folder` lives in MongoDB `projects`, while model `Project` means a video in `videos` (its `projectId` references its parent folder).
-- Auth is Firebase, despite legacy `clerkUserId` fields/helpers that store and return Firebase UIDs. Browser auth uses Firebase session cookies and `src/proxy.ts`; API v1/MCP uses bearer tokens or MCP keys.
-- Director prompt rules are isolated: `src/service/director/rules/<director-slug>.ts` contains each director's own rules. Change the relevant director file rather than sharing prompt blocks between directors.
-- When changing director pipelines, models, TTS/alignment, resolution or postprocessing, update `pipeline-models.md` alongside the code. Persist media in Vercel Blob rather than storing large `data:` URLs in MongoDB.
-- `next.config.ts` requires Webpack for synchronous `opencut-wasm` and editor aliases: keep `--webpack` in dev/build scripts. `opencut/` is excluded from typecheck; vendored editor code is excluded from lint.
+# Production build (the `run` is required)
+npm run build
 
-## Important Files
+# Lint
+npm run lint
 
-- `pipeline-models.md` — detailed model, provider, pricing and director-pipeline reference; check relevant implementation before treating individual values as current.
-- `next.config.ts` — Webpack/WASM support, Whisper/transformer stubs for OpenCut (`onnxruntime-node` → empty module, `@huggingface/transformers` → stub so local Whisper is never bundled), server externals, server action limit (60 MB), and `outputFileTracingExcludes` that keeps marketing assets out of serverless traces (this is what makes "Deploying outputs" dominate Vercel build time).
-- `eslint.config.mjs`, `tsconfig.json` — layer import restrictions, ignores, strictness and aliases.
-- `src/proxy.ts`, `src/service/auth.ts`, `src/service/api/auth.ts` — web session and API authentication paths.
-- `src/dao/mongo.ts`, `src/dao/projects.ts`, `src/dao/videos.ts` — database connection and the folder/video naming distinction.
-- `src/service/canvas/core/graph.ts`, `src/service/canvas/catalog/model-catalog.ts`, `src/service/canvas/execution/executor.ts` — node graph, available models and billed execution.
-- `src/service/generation/task-runner.ts`, `vercel.json`, `worker/src/index.ts` — persisted jobs, minute cron schedules and background worker.
-- `.env.example` — environment variable inventory; some legacy Clerk comments/keys remain although runtime auth is Firebase.
+# Start background worker locally
+npm run worker:start
+
+# Deploy worker to Vast.ai
+npm run worker:deploy
+
+# Seed examples
+npm run seed:styles
+npm run seed:sound-effects
+
+# Migration examples
+npm run migrate:folders
+npm run migrate:usd-credits
+```
+
+No test runner script is defined in `package.json`. Test files (`*.test.ts`) sit
+alongside source files in `src/service/` and `src/app/` and are run directly with
+Node or tsx.
+
+## Architecture notes
+
+**Layered imports** (allowed direction: `app → presentation → service → dao → model`):
+
+- `src/model/` — pure data shapes; must not import from service, dao, or presentation
+- `src/dao/` — MongoDB reads/writes; server-only
+- `src/service/` — domain logic; AI provider calls originate here
+- `src/presentation/` — Server Actions consumed by App Router pages
+- `src/app/` — routes, pages, and browser-side canvas UI
+
+**Separate worker process** (`worker/src/`): polls MongoDB `worker-tasks` and runs a
+two-lane loop — GPU concurrency (default 1) and CPU/API concurrency (default 6).
+Deployed to a Vast.ai GPU box running ComfyUI. Detects local ComfyUI at
+`http://127.0.0.1:8188` on startup; falls back to `COMFY_BASE_URL`. Calls back to
+the web app via `WorkerApiClient` or directly via MongoDB.
+
+**Auth:** Firebase (session cookie verified server-side via Firebase Admin SDK).
+`clerkUserId` is a legacy field name in MongoDB documents — it stores the Firebase UID.
+Client initialises Firebase Auth with `NEXT_PUBLIC_FIREBASE_*` vars; server uses
+`FIREBASE_PROJECT_ID` / `FIREBASE_ADMIN_CLIENT_EMAIL` / `FIREBASE_ADMIN_PRIVATE_KEY`.
+
+**Database:** MongoDB via native driver. All collections accessed through `src/dao/`.
+Worker task queue is a MongoDB collection (`worker-tasks`); indexes are ensured at
+worker startup.
+
+**Video pipeline:** Server-side reel concat via `ffmpeg-static`; client-side timeline
+editor via `opencut-wasm` (sync WASM, `syncWebAssembly: true` in webpack config).
+NVENC GPU encoding is auto-detected at worker startup.
+
+**Server Actions body limit:** 60 MB (frame annotations + brand video uploads).
+
+## Code style & conventions
+
+- TypeScript `strict: true` (`tsconfig.json`)
+- Import alias: `@/` → `src/`
+- ESLint: `eslint-config-next` core-web-vitals + TypeScript rules (`eslint.config.mjs`)
+- **Layer boundary rules** enforced via `no-restricted-imports`:
+  - Canvas UI (`src/app/app/canvas/**`) must not import `@/dao`, `mongodb`, `node:*`,
+    or `@/service/canvas/{execution,use-cases,legacy}/**`
+  - `src/service/canvas/core/` and `catalog/` carry the same restriction (pure modules)
+  - `src/model/` must not import from `@/service`, `@/dao`, or `@/presentation`
+- Seed and migration scripts use `tsx` with no compile step
+- Server-only modules: anything that reaches MongoDB, Node APIs, or paid providers
+
+## Environment setup
+
+Copy `.env.example` to `.env.local`.
+
+| Variable | Purpose |
+|---|---|
+| `MONGODB_URI` / `MONGODB_DB` | MongoDB connection (default DB: `explainer-db`) |
+| `NEXT_PUBLIC_FIREBASE_API_KEY` / `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` / `NEXT_PUBLIC_FIREBASE_PROJECT_ID` / `NEXT_PUBLIC_FIREBASE_APP_ID` | Firebase client auth (browser) |
+| `FIREBASE_PROJECT_ID` / `FIREBASE_ADMIN_CLIENT_EMAIL` / `FIREBASE_ADMIN_PRIVATE_KEY` | Firebase Admin SDK (server session verification) |
+| `STRIPE_SECRET_KEY` / `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` / `STRIPE_WEBHOOK_SECRET` | Stripe billing |
+| `STRIPE_PRICE_STARTER` / `_PRO` / `_STUDIO` / `_SCALE` | Subscription price IDs |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | Gemini storyboard director |
+| `GOOGLE_API_KEY` | Gemini image generation (Nano Banana Pro stills) |
+| `OPENROUTER_API_KEY` / `OPENROUTER_WEBHOOK_SECRET` | Image + clip video generation |
+| `MINIMAX_API_KEY` | Talking-head clip generation (MiniMax H3) |
+| `FAL_KEY` | Scro Swap — fal.ai SAM 3 |
+| `ARGOLINK_API_KEY` / `ARGOLINK_WEBHOOK_SECRET` | Sand AI MAGI-2 canvas generation |
+| `HF_API_KEY_ID` / `HF_API_KEY_SECRET` / `HF_CREDENTIALS` / `HF_WEBHOOK_SECRET` | Higgsfield |
+| `ALICLOUD_API_KEY` | DashScope image + clip (overrides Higgsfield when set) |
+| `ELEVENLABS_API_KEY` | Voice cloning |
+| `BLOB_READ_WRITE_TOKEN` | Vercel Blob storage |
+| `COMFY_BASE_URL` / `COMFY_API_KEY` | Self-hosted ComfyUI endpoint |
+| `VAST_API_KEY` | Provision Vast.ai GPU worker box |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | SendLayer SMTP (finish-mail) |
+| `OPENAI_API_KEY` | OpenAI (auxiliary) |
+| `FREESOUND_CLIENT_ID` / `FREESOUND_CLIENT_SECRET` | Freesound OAuth |
+| `NEXT_PUBLIC_APP_URL` | App base URL (e.g. `http://localhost:3000`) |
+| `NEXT_PUBLIC_GA_MEASUREMENT_ID` | Google Analytics |
+| `DIRECTOR_MODEL` / `END_SCENE_MODEL` | AI model overrides (default: `gemini-3.8-flash`) |
+| `VIDEO_GENERATION_RESOLUTION` | Clip resolution — `720p` / `1080p` / `2K` (default `720p`) |

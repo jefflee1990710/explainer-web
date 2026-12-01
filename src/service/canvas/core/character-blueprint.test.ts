@@ -148,13 +148,12 @@ describe("empty canvas character", () => {
     });
     assert.match(prompt, /Mia/);
     assert.match(prompt, /navy wool blazer/);
-    const urls = characterBlueprintReferenceUrls({
-      refImages: Array.from({ length: 10 }, (_, index) => `https://blob.example/p${index}.png`),
-      outfitUrls: Array.from({ length: 8 }, (_, index) => `https://blob.example/o${index}.png`),
-    });
-    assert.equal(urls.length, 14);
-    assert.equal(urls[0], "https://blob.example/p0.png");
-    assert.equal(urls[10], "https://blob.example/o0.png");
+    assert.throws(() => characterBlueprintReferenceUrls({
+      refImages: Array.from({ length: 8 }, (_, index) => `https://blob.example/p${index}.png`),
+      outfitUrls: ["https://blob.example/outfit.png"],
+    }), /8/);
+    const urls = characterBlueprintReferenceUrls({ refImages: ["https://blob.example/p0.png"], outfitUrls: ["https://blob.example/o0.png"] });
+    assert.deepEqual(urls, ["https://blob.example/p0.png", "https://blob.example/o0.png"]);
   });
 
   it("saves a finished https blueprint and refuses a blank name", () => {

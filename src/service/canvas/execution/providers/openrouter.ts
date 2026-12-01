@@ -1,5 +1,6 @@
 // OpenRouter: synchronous images and async videos polled through GET /api/v1/videos/{id}.
 
+import { argolinkSeedModel } from "@/service/argolink/seed-media";
 import { OPENROUTER_VIDEOS_URL } from "@/service/openrouter/generate";
 import {
   dispatchSyncImage,
@@ -14,10 +15,12 @@ const LABEL = "OpenRouter";
 export const openRouterProvider: CanvasProviderAdapter = {
   provider: "openrouter",
   presetFromCatalog: false,
-  credentialError: (_spec, resolved) =>
-    resolved.hasOpenRouterKey()
-      ? undefined
-      : "OpenRouter 尚未設定 API Key（OPENROUTER_API_KEY），暫時無法執行此模型。",
+  credentialError: (spec, resolved) =>
+    argolinkSeedModel(spec.providerModelId)
+      ? resolved.hasArgolinkKey() ? undefined : "ArgoLink 尚未設定 API Key（ARGOLINK_API_KEY）。"
+      : resolved.hasOpenRouterKey()
+        ? undefined
+        : "OpenRouter 尚未設定 API Key（OPENROUTER_API_KEY），暫時無法執行此模型。",
   dispatch: async (ctx) => {
     if (ctx.spec.category === "image") {
       return dispatchSyncImage(ctx, LABEL, (input) => ctx.resolved.submitOpenRouterImage(input));

@@ -45,18 +45,18 @@ test("realistic and illustrated stills both use Seedream 5.0 Pro", () => {
 });
 
 test("resolveImageRoute requires the key for the chosen backend", () => {
-  const prevOpenRouter = process.env.OPENROUTER_API_KEY;
+  const prevOpenRouter = process.env.ARGOLINK_API_KEY;
   const prevGoogle = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
   try {
-    delete process.env.OPENROUTER_API_KEY;
+    delete process.env.ARGOLINK_API_KEY;
     delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
-    assert.throws(() => resolveImageRoute("en"), /OPENROUTER_API_KEY/);
+    assert.throws(() => resolveImageRoute("en"), /ARGOLINK_API_KEY/);
     assert.throws(
       () => resolveImageRoute("zh-Hant", "cartoon-explainer-video-director"),
       /GOOGLE_GENERATIVE_AI_API_KEY/,
     );
 
-    process.env.OPENROUTER_API_KEY = "sk-or-test";
+    process.env.ARGOLINK_API_KEY = "sk-or-test";
     assert.equal(resolveImageRoute("en").model, "bytedance-seed/seedream-5-0-pro");
 
     process.env.GOOGLE_GENERATIVE_AI_API_KEY = "studio-test";
@@ -69,8 +69,8 @@ test("resolveImageRoute requires the key for the chosen backend", () => {
       "google",
     );
   } finally {
-    if (prevOpenRouter === undefined) delete process.env.OPENROUTER_API_KEY;
-    else process.env.OPENROUTER_API_KEY = prevOpenRouter;
+    if (prevOpenRouter === undefined) delete process.env.ARGOLINK_API_KEY;
+    else process.env.ARGOLINK_API_KEY = prevOpenRouter;
     if (prevGoogle === undefined) delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
     else process.env.GOOGLE_GENERATIVE_AI_API_KEY = prevGoogle;
   }
@@ -99,12 +99,12 @@ test("explainer-type directors route frame images to Nano Banana 2.1 while other
 });
 
 test("submitImage sends explainer frames to Google AI Studio and other frames to OpenRouter", async () => {
-  const prevOpenRouter = process.env.OPENROUTER_API_KEY;
+  const prevOpenRouter = process.env.ARGOLINK_API_KEY;
   const prevGoogle = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
   const originalFetch = globalThis.fetch;
   const posted: Array<{ provider: string; model: string }> = [];
 
-  process.env.OPENROUTER_API_KEY = "sk-or-test";
+  process.env.ARGOLINK_API_KEY = "sk-or-test";
   process.env.GOOGLE_GENERATIVE_AI_API_KEY = "studio-test";
   globalThis.fetch = (async (input, init) => {
     const url = String(input);
@@ -122,7 +122,8 @@ test("submitImage sends explainer frames to Google AI Studio and other frames to
       );
     }
     const payload = JSON.parse(String(init?.body)) as { model: string };
-    posted.push({ provider: "openrouter", model: payload.model });
+    assert.ok(url.startsWith("https://argolink.io/v1/images/"));
+    posted.push({ provider: "argolink", model: payload.model });
     return new Response(
       JSON.stringify({
         id: "img-job-1",
@@ -165,12 +166,12 @@ test("submitImage sends explainer frames to Google AI Studio and other frames to
       { provider: "google", model: "gemini-nano-banana-2.1" },
       { provider: "google", model: "gemini-nano-banana-2.1" },
       { provider: "google", model: "gemini-nano-banana-2.1" },
-      { provider: "openrouter", model: "bytedance-seed/seedream-5-0-pro" },
+      { provider: "argolink", model: "seedream-5.0-pro" },
     ]);
   } finally {
     globalThis.fetch = originalFetch;
-    if (prevOpenRouter === undefined) delete process.env.OPENROUTER_API_KEY;
-    else process.env.OPENROUTER_API_KEY = prevOpenRouter;
+    if (prevOpenRouter === undefined) delete process.env.ARGOLINK_API_KEY;
+    else process.env.ARGOLINK_API_KEY = prevOpenRouter;
     if (prevGoogle === undefined) delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
     else process.env.GOOGLE_GENERATIVE_AI_API_KEY = prevGoogle;
   }
