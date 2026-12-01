@@ -55,7 +55,7 @@ There is no root `npm test` script. Tests use `node:test` and `node:assert/stric
 ## Important Files
 
 - `pipeline-models.md` — detailed model, provider, pricing and director-pipeline reference; check relevant implementation before treating individual values as current.
-- `next.config.ts` — Webpack/WASM support, server externals and server action limits.
+- `next.config.ts` — Webpack/WASM support, Whisper/transformer stubs for OpenCut (`onnxruntime-node` → empty module, `@huggingface/transformers` → stub so local Whisper is never bundled), server externals, server action limit (60 MB), and `outputFileTracingExcludes` that keeps marketing assets out of serverless traces (this is what makes "Deploying outputs" dominate Vercel build time).
 - `eslint.config.mjs`, `tsconfig.json` — layer import restrictions, ignores, strictness and aliases.
 - `src/proxy.ts`, `src/service/auth.ts`, `src/service/api/auth.ts` — web session and API authentication paths.
 - `src/dao/mongo.ts`, `src/dao/projects.ts`, `src/dao/videos.ts` — database connection and the folder/video naming distinction.
