@@ -44,7 +44,7 @@ export type CanvasMediaUploadDeps = {
   probeBuffer: (buffer: Buffer, ext: string) => Promise<string>;
 };
 
-type PrepareDeps = {
+export type PrepareDeps = {
   randomId?: () => string;
   mintToken?: (plan: Extract<CanvasMediaUploadPlan, { ok: true }>) => Promise<string>;
   readWriteToken?: string | undefined;

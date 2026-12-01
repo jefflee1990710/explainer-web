@@ -38,6 +38,8 @@ import {
 import {
   type UploadCanvasMediaResult,
   uploadCanvasMediaFromFormData,
+  prepareCanvasMediaUpload,
+  finishCanvasMediaUpload,
 } from "@/service/canvas/use-cases/media-upload";
 import {
   type CanvasModelSpec,
@@ -188,6 +190,27 @@ export async function uploadCanvasMediaAction(
 ): Promise<UploadCanvasMediaActionResult> {
   const user = await requireAppUser();
   return uploadCanvasMediaFromFormData(user.clerkUserId, formData);
+}
+
+// Mints a short-lived Blob client token for a validated upload path.
+export async function prepareCanvasMediaUploadAction(input: {
+  contentType: string;
+  size: number;
+  fileName: string;
+}) {
+  const user = await requireAppUser();
+  return prepareCanvasMediaUpload(user.clerkUserId, input);
+}
+
+// Confirms the uploaded Blob belongs to the signed-in user and returns media metadata.
+export async function finishCanvasMediaUploadAction(input: {
+  url: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+}): Promise<UploadCanvasMediaActionResult> {
+  const user = await requireAppUser();
+  return finishCanvasMediaUpload(user.clerkUserId, input);
 }
 
 // Executes a single model node (deducting USD credit, persisting sync outputs, or queueing async jobs).
