@@ -4,10 +4,10 @@
 // edge. Graph edits come back as ops that the workspace replays onto the live canvas.
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { CanvasEdge, CanvasGroup, CanvasNode, CanvasViewport } from "@/model/canvas";
+import type { CanvasGroup, CanvasNode } from "@/model/canvas";
 import {
   clearCanvasAgentMessagesAction,
-  sendCanvasAgentMessageAction,
+  type SendCanvasAgentMessageInput, type SendCanvasAgentMessageResult,
 } from "@/presentation/actions/canvas-agent";
 import {
   composeCanvasAgentMessage,
@@ -15,7 +15,7 @@ import {
   type CanvasAgentContextRef,
 } from "@/service/canvas-agent/context-block";
 import type { CanvasAgentMessageDto } from "@/model/canvas-agent";
-import { type CanvasAgentLanguage, type CanvasAgentOp } from "@/model/canvas-agent";
+import { type CanvasAgentLanguage } from "@/model/canvas-agent";
 import type { LocaleId } from "@/util/i18n/locales";
 import {
   canvasAgentCopy,
@@ -50,13 +50,6 @@ const COLLAPSED_SIZE = 40;
 
 export type { CanvasAgentDockSide };
 
-export type CanvasAgentGraphSnapshot = {
-  nodes: CanvasNode[];
-  edges: CanvasEdge[];
-  groups: CanvasGroup[];
-  viewport: CanvasViewport;
-};
-
 type Phase = "thinking" | "applying";
 
 export function CanvasAgentDock({
@@ -67,13 +60,13 @@ export function CanvasAgentDock({
   expandToken = 0,
   lockSide = false,
   initialMessages,
-  getGraph,
+  initialUndoId,
+  onSendTurn,
   contextRefs,
   contextNodes,
   contextGroups,
   onRemoveContext,
   onContextConsumed,
-  onApplyOps,
   onUndo,
   onSideChange,
 }: {
@@ -87,14 +80,14 @@ export function CanvasAgentDock({
   // Agent layout stays on the right edge.
   lockSide?: boolean;
   initialMessages: CanvasAgentMessageDto[];
-  getGraph: () => CanvasAgentGraphSnapshot;
+  initialUndoId?: string;
+  onSendTurn: (input:SendCanvasAgentMessageInput)=>Promise<SendCanvasAgentMessageResult>;
   contextRefs: readonly CanvasAgentContextRef[];
   contextNodes: readonly CanvasNode[];
   contextGroups: readonly CanvasGroup[];
   onRemoveContext: (ref: CanvasAgentContextRef) => void;
   onContextConsumed: () => void;
-  onApplyOps: (messageId: string, ops: CanvasAgentOp[]) => Promise<{ skipped: number }>;
-  onUndo: (messageId: string) => Promise<void>;
+  onUndo: (messageId: string) => Promise<boolean>;
   onSideChange: (side: CanvasAgentDockSide) => void;
 }) {
   const isZh = locale === "zh-Hant" || locale === "zh-Hans";
@@ -119,7 +112,8 @@ export function CanvasAgentDock({
   const [clearError, setClearError] = useState("");
   const [pending, setPending] = useState<{ text: string; imageUrls: string[] } | null>(null);
   const [failed, setFailed] = useState<{ text: string; imageUrls: string[] } | null>(null);
-  const [undoableId, setUndoableId] = useState<string | null>(null);
+  const [undoableId, setUndoableId] = useState<string | null>(initialUndoId??null);
+  const turnLock=useRef(false);
   const [undoneIds, setUndoneIds] = useState<ReadonlySet<string>>(new Set());
   const [notes, setNotes] = useState<ReadonlyMap<string, string>>(new Map());
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -210,24 +204,23 @@ export function CanvasAgentDock({
 
   const send = useCallback(
     async (text: string, imageUrls: string[] = []) => {
-      if (busy) return;
+      if (busy || turnLock.current) return;
       const message = composeCanvasAgentMessage(
         text,
         formatCanvasAgentContext(contextRefs, contextNodes, contextGroups),
       );
       if (!message.trim() && imageUrls.length === 0) return;
+      turnLock.current = true;
       onContextConsumed();
       const draft = { text: message, imageUrls };
       setFailed(null);
       setPending(draft);
       setPhase("thinking");
       try {
-        const graph = getGraph();
-        const res = await sendCanvasAgentMessageAction({
+        const res = await onSendTurn({
           canvasId,
           text: message,
           language,
-          ...graph,
           ...(imageUrls.length > 0 ? { imageUrls } : {}),
         });
         if (!res.ok) {
@@ -236,17 +229,15 @@ export function CanvasAgentDock({
         }
         setMessages((prev) => [...prev, res.user, res.reply]);
         setPending(null);
-        if (res.ops.length > 0) {
-          setPhase("applying");
-          const { skipped } = await onApplyOps(res.reply.id, res.ops);
-          setUndoableId(res.reply.id);
-          if (skipped > 0) {
-            setNotes((prev) => new Map(prev).set(res.reply.id, copy.skipped(skipped)));
-          }
-        }
+        setUndoableId(res.undoId ?? null);
+        if (res.conflicts)
+          setNotes((prev) =>
+            new Map(prev).set(res.reply.id, copy.skipped(res.conflicts)),
+          );
       } catch {
         setFailed(draft);
       } finally {
+        turnLock.current = false;
         setPhase(null);
       }
     },
@@ -257,20 +248,39 @@ export function CanvasAgentDock({
       contextNodes,
       contextRefs,
       copy,
-      getGraph,
+      onSendTurn,
       language,
-      onApplyOps,
       onContextConsumed,
     ],
   );
 
   const undo = useCallback(
     async (messageId: string) => {
-      await onUndo(messageId);
-      setUndoableId(null);
-      setUndoneIds((prev) => new Set(prev).add(messageId));
+      if (turnLock.current) return;
+      turnLock.current = true;
+      setPhase("applying");
+      try {
+        if (!(await onUndo(messageId))) {
+          setNotes((prev) =>
+            new Map(prev).set(
+              messageId,
+              isZh
+                ? "畫布已變更，無法安全復原。"
+                : "The canvas changed. Undo could not be applied safely.",
+            ),
+          );
+          return;
+        }
+        setUndoableId(null);
+        setUndoneIds((prev) => new Set(prev).add(messageId));
+      } catch {
+        setNotes((prev) => new Map(prev).set(messageId, copy.error));
+      } finally {
+        turnLock.current = false;
+        setPhase(null);
+      }
     },
-    [onUndo],
+    [copy.error, isZh, onUndo],
   );
 
   const clear = useCallback(async () => {
@@ -390,9 +400,9 @@ export function CanvasAgentDock({
                 questionAnswered={index < messages.length - 1 || pending !== null}
                 questionDisabled={busy}
                 onAnswer={(answer) => void send(answer)}
-                note={notes.get(message.id)}
+                note={notes.get(message.id) ?? (message.conflicts ? copy.skipped(message.conflicts) : undefined)}
                 canUndo={message.id === undoableId && !busy}
-                undone={undoneIds.has(message.id)}
+                undone={Boolean(message.undone) || undoneIds.has(message.id)}
                 onUndo={() => void undo(message.id)}
               />
             ))}

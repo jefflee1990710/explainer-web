@@ -44,6 +44,7 @@ export function serializeCanvasProject(project: CanvasProject): CanvasProjectDto
     ),
     edges: project.edges,
     groups: canvasGroupsForProject(project.nodes, project.groups),
+    ...(project.agentUndo ? { agentUndoId: project.agentUndo.messageId } : {}),
     ...(project.activeFlowRun
       ? { activeFlowRun: serializeCanvasFlowRun(project.activeFlowRun) }
       : {}),

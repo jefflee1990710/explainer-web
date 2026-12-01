@@ -30,6 +30,8 @@ import {
 import { EXPLAINER_CARD_LENGTHS } from "@/service/canvas/directors/explainer-length";
 import { isTalkingHeadDirectorNode, talkingHeadDirectorParams } from "@/service/canvas/directors/talking-head-director";
 import { SCRO_GROUP_MODEL_IDS } from "@/service/canvas-agent/scro-group-tool";
+import { runtimeDiagnosis } from './runtime-diagnosis';
+import { readPlannerParams } from '@/service/canvas/directors/explainer-planner';
 import { SEQUENCE_MODEL_ID } from "@/model/canvas-sequence";
 import { describeSequence } from "@/service/canvas-agent/sequence-describe";
 import {
@@ -54,6 +56,8 @@ export const NODE_HEIGHT: Record<CanvasNode["type"], number> = {
 const TEXT_PREVIEW = 240;
 
 export type CanvasAgentWorkingGraph = {
+  initialEdges: readonly CanvasEdge[];
+  remainingWork?: string[];
   nodes: CanvasNode[];
   edges: CanvasEdge[];
   groups: CanvasGroup[];
@@ -90,6 +94,7 @@ export function createWorkingGraph(input: {
   return {
     nodes: input.nodes.map((n) => ({ ...n, data: { ...n.data } })),
     edges: [...input.edges],
+    initialEdges: [...input.edges],
     groups: canvasGroupsForProject(input.nodes, input.groups),
     catalog: input.catalog,
     assets: input.assets,
@@ -290,16 +295,24 @@ export function describeMedia(node: CanvasNode) {
   };
 }
 
-export function describeNode(g: CanvasAgentWorkingGraph, node: CanvasNode) {
+export function describeNode(g: CanvasAgentWorkingGraph, node: CanvasNode, full = false) {
+  const text = full ? (value?: string) => value : clip;
+  // Only editable model parameters belong in chat; provider/planner payloads may contain secrets.
+  const allowed = new Set(agentToolParamKeys(g, node.data.modelId ?? '') ?? []);
+  const params = Object.fromEntries(Object.entries(node.data.toolParams ?? {}).filter(([key]) => allowed.has(key)));
+  const runtime = runtimeDiagnosis(node);
+  const plan = readDirectorPlan(node);
   const spec = node.data.modelId ? findCanvasModel(node.data.modelId, g.catalog) : undefined;
   const groupId = g.groups.find((gr) => gr.memberIds.includes(node.id))?.id;
   const media = describeMedia(node);
   return {
     id: node.id,
     type: node.type,
+    ...(runtime.stage !== 'idle' ? { runtime } : {}),
     ...(groupId ? { groupId } : {}),
     ...(media ? { media } : {}),
-    ...(node.type === "prompt" ? { text: clip(node.data.text) } : {}),
+    ...(node.type === "prompt" || (full && node.data.text !== undefined) ? { text: text(node.data.text) } : {}),
+    ...(full && plan ? { plannedClips: plan.clips.map(c => ({ clipNumber: c.clipNumber, framePrompt: c.framePrompt, videoPrompt: c.videoPrompt, spokenLine: c.spokenLine, durationSeconds: c.durationSeconds })) } : {}),
     ...(node.type === "media"
       ? { mediaKind: node.data.mediaKind, name: node.data.fileName ?? node.data.label }
       : {}),
@@ -318,8 +331,8 @@ export function describeNode(g: CanvasAgentWorkingGraph, node: CanvasNode) {
           director: {
             params: directorParams(node),
             textStyle: directorTextStyle(node),
-            planStatus: node.data.toolParams?.planStatus ?? "idle",
-            clips: readDirectorPlan(node)?.clips.length ?? 0,
+            planStatus: readPlannerParams(node).planStatus ?? "idle",
+            clips: plan?.clips.length ?? 0,
             outputs: "clip-<n>-frame | clip-<n>-motion | clip-<n>-voice (text)",
             needsReplan: directorNeedsReplan(node),
           },
@@ -330,8 +343,8 @@ export function describeNode(g: CanvasAgentWorkingGraph, node: CanvasNode) {
       ? {
           director: {
             params: talkingHeadDirectorParams(node),
-            planStatus: node.data.toolParams?.planStatus ?? "idle",
-            clips: readDirectorPlan(node)?.clips.length ?? 0,
+            planStatus: readPlannerParams(node).planStatus ?? "idle",
+            clips: plan?.clips.length ?? 0,
             outputs: "clip-1-frame (shared opening still) | clip-<n>-motion | clip-<n>-voice (text)",
             needsReplan: directorNeedsReplan(node),
           },
@@ -344,13 +357,13 @@ export function describeNode(g: CanvasAgentWorkingGraph, node: CanvasNode) {
           modelId: node.data.modelId,
           modelName: spec?.name,
           output: spec?.output.type,
-          prompt: clip(node.data.prompt),
+          prompt: text(node.data.prompt),
           aspectRatio: node.data.aspectRatio,
           durationSeconds: node.data.durationSeconds,
           ...(node.data.modelId === SEQUENCE_MODEL_ID
             ? { timeline: describeSequence(g, node.id) }
             : node.data.toolParams
-              ? { toolParams: node.data.toolParams }
+              ? { toolParams: params }
               : {}),
           status: node.data.status ?? "idle",
           hasOutput: Boolean(node.data.outputUrl),

@@ -49,6 +49,7 @@ export type CanvasProjectDto = {
   nodes: CanvasNode[];
   edges: CanvasEdge[];
   groups: CanvasGroup[];
+  agentUndoId?: string;
   activeFlowRun?: CanvasFlowRunDto;
   createdAt: string;
   updatedAt: string;

@@ -182,8 +182,12 @@ export function useCanvasGroups(params: {
 
   // Replaces every group at once (assistant undo).
   const resetGroups = useCallback(
-    (next: CanvasGroup[]) => updateGroups(() => next),
-    [updateGroups],
+    (next: CanvasGroup[]) => {
+      // Reconciliation already schedules persistence; expose the accepted groups immediately.
+      groupsRef.current = next;
+      setGroups(next);
+    },
+    [],
   );
 
   return {

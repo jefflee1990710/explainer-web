@@ -3,8 +3,9 @@
 // other node in the same batch uses, plus edit settings that do not fit their source,
 // and wires the cases that have only one answer.
 
+import { affectedModelNodes } from './affected-nodes';
 import type { CanvasNode } from "@/model/canvas";
-import { getNodeOutputPortType, validateEdgeConnection } from "@/service/canvas/core/graph";
+import { getNodeOutputPortType, resolveNodeInputs, validateEdgeConnection } from "@/service/canvas/core/graph";
 import { type CanvasPortType, findCanvasModel } from "@/service/canvas/catalog/model-catalog";
 import { findCanvasAgentEditIssues } from "@/service/canvas-agent/edit-gaps";
 import { CANVAS_AGENT_TOOL_HANDLERS } from "@/service/canvas-agent/tools";
@@ -60,15 +61,29 @@ export function findCanvasAgentGaps(g: CanvasAgentWorkingGraph): CanvasAgentGap[
   const added = addedModelNodes(g);
   const gaps: CanvasAgentGap[] = [];
 
-  for (const node of added) {
+  const addedIds = new Set(added.map(n => n.id));
+  for (const node of affectedModelNodes(g)) {
     const spec = node.data.modelId ? findCanvasModel(node.data.modelId, g.catalog) : undefined;
     if (!spec) continue;
 
+    const resolved = resolveNodeInputs(node.id, g.nodes, g.edges, g.catalog);
+    if (!resolved.ok) {
+      for (const field of resolved.missingRequiredFields) {
+        if (!field.startsWith('{{')) continue;
+        gaps.push({
+          nodeId: node.id, modelName: spec.name, port: field, portType: 'text',
+          reason: 'edit', candidates: [], message: 'needs a value on a wired Setting',
+        });
+      }
+    }
     for (const port of spec.inputs) {
       if (!port.required) continue;
-      if (incoming(g, node.id, port.id).length > 0) continue;
-      // An inline prompt counts as a filled prompt port.
-      if (port.id === "prompt" && node.data.prompt?.trim()) continue;
+      const sources = incoming(g, node.id, port.id).map(id => g.nodes.find(n => n.id === id)).filter(n => !!n);
+      // A wired Prompt overrides inline text. Generated text outputs may still be waiting to run.
+      const satisfied = port.id !== 'prompt' ? sources.length > 0
+        : node.data.toolParams?.promptEdited || !sources.length ? Boolean(node.data.prompt?.trim())
+        : sources.some(n => n.type !== 'prompt' || n.data.text?.trim());
+      if (satisfied) continue;
       gaps.push({
         nodeId: node.id,
         modelName: spec.name,
@@ -82,7 +97,7 @@ export function findCanvasAgentGaps(g: CanvasAgentWorkingGraph): CanvasAgentGap[
     // Same model added in one batch: if the wired siblings all share reference images,
     // a sibling with no references was almost certainly forgotten.
     const refPort = spec.inputs.find((p) => p.id === "refImages");
-    if (!refPort || incoming(g, node.id, "refImages").length > 0) continue;
+    if (!addedIds.has(node.id) || !refPort || incoming(g, node.id, "refImages").length > 0) continue;
     const siblingRefs = added
       .filter((s) => s.id !== node.id && s.data.modelId === node.data.modelId)
       .map((s) => incoming(g, s.id, "refImages"))
@@ -118,7 +133,10 @@ export function findCanvasAgentGaps(g: CanvasAgentWorkingGraph): CanvasAgentGap[
 // Wires gaps that have exactly one sensible answer. Returns how many edges were added.
 export function autofixCanvasAgentGaps(g: CanvasAgentWorkingGraph, gaps: readonly CanvasAgentGap[]): number {
   let fixed = 0;
+  const added = new Set(addedModelNodes(g).map(n => n.id));
   for (const gap of gaps) {
+    // Never silently undo a user's removal or choose a substitute on an existing node.
+    if (!added.has(gap.nodeId)) continue;
     const sources =
       gap.reason === "batch_reference"
         ? gap.candidates

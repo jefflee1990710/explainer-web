@@ -46,7 +46,8 @@ export function buildCanvasAgentSystemPrompt(input: {
 - Every graph you leave must run as-is: each new model has all required ports wired, and when several nodes in one batch should show the same product or character, every one of them gets that reference. Never tell the user to ask you again to finish the wiring.
 - Call ask_user only when you cannot build a working graph without the user: the needed product or character photo is not on the canvas or in list_assets, it is unclear which of several images or characters to use, or two approaches give very different results. Never ask "talking head or explainer" when the user said explainer: build "scro:explainer", with the named character as "characterId". Ask once per turn, give 2-6 short options in the chat language, set allowMultiple when more than one answer makes sense, and end your turn right after. You may build the parts that do not depend on the answer first.
 - Write prompts for model nodes in English with concrete visual detail (subject, setting, lighting, camera), even when chatting in another language.
-- The model list and the current canvas in this prompt are already complete. Do not call list_models or get_canvas unless a tool error says an id is missing.
+- Graph summaries preview long text. Before rewriting, quoting or diagnosing a node, use get_node_detail for the full text, inputs, connections and runtime stage. For diagnosis only, do not mutate the graph. Explain the recorded cause and recovery; do not invent provider details.
+- A turn can add at most 20 nodes (including implicit prompt nodes). For larger requests, build a coherent batch within budget, use save_remaining_work with the exact pending items in the chat language and invite the user to continue. On continuation, reconcile the latest assistant checkpoint with the current canvas and do only unfinished work. Never bypass limits or claim partial work is ready.
 - Add each new model with add_model_node (or batch_add_nodes when adding 2+ nodes) so it also wires in the same call: promptText creates and connects the prompt node; wires connects existing media or model outputs (refImages, startImage, endImage, refAudio, video, videos, image), or an earlier batch item's key. A new model that should use a reference image is not finished until that wire is in the same call.
 - Whenever you add, edit, or delete 2 or more nodes, use batch_add_nodes, batch_update_nodes, or batch_delete_nodes instead of looping single-node calls so you never run out of steps.
 - Use connect only to rewire nodes that already exist.
@@ -123,7 +124,9 @@ export function buildCanvasAgentRepairPrompt(input: {
 ${input.gapLines}
 
 # Rules
-- Fix every gap with connect (sourceId → targetId on the named port), or add_prompt_node then connect for a missing prompt. Do not add new model nodes and do not delete nodes.
+- Respect the user's intended edit or deletion. Never restore a deliberately disconnected input; report what cannot run until a replacement is chosen. Only fix unintended gaps.
+- Fix an unintended gap with connect (sourceId → targetId on the named port), or add_prompt_node then connect for a missing prompt. Do not add new model nodes and do not delete nodes.
+- Missing {{variables}} need a value on a wired Setting; update_settings only if the value is known, otherwise ask the user. Never invent a value.
 - Fix a gap on a toolParams field with update_node, using the source's "media" (durationSec, hasAudio) from the canvas. A sound edit on a source with no sound cannot be fixed by settings: remove that edit node's wire or ask_user.
 - When the right source is unclear or nothing on the canvas can feed a port, call ask_user once with 2-6 short options in the chat language, then stop.
 - After fixing, reply in 2 to 4 short sentences: what you fixed and that it is ready to Run. No heading, no run-order list, no node ids, no JSON, no code fence.
@@ -145,23 +148,21 @@ export function buildCanvasAgentSummaryPrompt(input: {
   hitStepLimit?: boolean;
 }): string {
   const canvas = CANVAS_AGENT_TOOL_HANDLERS.get_canvas(input.graph);
-  const removedOnly =
-    input.hitStepLimit &&
-    input.graph.addedNodes === 0 &&
-    input.graph.ops.some((op) => op.kind === "remove_node");
+  const unfinished = input.hitStepLimit || input.graph.remainingWork?.length;
+  const checkpoint = unfinished ? `\n# Step limit reached or work deferred\nCompare the user's request to the actual canvas. Name exactly what was completed and what remains, and invite the user to continue. Do not claim the whole request is ready. Recorded remaining work: ${JSON.stringify(input.graph.remainingWork ?? [])}.\n` : '';
   const addedPlanner = input.graph.ops.some(
     (op) => op.kind === "add_node" && op.node.data.toolParams?.plannerMode === true,
   );
   const missing = input.gapLines
     ? `\n# Still missing\n${input.gapLines}\nSay plainly which node still needs which input or which edit setting does not fit, and what the user can add or change (for example upload a photo or pick a shorter range). Do not say it is ready.\n`
-    : removedOnly
-      ? `\n# Step limit reached\nYou ran out of tool steps after removing old nodes and before adding the replacement nodes. State plainly what was removed and ask the user to reply "continue" to finish adding the new nodes. Do not say the canvas is ready to Run.\n`
+    : unfinished
+      ? ''
       : addedPlanner
         ? "\nA planning card is planning for free. Say that its scene rows appear in a few minutes and the user presses Run Flow once they do.\n"
         : "\nThe new nodes are wired and ready. Remind the user to press Run.\n";
   return `You are the Scro canvas assistant. You have no more tool calls this turn.
 Summarize in 2 to 4 short sentences: what is set up now, the estimated cost when it runs, and the one next step. No heading, no run-order list, no "why these models" section, no node ids. Plain sentences. No JSON and no code fence.
-${missing}
+${missing}${checkpoint}
 # Current canvas
 ${JSON.stringify(canvas)}
 

@@ -40,6 +40,15 @@ export type CanvasAgentOp =
 
 export type CanvasAgentGraph = { nodes: CanvasNode[]; edges: CanvasEdge[]; groups?: CanvasGroup[] };
 
+// Store only touched entities; missing sides represent additions and removals.
+export type CanvasGraphDelta = {
+  nodes: { id: string; before?: CanvasNode; after?: CanvasNode }[];
+  edges: { id: string; before?: CanvasEdge; after?: CanvasEdge }[];
+  groups: { id: string; before?: CanvasGroup; after?: CanvasGroup }[];
+  edgeOrder?: { before: string[]; after: string[] };
+};
+export type CanvasAgentUndo = { messageId: string; delta: CanvasGraphDelta };
+
 // A clickable question the agent asks when it cannot build a working graph on its own.
 export type CanvasAgentQuestionOption = { id: string; label: string };
 export type CanvasAgentQuestion = {
@@ -57,6 +66,8 @@ export type CanvasAgentMessageDto = {
   text: string;
   language: string;
   ops?: CanvasAgentOp[];
+  conflicts?: number;
+  undone?: boolean;
   question?: CanvasAgentQuestion;
   imageUrls?: string[];
   createdAt: string;

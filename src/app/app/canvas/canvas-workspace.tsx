@@ -367,6 +367,7 @@ function CanvasWorkspaceInner({
   });
 
   const {
+    withAgentSave, acceptGraph, readGraph,
     scheduleAutosave,
     applyPendingGroupLayout,
     pendingGroupLayoutRef,
@@ -389,6 +390,8 @@ function CanvasWorkspaceInner({
     scroDialog,
     setScroDialog,
   } = useCanvasDocument({
+    initialGraph:initialProject,
+    resetGroups,
     models,
     isZh,
     setNodes,
@@ -529,21 +532,8 @@ function CanvasWorkspaceInner({
     getCenterPosition,
   });
 
-  const { getAgentGraph, applyAgentOps, undoAgentTurn } = useCanvasAgentReplay({
-    models,
-    reactFlow,
-    setNodes,
-    setEdges,
-    scheduleAutosave,
-    nodesRef,
-    edgesRef,
-    jobOutputRef,
-    viewportRef,
-    saveTimerRef,
-    snapshotGroups,
-    updateGroups,
-    resetGroups,
-    startDirectorPlan,
+  const { sendAgentTurn, undoAgentTurn } = useCanvasAgentReplay({
+    canvasId:activeProjectId, models, withAgentSave, acceptGraph, readGraph, startDirectorPlan,
   });
 
   const handleRefreshModels = useCallback(async () => {
@@ -887,13 +877,13 @@ function CanvasWorkspaceInner({
             lockSide
             side="right"
             initialMessages={initialAgentMessages}
-            getGraph={getAgentGraph}
+            initialUndoId={initialProject.agentUndoId}
+            onSendTurn={sendAgentTurn}
             contextRefs={contextRefs}
             contextNodes={domainNodes}
             contextGroups={groupsApi.groups}
             onRemoveContext={(ref) => setContextRefs((prev) => removeContextRef(prev, ref))}
             onContextConsumed={() => setContextRefs([])}
-            onApplyOps={applyAgentOps}
             onUndo={undoAgentTurn}
             onSideChange={() => {}}
           />

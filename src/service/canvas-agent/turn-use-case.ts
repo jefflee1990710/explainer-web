@@ -1,0 +1,183 @@
+import { canvasAgentMessagesCollection } from "@/dao";
+import { getClientPromise } from "@/dao/mongo";
+import { ObjectId } from "mongodb";
+import type { CanvasAgentMessage } from "@/model/canvas";
+import {
+  isCanvasAgentLanguage,
+  type CanvasAgentLanguage,
+} from "@/model/canvas-agent";
+import { getCanvasModelCatalog } from "@/service/canvas/catalog/model-catalog";
+import { listCanvasLibraryAssets } from "@/service/canvas/use-cases/projects";
+import { fillMissingMediaMeta } from "@/service/canvas/use-cases/media-meta";
+import {
+  commitGraphEdit,
+  readOwnedCanvas,
+} from "@/service/canvas/use-cases/graph-edit";
+import { canvasGroupsForProject } from "@/service/canvas/core/groups";
+import { graphDelta } from "./reconcile";
+import {
+  appendCanvasAgentMessages,
+  listCanvasAgentMessages,
+  serializeCanvasAgentMessage,
+} from "./history";
+import {
+  filterCanvasAgentImageUrls,
+  parseCanvasAgentImageUrls,
+} from "./chat-images";
+import { CANVAS_AGENT_HISTORY_LIMIT, runCanvasAgentTurn } from "./loop";
+
+// Consume the receipt and mark its history entry in the same transaction.
+export async function undoCanvasAgentTurn(
+  userId: string,
+  canvasId: string,
+  messageId: string,
+) {
+  if (!ObjectId.isValid(canvasId) || !ObjectId.isValid(messageId))
+    return { ok: false as const };
+  const client = await getClientPromise();
+  const messages = await canvasAgentMessagesCollection();
+  return client.withSession((session) =>
+    session.withTransaction(async () => {
+      const result = await commitGraphEdit(
+        userId,
+        canvasId,
+        { undoId: messageId },
+        session,
+      );
+      if (!result?.applied) return { ok: false as const };
+      await messages.updateOne(
+        {
+          _id: new ObjectId(messageId),
+          canvasId: new ObjectId(canvasId),
+          clerkUserId: userId,
+        },
+        { $set: { undone: true } },
+        { session },
+      );
+      return {
+        ok: true as const,
+        graph: {
+          nodes: result.project.nodes,
+          edges: result.project.edges,
+          groups: result.project.groups ?? [],
+        },
+      };
+    }),
+  );
+}
+
+export type SendCanvasAgentMessageInput = {
+  canvasId: string;
+  text: string;
+  language: CanvasAgentLanguage;
+  imageUrls?: string[];
+};
+export async function sendCanvasAgentMessage(
+  userId: string,
+  input: SendCanvasAgentMessageInput,
+) {
+  const text = input.text.trim();
+  const images = parseCanvasAgentImageUrls(input.imageUrls, userId);
+  if (!images.ok) return images;
+  if (
+    (!text && !images.urls.length) ||
+    text.length > 2000 ||
+    !isCanvasAgentLanguage(input.language)
+  )
+    return { ok: false as const, error: "Invalid message" };
+  const project = await readOwnedCanvas(userId, input.canvasId);
+  if (!project) return { ok: false as const, error: "Canvas not found" };
+  const [catalog, library, history, nodes] = await Promise.all([
+    getCanvasModelCatalog(),
+    listCanvasLibraryAssets(userId),
+    listCanvasAgentMessages(userId, input.canvasId, CANVAS_AGENT_HISTORY_LIMIT),
+    fillMissingMediaMeta(userId, input.canvasId, project.nodes),
+  ]);
+  const base = {
+    nodes,
+    edges: project.edges,
+    groups: canvasGroupsForProject(nodes, project.groups),
+  };
+  const turn = await runCanvasAgentTurn({
+    ...base,
+    language: input.language,
+    message: text,
+    imageUrls: images.urls,
+    catalog,
+    history: history.map((m) => ({
+      role: m.role,
+      text: m.question
+        ? `${m.text}\n[Asked the user: ${m.question.question} Options: ${m.question.options.map((o) => o.label).join(" / ")}]`
+        : m.text,
+      imageUrls: filterCanvasAgentImageUrls(m.imageUrls, userId),
+    })),
+    assets: [
+      ...library.characters,
+      ...library.outfits,
+      ...library.products,
+      ...library.recentOutputs,
+    ],
+    characters: library.characterOptions,
+  });
+  const common = {
+    canvasId: project._id,
+    clerkUserId: userId,
+    language: input.language,
+  };
+  const now = Date.now();
+  const user: CanvasAgentMessage = {
+    ...common,
+    _id: new ObjectId(),
+    role: "user",
+    createdAt: new Date(now),
+    text,
+    ...(images.urls.length ? { imageUrls: images.urls } : {}),
+  };
+  const reply: CanvasAgentMessage = {
+    ...common,
+    _id: new ObjectId(),
+    role: "assistant",
+    createdAt: new Date(now + 1),
+    text: turn.reply,
+    ...(turn.ops.length ? { ops: turn.ops } : {}),
+    ...(turn.question ? { question: turn.question } : {}),
+  };
+  // The graph and its inverse share one CAS; never save the model's stale full snapshot.
+  const client = await getClientPromise();
+  const result = await client.withSession((session) =>
+    session.withTransaction(async () => {
+      const committed = turn.ops.length
+        ? await commitGraphEdit(
+            userId,
+            input.canvasId,
+            { delta: graphDelta(base, turn), turnId: reply._id.toHexString() },
+            session,
+          )
+        : null;
+      if (turn.ops.length && !committed) throw new Error("Canvas not found");
+      reply.conflicts = committed?.conflicts ?? 0;
+      await appendCanvasAgentMessages([user, reply], session);
+      return committed;
+    }),
+  );
+  const current =
+    result?.project ?? (await readOwnedCanvas(userId, input.canvasId));
+  if (!current) return { ok: false as const, error: "Canvas not found" };
+  return {
+    ok: true as const,
+    user: serializeCanvasAgentMessage(user),
+    reply: serializeCanvasAgentMessage(reply),
+    appliedNodeIds:
+      current.agentUndo?.messageId === reply._id.toHexString()
+        ? current.agentUndo.delta.nodes.map((change) => change.id)
+        : [],
+    ops: turn.ops,
+    conflicts: result?.conflicts ?? 0,
+    undoId: current.agentUndo?.messageId,
+    graph: {
+      nodes: current.nodes,
+      edges: current.edges,
+      groups: canvasGroupsForProject(current.nodes, current.groups),
+    },
+  };
+}

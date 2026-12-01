@@ -102,6 +102,20 @@ export const CANVAS_AGENT_TOOL_HANDLERS = {
     };
   },
 
+  save_remaining_work(g: CanvasAgentWorkingGraph, input: { remaining: string[] }): CanvasAgentToolResult {
+    g.remainingWork = [...input.remaining];
+    return { ok: true, remaining: g.remainingWork };
+  },
+
+  get_node_detail(g: CanvasAgentWorkingGraph, input: { nodeId: string }): CanvasAgentToolResult {
+    const node = g.nodes.find(n => n.id === input.nodeId);
+    if (!node) return { error: `Unknown node: ${input.nodeId}` };
+    const spec = node.data.modelId ? findCanvasModel(node.data.modelId, g.catalog) : undefined;
+    return { ...describeNode(g, node, true), position: node.position, label: node.data.label,
+      inputs: spec?.inputs, negativePrompt: node.data.negativePrompt, resolution: node.data.resolution,
+      seed: node.data.seed, edges: g.edges.filter(e => e.target === node.id || e.source === node.id) };
+  },
+
   list_models(g: CanvasAgentWorkingGraph): CanvasAgentToolResult {
     // id | name | output | ports (* required, xN max) | price
     return { models: agentModels(g).map(canvasAgentModelLine) };
@@ -275,9 +289,11 @@ export const CANVAS_AGENT_TOOL_HANDLERS = {
     if (node.data.status === "queued" || node.data.status === "running") {
       return { error: "This node is generating right now and cannot be deleted." };
     }
+    const dependents = g.edges.filter(e => e.source === node.id).map(e => e.target);
     g.nodes = g.nodes.filter((n) => n.id !== node.id);
     g.edges = g.edges.filter((e) => e.source !== node.id && e.target !== node.id);
     g.ops.push({ kind: "remove_node", nodeId: node.id });
+    markStale(g, dependents);
     return { ok: true };
   },
 
@@ -454,6 +470,16 @@ export function buildCanvasAgentTools(g: CanvasAgentWorkingGraph): ToolSet {
       description: "Read every group, node, and edge currently on the canvas. Nodes in a group carry its groupId.",
       inputSchema: empty,
       execute: async () => H.get_canvas(g),
+    }),
+    get_node_detail: tool({
+      description: 'Read full editable text, connections, input ports and runtime diagnosis for a single node.',
+      inputSchema: z.object({ nodeId: z.string() }),
+      execute: async input => H.get_node_detail(g, input),
+    }),
+    save_remaining_work: tool({
+      description: 'Record exact unfinished tasks, in the chat language, for a follow-up turn. Replace the checkpoint as work progresses.',
+      inputSchema: z.object({ remaining: z.array(z.string().trim().min(1).max(240)).max(16) }),
+      execute: async input => H.save_remaining_work(g, input),
     }),
     list_models: tool({
       description:

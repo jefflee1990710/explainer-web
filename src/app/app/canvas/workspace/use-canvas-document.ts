@@ -6,7 +6,9 @@ import { toast } from "sonner";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { addEdge, EdgeChangeset, NodeChangeset, type Connection, type Edge } from "@xyflow/react";
 import type { CanvasEdge, CanvasNodeData } from "@/model/canvas";
-import { saveCanvasProjectAction, uploadCanvasMediaAction } from "@/presentation/actions/canvas";
+import { graphDelta, reconcileGraph } from '@/service/canvas-agent/reconcile';
+import type { CanvasAgentGraph } from '@/model/canvas-agent';
+import { saveCanvasEditorAction, uploadCanvasMediaAction } from "@/presentation/actions/canvas";
 import { placeDroppedCanvasFiles } from "@/app/app/canvas/workspace/canvas-media-drop";
 import {
   adoptServerPreview,
@@ -73,6 +75,8 @@ import type { SaveStatus } from "@/app/app/canvas/canvas-topbar";
 import { directorPlanningLocks } from "@/service/canvas/directors/director-plan-lock";
 
 export type CanvasDocumentHookDeps = {
+  initialGraph: CanvasAgentGraph;
+  resetGroups: (groups: import('@/model/canvas').CanvasGroup[]) => void;
   models: readonly CanvasModelSpec[];
   isZh: boolean;
   setNodes: Dispatch<SetStateAction<FlowNode[]>>;
@@ -107,6 +111,87 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
     planLockRef, reactFlow, snapshotGroups, addGroup, splitNodeChanges, onNodesChange, onEdgesChange,
   } = deps;
 
+  const acknowledged = useRef<CanvasAgentGraph>(deps.initialGraph);
+  const queue = useRef(Promise.resolve());
+  const dirtyEpoch = useRef(0);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const readGraph = useCallback(() => {
+    const nodes = toDomainNodes(
+      withRememberedJobOutputs(nodesRef.current, jobOutputRef.current),
+    );
+    return {
+      nodes,
+      edges: toDomainEdges(edgesRef.current),
+      groups: snapshotGroups(nodes),
+    };
+  }, [nodesRef, edgesRef, jobOutputRef, snapshotGroups]);
+  const { resetGroups } = deps;
+  // Apply the remote difference to today's graph, not the snapshot taken before await.
+  const acceptGraph = useCallback(
+    (sent: CanvasAgentGraph, remote: CanvasAgentGraph) => {
+      if (!mounted.current) return null;
+      const live = readGraph();
+      const { graph, conflicts } = reconcileGraph(
+        remote,
+        graphDelta(sent, live),
+        { preferIncoming: true },
+      );
+      const diff = graphDelta(live, graph);
+      if (diff.nodes.length) {
+        // Refresh the synchronous job cache before another save reads it.
+        for (const { id, before, after } of diff.nodes) {
+          if (
+            !after ||
+            before?.data.lastJobId !== after.data.lastJobId ||
+            before?.data.outputUrl !== after.data.outputUrl ||
+            before?.data.status !== after.data.status
+          )
+            jobOutputRef.current.delete(id);
+        }
+        const existing = new Map(nodesRef.current.map((n) => [n.id, n]));
+        const next = toFlowNodes(graph.nodes).map((n) => ({
+          ...existing.get(n.id),
+          ...n,
+        }));
+        const visible = new Set(live.nodes.map((n) => n.id));
+        next.push(...nodesRef.current.filter((n) => !visible.has(n.id)));
+        nodesRef.current = next;
+        setNodes(next);
+      }
+      if (diff.edges.length || diff.edgeOrder) {
+        const next = toFlowEdges(graph.edges, graph.nodes, models);
+        edgesRef.current = next;
+        setEdges(next);
+      }
+      if (diff.groups.length) resetGroups(graph.groups);
+      acknowledged.current = remote;
+      return conflicts;
+    },
+    [
+      readGraph,
+      nodesRef,
+      edgesRef,
+      setNodes,
+      setEdges,
+      models,
+      resetGroups,
+      jobOutputRef,
+    ],
+  );
+  const serialize = useCallback(<T>(task: () => Promise<T>) => {
+    const result = queue.current.then(task);
+    queue.current = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  }, []);
   const flushSaveNow = useCallback(async () => {
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
@@ -114,22 +199,28 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
     }
     setSaveStatus("saving");
     try {
-      const currentNodes = toDomainNodes(
-        withRememberedJobOutputs(nodesRef.current, jobOutputRef.current),
+      const sent = readGraph();
+      const epoch = dirtyEpoch.current;
+      const res = await saveCanvasEditorAction(
+        activeProjectIdRef.current,
+        acknowledged.current,
+        sent,
+        viewportRef.current,
       );
-      const currentEdges = toDomainEdges(edgesRef.current);
-      const res = await saveCanvasProjectAction(activeProjectIdRef.current, {
-        nodes: currentNodes,
-        edges: currentEdges,
-        groups: snapshotGroups(currentNodes),
-        viewport: viewportRef.current,
-      });
-      if (!res.ok) {
-        setSaveStatus("error");
-        return;
-      }
-      const savedById = new Map(res.project.nodes.map((node) => [node.id, node]));
-      const adopted = nodesRef.current.map((node) => adoptServerPreview(node, savedById.get(node.id)));
+      if (!res.ok || !mounted.current) throw new Error("Canvas not saved");
+      acceptGraph(sent, res.project);
+      if (res.conflicts)
+        toast.info(
+          isZh
+            ? "其他編輯已變更部分欄位；保留了已儲存的版本。"
+            : "Some fields changed concurrently; the saved version was kept.",
+        );
+      const savedById = new Map(
+        res.project.nodes.map((node) => [node.id, node]),
+      );
+      const adopted = nodesRef.current.map((node) =>
+        adoptServerPreview(node, savedById.get(node.id)),
+      );
       if (adopted.some((node, index) => node !== nodesRef.current[index])) {
         nodesRef.current = adopted;
         for (const node of adopted) {
@@ -139,14 +230,18 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
           jobOutputRef.current.set(node.id, {
             status: saved.data.status ?? node.data.status ?? "completed",
             lastJobId: saved.data.lastJobId,
-            ...(saved.data.lastCostUsd !== undefined ? { lastCostUsd: saved.data.lastCostUsd } : {}),
+            ...(saved.data.lastCostUsd !== undefined
+              ? { lastCostUsd: saved.data.lastCostUsd }
+              : {}),
             outputUrl: saved.data.outputUrl,
-            ...(saved.data.outputKind ? { outputKind: saved.data.outputKind } : {}),
+            ...(saved.data.outputKind
+              ? { outputKind: saved.data.outputKind }
+              : {}),
           });
         }
         setNodes(adopted);
       }
-      setSaveStatus("saved");
+      setSaveStatus(epoch === dirtyEpoch.current ? "saved" : "dirty");
       setProjects((prev) =>
         prev.map((p) =>
           p.id === res.project.id
@@ -160,18 +255,48 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
             : p,
         ),
       );
-    } catch {
+      return res.project;
+    } catch (error) {
       setSaveStatus("error");
+      throw error;
     }
-  }, [setNodes, snapshotGroups]);
+  }, [
+    setNodes,
+    readGraph,
+    acceptGraph,
+    isZh,
+    activeProjectIdRef,
+    jobOutputRef,
+    nodesRef,
+    saveTimerRef,
+    setProjects,
+    setSaveStatus,
+    viewportRef,
+  ]);
 
+  // Assistant commits and autosaves share this queue. Typing stays live while the model thinks.
+  const withAgentSave = useCallback(
+    <T>(task: (base: CanvasAgentGraph) => Promise<T>) =>
+      serialize(async () => {
+        const saved = await flushSaveNow();
+        try {
+          return await task(saved);
+        } finally {
+          // A reload immediately after the reply must also include edits typed during the turn.
+          if (mounted.current && saveTimerRef.current)
+            await flushSaveNow().catch(() => undefined);
+        }
+      }),
+    [flushSaveNow, serialize, saveTimerRef],
+  );
   const scheduleAutosave = useCallback(() => {
+    dirtyEpoch.current++;
     setSaveStatus("dirty");
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     saveTimerRef.current = setTimeout(() => {
-      void flushSaveNow();
+      void serialize(flushSaveNow).catch(() => undefined);
     }, AUTOSAVE_DEBOUNCE_MS);
-  }, [flushSaveNow]);
+  }, [flushSaveNow, serialize, saveTimerRef, setSaveStatus]);
   useEffect(() => {
     autosaveRef.current = scheduleAutosave;
   }, [scheduleAutosave]);
@@ -194,7 +319,7 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
 
   // Warn before closing/reloading while local edits have not finished saving.
   useEffect(() => {
-    if (saveStatus !== "dirty" && saveStatus !== "saving") return;
+    if (saveStatus !== "dirty" && saveStatus !== "saving" && saveStatus !== "error") return;
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
     };
@@ -848,6 +973,7 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
 
 
   return {
+    withAgentSave, acceptGraph, readGraph,
     scheduleAutosave,
     applyPendingGroupLayout,
     pendingGroupLayoutRef,

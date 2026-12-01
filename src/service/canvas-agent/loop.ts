@@ -124,7 +124,7 @@ export async function runCanvasAgentTurn(input: {
       tools: buildCanvasAgentTools(graph),
       maxSteps: CANVAS_AGENT_REPAIR_STEPS,
     });
-    hitStepLimit = repair.endedOnToolCalls;
+    hitStepLimit ||= repair.endedOnToolCalls;
     if (graph.question) {
       reply = repair.text;
       needsSummary = false;
@@ -154,6 +154,11 @@ export async function runCanvasAgentTurn(input: {
     reply = summary.text;
   }
 
+  // The persisted assistant message is the checkpoint; no extra model call or hidden state on resume.
+  if (graph.remainingWork?.length) {
+    const cue = { en: 'Remaining (reply “continue”):', 'zh-Hant': '剩餘工作（回覆「繼續」）：', 'zh-Hans': '剩余工作（回复「继续」）：', yue: '仲有以下工作（覆「繼續」）：', ja: '残りの作業（「続けて」と返信）：', ko: '남은 작업 (“계속”이라고 답하세요):' }[input.language];
+    reply = `${reply}\n\n${cue}\n${graph.remainingWork.map(item => `- ${item}`).join('\n')}`.trim();
+  }
   return {
     reply,
     ops: graph.ops,

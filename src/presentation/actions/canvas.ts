@@ -171,6 +171,18 @@ export async function moveCanvasToFolderAction(
   return { ok: await moveCanvasToFolder(user.clerkUserId, canvasId, folderId) };
 }
 
+// Three-way save: stale tabs send intent relative to their acknowledged graph.
+export async function saveCanvasEditorAction(canvasId:string, before: import('@/model/canvas-agent').CanvasAgentGraph, after:import('@/model/canvas-agent').CanvasAgentGraph, viewport:import('@/model/canvas').CanvasViewport){
+  const user=await requireAppUser();
+  const {commitGraphEdit,editorGraphSchema}=await import('@/service/canvas/use-cases/graph-edit');
+  const {graphDelta}=await import('@/service/canvas-agent/reconcile');
+  const result=await commitGraphEdit(user.clerkUserId,canvasId,{delta:graphDelta(editorGraphSchema.parse(before),editorGraphSchema.parse(after)),viewport});
+  if(!result)return {ok:false as const};
+  const {healFinishedCanvasRuns}=await import('@/service/canvas/use-cases/projects');
+  const nodes=await healFinishedCanvasRuns(user.clerkUserId,result.project._id,result.project.nodes);
+  return {ok:true as const,project:serializeCanvasProject({...result.project,nodes}),conflicts:result.conflicts};
+}
+
 // Saves graph nodes, edges, viewport, title, or thumbnail for an owned Canvas project.
 export async function saveCanvasProjectAction(
   canvasId: string,

@@ -17,7 +17,7 @@ const globalForMongo = globalThis as typeof globalThis & {
   _mongoClientPromise?: Promise<MongoClient>;
 };
 
-function getClientPromise() {
+export function getClientPromise() {
   if (!globalForMongo._mongoClientPromise) {
     const client = new MongoClient(getMongoUri());
     globalForMongo._mongoClientPromise = client.connect();

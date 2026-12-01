@@ -9,21 +9,12 @@ import { readSequence, sequenceIssues, syncSequenceWithEdges } from "@/service/c
 import { complementRanges, mergeRanges, parseKeepRanges } from "@/service/canvas/core/edit-ranges";
 import { findCanvasModel } from "@/service/canvas/catalog/model-catalog";
 import type { CanvasAgentWorkingGraph } from "@/service/canvas-agent/working-graph";
+import { affectedModelNodes } from './affected-nodes';
 
 export type CanvasAgentEditIssue = { nodeId: string; modelName: string; field: string; message: string };
 
 // Edits that only change sound fail on a source with no audio track.
 const NEEDS_SOUND = new Set(["ffmpeg:volume", "ffmpeg:audio-fade", "ffmpeg:extract-audio", "scro:auto-captions"]);
-
-// Nodes this turn added or updated, still on the canvas.
-function touchedNodes(g: CanvasAgentWorkingGraph): CanvasNode[] {
-  const ids = new Set(
-    g.ops.flatMap((op) =>
-      op.kind === "add_node" ? [op.node.id] : op.kind === "update_node" ? [op.nodeId] : op.kind === "add_edge" ? [op.edge.target] : [],
-    ),
-  );
-  return g.nodes.filter((n) => ids.has(n.id) && n.type === "model");
-}
 
 function num(node: CanvasNode, key: string): number | undefined {
   const raw = node.data.toolParams?.[key];
@@ -34,7 +25,7 @@ const sec = (value: number) => `${Math.round(value * 100) / 100}s`;
 
 export function findCanvasAgentEditIssues(g: CanvasAgentWorkingGraph): CanvasAgentEditIssue[] {
   const issues: CanvasAgentEditIssue[] = [];
-  for (const node of touchedNodes(g)) {
+  for (const node of affectedModelNodes(g)) {
     const modelId = node.data.modelId ?? "";
     const spec = findCanvasModel(modelId, g.catalog);
     if (!spec) continue;

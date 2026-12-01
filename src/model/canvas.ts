@@ -175,6 +175,7 @@ export type CanvasProject = {
   edges: CanvasEdge[];
   // Missing on canvases saved before groups existed; those get groups inferred once on load.
   groups?: CanvasGroup[];
+  agentUndo?: import('./canvas-agent').CanvasAgentUndo;
   activeFlowRun?: CanvasFlowRunState;
   createdAt: Date;
   updatedAt: Date;
@@ -220,6 +221,8 @@ export type CanvasAgentMessage = {
   language: string;
   // Graph edits made during this assistant turn (shown as chips with Undo).
   ops?: CanvasAgentOp[];
+  conflicts?: number;
+  undone?: boolean;
   // Multiple-choice question the assistant is waiting on (answered by the next user message).
   question?: CanvasAgentQuestion;
   // Public image URLs the user attached on this turn.

@@ -263,10 +263,7 @@ export async function saveCanvasProject(
       nodes: mergedNodes,
       updatedAt: new Date(),
     };
-    const isLastAttempt = attempt === maxAttempts - 1;
-    const filter = isLastAttempt
-      ? { _id: canvasObjectId, clerkUserId }
-      : { _id: canvasObjectId, clerkUserId, updatedAt: existing.updatedAt };
+    const filter = { _id: canvasObjectId, clerkUserId, updatedAt: existing.updatedAt, nodes: existing.nodes };
 
     saved = await projects.findOneAndUpdate(
       filter,
