@@ -29,7 +29,7 @@ export type OpenRouterAccountVideoModel = {
   videoIn: boolean;
 };
 
-const ACCOUNT_IMAGE_SNAPSHOT: readonly OpenRouterAccountImageModel[] = [
+export const ACCOUNT_IMAGE_SNAPSHOT: readonly OpenRouterAccountImageModel[] = [
   {
     "id": "microsoft/mai-image-2.7-flash",
     "name": "Microsoft AI: MAI-Image-2.7 Flash",
@@ -1182,7 +1182,7 @@ export const OPENROUTER_ACCOUNT_IMAGE_MODELS: readonly OpenRouterAccountImageMod
   return { ...model, refMax: 8, aspects: [...SEED_IMAGE_ASPECTS], resolutions: ["1K", "2K"] };
 });
 
-const ACCOUNT_VIDEO_SNAPSHOT: readonly OpenRouterAccountVideoModel[] = [
+export const ACCOUNT_VIDEO_SNAPSHOT: readonly OpenRouterAccountVideoModel[] = [
   {
     "id": "heygen/heygen-avatar-6-turbo",
     "name": "HeyGen: Avatar 6 Turbo",
@@ -2180,16 +2180,17 @@ export function isAvailableSeedImageModel(id: string): boolean {
 
 const RESOLUTION_PREFERENCE = ["720p", "1080p", "2K", "768p", "480p", "4K", "360p"];
 
-function videoModel(model: string): OpenRouterAccountVideoModel | undefined {
-  return OPENROUTER_ACCOUNT_VIDEO_MODELS.find((row) => row.id === model);
+function videoModel(model: string, provider: "argolink" | "openrouter" = "argolink"): OpenRouterAccountVideoModel | undefined {
+  return (provider === "openrouter" ? ACCOUNT_VIDEO_SNAPSHOT : OPENROUTER_ACCOUNT_VIDEO_MODELS).find((row) => row.id === model);
 }
 
 // Picks a resolution the model lists. Returns undefined when the model is not in the snapshot.
 export function openRouterAccountVideoResolution(
   model: string,
   configured: string,
+  provider: "argolink" | "openrouter" = "argolink",
 ): string | undefined {
-  const row = videoModel(model);
+  const row = videoModel(model, provider);
   if (!row || row.resolutions.length === 0) return undefined;
   const matched = row.resolutions.find(value => value.toLowerCase() === configured.toLowerCase());
   if (matched) return matched;
@@ -2203,8 +2204,9 @@ export function openRouterAccountVideoResolution(
 export function openRouterAccountVideoDuration(
   model: string,
   seconds: number,
+  provider: "argolink" | "openrouter" = "argolink",
 ): number | undefined {
-  const allowed = videoModel(model)?.durations.filter((value) => value > 0) ?? [];
+  const allowed = videoModel(model, provider)?.durations.filter((value) => value > 0) ?? [];
   if (allowed.length === 0) return undefined;
   const rounded = Math.round(seconds);
   if (allowed.includes(rounded)) return rounded;
@@ -2219,8 +2221,9 @@ const CANVAS_ASPECTS: readonly AspectRatio[] = ["16:9", "9:16", "1:1"];
 export function openRouterAccountVideoAspect(
   model: string,
   ratio: string,
+  provider: "argolink" | "openrouter" = "argolink",
 ): string | undefined {
-  const aspects = videoModel(model)?.aspects ?? [];
+  const aspects = videoModel(model, provider)?.aspects ?? [];
   if (aspects.length === 0) return undefined;
   if (aspects.includes(ratio)) return ratio;
   return CANVAS_ASPECTS.find((value) => aspects.includes(value));

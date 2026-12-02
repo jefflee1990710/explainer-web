@@ -10,6 +10,14 @@ export function isArgolinkMediaStatusUrl(url?: string): boolean {
   return Boolean(url && /^https:\/\/argolink\.io\/v1\/videos\/[^/?]+$/.test(url));
 }
 
+// Preserve HTTP evidence; callers must not infer safe retry from an error message alone.
+export class ArgolinkMediaHttpError extends Error {
+  constructor(readonly status: number, readonly payload: unknown, readonly operation: "submit" | "poll") {
+    super(providerErrorMessage(payload) || `ArgoLink 請求失敗（${status}）`);
+    this.name = "ArgolinkMediaHttpError";
+  }
+}
+
 async function request(url: string, body: Record<string, unknown> | undefined, fetchFn: typeof fetch) {
   const key = argolinkApiKey();
   if (!key) throw new Error("尚未設定 ARGOLINK_API_KEY");
@@ -19,8 +27,12 @@ async function request(url: string, body: Record<string, unknown> | undefined, f
     ...(body ? { body: JSON.stringify(body) } : {}),
     signal: AbortSignal.timeout(body && url.includes("/images/") ? 600_000 : 120_000),
   });
-  const payload = await response.json() as Record<string, unknown>;
-  if (!response.ok) throw new Error(providerErrorMessage(payload) || `ArgoLink 請求失敗（${response.status}）`);
+  // Keep plain-text gateway errors too; a malformed success remains ambiguous, never retryable.
+  const text = await response.text();
+  let payload: Record<string, unknown>;
+  try { payload = JSON.parse(text) as Record<string, unknown>; }
+  catch { payload = { error: text }; }
+  if (!response.ok) throw new ArgolinkMediaHttpError(response.status, payload, body ? "submit" : "poll");
   return payload;
 }
 

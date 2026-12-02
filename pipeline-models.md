@@ -2,6 +2,8 @@
 
 最後更新日期：2026-12-02
 
+> **2026-12-02 安全備援更新**：Seedream／Seedance 仍優先 ArgoLink，但僅兩邊實際目錄交集的同一模型可備援 OpenRouter：Seedream 5.0 Pro／5.0 Flash／5.5，Seedance 2.0／2.0 Fast／2.0 Mini／2.5／2.5 Flash。別名會正規化回相同 OpenRouter 模型 ID；不以 Seed 前綴推定支援，不換模型。MAGI-2 只列於 ArgoLink，其他非 Seed 模型未找到雙邊媒體路由，不新增備援。須有 `OPENROUTER_API_KEY`，且僅提交前的 HTTP 429 或明確 service-unavailable 的 502／503／504 可轉送一次；驗證、審核、認證／計費錯誤、網路錯誤、逾時、成功但缺失結果、已有任務／媒體受理證據均不重送。圖片同步備援亦不重試模糊失敗。ArgoLink typed HTTP error 保留 status、payload、submit/poll 階段。備援由原始輸入重新建立 OpenRouter payload，使用其原始目錄能力（不是 ArgoLink 的 adaptive 首幀強制轉換），保留可支援的參考素材、時長、解析度及 callback；OpenRouter 解析度不支援時沿既有目錄規則選可用值。任務受理後不跨供應商備援，輪詢依已儲存的實際供應商 status URL，輪詢暫時故障不會新增付費任務。用戶價格不變；ArgoLink 成本見下，備援成本依 OpenRouter 相同模型目錄價格。
+>
 > **2026-12-02 Seed 路由更新**：所有 Seedream 圖片及 Seedance 影片改走 ArgoLink（`ARGOLINK_API_KEY`）。既有 `bytedance-seed/seedream-*`／`bytedance/seedance-*` 模型 ID 保留以相容已儲存畫布；提交時轉成 ArgoLink ID（如 `seedream-5.0-pro`、`seedance-2.0-fast`）。Seedream 5.0 Pro 使用 `/v1/images/generations`，有參考圖則用 `/v1/images/edits`，最多 8 張參考圖，1K／2K 供應商價均 `$0.03/張`；目前用戶價格維持既有設定。Seedance 使用 `/v1/videos/generations`，保留首尾幀與圖片／影片／音訊參考，並經 `/v1/videos/{request_id}` 輪詢；不把 OpenRouter webhook 送到 ArgoLink，也不再因 Seedance 審核拒絕而自動切換其他模型。既有已提交 OpenRouter 任務仍依原 status URL 查詢。其他模型路由與價格維持不變。
 
 > **Canvas 媒體輸入規格**：HeyGen Video 支援純文字及選用的圖片、音訊、影片參考。Google Nano Banana 2 Lite 使用 1K。Google Omni 單圖最長 15 秒，首尾雙幀最長 10 秒。

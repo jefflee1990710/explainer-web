@@ -1,4 +1,5 @@
 import { argolinkSeedModel, argolinkSeedVideoBody, submitArgolinkSeedImage, submitArgolinkSeedVideo, isArgolinkMediaStatusUrl, fetchArgolinkSeedStatus } from "@/service/argolink/seed-media";
+import { canFallbackFromArgolink, sharedSeedOpenRouterModel } from "./seed-fallback";
 import type { GenerationStatus } from "@/model/generation-job";
 import type { AspectRatio, VoLanguage } from "@/model/project";
 import type { GenerationSubmitResult } from "@/service/alicloud/generate";
@@ -7,6 +8,7 @@ import { providerErrorMessage } from "@/service/generation/provider-error";
 import { talkingHeadLanguageName } from "@/service/minimax/talking-head-reference";
 import {
   OPENROUTER_ACCOUNT_IMAGE_MODELS,
+  ACCOUNT_IMAGE_SNAPSHOT,
   openRouterAccountVideoAspect,
   openRouterAccountVideoDuration,
   openRouterAccountVideoResolution,
@@ -135,9 +137,9 @@ export function openRouterImageBody(input: {
   quality?: "low" | "medium" | "high";
   resolution?: "1k" | "2k" | "4k";
   referenceImageUrls?: Array<string | undefined>;
-}) {
+}, provider: "argolink" | "openrouter" = "argolink") {
   const refs = (input.referenceImageUrls || []).filter((url): url is string => Boolean(url));
-  const account = OPENROUTER_ACCOUNT_IMAGE_MODELS.find((row) => row.id === input.model);
+  const account = (provider === "openrouter" ? ACCOUNT_IMAGE_SNAPSHOT : OPENROUTER_ACCOUNT_IMAGE_MODELS).find((row) => row.id === input.model);
   const isOpenAiImage = /^openai\//i.test(input.model);
   // Seedream 5.0 Lite only accepts 2K / 4K; Seedream 5.0 Pro accepts 1K / 2K;
   // Nano Banana 2.1 accepts 1K / 2K / 4K.
@@ -202,10 +204,19 @@ export async function submitOpenRouterImage(
   },
   options?: FetchOptions,
 ): Promise<GenerationSubmitResult> {
-  if (argolinkSeedModel(input.model)) return submitArgolinkSeedImage(input, options?.fetch);
+  let seedFallback = false;
+  if (argolinkSeedModel(input.model)) {
+    try { return await submitArgolinkSeedImage(input, options?.fetch); }
+    catch (error) {
+      const model = sharedSeedOpenRouterModel(input.model, "image");
+      if (!model || !hasOpenRouterKey() || !canFallbackFromArgolink(error)) throw error;
+      input = { ...input, model };
+      seedFallback = true;
+    }
+  }
   const key = assertOpenRouterKey();
   const fetchFn = options?.fetch ?? fetch;
-  const payload = JSON.stringify(openRouterImageBody(input));
+  const payload = JSON.stringify(openRouterImageBody(input, seedFallback ? "openrouter" : "argolink"));
   let response: Response | undefined;
   try {
     response = await fetchFn(OPENROUTER_IMAGES_URL, {
@@ -218,7 +229,7 @@ export async function submitOpenRouterImage(
       signal: AbortSignal.timeout(180_000),
     });
   } catch (error) {
-    if (options?.fetch) throw error;
+    if (seedFallback || options?.fetch) throw error;
     const fallbackBody = JSON.stringify(
       openRouterImageBody({
         ...input,
@@ -535,8 +546,9 @@ export function openRouterClipVideoBody(input: {
   endImageUrl?: string;
   // Public HTTPS receiver. Omitted for localhost; the refresh cron still polls.
   callbackUrl?: string;
-}) {
+}, provider: "argolink" | "openrouter" = "argolink") {
   const model = input.model || OPENROUTER_WAN_3_VIDEO_MODEL;
+  const catalogModel = sharedSeedOpenRouterModel(model, "video") ?? model;
   const configured = clipVideoResolution();
   // OpenRouter's minimax/hailuo-3 endpoint only accepts "2K" in supported_resolutions;
   // Wan 3.0 uses "480p" ($0.05/s).
@@ -551,9 +563,11 @@ export function openRouterClipVideoBody(input: {
     prompt: capOpenRouterVideoPrompt(input.prompt),
     aspect_ratio: input.aspectRatio,
     duration: argolinkSeedModel(model)
-      ? openRouterAccountVideoDuration(model, input.durationSeconds) ?? input.durationSeconds
+      ? openRouterAccountVideoDuration(catalogModel, input.durationSeconds, provider) ?? input.durationSeconds
       : clampVideoDurationSeconds(input.durationSeconds),
-    resolution,
+    resolution: provider === "openrouter"
+      ? openRouterAccountVideoResolution(catalogModel, resolution, provider) ?? resolution
+      : resolution,
     generate_audio: true,
     ...(input.callbackUrl ? { callback_url: input.callbackUrl } : {}),
     frame_images: [
@@ -573,7 +587,7 @@ export function openRouterClipVideoBody(input: {
         : []),
     ],
   };
-  return argolinkSeedModel(model)
+  return provider === "argolink" && argolinkSeedModel(model)
     ? { ...argolinkSeedVideoBody(body), model } as unknown as typeof body
     : body;
 }
@@ -659,8 +673,15 @@ export async function submitOpenRouterClipVideo(
   },
   options?: FetchOptions & { callbackUrl?: string | null },
 ): Promise<GenerationSubmitResult> {
+  let seedFallback = false;
   if (input.model && argolinkSeedModel(input.model)) {
-    return submitArgolinkSeedVideo(openRouterClipVideoBody(input) as unknown as Record<string, unknown>, options?.fetch);
+    try { return await submitArgolinkSeedVideo(openRouterClipVideoBody(input) as unknown as Record<string, unknown>, options?.fetch); }
+    catch (error) {
+      const model = sharedSeedOpenRouterModel(input.model, "video");
+      if (!model || !hasOpenRouterKey() || !canFallbackFromArgolink(error)) throw error;
+      input = { ...input, model };
+      seedFallback = true;
+    }
   }
   const key = assertOpenRouterKey();
   const fetchFn = options?.fetch ?? fetch;
@@ -687,7 +708,7 @@ export async function submitOpenRouterClipVideo(
           audioUrl: input.audioUrl,
           callbackUrl,
         })
-      : openRouterClipVideoBody({ ...input, callbackUrl });
+      : openRouterClipVideoBody({ ...input, callbackUrl }, seedFallback ? "openrouter" : "argolink");
   let response = await fetchFn(OPENROUTER_VIDEOS_URL, {
     method: "POST",
     headers: {
@@ -701,6 +722,7 @@ export async function submitOpenRouterClipVideo(
   let fallbackUsed: string | undefined;
   if (
     !response.ok &&
+    !seedFallback &&
     !useHeyGenAudio &&
     /^bytedance\/seedance/i.test(reqBody.model) &&
     isSeedanceRealPersonRejection(openRouterError(body))
@@ -731,7 +753,7 @@ export async function submitOpenRouterClipVideo(
   return resultFromVideoJob(
     body,
     undefined,
-    fallbackUsed,
+    fallbackUsed ?? (seedFallback ? input.model : undefined),
   );
 }
 
@@ -771,8 +793,10 @@ export type OpenRouterCanvasVideoInput = {
 // and HeyGen Avatar IV audio-driven video without altering Storyboard/Talking Head adapters.
 export function openRouterCanvasVideoBody(
   input: OpenRouterCanvasVideoInput,
+  provider: "argolink" | "openrouter" = "argolink",
 ): OpenRouterClipVideoRequestBody {
   const model = input.model;
+  const catalogModel = sharedSeedOpenRouterModel(model, "video") ?? model;
   const isHeyGenAudioModel =
     isOpenRouterHeyGenAvatarModel(model) ||
     /heygen\/.*avatar/i.test(model);
@@ -804,10 +828,10 @@ export function openRouterCanvasVideoBody(
         ? "480p"
         : configured;
   const resolution =
-    openRouterAccountVideoResolution(model, preferredResolution) ?? preferredResolution;
+    openRouterAccountVideoResolution(catalogModel, preferredResolution, provider) ?? preferredResolution;
   const requestedDuration = input.durationSeconds ?? 5;
   const duration =
-    openRouterAccountVideoDuration(model, requestedDuration) ??
+    openRouterAccountVideoDuration(catalogModel, requestedDuration, provider) ??
     clampVideoDurationSeconds(requestedDuration);
 
   const frameImages: OpenRouterVideoFrameImage[] = [];
@@ -848,7 +872,7 @@ export function openRouterCanvasVideoBody(
   const body: OpenRouterClipVideoRequestBody = {
     model,
     prompt: capOpenRouterVideoPrompt((input.prompt || "").trim()),
-    aspect_ratio: openRouterAccountVideoAspect(model, input.aspectRatio) ?? input.aspectRatio,
+    aspect_ratio: openRouterAccountVideoAspect(catalogModel, input.aspectRatio, provider) ?? input.aspectRatio,
     duration,
     resolution,
     // Models whose snapshot sets generate_audio to false reject the flag.
@@ -862,7 +886,7 @@ export function openRouterCanvasVideoBody(
     ...(refs.length > 0 ? { input_references: refs } : {}),
   };
   // Validate Seed input modes before dispatch and expose the provider's adaptive frame ratio.
-  return argolinkSeedModel(model)
+  return provider === "argolink" && argolinkSeedModel(model)
     ? argolinkSeedVideoBody(body as unknown as Record<string, unknown>) as unknown as OpenRouterClipVideoRequestBody
     : body;
 }
@@ -872,8 +896,15 @@ export async function submitOpenRouterCanvasVideo(
   input: OpenRouterCanvasVideoInput,
   options?: FetchOptions & { callbackUrl?: string | null },
 ): Promise<GenerationSubmitResult> {
+  let seedFallback = false;
   if (argolinkSeedModel(input.model)) {
-    return submitArgolinkSeedVideo(openRouterCanvasVideoBody(input) as unknown as Record<string, unknown>, options?.fetch);
+    try { return await submitArgolinkSeedVideo(openRouterCanvasVideoBody(input) as unknown as Record<string, unknown>, options?.fetch); }
+    catch (error) {
+      const model = sharedSeedOpenRouterModel(input.model, "video");
+      if (!model || !hasOpenRouterKey() || !canFallbackFromArgolink(error)) throw error;
+      input = { ...input, model };
+      seedFallback = true;
+    }
   }
   const key = assertOpenRouterKey();
   const fetchFn = options?.fetch ?? fetch;
@@ -881,7 +912,7 @@ export async function submitOpenRouterCanvasVideo(
     options && "callbackUrl" in options
       ? options.callbackUrl || undefined
       : input.callbackUrl;
-  const reqBody = openRouterCanvasVideoBody({ ...input, callbackUrl });
+  const reqBody = openRouterCanvasVideoBody({ ...input, callbackUrl }, seedFallback ? "openrouter" : "argolink");
 
   const response = await fetchFn(OPENROUTER_VIDEOS_URL, {
     method: "POST",
