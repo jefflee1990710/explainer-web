@@ -139,6 +139,50 @@ test("legacy OpenRouter entry points route Seed requests without an OpenRouter k
   }
 });
 
+test("Seedance 2.5 canvas HTTP requests preserve adaptive first-frame mode", async () => {
+  const { submitOpenRouterCanvasVideo } = await import("@/service/openrouter/generate");
+  const previous = process.env.ARGOLINK_API_KEY;
+  process.env.ARGOLINK_API_KEY = "test-argo";
+  try {
+    for (const model of ["bytedance/seedance-2.5", "bytedance/seedance-2.5-flash"]) {
+      for (const endImageUrl of [undefined, "https://example.com/end.jpg"]) {
+        // Assert the serialized HTTP body, not just the intermediate UI/body builder.
+        const result = await submitOpenRouterCanvasVideo({
+          model, prompt: "walk", aspectRatio: "16:9", durationSeconds: 5,
+          resolution: "720p", startImageUrl: "https://example.com/start.jpg", endImageUrl,
+        }, { fetch: async (url, init) => {
+          assert.equal(url, "https://argolink.io/v1/videos/generations");
+          assert.equal(init?.method, "POST");
+          const body = JSON.parse(String(init?.body));
+          assert.equal(body.model, model.replace("bytedance/", ""));
+          assert.equal(body.aspect_ratio, "adaptive");
+          for (const field of ["ratio", "size", "callback_url"]) assert.equal(field in body, false);
+          assert.deepEqual(body.frame_images, [
+            { type: "image_url", image_url: { url: "https://example.com/start.jpg" }, frame_type: "first_frame" },
+            ...(endImageUrl ? [{ type: "image_url", image_url: { url: endImageUrl }, frame_type: "last_frame" }] : []),
+          ]);
+          return Response.json({ request_id: "adaptive-canvas-job" });
+        } });
+        assert.equal(result.status_url, "https://argolink.io/v1/videos/adaptive-canvas-job");
+      }
+    }
+    // Legacy aliases must not reintroduce a fixed ratio at JSON serialization.
+    await submitArgolinkSeedVideo({
+      model: "seedance-2.5-flash", aspect_ratio: "16:9", ratio: "4:3", size: "1280x720",
+      image_url: "https://example.com/start.jpg",
+    }, async (_url, init) => {
+      const body = JSON.parse(String(init?.body));
+      assert.equal(body.aspect_ratio, "adaptive");
+      assert.equal("ratio" in body, false);
+      assert.equal("size" in body, false);
+      return Response.json({ request_id: "adaptive-alias-job" });
+    });
+  } finally {
+    if (previous === undefined) delete process.env.ARGOLINK_API_KEY;
+    else process.env.ARGOLINK_API_KEY = previous;
+  }
+});
+
 test("Seedance submission preserves frames and polls ArgoLink", async () => {
   const previous = process.env.ARGOLINK_API_KEY;
   process.env.ARGOLINK_API_KEY = "test-argo";
