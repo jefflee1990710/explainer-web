@@ -8,6 +8,9 @@ import {
 import { createWorkingGraph } from "@/service/canvas-agent/working-graph";
 import { CANVAS_AGENT_LANGUAGES } from "@/model/canvas-agent";
 
+import { decodeScdl } from "@/service/canvas/core/scdl/codec";
+import { validateScdlGraph } from "@/service/canvas/core/scdl/validate";
+
 function graph() {
   return createWorkingGraph({
     nodes: [{ id: "prompt-abc", type: "prompt", position: { x: 0, y: 0 }, data: { text: "fox" } }],
@@ -18,6 +21,16 @@ function graph() {
 }
 
 describe("canvas agent prompt", () => {
+  it("loads the SCDL skill with a semantically valid XML example", () => {
+    const prompt = buildCanvasAgentSystemPrompt({ language: "en", graph: graph() });
+    assert.match(prompt, /# SCDL authoring/);
+    const xml = /```xml\n([\s\S]*?)\n```/.exec(prompt)?.[1];
+    assert.ok(xml);
+    const candidate = decodeScdl(xml);
+    validateScdlGraph(candidate, STATIC_CANVAS_MODELS);
+    assert.equal(candidate.nodes[0].data.text, "Sunrise over Victoria Harbour");
+  });
+
   it("gives every language its own reply rule", () => {
     const rules = CANVAS_AGENT_LANGUAGES.map(canvasAgentLanguageRule);
     assert.equal(new Set(rules).size, rules.length);

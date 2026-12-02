@@ -6,6 +6,13 @@ import { CANVAS_AGENT_TOOL_HANDLERS } from "@/service/canvas-agent/tools";
 import { canvasAgentEditNodeLines } from "@/service/canvas-agent/edit-catalog";
 import type { CanvasAgentLanguage } from "@/model/canvas-agent";
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+// Share the project skill with the server-side assistant; read it once per process.
+const scdlSkill = readFileSync(join(process.cwd(), ".cursor/skills/scdl-authoring/SKILL.md"), "utf8")
+  .replace(/^---[\s\S]*?\n---\s*/, "");
+
 // UI locale does not change the model's language, so the reply language is spelled out here.
 export function canvasAgentLanguageRule(language: CanvasAgentLanguage): string {
   switch (language) {
@@ -96,6 +103,8 @@ ${canvasAgentEditNodeLines(graph.catalog).join("\n")}
 - A model with no connected prompt node uses its inline prompt field.
 - Prefer 9:16 for short-form video unless the user asks otherwise.
 
+${scdlSkill}
+
 # Models you may use
 One line each: id | name | output | ports (* = required, xN = max connections) | price per run ($X/Ns = X USD for an N-second video)
 ${modelLines.join("\n")}
@@ -104,6 +113,7 @@ ${modelLines.join("\n")}
 ${JSON.stringify(canvas)}
 
 # Answer format
+For an explicit SCDL document request, return the complete requested XML instead of the ordinary summary below. For ordinary canvas edits, follow this format:
 After your tool calls, reply in 2 to 4 short sentences. Say what you set up and the one next step (press Run Flow, or wait for the free planning card). Mention the estimated cost in one clause when you know it. No heading, no run-order list, no "why these models" section, no node ids. Plain sentences. No JSON and no code fence.
 
 # Language
