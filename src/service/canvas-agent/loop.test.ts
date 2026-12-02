@@ -28,6 +28,16 @@ const base = {
 };
 
 describe("runCanvasAgentTurn", () => {
+  it('returns a confirmation request without running or editing the graph', async () => {
+    const res=await runCanvasAgentTurn({...base,nodes:[{id:'image',type:'model',position:{x:0,y:0},data:{modelId:'openrouter:bytedance-seed/seedream-5-0-pro',prompt:'A fox'}}],message:'run image',history:[],generate:async({tools})=>{
+      await call(tools,'request_execution',{nodeIds:['image'],mode:'run'});
+      return {text:'Please review and confirm.',endedOnToolCalls:false};
+    }});
+    assert.deepEqual(res.executionRequest,{nodeIds:['image'],mode:'run'});
+    assert.deepEqual(res.ops,[]);
+    assert.equal(res.nodes[0].data.status,undefined);
+  });
+
   it("returns the reply, ops, and final graph", async () => {
     const generate: CanvasAgentGenerate = async ({ tools }) => {
       const p = await call(tools, "add_prompt_node", { text: "a fox" });

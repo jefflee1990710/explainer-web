@@ -305,6 +305,11 @@ export async function markJobCompleted(
     ...(completion.statusUrl !== undefined ? { statusUrl: completion.statusUrl } : {}),
     outputUrl: completion.outputUrl,
     outputKind: completion.outputKind,
+    outputNodePatch: {
+      outputUrl: completion.outputUrl,
+      outputKind: completion.outputKind,
+      ...(completion.extraNodePatch ?? {}),
+    },
     updatedAt: completedAt,
   };
 

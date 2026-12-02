@@ -58,6 +58,8 @@ const TEXT_PREVIEW = 240;
 export type CanvasAgentWorkingGraph = {
   initialEdges: readonly CanvasEdge[];
   remainingWork?: string[];
+  executionRequest?: import('@/model/canvas-agent').CanvasAgentExecutionRequest;
+  fitViewNodeIds?: string[];
   nodes: CanvasNode[];
   edges: CanvasEdge[];
   groups: CanvasGroup[];

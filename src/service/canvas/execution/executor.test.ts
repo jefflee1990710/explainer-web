@@ -308,6 +308,61 @@ describe("canvas executor", () => {
     assert.equal(harness.refundCalls.length, 0);
   });
 
+  it('rejects changed assistant-approved price or settings before charging', async () => {
+    const harness=createHarness({nodes:[{id:'approved',type:'model',position:{x:0,y:0},data:{modelId:'openrouter:bytedance-seed/seedream-5-0-pro',prompt:'A mug',resolution:'2k'}}]});
+    const {executionSettings}=await import('@/service/canvas-agent/execution-approval');
+    harness.project.activeFlowRun={flowRunId:'f',runnerUserId:'user_1',status:'running',currentWave:1,totalWaves:1,waveIndex:0,waves:[['approved']],activeWaveJobIds:[],failedNodeIds:[],startedAt:new Date(),updatedAt:new Date(),assistantApproval:{settings:executionSettings(harness.project.nodes,[],['approved']),costs:{approved:0.01}}};
+    const result=await submitCanvasNodeJob({clerkUserId:'user_1',canvasId:harness.project._id.toHexString(),nodeId:'approved',flowRunId:'f'},harness.deps);
+    assert.equal(result.ok,false);if(!result.ok)assert.match(result.error,/approval changed/);
+    assert.equal(harness.jobs.size,0);assert.equal(harness.consumeCalls.length,0);
+  });
+
+  it('binds three legitimate text waves to trusted job outputs and rejects collaborator edits', async () => {
+    const {executionSettings}=await import('@/service/canvas-agent/execution-approval');
+    const {canvasTextUserRates}=await import('@/service/canvas/catalog/text-token-price');
+    const {markJobCompleted}=await import('@/service/canvas/execution/job-ledger');
+    const modelId='google:gemini-3.8-flash';
+    const harness=createHarness({nodes:['a','b','c'].map(id=>({id,type:'model',position:{x:0,y:0},data:{modelId,prompt:id==='a'?'Write a topic':undefined}})),edges:[{id:'ab',source:'a',sourceHandle:'output',target:'b',targetHandle:'prompt'},{id:'bc',source:'b',sourceHandle:'output',target:'c',targetHandle:'prompt'}]});
+    harness.deps.enqueueCanvasNodeWorkerTask=async()=>{};
+    const rates=canvasTextUserRates(modelId,harness.deps.now());
+    harness.project.activeFlowRun={flowRunId:'f',runnerUserId:'user_1',status:'running',currentWave:1,totalWaves:3,waveIndex:0,waves:[['a'],['b'],['c']],activeWaveJobIds:[],failedNodeIds:[],startedAt:new Date(),updatedAt:new Date(),assistantApproval:{settings:executionSettings(harness.project.nodes,harness.project.edges,['a','b','c']),costs:{a:null,b:null,c:null},tokenRates:{a:rates,b:rates,c:rates}}};
+    const submit=(nodeId:string)=>submitCanvasNodeJob({clerkUserId:'user_1',canvasId:harness.project._id.toHexString(),nodeId,flowRunId:'f',queueToWorker:true},harness.deps);
+    const a=await submit('a');assert.ok(a.ok);if(!a.ok)return;
+    await markJobCompleted(a.job,{outputUrl:'https://blob/a.txt',outputKind:'text',extraNodePatch:{text:'Trusted A'}},harness.deps);
+    harness.project.nodes[0].data.text='Collaborator edited A';
+    const blocked=await submit('b');assert.equal(blocked.ok,false);assert.equal(harness.jobs.size,1);
+    harness.project.nodes[0].data.text='Trusted A';
+    harness.project.nodes[0].data.outputUrl='https://attacker/changed.txt';
+    assert.equal((await submit('b')).ok,false);
+    harness.project.nodes[0].data.outputUrl='https://blob/a.txt';
+    const savedJob=harness.jobs.get(a.job._id.toHexString())!;
+    savedJob.flowRunId='another-flow';
+    assert.equal((await submit('b')).ok,false);
+    savedJob.flowRunId='f';
+    const b=await submit('b');assert.ok(b.ok);if(!b.ok)return;
+    assert.equal(b.job.inputSnapshot.prompt,'Trusted A');assert.deepEqual(b.job.approvedTokenRates,rates);
+    await markJobCompleted(b.job,{outputUrl:'https://blob/b.txt',outputKind:'text',extraNodePatch:{text:'Trusted B'}},harness.deps);
+    const c=await submit('c');assert.ok(c.ok);if(c.ok)assert.equal(c.job.inputSnapshot.prompt,'Trusted B');
+    assert.equal(harness.jobs.size,3);assert.equal(harness.consumeCalls.length,0);
+  });
+
+  it('rejects a date-dependent token rate change before any paid work', async () => {
+    const {executionSettings}=await import('@/service/canvas-agent/execution-approval');
+    const {canvasTextUserRates}=await import('@/service/canvas/catalog/text-token-price');
+    const modelId='google:gemini-3.8-flash';
+    const harness=createHarness({nodes:[{id:'a',type:'model',position:{x:0,y:0},data:{modelId,prompt:'Hello'}}],overrides:{now:()=>new Date('2027-01-01T00:00:00Z')}});
+    harness.project.activeFlowRun={flowRunId:'f',runnerUserId:'user_1',status:'running',currentWave:1,totalWaves:1,waveIndex:0,waves:[['a']],activeWaveJobIds:[],failedNodeIds:[],startedAt:new Date(),updatedAt:new Date(),assistantApproval:{settings:executionSettings(harness.project.nodes,[],['a']),costs:{a:null},tokenRates:{a:canvasTextUserRates(modelId,new Date('2026-12-31T23:59:59Z'))}}};
+    const result=await submitCanvasNodeJob({clerkUserId:'user_1',canvasId:harness.project._id.toHexString(),nodeId:'a',flowRunId:'f',queueToWorker:true},harness.deps);
+    assert.equal(result.ok,false);assert.equal(harness.jobs.size,0);assert.equal(harness.consumeCalls.length,0);
+  });
+
+  it('previews authoritative prices without charging, persisting or dispatching', async () => {
+    const harness = createHarness({nodes:[{id:'preview',type:'model',position:{x:0,y:0},data:{modelId:'openrouter:bytedance-seed/seedream-5-0-pro',prompt:'A mug',resolution:'2k'}}]});
+    const marker = new Error('prepared'); let cost = -1;
+    await assert.rejects(submitCanvasNodeJob({clerkUserId:'user_1',canvasId:harness.project._id.toHexString(),nodeId:'preview'},harness.deps,{prepared:value=>{cost=value;throw marker;}}),error=>error===marker);
+    assert.equal(cost,0.135); assert.equal(harness.jobs.size,0); assert.equal(harness.consumeCalls.length,0); assert.equal(harness.persistedCalls.length,0);
+  });
+
   it("submits OpenRouter image synchronously, persists to Blob, updates node outputUrl & thumbnailUrl, and keeps chargedUsd", async () => {
     const harness = createHarness({
       initialCreditUsd: 1.0,

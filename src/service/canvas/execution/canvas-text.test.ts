@@ -164,7 +164,8 @@ describe("canvas text models", () => {
     assert.equal(terra.text, "Ready");
   });
 
-  it("dispatches a text node through the mocked Google chat client and stores the text", async () => {
+  it("settles mocked text at approved token rates even after a calendar price change", async (t) => {
+    t.mock.timers.enable({apis:['Date'],now:new Date('2027-01-01T00:00:00Z').getTime()});
     const spec = findCanvasModel(CANVAS_TEXT_FLASH_ID)!;
     const patches: Partial<CanvasNodeData>[] = [];
     let sent = "";
@@ -177,6 +178,7 @@ describe("canvas text models", () => {
       clerkUserId: "user_1",
       canvasId,
       nodeId: "text-1",
+      approvedTokenRates: canvasTextUserRates(spec.id, new Date('2026-12-31T23:59:59Z')),
       provider: "google",
       modelId: spec.id,
       providerModelId: spec.providerModelId,
@@ -207,7 +209,7 @@ describe("canvas text models", () => {
         patches.push(params.patch);
       },
       getUserCreditUsd: async () => 4,
-      now: () => new Date("2026-11-27T00:00:00.000Z"),
+      now: () => new Date("2027-01-01T00:00:00.000Z"),
     } as unknown as CanvasExecutorDeps;
     const ctx = {
       initialJob,
@@ -226,7 +228,7 @@ describe("canvas text models", () => {
       resolved,
     } as CanvasDispatchContext;
     const result = await googleProvider.dispatch(ctx);
-    const expected = textTokenCostUsd(canvasTextUserRates(spec.id), {
+    const expected = textTokenCostUsd(initialJob.approvedTokenRates!, {
       inputTokens: 1_000_000,
       outputTokens: 0,
     });

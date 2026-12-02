@@ -12,7 +12,7 @@ export async function completeCanvasTextJob(
   ctx: CanvasDispatchContext,
   result: CanvasTextResult,
 ): Promise<SubmitCanvasNodeJobResult> {
-  const rates = canvasTextUserRates(ctx.spec.id);
+  const rates = ctx.initialJob.approvedTokenRates ?? canvasTextUserRates(ctx.spec.id);
   const costUsd = textTokenCostUsd(rates, result.usage);
   let spendEventKey: string | undefined;
   if (costUsd > 0) {

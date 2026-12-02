@@ -59,7 +59,7 @@ import {
 import { persistCanvasSubmission } from './submission';
 
 export type CanvasExecutorDeps = {
-  persistCanvasSubmission: (job: CanvasJob) => Promise<boolean>;
+  persistCanvasSubmission: (job: CanvasJob, approvedGraph?: Pick<CanvasProject, 'nodes' | 'edges'>) => Promise<boolean>;
   claimCanvasNode?: (canvasId: ObjectId, clerkUserId: string, nodeId: string, jobId: string, flowRunId?: string) => Promise<boolean>;
   releaseCanvasNodeClaim?: (canvasId: ObjectId, nodeId: string, jobId: string) => Promise<void>;
   findTrustedJobProject?: (job: CanvasJob) => Promise<CanvasProject | null>;

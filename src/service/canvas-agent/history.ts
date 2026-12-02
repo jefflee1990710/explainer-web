@@ -19,6 +19,8 @@ export function serializeCanvasAgentMessage(message: CanvasAgentMessage): Canvas
     language: message.language,
     ...(message.ops && message.ops.length > 0 ? { ops: message.ops } : {}),
     ...(message.question ? { question: message.question } : {}),
+    ...(message.executionQuote ? {executionQuote:message.executionQuote} : {}),
+    ...(message.executionConfirmedAt ? {executionConfirmed:true} : {}),
     ...(message.imageUrls && message.imageUrls.length > 0 ? { imageUrls: message.imageUrls } : {}),
     ...(message.conflicts ? { conflicts: message.conflicts } : {}),
     ...(message.undone ? { undone: true } : {}),

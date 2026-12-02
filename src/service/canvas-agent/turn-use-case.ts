@@ -1,3 +1,4 @@
+import { quoteCanvasAgentExecution } from './execution-confirmation';
 import { canvasAgentMessagesCollection } from "@/dao";
 import { getClientPromise } from "@/dao/mongo";
 import { ObjectId } from "mongodb";
@@ -163,7 +164,13 @@ export async function sendCanvasAgentMessage(
   const current =
     result?.project ?? (await readOwnedCanvas(userId, input.canvasId));
   if (!current) return { ok: false as const, error: "Canvas not found" };
+  // Quote only the committed graph, never the model's stale working copy.
+  if (turn.executionRequest) {
+    reply.executionQuote = await quoteCanvasAgentExecution(userId, input.canvasId, turn.executionRequest);
+    await (await canvasAgentMessagesCollection()).updateOne({_id:reply._id,clerkUserId:userId},{$set:{executionQuote:reply.executionQuote}});
+  }
   return {
+    fitViewNodeIds: turn.fitViewNodeIds,
     ok: true as const,
     user: serializeCanvasAgentMessage(user),
     reply: serializeCanvasAgentMessage(reply),

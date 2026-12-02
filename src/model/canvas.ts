@@ -105,6 +105,7 @@ export type CanvasFlowRunState = {
   flowRunId: string;
   // Trusted initiating identity; observers must never replace the payer.
   runnerUserId?: string;
+  assistantApproval?: { settings: string; costs: Record<string, number | null>; tokenRates?: Record<string, CanvasTextTokenRates> };
   status: CanvasFlowRunStatus;
   currentWave: number;
   totalWaves: number;
@@ -189,6 +190,8 @@ export type CanvasProject = {
   updatedAt: Date;
 };
 
+export type CanvasTextTokenRates = { inputUsdPerMillion: number; outputUsdPerMillion: number };
+
 // Execution audit trail & billing record in the `canvas_jobs` collection.
 export type CanvasJob = {
   _id: ObjectId;
@@ -205,6 +208,9 @@ export type CanvasJob = {
   externalJobId?: string;
   statusUrl?: string;
   inputSnapshot: Record<string, unknown>;
+  // Trusted completion provenance and approved metered price, never taken from graph edits.
+  outputNodePatch?: Partial<CanvasNodeData>;
+  approvedTokenRates?: CanvasTextTokenRates;
   chargedUsd: number;
   spendEventKey?: string;
   refundedAt?: Date;
@@ -231,6 +237,8 @@ export type CanvasAgentMessage = {
   ops?: CanvasAgentOp[];
   conflicts?: number;
   undone?: boolean;
+  executionQuote?: import('@/model/canvas-agent').CanvasAgentExecutionQuote;
+  executionConfirmedAt?: Date;
   // Multiple-choice question the assistant is waiting on (answered by the next user message).
   question?: CanvasAgentQuestion;
   // Public image URLs the user attached on this turn.
@@ -364,6 +372,7 @@ export const canvasViewportSchema: z.ZodType<CanvasViewport> = z.object({
 export const canvasFlowRunStateSchema: z.ZodType<CanvasFlowRunState> = z.object({
   flowRunId: z.string().min(1),
   runnerUserId: z.string().min(1).optional(),
+  assistantApproval: z.object({settings:z.string(),costs:z.record(z.string(),z.number().nullable()),tokenRates:z.record(z.string(),z.object({inputUsdPerMillion:z.number().finite().nonnegative(),outputUsdPerMillion:z.number().finite().nonnegative()})).optional()}).optional(),
   status: z.enum(["running", "completed", "failed", "stopped"]),
   currentWave: z.number().int().min(0),
   totalWaves: z.number().int().min(0),

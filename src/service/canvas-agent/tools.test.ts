@@ -429,6 +429,17 @@ describe("canvas agent tools", () => {
     assert.ok("error" in T.add_prompt_node(g, { text: "one more" }));
   });
 
+  it('arranges only the selected group and fits its members', () => {
+    const g = fresh([{id:'outside',type:'prompt',position:{x:0,y:0},data:{text:'stay'}},{id:'inside',type:'prompt',position:{x:0,y:0},data:{text:'move'}}]);
+    T.group_nodes(g,{nodeIds:['inside'],title:'Selected'});
+    const groupId=g.groups[0].id;
+    T.arrange_layout(g,{groupId});
+    assert.deepEqual(g.nodes[0].position,{x:0,y:0});
+    assert.ok(g.nodes[1].position.y>190);
+    assert.deepEqual(g.fitViewNodeIds,['inside']);
+    assert.ok(T.arrange_layout(g,{groupId:'unknown'}).error);
+  });
+
   it("arranges nodes left to right by dependency", () => {
     const g = fresh();
     // Added right-to-left so the layout has to move them.

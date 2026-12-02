@@ -1,8 +1,10 @@
 // Tool registry for the Scro canvas agent. Each handler edits an in-memory working
 // graph and logs an op; errors go back to the model as { error } instead of throwing.
-// No tool runs a node or spends USD Credit.
+// Execution tools record requests only; the authenticated UI must confirm before any spending.
 
 import { tool, type ToolSet } from "ai";
+import { GROUP_ESTIMATED_SIZE, layoutGroupByDepth } from '@/service/canvas/core/group-layout';
+import { executionRequestSchema, requestExecution, executionStatus } from './execution-request';
 import { z } from "zod";
 import type {
   CanvasAspectRatio,
@@ -73,7 +75,6 @@ import {
   CANVAS_AGENT_MAX_ADDED_NODES,
   CANVAS_AGENT_MAX_QUESTION_OPTIONS,
   clampDuration,
-  COLUMN_GAP,
   describeNode,
   EXPLAINER_REQUEST,
   agentModels,
@@ -88,6 +89,8 @@ import {
 } from "@/service/canvas-agent/working-graph";
 
 export const CANVAS_AGENT_TOOL_HANDLERS = {
+  request_execution: requestExecution,
+  get_execution_status: executionStatus,
   get_canvas(g: CanvasAgentWorkingGraph): CanvasAgentToolResult {
     return {
       groups: describeGroups(g),
@@ -394,36 +397,33 @@ export const CANVAS_AGENT_TOOL_HANDLERS = {
     return { ok: true, note: "The question is shown to the user. End your turn now with one short sentence." };
   },
 
-  arrange_layout(g: CanvasAgentWorkingGraph): CanvasAgentToolResult {
-    if (g.nodes.length === 0) return { ok: true, moved: 0 };
-    let waves: string[][];
+  arrange_layout(g: CanvasAgentWorkingGraph, input: {groupId?:string} = {}): CanvasAgentToolResult {
+    const group = input.groupId ? g.groups.find(group => group.id === input.groupId) : undefined;
+    if (input.groupId && !group) return {error: 'Unknown group'};
+    const nodes = group ? g.nodes.filter(n => group.memberIds.includes(n.id)) : g.nodes;
+    if (nodes.length === 0) return { ok: true, moved: 0 };
     try {
-      waves = computeExecutionWaves(g.nodes, g.edges);
+      computeExecutionWaves(nodes, g.edges.filter(e => nodes.some(n=>n.id===e.source) && nodes.some(n=>n.id===e.target)));
     } catch {
       return { error: "The graph has a cycle and cannot be arranged." };
     }
-
-    // Model wave i sits in column i + 1; inputs sit one column left of their first consumer.
-    const column = new Map<string, number>();
-    waves.forEach((wave, i) => wave.forEach((id) => column.set(id, i + 1)));
-    for (const node of g.nodes) {
-      if (node.type === "model") continue;
-      const targets = g.edges
-        .filter((e) => e.source === node.id)
-        .map((e) => column.get(e.target))
-        .filter((c): c is number => c !== undefined);
-      column.set(node.id, targets.length > 0 ? Math.max(0, Math.min(...targets) - 1) : 0);
+    g.fitViewNodeIds = nodes.map(n => n.id);
+    // Fit the actual cards, not an invisible collapsed group.
+    for (const frame of g.groups) {
+      if (frame.collapsed && frame.memberIds.some(id => g.fitViewNodeIds!.includes(id))) {
+        frame.collapsed = false;
+        g.ops.push({kind:'update_group',groupId:frame.id,patch:{collapsed:false}});
+      }
     }
 
-    const originX = Math.min(...g.nodes.map((n) => n.position.x));
-    const originY = Math.min(...g.nodes.map((n) => n.position.y));
-    const columnHeight = new Map<number, number>();
+    // Reuse the editor's depth layout for every edge, including settings and media chains.
+    const others = group ? g.nodes.filter(n => !group.memberIds.includes(n.id)) : [];
+    const originX = Math.min(...nodes.map((n) => n.position.x));
+    const originY = others.length ? Math.max(...others.map(n => n.position.y + Math.max(NODE_HEIGHT[n.type], GROUP_ESTIMATED_SIZE[n.type].height))) + ROW_GAP : Math.min(...nodes.map((n) => n.position.y));
+    const positions = layoutGroupByDepth({nodeIds:nodes.map(n=>n.id),edges:g.edges,origin:{x:originX,y:originY},sizeOf:id=>GROUP_ESTIMATED_SIZE[nodes.find(n=>n.id===id)!.type]});
     let moved = 0;
-    for (const node of g.nodes) {
-      const col = column.get(node.id) ?? 0;
-      const y = originY + (columnHeight.get(col) ?? 0);
-      columnHeight.set(col, (columnHeight.get(col) ?? 0) + NODE_HEIGHT[node.type] + ROW_GAP);
-      const position = { x: originX + col * COLUMN_GAP, y };
+    for (const node of nodes) {
+      const position = positions.get(node.id)!;
       if (position.x === node.position.x && position.y === node.position.y) continue;
       node.position = position;
       g.ops.push({ kind: "move_node", nodeId: node.id, position });
@@ -466,6 +466,8 @@ export function buildCanvasAgentTools(g: CanvasAgentWorkingGraph): ToolSet {
   const H = CANVAS_AGENT_TOOL_HANDLERS;
   return {
     ...buildEditTools(g),
+    request_execution: tool({ description: 'Request running or rerunning ONLY the listed model nodes (no implicit upstream/downstream). Never executes. The UI shows a server-authoritative quote and requires a human confirmation. Use rerun to regenerate completed nodes.', inputSchema: executionRequestSchema, execute: async input => requestExecution(g, input) }),
+    get_execution_status: tool({ description: 'Inspect actual recorded queued/running/completed/failed state and sanitized diagnosis. Never polls providers or starts work.', inputSchema: z.object({nodeIds: z.array(z.string()).optional()}), execute: async input => executionStatus(g, input) }),
     get_canvas: tool({
       description: "Read every group, node, and edge currently on the canvas. Nodes in a group carry its groupId.",
       inputSchema: empty,
@@ -660,9 +662,9 @@ export function buildCanvasAgentTools(g: CanvasAgentWorkingGraph): ToolSet {
       execute: async (input) => H.batch_add_nodes(g, input),
     }),
     arrange_layout: tool({
-      description: "Tidy the whole canvas left to right in run order. Call once after building.",
-      inputSchema: empty,
-      execute: async () => H.arrange_layout(g),
+      description: "Tidy the whole canvas, or just groupId, left to right without overlap and fit those nodes in view. Call once after building.",
+      inputSchema: z.object({groupId:z.string().optional()}),
+      execute: async input => H.arrange_layout(g, input),
     }),
     ask_user: tool({
       description:

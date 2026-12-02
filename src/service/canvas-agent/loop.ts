@@ -60,7 +60,7 @@ const defaultGenerate: CanvasAgentGenerate = async ({ system, messages, tools, m
     // Same low-thinking setting as storyboard planning, so each tool step stays fast.
     providerOptions: storyboardProviderOptions(),
     // ask_user hands the turn back to the user, so the loop stops right after it.
-    ...(tools ? { tools, stopWhen: [stepCountIs(maxSteps), hasToolCall("ask_user")] } : {}),
+    ...(tools ? { tools, stopWhen: [stepCountIs(maxSteps), hasToolCall("ask_user"), hasToolCall("request_execution")] } : {}),
   });
   return { text: result.text.trim(), endedOnToolCalls: result.finishReason === "tool-calls" };
 };
@@ -84,6 +84,8 @@ export async function runCanvasAgentTurn(input: {
   edges: CanvasEdge[];
   groups: CanvasGroup[];
   question?: CanvasAgentQuestion;
+  executionRequest?: import('@/model/canvas-agent').CanvasAgentExecutionRequest;
+  fitViewNodeIds?: string[];
 }> {
   const generate = input.generate ?? defaultGenerate;
   const built = buildCanvasAgentModelMessages({
@@ -112,7 +114,7 @@ export async function runCanvasAgentTurn(input: {
 
   // The graph must run as-is: one repair pass for new nodes with empty inputs,
   // then wire whatever has a single obvious answer.
-  let gaps = graph.question ? [] : findCanvasAgentGaps(graph);
+  let gaps = graph.question || graph.executionRequest ? [] : findCanvasAgentGaps(graph);
   if (gaps.length > 0) {
     const repair = await generate({
       system: buildCanvasAgentRepairPrompt({
@@ -166,5 +168,7 @@ export async function runCanvasAgentTurn(input: {
     edges: graph.edges,
     groups: normalizeCanvasGroups(graph.groups, graph.nodes),
     ...(graph.question ? { question: graph.question } : {}),
+    ...(graph.executionRequest ? { executionRequest: graph.executionRequest } : {}),
+    ...(graph.fitViewNodeIds ? { fitViewNodeIds: graph.fitViewNodeIds } : {}),
   };
 }

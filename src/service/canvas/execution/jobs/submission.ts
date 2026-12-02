@@ -1,7 +1,7 @@
 import { type ClientSession } from 'mongodb';
 import { canvasJobsCollection, canvasProjectsCollection, usersCollection } from '@/dao';
 import { getClientPromise } from '@/dao/mongo';
-import type { CanvasJob } from '@/model/canvas';
+import type { CanvasJob, CanvasProject } from '@/model/canvas';
 import { canvasMemberFilter } from '@/service/canvas/sharing/access';
 import { applySpendUsd, resolveUserUsdBalance } from '@/service/billing/credit-balance';
 import { walletConcurrencyFilter } from '@/service/billing/credits';
@@ -32,7 +32,7 @@ export async function commitCanvasSubmission(job: CanvasJob, transact: Transact)
   });
 }
 
-export async function persistCanvasSubmission(job: CanvasJob): Promise<boolean> {
+export async function persistCanvasSubmission(job: CanvasJob, approvedGraph?: Pick<CanvasProject, 'nodes' | 'edges'>): Promise<boolean> {
   const client = await getClientPromise();
   const [projects, jobs, users] = await Promise.all([canvasProjectsCollection(), canvasJobsCollection(), usersCollection()]);
   job.spendEventKey = `canvas:${job._id.toHexString()}`;
@@ -42,6 +42,7 @@ export async function persistCanvasSubmission(job: CanvasJob): Promise<boolean> 
     claim: async () => {
       const result = await projects.updateOne({
         _id:job.canvasId, ...canvasMemberFilter(job.clerkUserId),
+        ...(approvedGraph ? {edges:approvedGraph.edges, $expr: {$eq: ['$nodes', {$literal:approvedGraph.nodes}]}} : {}),
         nodes: {$elemMatch:{id:job.nodeId,$or:[{'data.status':{$nin:['queued','running']}},{'data.status':'queued','data.lastJobId':{$exists:false}}]}},
         ...(job.flowRunId ? {'activeFlowRun.flowRunId':job.flowRunId,'activeFlowRun.status':'running','activeFlowRun.aborted':{$ne:true},
           $and:[{$or:[{'activeFlowRun.runnerUserId':job.clerkUserId},{'activeFlowRun.runnerUserId':{$exists:false},clerkUserId:job.clerkUserId}]}]} : {}),

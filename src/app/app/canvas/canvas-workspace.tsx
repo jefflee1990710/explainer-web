@@ -556,8 +556,15 @@ function CanvasWorkspaceInner({
     getCenterPosition,
   });
 
-  const { sendAgentTurn, undoAgentTurn } = useCanvasAgentReplay({
+  const { sendAgentTurn, undoAgentTurn, confirmAgentExecution } = useCanvasAgentReplay({
     canvasId:activeProjectId, models, withAgentSave, acceptGraph, readGraph, startDirectorPlan,
+    arrangeMeasuredNodes: (ids) => {
+      const graph = readGraph();
+      const members = graph.nodes.filter(n => ids.includes(n.id));
+      if (!members.length) return;
+      pendingGroupLayoutRef.current = {ids:new Set(ids),edges:graph.edges,origin:{x:Math.min(...members.map(n=>n.position.x)),y:Math.min(...members.map(n=>n.position.y))},layout:'depth'};
+      requestAnimationFrame(applyPendingGroupLayout);
+    },
   });
 
   const handleRefreshModels = useCallback(async () => {
@@ -928,6 +935,7 @@ function CanvasWorkspaceInner({
           </div>
 
           <CanvasAgentDock
+            onConfirmExecution={confirmAgentExecution}
             locale={locale}
             canvasId={activeProjectId}
             lockSide

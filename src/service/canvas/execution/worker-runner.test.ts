@@ -28,6 +28,23 @@ function makeProject(nodes: CanvasNode[], edges: CanvasProject["edges"] = []): C
   };
 }
 
+it('submits every assistant-approved parallel node once without racing graph claims', async () => {
+  const project=makeProject(['a','b'].map(id=>({id,type:'model',position:{x:0,y:0},data:{modelId:'scro:tts',prompt:'hi'}})));
+  project.activeFlowRun={flowRunId:'approved',runnerUserId:'editor',status:'running',currentWave:1,totalWaves:1,waveIndex:0,waves:[['a','b']],activeWaveJobIds:[],failedNodeIds:[],startedAt:new Date(),updatedAt:new Date(),assistantApproval:{settings:'approved',costs:{a:0.02,b:0.02}}};
+  let submitting=false;const charged:string[]=[];
+  const now=new Date();
+  const result=await executeCanvasFlowTask({_id:new ObjectId(),kind:'canvas_flow',lane:'cpu',status:'in_progress',targetId:project._id.toHexString(),payload:{flowRunId:'approved',clerkUserId:'editor'},attempts:1,maxAttempts:5,nextAttemptAt:now,createdAt:now,updatedAt:now},{
+    findCanvasProject:async()=>project,claimFlowStep:async()=>true,
+    submitNodeQueued:async({nodeId,clerkUserId})=>{
+      assert.equal(submitting,false,'approved graph claims must not race');submitting=true;
+      await new Promise<void>(resolve=>setImmediate(resolve));
+      assert.equal(clerkUserId,'editor');charged.push(nodeId);submitting=false;
+      return {ok:true,creditUsd:1,job:{_id:new ObjectId(),canvasId:project._id,nodeId,clerkUserId,provider:'scro',modelId:'scro:tts',providerModelId:'tts',status:'queued',inputSnapshot:{},chargedUsd:0.02,createdAt:now,updatedAt:now}};
+    },setActiveFlowRun:async(_id,_user,run)=>{project.activeFlowRun=run;return true;},
+  });
+  assert.equal(result.outcome,'requeue');assert.deepEqual(charged,['a','b']);assert.deepEqual(project.activeFlowRun.failedNodeIds,[]);assert.equal(project.activeFlowRun.activeWaveJobIds.length,2);
+});
+
 describe("canvas worker runner — single node", () => {
   it("dispatches queued job and requeues when provider is async running, then completes on poll", async () => {
     const project = makeProject([

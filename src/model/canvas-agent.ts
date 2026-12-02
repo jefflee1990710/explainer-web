@@ -4,6 +4,18 @@
 import type { CanvasEdge, CanvasGroup, CanvasNode, CanvasNodeData } from "@/model/canvas";
 
 export const CANVAS_AGENT_LANGUAGES = ["zh-Hant", "yue", "en", "zh-Hans", "ja", "ko"] as const;
+export type CanvasAgentExecutionRequest = { nodeIds: string[]; mode: 'run' | 'rerun' };
+export type CanvasAgentExecutionQuote = {
+  id: string;
+  request: CanvasAgentExecutionRequest;
+  expiresAt: string;
+  fingerprint: string;
+  nodes: { id: string; label: string; costUsd: number | null; willRun: boolean; tokenRates?: import('./canvas').CanvasTextTokenRates }[];
+  totalUsd: number;
+  unknownPrice: boolean;
+  blockers: string[];
+};
+
 export type CanvasAgentLanguage = (typeof CANVAS_AGENT_LANGUAGES)[number];
 
 export const CANVAS_AGENT_LANGUAGE_LABELS: Record<CanvasAgentLanguage, string> = {
@@ -69,6 +81,8 @@ export type CanvasAgentMessageDto = {
   conflicts?: number;
   undone?: boolean;
   question?: CanvasAgentQuestion;
+  executionQuote?: CanvasAgentExecutionQuote;
+  executionConfirmed?: boolean;
   imageUrls?: string[];
   createdAt: string;
 };

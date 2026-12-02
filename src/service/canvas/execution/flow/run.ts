@@ -319,6 +319,7 @@ export async function startCanvasNodeAfterUpstream(
   if (!target || target.type !== "model") return null;
   const waitingOn = busyUpstreamModelIds(project.nodes, project.edges, params.nodeId);
   const active = project.activeFlowRun;
+  if (active?.status === 'running' && active.assistantApproval) return {ok:false,error:'Assistant-approved scope is locked. Wait for it to finish.'};
   if (active?.status === "running" && (active.runnerUserId ?? project.clerkUserId) !== params.clerkUserId) {
     return { ok: false, error: "此工作流由其他使用者付款，不能追加執行" };
   }
@@ -680,20 +681,21 @@ export async function executeCanvasFlowTask(
 
     // Runs of FFmpeg nodes in later waves render inside this wave's head job.
     const fuseChain = deps ? deps.submitFusedChain : resolved.submitFusedChain;
-    const chains = fuseChain
+    const chains: Map<string, string[]> = fuseChain && !ownedRun.assistantApproval
       ? planWaveChains(fresh, ownedRun, waveIndex, toSubmit, failedSet)
       : new Map<string, string[]>();
 
-    const submitted = await Promise.all(
-      toSubmit.map(async (nodeId) => {
-        const chain = chains.get(nodeId);
-        if (chain && fuseChain) {
-          return fuseChain({ clerkUserId, canvasId: task.targetId, flowRunId, nodeIds: chain });
-        }
-        const res = await resolved.submitNodeQueued({ clerkUserId, canvasId: task.targetId, nodeId, flowRunId });
-        return res.ok ? { ok: true as const, jobs: [res.job] } : res;
-      }),
-    );
+    const submitOne = async (nodeId: string): Promise<FusedChainSubmitResult> => {
+      const chain = chains.get(nodeId);
+      if (chain && fuseChain) return fuseChain({ clerkUserId, canvasId: task.targetId, flowRunId, nodeIds: chain });
+      const res = await resolved.submitNodeQueued({ clerkUserId, canvasId: task.targetId, nodeId, flowRunId });
+      return res.ok ? { ok: true as const, jobs: [res.job] } : res;
+    };
+    // Each approved submission CASes a fresh graph snapshot; avoid racing our own node claims.
+    const submitted: Awaited<ReturnType<typeof submitOne>>[] = [];
+    if (ownedRun.assistantApproval) {
+      for (const nodeId of toSubmit) submitted.push(await submitOne(nodeId));
+    } else submitted.push(...await Promise.all(toSubmit.map(submitOne)));
 
     const newJobIds: string[] = [...adoptedJobIds.values()];
     for (let i = 0; i < toSubmit.length; i += 1) {

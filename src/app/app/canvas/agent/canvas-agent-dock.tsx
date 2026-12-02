@@ -29,6 +29,8 @@ import {
   CanvasAgentHeader,
   type CanvasAgentDockSide,
 } from "@/app/app/canvas/agent/canvas-agent-header";
+import { CanvasAgentExecutionConfirmation } from './canvas-agent-execution-confirmation';
+import { Fragment } from 'react';
 import { CanvasAgentMessage } from "@/app/app/canvas/agent/canvas-agent-message";
 import {
   readCanvasAgentLanguage,
@@ -62,6 +64,7 @@ export function CanvasAgentDock({
   initialMessages,
   initialUndoId,
   onSendTurn,
+  onConfirmExecution,
   contextRefs,
   contextNodes,
   contextGroups,
@@ -82,6 +85,7 @@ export function CanvasAgentDock({
   initialMessages: CanvasAgentMessageDto[];
   initialUndoId?: string;
   onSendTurn: (input:SendCanvasAgentMessageInput)=>Promise<SendCanvasAgentMessageResult>;
+  onConfirmExecution: (messageId:string,quoteId:string)=>ReturnType<typeof import('@/presentation/actions/canvas-agent').confirmCanvasAgentExecutionAction>;
   contextRefs: readonly CanvasAgentContextRef[];
   contextNodes: readonly CanvasNode[];
   contextGroups: readonly CanvasGroup[];
@@ -388,8 +392,8 @@ export function CanvasAgentDock({
             ) : null}
 
             {messages.map((message, index) => (
+              <Fragment key={message.id}>
               <CanvasAgentMessage
-                key={message.id}
                 copy={copy}
                 isZh={isZh}
                 role={message.role}
@@ -405,6 +409,8 @@ export function CanvasAgentDock({
                 undone={Boolean(message.undone) || undoneIds.has(message.id)}
                 onUndo={() => void undo(message.id)}
               />
+              {message.executionQuote ? <CanvasAgentExecutionConfirmation onConfirm={onConfirmExecution} messageId={message.id} quote={message.executionQuote} confirmed={message.executionConfirmed} disabled={busy} isZh={isZh} /> : null}
+              </Fragment>
             ))}
 
             {pending ? (

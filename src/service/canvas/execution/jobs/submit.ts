@@ -2,6 +2,8 @@
 // Callers keep importing submitCanvasNodeJob from "@/service/canvas/execution/executor".
 
 import { ObjectId } from "mongodb";
+import { executionSettings } from '@/service/canvas-agent/execution-approval';
+import { canvasTextUserRates } from '@/service/canvas/catalog/text-token-price';
 import type { CanvasJob, CanvasNode, CanvasProject } from "@/model/canvas";
 import { applyCompletedJobOutputs, modelPromptVars, resolveNodeInputs } from "@/service/canvas/core/graph";
 import { fillToolParams } from "@/service/canvas/core/settings/fill";
@@ -78,6 +80,7 @@ async function hydrateMissingModelOutputs(
 export async function submitCanvasNodeJob(
   input: SubmitCanvasNodeJobInput,
   deps?: Partial<CanvasExecutorDeps>,
+  preview?: { prepared: (costUsd: number) => never },
 ): Promise<SubmitCanvasNodeJobResult> {
   const resolved = resolveDeps(deps);
 
@@ -150,7 +153,7 @@ export async function submitCanvasNodeJob(
     };
   }
 
-  const hydratedNodes = await hydrateMissingModelOutputs(project, resolved, input.clerkUserId);
+  const hydratedNodes = preview ? project.nodes : await hydrateMissingModelOutputs(project, resolved, input.clerkUserId);
   const fusedUpstream = new Set(input.fusedUpstream ?? []);
   const projectNodes =
     fusedUpstream.size === 0
@@ -323,6 +326,22 @@ export async function submitCanvasNodeJob(
     referenceImages: activeInputs.refImages.length,
   });
 
+  // An approved assistant flow cannot acquire new scope, settings or prices while queued.
+  const approval = input.flowRunId ? project.activeFlowRun?.assistantApproval : undefined;
+  const currentTokenRates = activeSpec.category === 'text' ? canvasTextUserRates(activeSpec.id, resolved.now()) : undefined;
+  const approvedTokenRates = approval?.tokenRates?.[node.id];
+  // Consult immutable job records, not editable lastJobId/output fields alone.
+  const provenanceIds = approval ? project.nodes.filter(n => Object.hasOwn(approval.costs, n.id) && n.data.lastJobId && ObjectId.isValid(n.data.lastJobId)).map(n => new ObjectId(n.data.lastJobId!)) : [];
+  const provenance = provenanceIds.length ? (await resolved.findCanvasJobsByIds(canvasObjectId, input.clerkUserId, provenanceIds)).filter(j =>
+    j.flowRunId === input.flowRunId && j.clerkUserId === input.clerkUserId && j.canvasId.equals(canvasObjectId) && Object.hasOwn(approval!.costs, j.nodeId)) : [];
+  if (approval && (approval.settings !== executionSettings(project.nodes, project.edges, Object.keys(approval.costs), provenance) ||
+      !Object.hasOwn(approval.costs,node.id) || (approval.costs[node.id] !== null && approval.costs[node.id] !== costUsd) ||
+      (currentTokenRates && JSON.stringify(approvedTokenRates) !== JSON.stringify(currentTokenRates)))) {
+    return {ok:false,code:'INVALID_INPUTS',error:'Assistant approval changed. Request a new price and confirm again.'};
+  }
+  // Preview stops before any job, claim, wallet mutation or provider dispatch.
+  if (preview) preview.prepared(costUsd);
+
   const jobId = new ObjectId();
   // Prepare the full recoverable job before entering the atomic submission transaction.
 
@@ -411,6 +430,7 @@ export async function submitCanvasNodeJob(
     status: "queued",
     inputSnapshot,
     chargedUsd: costUsd,
+    ...(approvedTokenRates ? { approvedTokenRates: {...approvedTokenRates} } : {}),
     spendEventKey: `canvas:${jobId.toHexString()}`,
     outputKind: activeSpec.output.type,
     createdAt: now,
@@ -418,7 +438,7 @@ export async function submitCanvasNodeJob(
   };
 
   try {
-    if (!await resolved.persistCanvasSubmission(initialJob)) {
+    if (!await resolved.persistCanvasSubmission(initialJob, approval ? {nodes:project.nodes,edges:project.edges} : undefined)) {
       return { ok: false, code: 'INVALID_INPUTS', error: '節點正在執行或畫布權限已變更，請重新整理' };
     }
   } catch (error) {

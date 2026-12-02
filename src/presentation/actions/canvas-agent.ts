@@ -16,6 +16,16 @@ export type SendCanvasAgentMessageResult = Awaited<
   ReturnType<typeof sendCanvasAgentMessage>
 >;
 
+export async function confirmCanvasAgentExecutionAction(canvasId:string,messageId:string,quoteId:string): Promise<{ok:true;flowRunId:string}|{ok:false;error:string;quote?:import('@/model/canvas-agent').CanvasAgentExecutionQuote}> {
+  const user = await requireAppUser();
+  try {
+    const {confirmCanvasAgentExecution} = await import('@/service/canvas-agent/execution-confirmation');
+    return await confirmCanvasAgentExecution(user.clerkUserId,canvasId,messageId,quoteId);
+  } catch (error) {
+    return {ok:false as const,error:error instanceof Error ? error.message : 'Confirmation failed'};
+  }
+}
+
 export async function listCanvasAgentMessagesAction(canvasId: string) {
   const user = await requireAppUser();
   return (await listCanvasAgentMessages(user.clerkUserId, canvasId)).map(

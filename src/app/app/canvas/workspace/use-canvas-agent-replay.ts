@@ -5,6 +5,7 @@ import type { CanvasAgentGraph } from "@/model/canvas-agent";
 import type { SendCanvasAgentMessageInput } from "@/presentation/actions/canvas-agent";
 import {
   sendCanvasAgentMessageAction,
+  confirmCanvasAgentExecutionAction,
   undoCanvasAgentTurnAction,
 } from "@/presentation/actions/canvas-agent";
 import { isPlanDirectorNode } from "@/service/canvas/directors/explainer-director";
@@ -27,6 +28,7 @@ type Deps = {
     remote: CanvasAgentGraph,
   ) => number | null;
   readGraph: () => CanvasAgentGraph;
+  arrangeMeasuredNodes: (nodeIds:string[]) => void;
   startDirectorPlan: (
     id: string,
     graph: { nodes: FlowNode[]; edges: Edge[] },
@@ -39,6 +41,7 @@ export function useCanvasAgentReplay({
   acceptGraph,
   readGraph,
   startDirectorPlan,
+  arrangeMeasuredNodes,
 }: Deps) {
   const sendAgentTurn = useCallback(
     async (input: SendCanvasAgentMessageInput) => {
@@ -54,6 +57,7 @@ export function useCanvasAgentReplay({
         };
       });
       if (result.ok && result.active) {
+        if (result.fitViewNodeIds?.length) arrangeMeasuredNodes(result.fitViewNodeIds);
         const graph = readGraph();
         const touched = new Set(result.appliedNodeIds);
         const added = new Set(
@@ -80,7 +84,7 @@ export function useCanvasAgentReplay({
       }
       return result;
     },
-    [withAgentSave, acceptGraph, readGraph, startDirectorPlan, models],
+    [withAgentSave, acceptGraph, readGraph, startDirectorPlan, models, arrangeMeasuredNodes],
   );
   const undoAgentTurn = useCallback(
     (messageId: string) =>
@@ -92,5 +96,7 @@ export function useCanvasAgentReplay({
       }),
     [canvasId, withAgentSave, acceptGraph],
   );
-  return { sendAgentTurn, undoAgentTurn };
+  const confirmAgentExecution = useCallback((messageId:string,quoteId:string) =>
+    withAgentSave(async () => confirmCanvasAgentExecutionAction(canvasId,messageId,quoteId)), [canvasId,withAgentSave]);
+  return { sendAgentTurn, undoAgentTurn, confirmAgentExecution };
 }
