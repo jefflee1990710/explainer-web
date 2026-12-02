@@ -4,7 +4,55 @@ import { BSON, ObjectId, type Collection } from "mongodb";
 import { graphDelta } from "@/service/canvas-agent/reconcile";
 import type { CanvasProject } from "@/model/canvas";
 import { encodeScdl } from '@/service/canvas/core/scdl/codec';
-import { commitGraphEdit } from "./graph-edit";
+import { commitGraphEdit, editorGraphSchema } from "./graph-edit";
+
+// BSON can leave unset optional generation settings as null in legacy canvases.
+test("editor saves legacy null settings without persisting them again", async () => {
+  const id = new ObjectId();
+  const raw = {
+    nodes: [{
+      id: "sequence", type: "model", position: { x: 0, y: 0 },
+      data: { modelId: "ffmpeg:sequence", aspectRatio: null, resolution: null, durationSeconds: null },
+    }],
+    edges: [], groups: [],
+  };
+  const parsed = editorGraphSchema.parse(raw);
+  for (const key of ["aspectRatio", "resolution", "durationSeconds"]) {
+    assert.equal(Object.hasOwn(parsed.nodes[0].data, key), false);
+  }
+  assert.equal(raw.nodes[0].data.aspectRatio, null, "parsing must not mutate the input");
+  let doc = {
+    ...raw, _id: id, clerkUserId: "owner", title: "Legacy",
+    createdAt: new Date(), updatedAt: new Date(), viewport: { x: 0, y: 0, zoom: 1 },
+  } as unknown as CanvasProject;
+  const col = {
+    findOne: async () => doc,
+    findOneAndUpdate: async (_filter: unknown, update: { $set: Partial<CanvasProject> }) => {
+      doc = BSON.deserialize(BSON.serialize({ ...doc, ...update.$set })) as CanvasProject;
+      return doc;
+    },
+  } as unknown as Collection<CanvasProject>;
+  const result = await commitGraphEdit("owner", String(id), {
+    delta: graphDelta(parsed, parsed), viewport: { x: 10, y: 20, zoom: 1 },
+  }, undefined, { projects: async () => col });
+  assert.equal(result?.applied, true);
+  assert.equal(doc.nodes[0].data.modelId, "ffmpeg:sequence");
+  for (const key of ["aspectRatio", "resolution", "durationSeconds"]) {
+    assert.equal(Object.hasOwn(doc.nodes[0].data, key), false);
+  }
+  assert.deepEqual(doc.viewport, { x: 10, y: 20, zoom: 1 });
+});
+
+test("editor still validates non-null generation settings", () => {
+  const graph = (data: object) => ({
+    nodes: [{ id: "model", type: "model", position: { x: 0, y: 0 }, data }], edges: [],
+  });
+  for (const data of [{ aspectRatio: "invalid" }, { resolution: "invalid" }, { durationSeconds: 0 }, { durationSeconds: "5" }]) {
+    assert.equal(editorGraphSchema.safeParse(graph(data)).success, false);
+  }
+  const data = { aspectRatio: "16:9", resolution: "1080p", durationSeconds: 5 };
+  assert.deepEqual(editorGraphSchema.parse(graph(data)).nodes[0].data, data);
+});
 
 test('stale SCDL cannot add a second edge to an occupied single input',async()=>{
  const id=new ObjectId(),nodes:CanvasProject['nodes']=['a','b','tts'].map(k=>({id:k,type:k==='tts'?'model':'prompt',position:{x:0,y:0},data:k==='tts'?{modelId:'scro:tts'}:{text:k}}));

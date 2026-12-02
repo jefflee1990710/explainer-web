@@ -10,7 +10,7 @@ import type { SettingsVars } from "@/model/canvas-settings";
 import { connectedSettingsVars } from "@/service/canvas/core/graph";
 import { SETTINGS_HANDLE } from "@/service/canvas/core/settings/types";
 import { SETTING_COLOR } from "@/app/app/canvas/nodes/settings-node-card";
-import { ComposedInput, ComposedTextarea } from "@/app/app/canvas/nodes/composed-text-field";
+import { CanvasTextPreview } from "@/app/app/canvas/nodes/canvas-text-preview";
 import { PromptEditorDialog } from "@/app/app/canvas/nodes/prompt-editor-dialog";
 
 type CanvasTextSettingsValue = {
@@ -83,6 +83,7 @@ export function SettingsInputRow() {
 }
 
 type FieldProps = {
+  isZh?: boolean;
   value: string;
   onValue: (next: string) => void;
   multiline?: boolean;
@@ -96,6 +97,7 @@ type FieldProps = {
 
 // A text field that opens the editor. The editor lists Setting placeholders only when one is connected.
 export function CanvasTextDialogField({
+  isZh: localeOverride,
   value,
   onValue,
   multiline = true,
@@ -106,30 +108,28 @@ export function CanvasTextDialogField({
   ariaLabel,
   dialogLabel,
 }: FieldProps) {
-  const { isZh, vars } = useCanvasTextSettings();
+  const { isZh: contextIsZh, vars } = useCanvasTextSettings();
+  const isZh = localeOverride ?? contextIsZh;
   const [open, setOpen] = useState(false);
-  const field = multiline ? (
-    <ComposedTextarea
+  const field = (
+    <CanvasTextPreview
       value={value}
-      onValue={onValue}
+      multiline={multiline}
       rows={rows}
       placeholder={placeholder}
       disabled={disabled}
-      aria-label={ariaLabel}
-      className={className}
-    />
-  ) : (
-    <ComposedInput
-      value={value}
-      onValue={onValue}
-      placeholder={placeholder}
-      disabled={disabled}
-      aria-label={ariaLabel}
+      aria-label={ariaLabel ?? dialogLabel ?? (isZh ? "編輯文字" : "Edit text")}
+      aria-haspopup="dialog"
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(true);
+      }}
       className={className}
     />
   );
   return (
-    <div className="flex items-start gap-1">
+    <div className="flex min-w-0 flex-1 items-start gap-1">
       <div className="min-w-0 flex-1">{field}</div>
       <button
         type="button"

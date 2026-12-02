@@ -3,7 +3,7 @@
 // Prompt text on a model node. A connected Prompt stays the source until the user edits.
 
 import { Maximize2 } from "lucide-react";
-import { ComposedTextarea } from "@/app/app/canvas/nodes/composed-text-field";
+import { CanvasTextPreview } from "@/app/app/canvas/nodes/canvas-text-preview";
 
 type Props = {
   isZh: boolean;
@@ -13,7 +13,7 @@ type Props = {
   onOpenEditor: () => void;
 };
 
-export function WiredPromptField({ isZh, value, wired, onEdit, onOpenEditor }: Props) {
+export function WiredPromptField({ isZh, value, wired, onOpenEditor }: Props) {
   const placeholder = wired
     ? ""
     : isZh
@@ -21,9 +21,13 @@ export function WiredPromptField({ isZh, value, wired, onEdit, onOpenEditor }: P
       : "Describe what to generate…";
   return (
     <div className="relative">
-      <ComposedTextarea
+      <CanvasTextPreview
         value={value}
-        onValue={onEdit}
+        aria-haspopup="dialog"
+        onClick={(event) => {
+          event.stopPropagation();
+          onOpenEditor();
+        }}
         rows={3}
         placeholder={placeholder}
         aria-label={isZh ? "提示詞" : "Prompt"}

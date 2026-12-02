@@ -1,6 +1,7 @@
 // Reference photos and the outfit slots on an empty character card.
 
 import { Handle, Position } from "@xyflow/react";
+import { CanvasTextDialogField } from "./canvas-text-dialog-field";
 import { CHARACTER_OUTFIT_PORTS } from "@/service/canvas/core/character-node";
 import { CHARACTER_BLUEPRINT_REF_MAX } from "@/service/canvas/core/character-blueprint";
 import { PORT_COLOR_MAP } from "@/app/app/canvas/nodes/port-colors";
@@ -45,11 +46,14 @@ export function CharacterBlueprintInputs({
           position={Position.Left}
           style={portDot(promptWired, text)}
         />
-        <input
+        <CanvasTextDialogField
+          isZh={isZh}
+          multiline={false}
+          ariaLabel={isZh ? "角色描述" : "Character description"}
           value={prompt}
           disabled={busy || promptWired}
           placeholder={isZh ? "外貌、年齡、氣質（可選）" : "Look, age, presence (optional)"}
-          onChange={(event) => onPrompt(event.target.value)}
+          onValue={onPrompt}
           className="nodrag nowheel min-w-0 flex-1 bg-transparent text-[11px] text-white/85 placeholder:text-white/30 outline-none disabled:text-white/40"
         />
         <span className="shrink-0 text-[10px] text-white/35">

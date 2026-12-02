@@ -316,7 +316,15 @@ export function isUnsettledMediaUpload(
   return phase === "uploading" || phase === "failed";
 }
 
-export const canvasNodeDataSchema: z.ZodType<CanvasNodeData> = z.object({
+export const canvasNodeDataSchema: z.ZodType<CanvasNodeData> = z.preprocess((value) => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const data = { ...value } as Record<string, unknown>;
+  // Legacy/BSON snapshots use null for unset settings; omit keys to avoid re-saving null.
+  for (const key of ["aspectRatio", "resolution", "durationSeconds"] as const) {
+    if (data[key] === null) delete data[key];
+  }
+  return data;
+}, z.object({
   label: z.string().optional(),
   mediaKind: canvasMediaKindSchema.optional(),
   mediaUrl: z.string().optional(),
@@ -343,7 +351,7 @@ export const canvasNodeDataSchema: z.ZodType<CanvasNodeData> = z.object({
   staleOutputUrl: z.string().optional(),
   outputMeta: canvasMediaMetaSchema.optional(),
   settings: canvasSettingsDataSchema.optional(),
-});
+}));
 
 export const canvasNodeSchema: z.ZodType<CanvasNode> = z.object({
   id: z.string().min(1),

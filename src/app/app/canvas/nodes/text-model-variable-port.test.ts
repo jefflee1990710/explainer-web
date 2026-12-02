@@ -68,12 +68,12 @@ function card(isZh: boolean) {
 
 function variablePort(html: string): string {
   const start = html.indexOf('data-variable-port=""');
-  const textarea = html.indexOf("<textarea");
-  assert.ok(start >= 0 && textarea > start);
-  return html.slice(start, textarea);
+  const preview = html.indexOf('aria-haspopup="dialog"', start);
+  assert.ok(start >= 0 && preview > start);
+  return html.slice(start, preview);
 }
 
-test("the text-model prompt keeps its textarea and shows Variable on the left", () => {
+test("the text-model prompt shows a dialog preview and Variable on the left", () => {
   const html = renderToStaticMarkup(shell(card(false)));
   const port = variablePort(html);
   assert.match(port, /Variable/);
@@ -82,7 +82,8 @@ test("the text-model prompt keeps its textarea and shows Variable on the left", 
   assert.doesNotMatch(port, /Setting/);
   assert.equal(html.match(/data-handleid="settings"/g)?.length, 1);
   assert.doesNotMatch(html.slice(0, html.indexOf('data-variable-port=""')), /Setting/);
-  assert.match(html, /<textarea/);
+  assert.doesNotMatch(html, /<textarea/);
+  assert.match(html, /aria-haspopup="dialog"/);
   assert.ok(html.indexOf(">Prompt<") < html.indexOf("Variable"));
 });
 

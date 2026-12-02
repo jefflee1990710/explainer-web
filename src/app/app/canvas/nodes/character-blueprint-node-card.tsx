@@ -1,5 +1,7 @@
 "use client";
 
+import { CanvasTextDialogField } from "./canvas-text-dialog-field";
+
 // Empty character node. Drop starts blank; photos and outfits wire in; Run asks Seedream for a blueprint.
 
 import { useMemo, useState } from "react";
@@ -114,11 +116,14 @@ export function CharacterBlueprintNodeCard({ id, data, selected }: Props) {
           <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md bg-[#c6f24b]/15 text-[#c6f24b]">
             <UserRound className="h-3 w-3" />
           </span>
-          <input
+          <CanvasTextDialogField
+            isZh={isZh}
+            multiline={false}
+            ariaLabel={isZh ? "角色名稱" : "Character name"}
             value={data.label ?? ""}
             disabled={busy}
             placeholder={isZh ? "角色名稱" : "Character name"}
-            onChange={(event) => onUpdateNodeData(id, { label: event.target.value.slice(0, 40) })}
+            onValue={(label) => onUpdateNodeData(id, { label: label.slice(0, 40) })}
             className="nodrag nowheel min-w-0 flex-1 bg-transparent text-[11.5px] font-semibold text-white/90 placeholder:text-white/35 outline-none"
           />
         </div>
