@@ -202,15 +202,11 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
   const startFlowRun = useCallback(async (
     nodeIds?: string[],
     rerunAll = false,
+    affectedOnly = false,
   ) => {
     if (flowStartingRef.current) return;
     flowStartingRef.current = true;
     try {
-      // Cancel pending autosave because runCanvasFlowAction persists the latest graph itself.
-      if (saveTimerRef.current) {
-        clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = null;
-      }
       const currentEdges = toDomainEdges(edgesRef.current);
       const liveNodes = toDomainNodes(nodesRef.current);
       // Old-version previews (after a replan or an input edit) must be generated again.
@@ -234,10 +230,19 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
       }
       const locked = planLockRef.current.nodeIds;
       if (nodeIds) waves = waves.map((w) => w.filter((id) => nodeIds.includes(id))).filter((w) => w.length);
+      if (affectedOnly && nodeIds?.some((id) => locked.has(id))) {
+        toast.error(isZh ? "請先等待 Director 規劃完成，再更新受影響節點。" : "Wait for Director planning to finish before updating affected nodes.");
+        return;
+      }
       if (locked.size > 0) waves = waves.map((w) => w.filter((id) => !locked.has(id))).filter((w) => w.length);
       if (waves.length === 0) return;
       const limitTo = nodeIds || locked.size > 0 ? waves.flat() : undefined;
 
+      // Only cancel after validation; a blocked run must not discard the pending save.
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
       const res = await runCanvasFlowAction({
         ...{ before: deps.getBeforeGraph() },
         canvasId: activeProjectIdRef.current,
@@ -246,6 +251,7 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
         viewport: viewportRef.current,
         ...(limitTo ? { nodeIds: limitTo } : {}),
         ...(rerunAll ? { rerunAll: true } : {}),
+        ...(affectedOnly ? { affectedOnly: true } : {}),
         ...(rerunNodeIds.length > 0 ? { rerunNodeIds } : {}),
       });
       if (!res.ok) {
@@ -261,12 +267,18 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
         current: res.activeFlowRun.currentWave,
         total: res.activeFlowRun.totalWaves,
       });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : (isZh ? "無法啟動工作流" : "Could not start flow"));
     } finally {
       flowStartingRef.current = false;
     }
-  }, [syncWallet]);
+  }, [syncWallet, isZh, activeProjectIdRef, deps, edgesRef, jobOutputRef, nodesRef, planLockRef, saveTimerRef, setSaveStatus, viewportRef]);
 
   const handleRunFlow = useCallback(() => void startFlowRun(undefined, true), [startFlowRun]);
+  const handleUpdateAffected = useCallback(
+    (nodeIds: string[]) => startFlowRun(nodeIds, false, true),
+    [startFlowRun],
+  );
 
   // Run group: only the group's model nodes run, in dependency order.
   const handleRunGroup = useCallback(
@@ -325,6 +337,7 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
     flowStatus,
     startFlowRun,
     handleRunFlow,
+    handleUpdateAffected,
     handleRunGroup,
     handleStopFlow,
   };

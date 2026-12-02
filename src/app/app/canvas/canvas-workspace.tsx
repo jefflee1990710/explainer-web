@@ -354,6 +354,7 @@ function CanvasWorkspaceInner({
     setRunFailureIds,
     flowStatus,
     handleRunFlow,
+    handleUpdateAffected,
     handleRunGroup,
     handleStopFlow,
   } = useCanvasFlow({
@@ -759,6 +760,7 @@ function CanvasWorkspaceInner({
         onDeleteFolder={handleDeleteFolder}
         onRunFlow={handleRunFlow}
         onStopFlow={handleStopFlow}
+        affectedRun={{ nodes: toDomainNodes(nodes), edges: toDomainEdges(edges), onRun: handleUpdateAffected }}
       />
 
       <div className="flex min-h-0 flex-1 overflow-hidden">

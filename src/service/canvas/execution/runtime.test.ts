@@ -1,13 +1,137 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ObjectId } from "mongodb";
-import type { CanvasJob, CanvasProject } from "@/model/canvas";
+import type { CanvasJob, CanvasNode, CanvasProject } from "@/model/canvas";
+import type { CanvasRuntimeDeps } from "@/service/canvas/execution/runtime";
 import {
   pollCanvasFlowForClient,
   pollCanvasJobsForClient,
   runCanvasFlowWithPreSave,
   runCanvasNodeWithPreSave,
 } from "@/service/canvas/execution/runtime";
+
+// Persisted graph fixtures keep planning real while isolating storage and paid execution.
+function affectedModel(id: string, data: CanvasNode["data"] = {}): CanvasNode {
+  return { id, type: "model", position: { x: 0, y: 0 }, data: {
+    modelId: "test:model", status: "completed", outputUrl: `https://blob/${id}`, ...data,
+  } };
+}
+
+function affectedRuntimeFixture(nodes: CanvasNode[]) {
+  const now = new Date();
+  const project: CanvasProject = {
+    _id: new ObjectId(), clerkUserId: "user-1", title: "Affected run", nodes, edges: [],
+    viewport: { x: 0, y: 0, zoom: 1 }, createdAt: now, updatedAt: now,
+  };
+  const started: Array<Parameters<CanvasRuntimeDeps["startCanvasFlowRun"]>[0]> = [];
+  const deps: Partial<CanvasRuntimeDeps> = {
+    findCanvasProject: async () => project,
+    startCanvasFlowRun: async (input) => {
+      started.push(input);
+      return { ok: true, activeFlowRun: {
+        flowRunId: "affected", status: "running", waveIndex: 0, waves: [input.nodeIds ?? []],
+        currentWave: 0, totalWaves: 1, activeWaveJobIds: [], failedNodeIds: [], startedAt: now, updatedAt: now,
+      } };
+    },
+    readUserCreditUsd: async () => 10,
+  };
+  return { project, started, deps, input: {
+    clerkUserId: "user-1", canvasId: project._id.toHexString(), affectedOnly: true,
+  } };
+}
+
+describe("affected-only canvas runtime", () => {
+  it("uses the confirmed scope and ignores client rerun flags", async () => {
+    const fixture = affectedRuntimeFixture([
+      affectedModel("stale", { staleOutputUrl: "https://blob/stale" }), affectedModel("healthy"),
+    ]);
+    const result = await runCanvasFlowWithPreSave({
+      ...fixture.input, nodeIds: ["stale"], rerunAll: true, rerunNodeIds: ["healthy"],
+    }, fixture.deps);
+    assert.equal(result.ok, true);
+    assert.deepEqual(fixture.started, [{
+      clerkUserId: "user-1", canvasId: fixture.input.canvasId, nodeIds: ["stale"], rerunNodeIds: ["stale"],
+    }]);
+  });
+
+  it("allows a server plan that narrowed since confirmation", async () => {
+    const fixture = affectedRuntimeFixture([affectedModel("missing", { outputUrl: undefined }), affectedModel("settled")]);
+    const result = await runCanvasFlowWithPreSave({ ...fixture.input, nodeIds: ["missing", "settled"] }, fixture.deps);
+    assert.equal(result.ok, true);
+    assert.deepEqual(fixture.started[0]?.nodeIds, ["missing"]);
+  });
+
+  it("rejects stale confirmation when a new affected node would expand paid work", async () => {
+    const fixture = affectedRuntimeFixture([affectedModel("old", { outputUrl: undefined }), affectedModel("new", { outputUrl: undefined })]);
+    const result = await runCanvasFlowWithPreSave({ ...fixture.input, nodeIds: ["old"] }, fixture.deps);
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.match(result.error, /重新.*預覽/);
+    assert.equal(fixture.started.length, 0);
+  });
+
+  it("requires confirmed nodeIds before starting affected work", async () => {
+    const fixture = affectedRuntimeFixture([affectedModel("missing", { outputUrl: undefined })]);
+    const result = await runCanvasFlowWithPreSave(fixture.input, fixture.deps);
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.match(result.error, /預覽/);
+    assert.equal(fixture.started.length, 0);
+  });
+
+  it("rejects blocked plans even when some independent work could run", async () => {
+    const fixture = affectedRuntimeFixture([
+      affectedModel("busy", { status: "running" }), affectedModel("target", { outputUrl: undefined }),
+      affectedModel("independent", { outputUrl: undefined }),
+    ]);
+    fixture.project.edges = [{ id: "busy-target", source: "busy", target: "target", sourceHandle: "output", targetHandle: "input" }];
+    const result = await runCanvasFlowWithPreSave({ ...fixture.input, nodeIds: ["independent", "target"] }, fixture.deps);
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.match(result.error, /阻擋|執行中|無法執行/);
+    assert.equal(fixture.started.length, 0);
+  });
+
+  it("rejects empty plans and missing persisted projects", async () => {
+    const fixture = affectedRuntimeFixture([affectedModel("healthy")]);
+    const empty = await runCanvasFlowWithPreSave({ ...fixture.input, nodeIds: ["healthy"] }, fixture.deps);
+    assert.equal(empty.ok, false);
+    if (!empty.ok) assert.match(empty.error, /沒有.*節點/);
+    fixture.deps.findCanvasProject = async () => null;
+    const missing = await runCanvasFlowWithPreSave(fixture.input, fixture.deps);
+    assert.equal(missing.ok, false);
+    if (!missing.ok) assert.match(missing.error, /找不到畫布/);
+    const invalid = await runCanvasFlowWithPreSave({ ...fixture.input, canvasId: "invalid" }, fixture.deps);
+    assert.equal(invalid.ok, false);
+    assert.equal(fixture.started.length, 0);
+  });
+
+  it("returns a useful error for planner cycles without starting work", async () => {
+    const fixture = affectedRuntimeFixture([affectedModel("loop", { outputUrl: undefined })]);
+    fixture.project.edges = [{ id: "loop", source: "loop", target: "loop", sourceHandle: "output", targetHandle: "input" }];
+    const result = await runCanvasFlowWithPreSave({ ...fixture.input, nodeIds: ["loop"] }, fixture.deps);
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.match(result.error, /循環/);
+    assert.equal(fixture.started.length, 0);
+  });
+
+  it("rereads the persisted merged graph after presave before checking confirmation", async () => {
+    const fixture = affectedRuntimeFixture([affectedModel("old", { outputUrl: undefined })]);
+    const before = { nodes: structuredClone(fixture.project.nodes), edges: [], groups: [] };
+    const steps: string[] = [];
+    fixture.deps.findCanvasProject = async () => { steps.push("read"); return fixture.project; };
+    fixture.deps.commitGraphEdit = async () => {
+      steps.push("merge");
+      // Concurrent work survives the merge even though the local snapshot lacks it.
+      fixture.project.nodes.push(affectedModel("concurrent", { outputUrl: undefined }));
+      return { project: fixture.project, conflicts: 0, applied: true };
+    };
+    const result = await runCanvasFlowWithPreSave({
+      ...fixture.input, before, nodes: before.nodes, edges: [], nodeIds: ["old"],
+    }, fixture.deps);
+    assert.deepEqual(steps, ["read", "merge", "read"]);
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.match(result.error, /重新.*預覽/);
+    assert.equal(fixture.started.length, 0);
+  });
+});
 
 describe("service/canvas/runtime", () => {
   it("saves graph snapshot first and returns waitingForUpstream when wired upstream is busy", async () => {

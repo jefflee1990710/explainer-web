@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import { CanvasHeaderFlowStatus } from "@/app/app/canvas/canvas-header-flow-status";
 import { CanvasShareDialog } from "./canvas-share-dialog";
+import { CanvasUpdateAffected } from "./canvas-update-affected";
+import type { CanvasEdge, CanvasNode } from "@/model/canvas";
 import { CanvasHeaderTitle } from "@/app/app/canvas/canvas-header-title";
 import { CanvasLibraryDialog } from "@/app/app/canvas/canvas-library-dialog";
 import { ComposedInput } from "@/app/app/canvas/nodes/composed-text-field";
@@ -45,6 +47,7 @@ export function CanvasTopbar({
   onDeleteFolder,
   onRunFlow,
   onStopFlow,
+  affectedRun,
 }: {
   locale: string;
   projects: readonly CanvasProjectSummaryDto[];
@@ -67,6 +70,7 @@ export function CanvasTopbar({
   onDeleteFolder: (folderId: string) => void;
   onRunFlow: () => void;
   onStopFlow: () => void;
+  affectedRun?: { nodes: CanvasNode[]; edges: CanvasEdge[]; onRun: (nodeIds: string[]) => Promise<void> };
 }) {
   const isZh = locale === "zh-Hant" || locale === "zh-Hans";
   const [libraryOpen, setLibraryOpen] = useState(false);
@@ -180,6 +184,7 @@ export function CanvasTopbar({
 
       {/* Right: USD balance + primary Run Flow button */}
       <div className="flex items-center gap-2">
+        {affectedRun ? <CanvasUpdateAffected isZh={isZh} {...affectedRun} disabled={isFlowRunning} /> : null}
         <button type="button" onClick={() => setSharingOpen(true)} className="h-8 rounded-[10px] border border-white/15 bg-white/4 px-3 text-xs font-semibold text-white/85 hover:border-[#c6f24b]/40">{isZh ? "分享" : "Share"}</button>
         <Link
           href="/app/billing"

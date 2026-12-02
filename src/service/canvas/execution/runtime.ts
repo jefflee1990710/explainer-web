@@ -5,6 +5,7 @@ import { ObjectId } from "mongodb";
 import type { CanvasAgentGraph } from "@/model/canvas-agent";
 import { commitGraphEdit, editorGraphSchema } from "@/service/canvas/use-cases/graph-edit";
 import { graphDelta } from "@/service/canvas-agent/reconcile";
+import { planAffectedRun } from "@/service/canvas/core/affected-run";
 import { canvasMemberFilter } from "@/service/canvas/sharing/access";
 import {
   canvasJobsCollection,
@@ -228,6 +229,7 @@ export async function runCanvasFlowWithPreSave(
     nodeIds?: string[];
     rerunNodeIds?: string[];
     rerunAll?: boolean;
+    affectedOnly?: boolean;
   },
   deps?: Partial<CanvasRuntimeDeps>,
 ): Promise<
@@ -260,12 +262,40 @@ export async function runCanvasFlowWithPreSave(
     if (!saved) return { ok: false, error: "找不到畫布專案" };
   }
 
-  const started = await resolved.startCanvasFlowRun({
-    clerkUserId: input.clerkUserId,
-    canvasId: input.canvasId,
+  let scope: { nodeIds?: string[]; rerunNodeIds?: string[]; rerunAll?: boolean } = {
     ...(input.nodeIds ? { nodeIds: input.nodeIds } : {}),
     ...(input.rerunNodeIds ? { rerunNodeIds: input.rerunNodeIds } : {}),
     ...(input.rerunAll ? { rerunAll: true } : {}),
+  };
+  if (input.affectedOnly) {
+    if (!ObjectId.isValid(input.canvasId)) return { ok: false, code: "NOT_FOUND", error: "找不到畫布專案" };
+    // Recompute from persisted edits, including concurrent changes merged during presave.
+    const project = await resolved.findCanvasProject(new ObjectId(input.canvasId), input.clerkUserId);
+    if (!project) return { ok: false, code: "NOT_FOUND", error: "找不到畫布專案" };
+    let plan: ReturnType<typeof planAffectedRun>;
+    try {
+      plan = planAffectedRun(project.nodes, project.edges);
+    } catch {
+      return { ok: false, code: "INVALID_INPUTS", error: "無法規劃受影響節點，請檢查畫布是否有循環連線，並重新預覽後再執行" };
+    }
+    if (plan.blockedNodeIds.length > 0) {
+      return { ok: false, code: "INVALID_INPUTS", error: "受影響節點遭到阻擋，請等待執行中的節點完成，或重新規劃導演節點後再預覽執行" };
+    }
+    if (plan.nodeIds.length === 0) {
+      return { ok: false, code: "INVALID_INPUTS", error: "目前沒有需要更新的受影響節點" };
+    }
+    // Confirmation is a spending ceiling: never silently expand the paid work.
+    const confirmed = new Set(input.nodeIds ?? []);
+    if (plan.nodeIds.some((nodeId) => !confirmed.has(nodeId))) {
+      return { ok: false, code: "INVALID_INPUTS", error: "受影響的執行範圍已變更，請重新預覽並確認後再執行" };
+    }
+    scope = { nodeIds: plan.nodeIds, rerunNodeIds: plan.rerunNodeIds };
+  }
+
+  const started = await resolved.startCanvasFlowRun({
+    clerkUserId: input.clerkUserId,
+    canvasId: input.canvasId,
+    ...scope,
   });
   if (!started.ok) return started;
 

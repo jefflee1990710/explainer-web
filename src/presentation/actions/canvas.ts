@@ -311,6 +311,7 @@ export async function runCanvasFlowAction(input: {
   nodeIds?: string[];
   rerunNodeIds?: string[];
   rerunAll?: boolean;
+  affectedOnly?: boolean;
 }): Promise<
   | { ok: true; activeFlowRun: CanvasFlowRunDto; creditUsd: number }
   | { ok: false; error: string }
@@ -326,6 +327,7 @@ export async function runCanvasFlowAction(input: {
     nodeIds: input.nodeIds,
     rerunNodeIds: input.rerunNodeIds,
     rerunAll: input.rerunAll,
+    affectedOnly: input.affectedOnly,
   });
   if (!started.ok) return started;
 
