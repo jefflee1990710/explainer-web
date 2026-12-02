@@ -6,6 +6,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ObjectId } from "mongodb";
+import { canvasMemberFilter } from "@/service/canvas/sharing/access";
 import { canvasProjectsCollection } from "@/dao";
 import type { CanvasMediaMeta } from "@/model/canvas";
 import type { WorkerTask } from "@/model/worker-task";
@@ -55,7 +56,7 @@ export async function saveCanvasProxyUrl(
   await projects.updateOne(
     {
       _id: new ObjectId(target.canvasId),
-      clerkUserId: target.clerkUserId,
+      ...canvasMemberFilter(target.clerkUserId),
       nodes: { $elemMatch: { id: target.nodeId, "data.outputMeta.url": target.url } },
     },
     { $set: { "nodes.$.data.outputMeta.proxyUrl": proxyUrl } },

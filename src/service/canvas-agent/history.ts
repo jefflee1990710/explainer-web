@@ -4,6 +4,10 @@ import { ObjectId, type ClientSession } from "mongodb";
 import { canvasAgentMessagesCollection } from "@/dao";
 import type { CanvasAgentMessage } from "@/model/canvas";
 import type { CanvasAgentMessageDto } from "@/model/canvas-agent";
+import { readOwnedCanvas } from "@/service/canvas/use-cases/graph-edit";
+
+type HistoryDeps = { canAccess: (userId: string, canvasId: string) => Promise<boolean>; messages: typeof canvasAgentMessagesCollection };
+const historyDeps: HistoryDeps = { canAccess: async (userId, canvasId) => Boolean(await readOwnedCanvas(userId, canvasId)), messages: canvasAgentMessagesCollection };
 
 export const CANVAS_AGENT_LIST_LIMIT = 100;
 
@@ -27,9 +31,11 @@ export async function listCanvasAgentMessages(
   clerkUserId: string,
   canvasId: string,
   limit = CANVAS_AGENT_LIST_LIMIT,
+  deps: HistoryDeps = historyDeps,
 ): Promise<CanvasAgentMessage[]> {
-  if (!ObjectId.isValid(canvasId)) return [];
-  const collection = await canvasAgentMessagesCollection();
+  if (!ObjectId.isValid(canvasId) || !await deps.canAccess(clerkUserId, canvasId)) return [];
+  // Conversation ownership stays personal even on a shared graph.
+  const collection = await deps.messages();
   const newest = await collection
     .find({ canvasId: new ObjectId(canvasId), clerkUserId })
     .sort({ createdAt: -1 })
@@ -44,8 +50,8 @@ export async function appendCanvasAgentMessages(docs: CanvasAgentMessage[], sess
   await collection.insertMany(docs,{session});
 }
 
-export async function clearCanvasAgentMessages(clerkUserId: string, canvasId: string): Promise<void> {
-  if (!ObjectId.isValid(canvasId)) return;
-  const collection = await canvasAgentMessagesCollection();
+export async function clearCanvasAgentMessages(clerkUserId: string, canvasId: string, deps: HistoryDeps = historyDeps): Promise<void> {
+  if (!ObjectId.isValid(canvasId) || !await deps.canAccess(clerkUserId, canvasId)) return;
+  const collection = await deps.messages();
   await collection.deleteMany({ canvasId: new ObjectId(canvasId), clerkUserId });
 }

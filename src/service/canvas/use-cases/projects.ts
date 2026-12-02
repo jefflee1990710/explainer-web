@@ -20,13 +20,9 @@ import {
   canvasViewportSchema,
 } from "@/model/canvas";
 import type {
-  CanvasFlowRunDto,
-  CanvasJobDto,
   CanvasLibraryAsset,
   CanvasLibraryAssetsResult,
   CanvasLibraryCharacterOption,
-  CanvasProjectDto,
-  CanvasProjectSummaryDto,
   CreateCanvasProjectInput,
   SaveCanvasProjectPatch,
 } from "@/model/canvas-dto";
@@ -34,6 +30,11 @@ import type { Character } from "@/model/character";
 import { listCustomWardrobeItems } from "@/service/character/custom-wardrobe";
 import { mergeCanvasNodeSnapshots, restoreBusyNodesFromCompletedJobs } from "@/service/canvas/core/graph";
 import { liftLegacyExplainerSettings } from "@/service/canvas/legacy/director-migrate";
+
+import { canvasMemberFilter } from "@/service/canvas/sharing/access";
+
+type ProjectDeps = { projects: typeof canvasProjectsCollection };
+const projectDeps: ProjectDeps = { projects: canvasProjectsCollection };
 
 export const DEFAULT_CANVAS_TITLE = "Untitled Canvas";
 export const CANVAS_TITLE_MAX_LENGTH = 120;
@@ -52,9 +53,10 @@ function normalizeCanvasTitle(raw?: string): string {
 // Lists all canvas projects owned by the user, newest updated first.
 export async function listCanvasProjects(
   clerkUserId: string,
+  deps: ProjectDeps = projectDeps,
 ): Promise<CanvasProject[]> {
-  const projects = await canvasProjectsCollection();
-  return projects.find({ clerkUserId }).sort({ updatedAt: -1 }).toArray();
+  const projects = await deps.projects();
+  return projects.find(canvasMemberFilter(clerkUserId)).sort({ updatedAt: -1 }).toArray();
 }
 
 // Creates a new canvas project owned by `clerkUserId`.
@@ -103,13 +105,14 @@ export async function createCanvasProject(
 export async function getOrCreateDefaultCanvasProject(
   clerkUserId: string,
   canvasId?: string,
+  deps: ProjectDeps = projectDeps,
 ): Promise<CanvasProject> {
-  const projects = await canvasProjectsCollection();
+  const projects = await deps.projects();
 
   if (canvasId && ObjectId.isValid(canvasId)) {
     const requested = await projects.findOne({
       _id: new ObjectId(canvasId),
-      clerkUserId,
+      ...canvasMemberFilter(clerkUserId),
     });
     if (requested) {
       return requested;
@@ -142,9 +145,11 @@ export async function healFinishedCanvasRuns(
   });
   if (jobIds.length === 0) return nodes;
 
+  const projects = await canvasProjectsCollection();
+  if (!await projects.findOne({ _id: canvasId, ...canvasMemberFilter(clerkUserId) })) return nodes;
   const jobsCol = await canvasJobsCollection();
   const jobs = await jobsCol
-    .find({ _id: { $in: jobIds }, clerkUserId, status: "completed" })
+    .find({ _id: { $in: jobIds }, canvasId, status: "completed" })
     .toArray();
   const healed = restoreBusyNodesFromCompletedJobs(
     nodes,
@@ -158,7 +163,6 @@ export async function healFinishedCanvasRuns(
   );
   if (healed.restoredIds.length === 0) return nodes;
 
-  const projects = await canvasProjectsCollection();
   const now = new Date();
   let result = nodes;
   for (const nodeId of healed.restoredIds) {
@@ -167,7 +171,7 @@ export async function healFinishedCanvasRuns(
     const updated = await projects.updateOne(
       {
         _id: canvasId,
-        clerkUserId,
+        ...canvasMemberFilter(clerkUserId),
         nodes: {
           $elemMatch: {
             id: nodeId,
@@ -205,13 +209,19 @@ export async function saveCanvasProject(
   clerkUserId: string,
   canvasId: string,
   patch: SaveCanvasProjectPatch,
+  deps: ProjectDeps = projectDeps,
 ): Promise<CanvasProject | null> {
   if (!ObjectId.isValid(canvasId)) {
     return null;
   }
 
-  const projects = await canvasProjectsCollection();
+  const projects = await deps.projects();
   const canvasObjectId = new ObjectId(canvasId);
+  const current = await projects.findOne({ _id: canvasObjectId, ...canvasMemberFilter(clerkUserId) });
+  if (!current) return null;
+  // Shared graphs require a three-way delta; full snapshots can erase another editor's changes.
+  if ((current.editorUserIds?.length || current.clerkUserId !== clerkUserId) &&
+      (patch.nodes !== undefined || patch.edges !== undefined || patch.groups !== undefined)) return null;
   const setFields: Partial<CanvasProject> = {
     updatedAt: new Date(),
   };
@@ -225,7 +235,7 @@ export async function saveCanvasProject(
   if (patch.groups !== undefined) {
     setFields.groups = groupsArraySchema.parse(patch.groups);
   }
-  if (patch.viewport !== undefined) {
+  if (patch.viewport !== undefined && !current.editorUserIds?.length && current.clerkUserId === clerkUserId) {
     setFields.viewport = canvasViewportSchema.parse(patch.viewport);
   }
   if (patch.thumbnailUrl !== undefined && patch.thumbnailUrl.trim()) {
@@ -234,7 +244,10 @@ export async function saveCanvasProject(
 
   if (patch.nodes === undefined) {
     const saved = await projects.findOneAndUpdate(
-      { _id: canvasObjectId, clerkUserId },
+      { _id: canvasObjectId, ...canvasMemberFilter(clerkUserId),
+        // A concurrent first acceptance must not turn a private snapshot write into a shared overwrite.
+        ...((patch.edges !== undefined || patch.groups !== undefined || patch.viewport !== undefined)
+          ? { editorUserIds: current.editorUserIds ?? { $exists: false } } : {}) },
       { $set: setFields },
       { returnDocument: "after" },
     );
@@ -252,7 +265,7 @@ export async function saveCanvasProject(
   const maxAttempts = 3;
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     const existing = await projects.findOne(
-      { _id: canvasObjectId, clerkUserId },
+      { _id: canvasObjectId, ...canvasMemberFilter(clerkUserId) },
       { projection: { nodes: 1, updatedAt: 1 } },
     );
     if (!existing) return null;
@@ -263,7 +276,7 @@ export async function saveCanvasProject(
       nodes: mergedNodes,
       updatedAt: new Date(),
     };
-    const filter = { _id: canvasObjectId, clerkUserId, updatedAt: existing.updatedAt, nodes: existing.nodes };
+    const filter = { _id: canvasObjectId, ...canvasMemberFilter(clerkUserId), editorUserIds: current.editorUserIds ?? { $exists: false }, updatedAt: existing.updatedAt, nodes: existing.nodes };
 
     saved = await projects.findOneAndUpdate(
       filter,
@@ -282,11 +295,12 @@ export async function saveCanvasProject(
 export async function deleteCanvasProject(
   clerkUserId: string,
   canvasId: string,
+  deps: ProjectDeps = projectDeps,
 ): Promise<{ deleted: boolean }> {
   if (!ObjectId.isValid(canvasId)) {
     return { deleted: false };
   }
-  const projects = await canvasProjectsCollection();
+  const projects = await deps.projects();
   const result = await projects.deleteOne({
     _id: new ObjectId(canvasId),
     clerkUserId,

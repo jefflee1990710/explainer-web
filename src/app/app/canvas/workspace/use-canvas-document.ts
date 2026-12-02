@@ -69,7 +69,7 @@ import {
 
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { useReactFlow } from "@xyflow/react";
-import type { CanvasProjectSummaryDto } from "@/model/canvas-dto";
+import type { CanvasProjectDto, CanvasProjectSummaryDto } from "@/model/canvas-dto";
 import type { CanvasModelSpec } from "@/service/canvas/catalog/model-catalog";
 import type { CanvasViewport } from "@/model/canvas";
 import type { SaveStatus } from "@/app/app/canvas/canvas-topbar";
@@ -77,6 +77,7 @@ import { directorPlanningLocks } from "@/service/canvas/directors/director-plan-
 
 export type CanvasDocumentHookDeps = {
   initialGraph: CanvasAgentGraph;
+  initialUpdatedAt?: string;
   resetGroups: (groups: import('@/model/canvas').CanvasGroup[]) => void;
   models: readonly CanvasModelSpec[];
   isZh: boolean;
@@ -113,6 +114,7 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
   } = deps;
 
   const acknowledged = useRef<CanvasAgentGraph>(deps.initialGraph);
+  const latestRevision = useRef(Date.parse(deps.initialUpdatedAt ?? "") || 0);
   const queue = useRef(Promise.resolve());
   const dirtyEpoch = useRef(0);
   const mounted = useRef(true);
@@ -185,6 +187,16 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
       jobOutputRef,
     ],
   );
+  // Rebase unsaved local intent onto fresh snapshots; never apply remote viewport.
+  const acceptRefresh = useCallback((project: CanvasProjectDto) => {
+    void queue.current.then(() => {
+      if (!mounted.current) return;
+      const revision = Date.parse(project.updatedAt);
+      if (revision <= latestRevision.current) return;
+      latestRevision.current = revision;
+      acceptGraph(acknowledged.current, project);
+    });
+  }, [acceptGraph]);
   const serialize = useCallback(<T>(task: () => Promise<T>) => {
     const result = queue.current.then(task);
     queue.current = result.then(
@@ -209,7 +221,10 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
         viewportRef.current,
       );
       if (!res.ok || !mounted.current) throw new Error("Canvas not saved");
-      acceptGraph(sent, res.project);
+      if (Date.parse(res.project.updatedAt) >= latestRevision.current) {
+        latestRevision.current = Date.parse(res.project.updatedAt);
+        acceptGraph(sent, res.project);
+      }
       if (res.conflicts)
         toast.info(
           isZh
@@ -991,7 +1006,8 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
 
 
   return {
-    withAgentSave, acceptGraph, readGraph, applyScdl,
+    withAgentSave, acceptGraph, acceptRefresh, readGraph, applyScdl,
+    getAcknowledgedGraph: () => acknowledged.current,
     scheduleAutosave,
     applyPendingGroupLayout,
     pendingGroupLayoutRef,

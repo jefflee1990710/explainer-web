@@ -350,6 +350,7 @@ export type ExecuteCanvasFfmpegDeps = {
     clerkUserId: string;
     nodeId: string;
     patch: Partial<CanvasNodeData>;
+    expectedJobId?: string;
     thumbnailUrl?: string;
     updatedAt: Date;
   }) => Promise<void>;

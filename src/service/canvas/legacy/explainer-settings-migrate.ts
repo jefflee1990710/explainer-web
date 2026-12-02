@@ -30,6 +30,8 @@ function explainerGroupsWithoutDirector(nodes: readonly CanvasNode[], groups: re
 }
 
 export async function ensureSettingsNodes(loaded: CanvasProject): Promise<CanvasProject> {
+  // Shared graphs cannot derive new content from the owner's private video library.
+  if (loaded.editorUserIds?.length) return loaded;
   const migrated = migrateLegacySettings({
     nodes: loaded.nodes,
     edges: loaded.edges,
@@ -95,7 +97,8 @@ async function persist(
 ): Promise<CanvasProject> {
   const updatedAt = new Date();
   await (await canvasProjectsCollection()).updateOne(
-    { _id: project._id, clerkUserId: project.clerkUserId },
+    { _id: project._id, clerkUserId: project.clerkUserId, updatedAt: project.updatedAt,
+      nodes: project.nodes, edges: project.edges, groups: project.groups ?? { $exists: false } },
     { $set: { ...patch, updatedAt } },
   );
   return { ...project, ...patch, updatedAt };

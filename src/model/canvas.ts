@@ -103,6 +103,8 @@ export type CanvasFlowRunStatus = "running" | "completed" | "failed" | "stopped"
 
 export type CanvasFlowRunState = {
   flowRunId: string;
+  // Trusted initiating identity; observers must never replace the payer.
+  runnerUserId?: string;
   status: CanvasFlowRunStatus;
   currentWave: number;
   totalWaves: number;
@@ -170,6 +172,8 @@ export type CanvasFolder = {
 export type CanvasProject = {
   _id: ObjectId;
   clerkUserId: string;
+  // Accepted collaborators only; pending invitations never grant access.
+  editorUserIds?: string[];
   title: string;
   thumbnailUrl?: string;
   // Missing on canvases that have not been filed into a folder.
@@ -359,6 +363,7 @@ export const canvasViewportSchema: z.ZodType<CanvasViewport> = z.object({
 
 export const canvasFlowRunStateSchema: z.ZodType<CanvasFlowRunState> = z.object({
   flowRunId: z.string().min(1),
+  runnerUserId: z.string().min(1).optional(),
   status: z.enum(["running", "completed", "failed", "stopped"]),
   currentWave: z.number().int().min(0),
   totalWaves: z.number().int().min(0),
@@ -411,6 +416,7 @@ export const canvasGroupSchema: z.ZodType<CanvasGroup> = z.object({
 export const canvasProjectSchema: z.ZodType<CanvasProject> = z.object({
   _id: objectIdSchema,
   clerkUserId: z.string().min(1),
+  editorUserIds: z.array(z.string().min(1)).optional(),
   title: z.string().min(1),
   thumbnailUrl: z.string().optional(),
   folderId: objectIdSchema.optional(),

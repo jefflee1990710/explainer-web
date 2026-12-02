@@ -2,6 +2,7 @@
 // proxies already made. Called by the canvas page; free, nothing is billed.
 
 import { ObjectId } from "mongodb";
+import { canvasMemberFilter } from "@/service/canvas/sharing/access";
 import { canvasProjectsCollection, workerTasksCollection } from "@/dao";
 import type { CanvasNode } from "@/model/canvas";
 import { currentMediaMeta } from "@/service/canvas/core/media-meta";
@@ -31,7 +32,7 @@ type ProxyRequest = { canvasId: string; clerkUserId: string; node: CanvasNode; u
 const defaultDeps: CanvasProxyDeps = {
   loadNodes: async (clerkUserId, canvasId) => {
     const projects = await canvasProjectsCollection();
-    const project = await projects.findOne({ _id: new ObjectId(canvasId), clerkUserId }, { projection: { nodes: 1 } });
+    const project = await projects.findOne({ _id: new ObjectId(canvasId), ...canvasMemberFilter(clerkUserId) }, { projection: { nodes: 1 } });
     return project?.nodes ?? null;
   },
   fillMeta: fillMissingMediaMeta,

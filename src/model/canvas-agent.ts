@@ -47,7 +47,7 @@ export type CanvasGraphDelta = {
   groups: { id: string; before?: CanvasGroup; after?: CanvasGroup }[];
   edgeOrder?: { before: string[]; after: string[] };
 };
-export type CanvasAgentUndo = { messageId: string; delta: CanvasGraphDelta };
+export type CanvasAgentUndo = { messageId: string; delta: CanvasGraphDelta; userId?: string };
 
 // A clickable question the agent asks when it cannot build a working graph on its own.
 export type CanvasAgentQuestionOption = { id: string; label: string };

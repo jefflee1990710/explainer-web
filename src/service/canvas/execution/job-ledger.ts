@@ -2,6 +2,7 @@
 // USD credit refunds, and synchronized `canvas_projects.nodes.$.data` write-backs.
 
 import { ObjectId } from "mongodb";
+import { canvasMemberFilter } from "@/service/canvas/sharing/access";
 import { canvasJobsCollection, canvasProjectsCollection, usersCollection } from "@/dao";
 import type {
   CanvasJob,
@@ -32,6 +33,8 @@ export type UpdateCanvasNodeStateParams = {
   clerkUserId: string;
   nodeId: string;
   patch: Partial<CanvasNodeData>;
+  // Only persisted jobs may bypass membership, and only while still owning this node.
+  expectedJobId?: string;
   thumbnailUrl?: string;
   updatedAt: Date;
 };
@@ -129,13 +132,22 @@ export function createDefaultCanvasJobLedgerDeps(): CanvasJobLedgerDeps {
       clerkUserId,
       nodeId,
       patch,
+      expectedJobId,
       thumbnailUrl,
       updatedAt,
     }) => {
       const projects = await canvasProjectsCollection();
       const updateDoc = buildNodeStateMongoUpdate({ patch, thumbnailUrl, updatedAt });
+      // A persisted job remains authoritative after its payer loses membership.
+      if (expectedJobId) {
+        if (!ObjectId.isValid(expectedJobId)) return;
+        const jobs = await canvasJobsCollection();
+        if (!await jobs.findOne({ _id: new ObjectId(expectedJobId), canvasId, nodeId, clerkUserId })) return;
+      }
       await projects.updateOne(
-        { _id: canvasId, clerkUserId, "nodes.id": nodeId },
+        expectedJobId
+          ? { _id: canvasId, nodes: { $elemMatch: { id: nodeId, "data.lastJobId": expectedJobId } } }
+          : { _id: canvasId, ...canvasMemberFilter(clerkUserId), "nodes.id": nodeId },
         updateDoc,
       );
     },
@@ -217,6 +229,7 @@ export async function markJobQueued(
     canvasId: job.canvasId,
     clerkUserId: job.clerkUserId,
     nodeId: job.nodeId,
+    expectedJobId: job._id.toHexString(),
     patch: {
       status: "queued",
       lastJobId: job._id.toHexString(),
@@ -253,6 +266,7 @@ export async function markJobRunning(
     canvasId: job.canvasId,
     clerkUserId: job.clerkUserId,
     nodeId: job.nodeId,
+    expectedJobId: job._id.toHexString(),
     patch: {
       status: "running",
       lastJobId: job._id.toHexString(),
@@ -304,6 +318,7 @@ export async function markJobCompleted(
     canvasId: job.canvasId,
     clerkUserId: job.clerkUserId,
     nodeId: job.nodeId,
+    expectedJobId: job._id.toHexString(),
     patch: {
       status: "completed",
       lastJobId: job._id.toHexString(),
@@ -353,6 +368,7 @@ export async function markJobFailed(
     canvasId: job.canvasId,
     clerkUserId: job.clerkUserId,
     nodeId: job.nodeId,
+    expectedJobId: job._id.toHexString(),
     patch: {
       status: "failed",
       lastJobId: job._id.toHexString(),

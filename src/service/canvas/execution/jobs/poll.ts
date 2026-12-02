@@ -92,6 +92,9 @@ export async function pollCanvasJobs(
   }
 
   const canvasObjectId = new ObjectId(input.canvasId);
+  if (!await resolved.findCanvasProject(canvasObjectId, input.clerkUserId)) {
+    return { jobs: [], creditUsd: await resolved.getUserCreditUsd(input.clerkUserId) };
+  }
   const existingJobs = await resolved.findCanvasJobsByIds(
     canvasObjectId,
     input.clerkUserId,

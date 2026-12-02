@@ -1,0 +1,28 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { ObjectId, type Collection, type Filter } from "mongodb";
+import type { CanvasProject } from "@/model/canvas";
+import { listCanvasProjects, getOrCreateDefaultCanvasProject, deleteCanvasProject, saveCanvasProject } from "./projects";
+const id = new ObjectId();
+const doc = { _id: id, clerkUserId: 'owner', editorUserIds: ['editor'], nodes: [], edges: [], title: 'Shared', viewport: { x: 0, y: 0, zoom: 1 }, createdAt: new Date(), updatedAt: new Date() } as CanvasProject;
+const member = (filter: Filter<CanvasProject>) => assert.deepEqual(filter.$or, [{ clerkUserId: 'editor' }, { editorUserIds: 'editor' }]);
+test('shared projects list and explicit lookup use accepted membership', async () => {
+ const projects = async () => ({ find: (filter: Filter<CanvasProject>) => {member(filter); return {sort:()=>({toArray:async()=>[doc]})};}, findOne:async(filter:Filter<CanvasProject>)=>{member(filter);return doc;} }) as unknown as Collection<CanvasProject>;
+ assert.equal((await listCanvasProjects('editor', {projects}))[0], doc);
+ assert.equal(await getOrCreateDefaultCanvasProject('editor', String(id), {projects}), doc);
+});
+test('shared snapshot writes require delta save and cannot overwrite other editors', async () => {
+ const projects=async()=>({findOne:async()=>doc,findOneAndUpdate:async()=>assert.fail('unsafe shared snapshot must not write')}) as unknown as Collection<CanvasProject>;
+ assert.equal(await saveCanvasProject('editor',String(id),{nodes:[],edges:[]},{projects}),null);
+});
+test('editor title writes recheck membership and never overwrite personal viewport',async()=>{
+ let written: Partial<CanvasProject> | undefined;
+ const projects=async()=>({findOne:async(filter:Filter<CanvasProject>)=>{member(filter);return doc;},findOneAndUpdate:async(filter:Filter<CanvasProject>,update:{$set:Partial<CanvasProject>})=>{member(filter);written=update.$set;return {...doc,...update.$set};}}) as unknown as Collection<CanvasProject>;
+ const result=await saveCanvasProject('editor',String(id),{title:'Renamed',viewport:{x:99,y:50,zoom:2}},{projects});
+ assert.equal(result?.title,'Renamed');
+ assert.equal(written?.viewport,undefined);
+});
+test('delete remains strictly owner-only', async()=>{
+ const projects=async()=>({deleteOne:async(filter:Filter<CanvasProject>)=>{assert.equal(filter.clerkUserId,'editor');assert.equal(filter.$or,undefined);return {deletedCount:0};}}) as unknown as Collection<CanvasProject>;
+ assert.deepEqual(await deleteCanvasProject('editor',String(id),{projects}),{deleted:false});
+});

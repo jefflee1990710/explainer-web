@@ -10,6 +10,18 @@ import {
 } from "@/presentation/serialize/canvas";
 
 describe("presentation/serialize/canvas", () => {
+  it("derives viewer capability without exposing owner identity or personal folders", () => {
+    const project: CanvasProject = { _id: new ObjectId(), clerkUserId: "owner-secret", editorUserIds: ["editor"], folderId: new ObjectId(), title: "Shared", viewport: { x: 0, y: 0, zoom: 1 }, nodes: [], edges: [], createdAt: new Date(), updatedAt: new Date() };
+    const editor = serializeCanvasProjectSummary(project, "editor");
+    assert.equal(editor.role, "editor");
+    assert.equal(editor.folderId, undefined);
+    assert.equal(JSON.stringify(editor).includes("owner-secret"), false);
+    assert.equal(serializeCanvasProject(project, "editor").role, "editor");
+    project.agentUndo = {messageId:'private-turn',userId:'owner-secret',delta:{nodes:[],edges:[],groups:[]}};
+    assert.equal(serializeCanvasProject(project, 'editor').agentUndoId, undefined);
+    assert.equal(serializeCanvasProject(project, 'owner-secret').agentUndoId, 'private-turn');
+    assert.equal(serializeCanvasProjectSummary(project, "owner-secret").folderId, project.folderId!.toHexString());
+  });
   it("serializes flow run state with defaulted failedNodeIds and optional error", () => {
     const dto = serializeCanvasFlowRun({
       flowRunId: "flow-1",
@@ -95,6 +107,7 @@ describe("presentation/serialize/canvas", () => {
 
     assert.deepEqual(summary, {
       id: "674500000000000000000002",
+      role: "owner",
       title: "Summary Canvas",
       nodeCount: 1,
       folderId: "674500000000000000000003",

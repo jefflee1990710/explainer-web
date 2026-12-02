@@ -3,7 +3,6 @@
 
 import { ObjectId } from "mongodb";
 import type { CanvasJob, CanvasNode, CanvasProject } from "@/model/canvas";
-import { markJobQueued } from "@/service/canvas/execution/job-ledger";
 import { applyCompletedJobOutputs, modelPromptVars, resolveNodeInputs } from "@/service/canvas/core/graph";
 import { fillToolParams } from "@/service/canvas/core/settings/fill";
 import { renderPromptTemplate } from "@/service/canvas/core/settings/template";
@@ -34,17 +33,23 @@ import { fusedOutputRef } from "@/service/canvas/core/chain-fusion";
 async function hydrateMissingModelOutputs(
   project: CanvasProject,
   deps: CanvasExecutorDeps,
+  actorUserId: string,
 ): Promise<CanvasNode[]> {
   const missingNodeIds = project.nodes
     .filter((item) => item.type === "model" && !item.data.outputUrl?.trim())
     .map((item) => item.id);
   if (missingNodeIds.length === 0) return project.nodes;
 
-  const jobs = await deps.findCompletedJobOutputs(
+  const completedJobs = await deps.findCompletedJobOutputs(
     project._id,
-    project.clerkUserId,
+    actorUserId,
     missingNodeIds,
   );
+  // A lastJobId points at the current run, not whichever old output finished most recently.
+  const jobs = completedJobs.filter((job) => {
+    const current = project.nodes.find((node) => node.id === job.nodeId);
+    return current && (!current.data.lastJobId || current.data.lastJobId === job._id.toHexString());
+  });
   const hydrated = applyCompletedJobOutputs(project.nodes, jobs);
   const now = deps.now();
   for (const item of hydrated) {
@@ -53,7 +58,8 @@ async function hydrateMissingModelOutputs(
     if (!previous || previous.data.outputUrl?.trim()) continue;
     await deps.updateCanvasNodeState({
       canvasId: project._id,
-      clerkUserId: project.clerkUserId,
+      clerkUserId: jobs.find((job) => job.nodeId === item.id && job.outputUrl === item.data.outputUrl)?.clerkUserId ?? actorUserId,
+      expectedJobId: jobs.find((job) => job.nodeId === item.id && job.outputUrl === item.data.outputUrl)?._id.toHexString(),
       nodeId: item.id,
       patch: {
         outputUrl: item.data.outputUrl,
@@ -87,6 +93,13 @@ export async function submitCanvasNodeJob(
     return { ok: false, code: "NOT_FOUND", error: "找不到畫布專案" };
   }
   const project = loadedProject;
+  if (input.flowRunId) {
+    const run = project.activeFlowRun;
+    if (!run || run.flowRunId !== input.flowRunId || run.status !== "running" || run.aborted ||
+        (run.runnerUserId ?? project.clerkUserId) !== input.clerkUserId) {
+      return { ok: false, code: "INVALID_INPUTS", error: "工作流付款者或狀態不符，請重新執行" };
+    }
+  }
 
   const node = project.nodes.find((item) => item.id === input.nodeId);
   if (!node || node.type !== "model") {
@@ -119,6 +132,11 @@ export async function submitCanvasNodeJob(
     };
   }
 
+  // Private Scro backing records have no trusted shared-canvas association yet.
+  if (spec.provider === "scro" && (project.editorUserIds?.length || project.clerkUserId !== input.clerkUserId)) {
+    return { ok: false, code: "INVALID_INPUTS", error: "共享畫布暫不支援此私人 Scro 工具；請在私人畫布執行後分享產出的媒體" };
+  }
+
   // Verify provider credentials before charging any USD credit.
   const adapter = canvasProviderAdapter(spec.provider);
   const credentialError = adapter?.credentialError?.(spec, resolved);
@@ -132,7 +150,7 @@ export async function submitCanvasNodeJob(
     };
   }
 
-  const hydratedNodes = await hydrateMissingModelOutputs(project, resolved);
+  const hydratedNodes = await hydrateMissingModelOutputs(project, resolved, input.clerkUserId);
   const fusedUpstream = new Set(input.fusedUpstream ?? []);
   const projectNodes =
     fusedUpstream.size === 0
@@ -305,27 +323,9 @@ export async function submitCanvasNodeJob(
     referenceImages: activeInputs.refImages.length,
   });
 
-  let spendEventKey: string | undefined;
-  if (costUsd > 0) {
-    try {
-      spendEventKey = await resolved.consumeCreditUsd(input.clerkUserId, costUsd);
-    } catch (error) {
-      const availableUsd = await resolved.getUserCreditUsd(input.clerkUserId);
-      if (isInsufficientCreditError(error)) {
-        return {
-          ok: false,
-          code: "INSUFFICIENT_CREDIT",
-          error: toErrorMessage(error, "USD Credit 餘額不足，無法執行此節點"),
-          requiredUsd: costUsd,
-          availableUsd,
-          creditUsd: availableUsd,
-        };
-      }
-      throw error;
-    }
-  }
-
   const jobId = new ObjectId();
+  // Prepare the full recoverable job before entering the atomic submission transaction.
+
   const now = resolved.now();
   const presetId =
     activeAdapter?.presetFromCatalog
@@ -340,6 +340,8 @@ export async function submitCanvasNodeJob(
     : "";
   const filledParams = fillToolParams(spec.id, node.data.toolParams, settingVars, catalog);
   const inputSnapshot: Record<string, unknown> = {
+    // Freeze provider settings: collaborators may edit the node while a paid job waits.
+    executionNodeData: structuredClone(node.data),
     ...(activeInputs.prompt ? { prompt: activeInputs.prompt } : {}),
     ...(negativePrompt ? { negativePrompt } : {}),
     ...(typeof node.data.seed === "number" ? { seed: node.data.seed } : {}),
@@ -409,13 +411,24 @@ export async function submitCanvasNodeJob(
     status: "queued",
     inputSnapshot,
     chargedUsd: costUsd,
-    ...(spendEventKey ? { spendEventKey } : {}),
+    spendEventKey: `canvas:${jobId.toHexString()}`,
     outputKind: activeSpec.output.type,
     createdAt: now,
     updatedAt: now,
   };
 
-  await markJobQueued(initialJob, resolved);
+  try {
+    if (!await resolved.persistCanvasSubmission(initialJob)) {
+      return { ok: false, code: 'INVALID_INPUTS', error: '節點正在執行或畫布權限已變更，請重新整理' };
+    }
+  } catch (error) {
+    // Never compensate an ambiguous commit: a committed queued job is recovered by the worker.
+    if (isInsufficientCreditError(error)) {
+      const availableUsd = await resolved.getUserCreditUsd(input.clerkUserId);
+      return { ok: false, code: 'INSUFFICIENT_CREDIT', error: toErrorMessage(error, 'USD Credit 餘額不足'), requiredUsd: costUsd, availableUsd, creditUsd: availableUsd };
+    }
+    return { ok: false, code: 'PROVIDER_ERROR', error: '無法確認任務提交結果，請重新整理查看任務狀態' };
+  }
 
   if (input.queueToWorker || input.deferWorker) {
     if (!input.deferWorker) await resolved.enqueueCanvasNodeWorkerTask?.(jobId);

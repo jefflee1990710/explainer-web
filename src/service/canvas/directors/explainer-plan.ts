@@ -75,11 +75,13 @@ export function explainerPlanSource(node: CanvasNode, vars?: SettingsVars): stri
   });
 }
 
-async function loadPlanner(clerkUserId: string, canvasId: string, nodeId: string) {
+export async function loadPrivateCanvasPlanner(clerkUserId: string, canvasId: string, nodeId: string, deps = { projects: canvasProjectsCollection }) {
   if (!ObjectId.isValid(canvasId)) return null;
-  const canvas = await (await canvasProjectsCollection()).findOne({
+  // Editable IDs on a shared graph are never authority over private backing videos.
+  const canvas = await (await deps.projects()).findOne({
     _id: new ObjectId(canvasId),
     clerkUserId,
+    $or: [{ editorUserIds: { $exists: false } }, { editorUserIds: { $size: 0 } }],
   });
   const node = canvas?.nodes.find((n) => n.id === nodeId);
   return canvas && node && isDirectorPlannerNode(node) ? { canvas, node } : null;
@@ -91,7 +93,7 @@ export async function startCanvasExplainerPlan(params: {
   canvasId: string;
   nodeId: string;
 }): Promise<{ ok: true; plannerVideoId: string } | { ok: false; error: string }> {
-  const loaded = await loadPlanner(params.clerkUserId, params.canvasId, params.nodeId);
+  const loaded = await loadPrivateCanvasPlanner(params.clerkUserId, params.canvasId, params.nodeId);
   if (!loaded) return { ok: false, error: "找不到分鏡規劃節點" };
   const catalog = await getCanvasModelCatalog();
   const director = isExplainerDirectorNode(loaded.node);
@@ -357,7 +359,7 @@ export async function readCanvasExplainerPlan(params: {
   canvasId: string;
   nodeId: string;
 }): Promise<CanvasExplainerPlanState> {
-  const loaded = await loadPlanner(params.clerkUserId, params.canvasId, params.nodeId);
+  const loaded = await loadPrivateCanvasPlanner(params.clerkUserId, params.canvasId, params.nodeId);
   if (!loaded) return { status: "failed", error: "找不到分鏡規劃節點" };
   const { plannerVideoId } = readPlannerParams(loaded.node);
   if (!plannerVideoId || !ObjectId.isValid(plannerVideoId)) {

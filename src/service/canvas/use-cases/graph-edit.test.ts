@@ -38,7 +38,7 @@ test("CAS retry merges the latest document, persists a BSON-safe inverse, and co
             $unset?: { agentUndo?: string };
           },
         ) => {
-          assert.equal(filter.clerkUserId, "owner");
+          assert.deepEqual((filter as import('mongodb').Filter<CanvasProject>).$or, [{ clerkUserId: 'owner' }, { editorUserIds: 'owner' }]);
           assert.ok(filter.updatedAt);
           assert.ok(filter.nodes);
           assert.ok(filter.edges);

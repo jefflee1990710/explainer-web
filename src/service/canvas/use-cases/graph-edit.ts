@@ -1,3 +1,4 @@
+import { canvasMemberFilter } from '@/service/canvas/sharing/access';
 import { encodeScdl } from '@/service/canvas/core/scdl/codec';
 import { validateScdlGraph } from '@/service/canvas/core/scdl/validate';
 import { getCanvasModelCatalog } from '@/service/canvas/catalog/model-catalog';
@@ -29,7 +30,7 @@ export async function readOwnedCanvas(userId: string, id: string) {
   if (!ObjectId.isValid(id)) return null;
   return (await canvasProjectsCollection()).findOne({
     _id: new ObjectId(id),
-    clerkUserId: userId,
+    ...canvasMemberFilter(userId),
   });
 }
 type Edit =
@@ -45,7 +46,8 @@ export async function commitGraphEdit(
 ) {
   if (!ObjectId.isValid(id)) return null;
   const col = await deps.projects();
-  const owner = { _id: new ObjectId(id), clerkUserId: userId };
+  // Membership remains in every CAS predicate so revocation wins a stale read.
+  const owner = { _id: new ObjectId(id), ...canvasMemberFilter(userId) };
   for (let i = 0; i < 5; i++) {
     const doc = await col.findOne(owner, { session });
     if (!doc) return null;
@@ -56,7 +58,8 @@ export async function commitGraphEdit(
     };
     let change: CanvasGraphDelta;
     if ("undoId" in edit) {
-      if (doc.agentUndo?.messageId !== edit.undoId) return null;
+      if (doc.agentUndo?.messageId !== edit.undoId ||
+          (doc.agentUndo.userId ?? doc.clerkUserId) !== userId) return null;
       change = reverseDelta(doc.agentUndo.delta);
     } else change = edit.delta;
     const { graph, conflicts } = reconcileGraph(before, change);
@@ -70,6 +73,25 @@ export async function commitGraphEdit(
     }
     const parsed = editorGraphSchema.parse(graph);
     parsed.nodes = mergeCanvasNodeSnapshots(doc.nodes, parsed.nodes);
+    if (doc.editorUserIds?.length || doc.clerkUserId !== userId) {
+      // Execution receipts belong to the server, not to an editable shared snapshot.
+      const previous = new Map(doc.nodes.map((node) => [node.id, node]));
+      parsed.nodes = parsed.nodes.map((node) => {
+        const saved = previous.get(node.id);
+        const data = { ...node.data };
+        const keys = ['status', 'lastJobId', 'lastCostUsd', 'lastError', 'outputClearedAt'] as const;
+        for (const key of keys) delete data[key];
+        if (saved) for (const key of keys) Object.assign(data, { [key]: saved.data[key] });
+        if (saved && (saved.data.status === 'running' || saved.data.status === 'queued')) {
+          return { ...saved, position: node.position };
+        }
+        return { ...node, data };
+      });
+      // A running node cannot be deleted/recreated to evade its job association.
+      for (const node of doc.nodes) {
+        if ((node.data.status === 'running' || node.data.status === 'queued') && !parsed.nodes.some((item) => item.id === node.id)) parsed.nodes.push(node);
+      }
+    }
     const actual = graphDelta(before, parsed);
     const changed =
       actual.nodes.length +
@@ -79,6 +101,7 @@ export async function commitGraphEdit(
     const result = await col.findOneAndUpdate(
       {
         ...owner,
+        editorUserIds: doc.editorUserIds ?? { $exists: false },
         updatedAt: doc.updatedAt,
         nodes: doc.nodes,
         edges: doc.edges,
@@ -91,11 +114,11 @@ export async function commitGraphEdit(
           updatedAt: new Date(
             Math.max(Date.now(), doc.updatedAt.getTime() + 1),
           ),
-          ...("viewport" in edit && edit.viewport
+          ...("viewport" in edit && edit.viewport && !doc.editorUserIds?.length && doc.clerkUserId === userId
             ? { viewport: canvasViewportSchema.parse(edit.viewport) }
             : {}),
           ...("turnId" in edit && edit.turnId && changed
-            ? { agentUndo: { messageId: edit.turnId, delta: actual } }
+            ? { agentUndo: { messageId: edit.turnId, delta: actual, userId } }
             : {}),
         },
         ...("undoId" in edit ? { $unset: { agentUndo: "" as const } } : {}),

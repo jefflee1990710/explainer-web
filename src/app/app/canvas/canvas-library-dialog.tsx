@@ -309,7 +309,7 @@ export function CanvasLibraryDialog({
                           <span className="mt-2 block truncate text-xs font-semibold text-white/90">{project.title}</span>
                         )}
                         <span className="mt-0.5 block truncate text-[10.5px] text-white/40">
-                          {filed?.name ?? (isZh ? "未分類" : "Unfiled")}
+                          {project.role === "editor" ? (isZh ? "與你分享 · 編輯者" : "Shared with you · Editor") : filed?.name ?? (isZh ? "未分類" : "Unfiled")}
                           {isActive ? (isZh ? " · 開啟中" : " · Open") : ""}
                         </span>
                       </button>
@@ -351,6 +351,7 @@ export function CanvasLibraryDialog({
                         >
                           <Pencil className="h-3 w-3" />
                         </button>
+                        {project.role !== "editor" ? <>
                         <button
                           type="button"
                           title={isZh ? "移動到資料夾" : "Move to folder"}
@@ -368,8 +369,9 @@ export function CanvasLibraryDialog({
                             onDelete(project.id);
                           }}
                         />
+                        </> : null}
                       </div>
-                      {movingId === project.id ? (
+                      {project.role !== "editor" && movingId === project.id ? (
                         <div className="absolute right-2 bottom-10 z-10 w-40 rounded-[10px] border border-white/12 bg-[#161b26] p-1 shadow-xl">
                           <button
                             type="button"

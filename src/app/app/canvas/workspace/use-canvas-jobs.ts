@@ -23,6 +23,7 @@ import type { SaveStatus } from "@/app/app/canvas/canvas-topbar";
 type FlowWave = { current: number; total: number } | null;
 
 export type CanvasJobsHookDeps = {
+  getBeforeGraph: () => import("@/model/canvas-agent").CanvasAgentGraph;
   nodes: FlowNode[];
   isFlowRunning: boolean;
   isZh: boolean;
@@ -178,6 +179,8 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
       );
       try {
         const res = await runCanvasNodeAction({
+          // Intent is relative to the last acknowledged server graph, not a stale full replacement.
+          ...{ before: deps.getBeforeGraph() },
           canvasId,
           nodeId,
           nodes: toDomainNodes(

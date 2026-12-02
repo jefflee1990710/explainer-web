@@ -2,6 +2,10 @@
 // and dual-mode client polling (Vast worker queue vs. local in-process dev).
 
 import { ObjectId } from "mongodb";
+import type { CanvasAgentGraph } from "@/model/canvas-agent";
+import { commitGraphEdit, editorGraphSchema } from "@/service/canvas/use-cases/graph-edit";
+import { graphDelta } from "@/service/canvas-agent/reconcile";
+import { canvasMemberFilter } from "@/service/canvas/sharing/access";
 import {
   canvasJobsCollection,
   canvasProjectsCollection,
@@ -39,6 +43,7 @@ export type RunCanvasNodeRuntimeInput = {
   canvasId: string;
   nodeId: string;
   flowRunId?: string;
+  before?: CanvasAgentGraph;
   nodes?: CanvasNode[];
   edges?: CanvasEdge[];
   viewport?: CanvasViewport;
@@ -70,6 +75,7 @@ export type RunCanvasNodeRuntimeResult =
 
 export type CanvasRuntimeDeps = {
   saveCanvasProject: typeof saveCanvasProject;
+  commitGraphEdit: typeof commitGraphEdit;
   startCanvasNodeAfterUpstream: typeof startCanvasNodeAfterUpstream;
   submitCanvasNodeJob: typeof submitCanvasNodeJob;
   pollCanvasJobs: typeof pollCanvasJobs;
@@ -92,6 +98,7 @@ export type CanvasRuntimeDeps = {
 function resolveRuntimeDeps(overrides?: Partial<CanvasRuntimeDeps>): CanvasRuntimeDeps {
   const defaults: CanvasRuntimeDeps = {
     saveCanvasProject,
+    commitGraphEdit,
     startCanvasNodeAfterUpstream,
     submitCanvasNodeJob,
     pollCanvasJobs,
@@ -102,14 +109,16 @@ function resolveRuntimeDeps(overrides?: Partial<CanvasRuntimeDeps>): CanvasRunti
     readUserCreditUsd,
     findJobsByIds: async (canvasId, clerkUserId, jobIds) => {
       if (jobIds.length === 0) return [];
+      const projects = await canvasProjectsCollection();
+      if (!await projects.findOne({ _id: canvasId, ...canvasMemberFilter(clerkUserId) })) return [];
       const col = await canvasJobsCollection();
       return col
-        .find({ _id: { $in: jobIds }, canvasId, clerkUserId })
+        .find({ _id: { $in: jobIds }, canvasId })
         .toArray();
     },
     findCanvasProject: async (canvasId, clerkUserId) => {
       const col = await canvasProjectsCollection();
-      return col.findOne({ _id: canvasId, clerkUserId });
+      return col.findOne({ _id: canvasId, ...canvasMemberFilter(clerkUserId) });
     },
   };
   return overrides ? { ...defaults, ...overrides } : defaults;
@@ -127,7 +136,18 @@ export async function runCanvasNodeWithPreSave(
     input.edges !== undefined ||
     input.viewport !== undefined
   ) {
-    const saved = await resolved.saveCanvasProject(input.clerkUserId, input.canvasId, {
+    if (!ObjectId.isValid(input.canvasId)) return { ok: false, code: "NOT_FOUND", error: "找不到畫布專案" };
+    const project = await resolved.findCanvasProject(new ObjectId(input.canvasId), input.clerkUserId);
+    // Apply intent against the acknowledged baseline while retaining concurrent edits.
+    const shared = Boolean(project?.editorUserIds?.length || (project && project.clerkUserId !== input.clerkUserId));
+    if (shared && !input.before) return { ok: false, code: "INVALID_INPUTS", error: "共享畫布請先重新整理並儲存變更，再執行" };
+    const based = input.before ? await resolved.commitGraphEdit(input.clerkUserId, input.canvasId, {
+      delta: graphDelta(editorGraphSchema.parse(input.before), editorGraphSchema.parse({
+        nodes: input.nodes ?? input.before.nodes, edges: input.edges ?? input.before.edges, groups: input.before.groups,
+      })),
+    }) : undefined;
+    if (based?.conflicts) return { ok: false, code: "INVALID_INPUTS", error: "畫布已由其他編輯者變更，請確認最新內容後再執行" };
+    const saved = input.before ? based?.project : await resolved.saveCanvasProject(input.clerkUserId, input.canvasId, {
       ...(input.nodes !== undefined ? { nodes: input.nodes } : {}),
       ...(input.edges !== undefined ? { edges: input.edges } : {}),
       ...(input.viewport !== undefined ? { viewport: input.viewport } : {}),
@@ -201,7 +221,8 @@ export async function runCanvasFlowWithPreSave(
   input: {
     clerkUserId: string;
     canvasId: string;
-    nodes?: CanvasNode[];
+    before?: CanvasAgentGraph;
+  nodes?: CanvasNode[];
     edges?: CanvasEdge[];
     viewport?: CanvasViewport;
     nodeIds?: string[];
@@ -211,7 +232,7 @@ export async function runCanvasFlowWithPreSave(
   deps?: Partial<CanvasRuntimeDeps>,
 ): Promise<
   | { ok: true; activeFlowRun: CanvasFlowRunState; creditUsd: number }
-  | { ok: false; error: string }
+  | { ok: false; code?: SubmitCanvasNodeJobErrorCode; error: string }
 > {
   const resolved = resolveRuntimeDeps(deps);
 
@@ -220,7 +241,18 @@ export async function runCanvasFlowWithPreSave(
     input.edges !== undefined ||
     input.viewport !== undefined
   ) {
-    const saved = await resolved.saveCanvasProject(input.clerkUserId, input.canvasId, {
+    if (!ObjectId.isValid(input.canvasId)) return { ok: false, code: "NOT_FOUND", error: "找不到畫布專案" };
+    const project = await resolved.findCanvasProject(new ObjectId(input.canvasId), input.clerkUserId);
+    // Apply intent against the acknowledged baseline while retaining concurrent edits.
+    const shared = Boolean(project?.editorUserIds?.length || (project && project.clerkUserId !== input.clerkUserId));
+    if (shared && !input.before) return { ok: false, code: "INVALID_INPUTS", error: "共享畫布請先重新整理並儲存變更，再執行" };
+    const based = input.before ? await resolved.commitGraphEdit(input.clerkUserId, input.canvasId, {
+      delta: graphDelta(editorGraphSchema.parse(input.before), editorGraphSchema.parse({
+        nodes: input.nodes ?? input.before.nodes, edges: input.edges ?? input.before.edges, groups: input.before.groups,
+      })),
+    }) : undefined;
+    if (based?.conflicts) return { ok: false, code: "INVALID_INPUTS", error: "畫布已由其他編輯者變更，請確認最新內容後再執行" };
+    const saved = input.before ? based?.project : await resolved.saveCanvasProject(input.clerkUserId, input.canvasId, {
       ...(input.nodes !== undefined ? { nodes: input.nodes } : {}),
       ...(input.edges !== undefined ? { edges: input.edges } : {}),
       ...(input.viewport !== undefined ? { viewport: input.viewport } : {}),
@@ -288,7 +320,7 @@ export async function pollCanvasFlowForClient(
         targetId: input.canvasId,
         payload: {
           flowRunId: project.activeFlowRun.flowRunId,
-          clerkUserId: input.clerkUserId,
+          clerkUserId: project.activeFlowRun.runnerUserId ?? project.clerkUserId,
         },
         attempts: 1,
         maxAttempts: 5,

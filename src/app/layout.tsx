@@ -12,7 +12,8 @@ import "./globals.css";
 
 const notoSansTc = Noto_Sans_TC({
   variable: "--font-body",
-  weight: ["400", "500", "600", "700"],
+  // Variable weights return extension-based font URLs supported by next/font.
+  weight: "variable",
   display: "swap",
   // CJK is not a preloadable subset; webpack errors without this, and Turbopack 16.3
   // then fails resolving the many unicode-range files.

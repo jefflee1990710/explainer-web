@@ -168,6 +168,14 @@ describe("video style transfer", () => {
       throw new Error("unused canvas dep");
     };
     const deps: CanvasExecutorDeps = {
+      persistCanvasSubmission: async (job) => {
+        await deps.consumeCreditUsd(job.clerkUserId,job.chargedUsd);
+        await deps.insertCanvasJob(job);
+        await deps.updateCanvasNodeState({canvasId:job.canvasId,clerkUserId:job.clerkUserId,nodeId:job.nodeId,patch:{status:'queued',lastJobId:job._id.toHexString()},updatedAt:job.updatedAt});
+        return true;
+      },
+      claimCanvasNode: async () => true,
+      releaseCanvasNodeClaim: async () => {},
       findCanvasProject: async () => project,
       updateCanvasNodeState: async ({ nodeId, patch }) => {
         const node = project.nodes.find((item) => item.id === nodeId);

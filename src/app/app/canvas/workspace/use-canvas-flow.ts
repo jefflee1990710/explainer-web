@@ -26,6 +26,7 @@ import {
 } from "@/app/app/canvas/workspace/canvas-graph-state";
 
 export type CanvasFlowHookDeps = {
+  getBeforeGraph: () => import("@/model/canvas-agent").CanvasAgentGraph;
   initialFlowRun: CanvasProjectDto["activeFlowRun"];
   nodes: FlowNode[];
   models: readonly CanvasModelSpec[];
@@ -238,6 +239,7 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
       const limitTo = nodeIds || locked.size > 0 ? waves.flat() : undefined;
 
       const res = await runCanvasFlowAction({
+        ...{ before: deps.getBeforeGraph() },
         canvasId: activeProjectIdRef.current,
         nodes: currentNodes,
         edges: currentEdges,

@@ -69,6 +69,7 @@ import { CanvasSelectionBox } from "@/app/app/canvas/canvas-selection-box";
 import { CANVAS_DEFAULT_EDGE_OPTIONS, CANVAS_EDGE_TYPES } from "@/app/app/canvas/canvas-edge-delete-button";
 import { useCanvasModifierSelection } from "@/app/app/canvas/use-canvas-modifier-selection";
 import "@/app/app/canvas/canvas-multi-select.css";
+import { CanvasPendingInvitations } from "./canvas-pending-invitations";
 import { CanvasTopbar, type SaveStatus } from "@/app/app/canvas/canvas-topbar";
 import { useCanvasFlow } from "@/app/app/canvas/workspace/use-canvas-flow";
 import { useCanvasJobs } from "@/app/app/canvas/workspace/use-canvas-jobs";
@@ -76,6 +77,9 @@ import { useCanvasLibrary } from "@/app/app/canvas/workspace/use-canvas-library"
 import { useCanvasAgentReplay } from "@/app/app/canvas/workspace/use-canvas-agent-replay";
 import { useCanvasDirectors } from "@/app/app/canvas/workspace/use-canvas-directors";
 import { ScdlEditorPanel } from './scdl/scdl-editor-panel';
+import { useSharedCanvasRefresh } from "./workspace/use-shared-canvas-refresh";
+import { applyCanvasFlowRefresh } from './workspace/canvas-flow-refresh';
+import { usePersonalCanvasViewport } from "./workspace/use-personal-canvas-viewport";
 import { useCanvasDocument } from "@/app/app/canvas/workspace/use-canvas-document";
 import { useCanvasCharacterBlueprint } from "@/app/app/canvas/workspace/use-canvas-character-blueprint";
 import { useCanvasOutfits } from "@/app/app/canvas/workspace/use-canvas-outfits";
@@ -153,6 +157,7 @@ function CanvasWorkspaceInner({
   const [projects, setProjects] = useState<CanvasProjectSummaryDto[]>(initialProjects);
   const [folders, setFolders] = useState<CanvasFolderDto[]>([]);
   const activeProjectId = initialProject.id;
+  const personalViewport = usePersonalCanvasViewport(activeProjectId);
   const [activeTitle, setActiveTitle] = useState(initialProject.title);
   const [models, setModels] = useState<CanvasModelSpec[]>(initialModels);
   const modelsRef = useRef(models);
@@ -188,6 +193,8 @@ function CanvasWorkspaceInner({
   const viewportRef = useRef<CanvasViewport>(initialProject.viewport);
   const activeProjectIdRef = useRef(activeProjectId);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Run hooks are created before the document hook; resolve its latest baseline at click time.
+  const runBeforeGraphRef = useRef(() => initialGraph);
   // Groups mark the canvas dirty before scheduleAutosave exists below, so they call it through a ref.
   const autosaveRef = useRef<() => void>(() => {});
   const requestAutosave = useCallback(() => autosaveRef.current(), []);
@@ -350,6 +357,7 @@ function CanvasWorkspaceInner({
     handleRunGroup,
     handleStopFlow,
   } = useCanvasFlow({
+    getBeforeGraph: () => runBeforeGraphRef.current(),
     initialFlowRun: initialProject.activeFlowRun,
     nodes,
     models,
@@ -370,7 +378,7 @@ function CanvasWorkspaceInner({
   });
 
   const {
-    withAgentSave, acceptGraph, readGraph, applyScdl,
+    withAgentSave, acceptGraph, acceptRefresh, readGraph, applyScdl, getAcknowledgedGraph,
     scheduleAutosave,
     applyPendingGroupLayout,
     pendingGroupLayoutRef,
@@ -394,6 +402,7 @@ function CanvasWorkspaceInner({
     setScroDialog,
   } = useCanvasDocument({
     initialGraph:initialProject,
+    initialUpdatedAt: initialProject.updatedAt,
     resetGroups,
     models,
     isZh,
@@ -426,7 +435,19 @@ function CanvasWorkspaceInner({
     updateGroups,
   });
 
+  const lastSharedSnapshotRef = useRef<CanvasProjectDto | null>(null);
+  const acceptSharedRefresh = useCallback((project: CanvasProjectDto) => {
+    // Callback changes from local edits must not replay an older idle snapshot.
+    if (lastSharedSnapshotRef.current === project) return;
+    lastSharedSnapshotRef.current = project;
+    acceptRefresh(project);
+    applyCanvasFlowRefresh(project.activeFlowRun, { setIsFlowRunning, setFlowWaveProgress, setFlowSettled, setRunFailureIds });
+  }, [acceptRefresh, setIsFlowRunning, setFlowWaveProgress, setFlowSettled, setRunFailureIds]);
+  useSharedCanvasRefresh(initialProject, acceptSharedRefresh);
+  useEffect(() => { runBeforeGraphRef.current = getAcknowledgedGraph; }, [getAcknowledgedGraph]);
+
   const { onRunNode } = useCanvasJobs({
+    getBeforeGraph: getAcknowledgedGraph,
     nodes,
     isFlowRunning,
     isZh,
@@ -708,6 +729,7 @@ function CanvasWorkspaceInner({
   return (
     <div className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-[#0b0e13] text-white">
       {isSwitchingProject || isCreatingProject ? <CanvasSwitchOverlay isZh={isZh} /> : null}
+      <CanvasPendingInvitations isZh={isZh} />
       <CanvasTopbar
         locale={locale}
         projects={projects}
@@ -777,8 +799,13 @@ function CanvasWorkspaceInner({
                   onConnect={handleConnect}
                   isValidConnection={isValidConnection}
                   defaultViewport={initialProject.viewport}
+                  onInit={(instance) => {
+                    const saved = personalViewport.restore();
+                    if (saved) { viewportRef.current = saved; void instance.setViewport(saved); }
+                  }}
                   onMoveEnd={(_event, viewport) => {
                     viewportRef.current = viewport;
+                    personalViewport.remember(viewport);
                     scheduleAutosave();
                   }}
                   deleteKeyCode={["Backspace", "Delete"]}

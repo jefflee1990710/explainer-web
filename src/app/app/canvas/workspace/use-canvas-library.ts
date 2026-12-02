@@ -157,6 +157,7 @@ export function useCanvasLibrary(deps: CanvasLibraryHookDeps) {
   }, []);
 
   const handleMoveProject = useCallback(async (projectId: string, folderId: string | null) => {
+    if (projects.find((project) => project.id === projectId)?.role === "editor") return;
     const res = await moveCanvasToFolderAction(projectId, folderId);
     if (!res.ok) {
       toast.error(isZh ? "無法移動畫布" : "Could not move the canvas");
@@ -173,10 +174,11 @@ export function useCanvasLibrary(deps: CanvasLibraryHookDeps) {
         return { ...project, folderId };
       }),
     );
-  }, [isZh]);
+  }, [isZh, projects]);
 
   const handleDeleteProject = useCallback(
     async (projectId: string) => {
+      if (projects.find((project) => project.id === projectId)?.role === "editor") return;
       const ok = window.confirm(
         isZh ? "確定要刪除此畫布專案嗎？" : "Delete this canvas project?",
       );

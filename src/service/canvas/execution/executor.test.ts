@@ -58,6 +58,16 @@ function createHarness(options: {
   let spendSeq = 0;
 
   const baseDeps: CanvasExecutorDeps = {
+    persistCanvasSubmission: async (job) => {
+      if (jobs.has(job._id.toHexString())) return true;
+      if (job.chargedUsd > 0) await baseDeps.consumeCreditUsd(job.clerkUserId, job.chargedUsd);
+      await baseDeps.insertCanvasJob(job);
+      await baseDeps.updateCanvasNodeState({canvasId:job.canvasId,clerkUserId:job.clerkUserId,nodeId:job.nodeId,patch:{status:'queued',lastJobId:job._id.toHexString(),lastCostUsd:job.chargedUsd},updatedAt:job.updatedAt});
+      return true;
+    },
+    claimCanvasNode: async () => true,
+    releaseCanvasNodeClaim: async () => {},
+    findTrustedJobProject: async () => project,
     findCanvasProject: async (canvasId, clerkUserId) => {
       if (project._id.equals(canvasId) && project.clerkUserId === clerkUserId) {
         return {
@@ -566,7 +576,7 @@ describe("canvas executor", () => {
     assert.equal(harness.consumeCalls.length, 1);
     assert.equal(harness.refundCalls.length, 1);
     assert.equal(harness.refundCalls[0]?.costUsd, 0.0675);
-    assert.equal(harness.refundCalls[0]?.spendEventKey, "spend:user_1:1");
+    assert.equal(harness.refundCalls[0]?.spendEventKey, `canvas:${[...harness.jobs.values()][0]!._id.toHexString()}`);
     assert.equal(harness.wallet.creditUsd, 1.0);
 
     const updatedNode = harness.project.nodes.find((n) => n.id === "err-node");

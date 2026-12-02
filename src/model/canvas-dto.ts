@@ -24,6 +24,8 @@ export type CanvasLibrarySelection = "all" | "unfiled" | string;
 
 export type CanvasProjectSummaryDto = {
   id: string;
+  // Viewer capability only; never expose the owner's account identifier.
+  role?: "owner" | "editor";
   title: string;
   thumbnailUrl?: string;
   nodeCount: number;
@@ -43,6 +45,7 @@ export type CanvasFlowRunDto = {
 
 export type CanvasProjectDto = {
   id: string;
+  role?: "owner" | "editor";
   title: string;
   thumbnailUrl?: string;
   viewport: CanvasViewport;

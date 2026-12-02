@@ -2,6 +2,7 @@
 // Callers keep importing these from "@/service/canvas/execution/worker-runner".
 
 import { ObjectId } from "mongodb";
+import { canvasMemberFilter } from "@/service/canvas/sharing/access";
 import { canvasJobsCollection, canvasProjectsCollection } from "@/dao";
 import type { CanvasEdge, CanvasFlowRunState, CanvasJob, CanvasNode, CanvasProject } from "@/model/canvas";
 import type { WorkerTask } from "@/model/worker-task";
@@ -82,19 +83,25 @@ function flowRunWithoutLock(run: CanvasFlowRunState): CanvasFlowRunState {
   return next;
 }
 
+// Legacy flows were owner-paid; missing runner identity must never adopt an observer.
+function flowRunnerFilter(clerkUserId: string) {
+  return { $or: [{ "activeFlowRun.runnerUserId": clerkUserId }, { "activeFlowRun.runnerUserId": { $exists: false }, clerkUserId }] };
+}
+
 function defaultFlowDeps(): CanvasFlowWorkerDeps {
   return {
     getCatalog: getCanvasModelCatalog,
     findCanvasProject: async (canvasId, clerkUserId) => {
       const col = await canvasProjectsCollection();
-      return col.findOne({ _id: canvasId, clerkUserId });
+      return col.findOne({ _id: canvasId, ...canvasMemberFilter(clerkUserId) });
     },
     setActiveFlowRun: async (canvasId, clerkUserId, activeFlowRun, options) => {
       const col = await canvasProjectsCollection();
       const filter = options?.onlyIfRunningFlowId
         ? {
             _id: canvasId,
-            clerkUserId,
+            ...canvasMemberFilter(clerkUserId),
+            $and: [flowRunnerFilter(clerkUserId)],
             "activeFlowRun.flowRunId": options.onlyIfRunningFlowId,
             "activeFlowRun.status": "running" as const,
             "activeFlowRun.aborted": { $ne: true },
@@ -102,8 +109,9 @@ function defaultFlowDeps(): CanvasFlowWorkerDeps {
           }
         : {
             _id: canvasId,
-            clerkUserId,
+            ...canvasMemberFilter(clerkUserId),
             "activeFlowRun.status": { $ne: "running" as const },
+            ...(options?.queueNodeId ? { nodes: { $elemMatch: { id: options.queueNodeId, "data.status": { $nin: ["queued", "running"] } } } } : {}),
           };
       const queuedNodeId = options?.queueNodeId;
       const res = await col.updateOne(filter, {
@@ -117,9 +125,10 @@ function defaultFlowDeps(): CanvasFlowWorkerDeps {
       const col = await canvasProjectsCollection();
       // Atomic append preserves an in-flight step and deduplicates concurrent clicks.
       const result = await col.updateOne(
-        { _id: canvasId, clerkUserId, "activeFlowRun.flowRunId": flowRunId,
+        { _id: canvasId, ...canvasMemberFilter(clerkUserId), $and: [flowRunnerFilter(clerkUserId)], "activeFlowRun.flowRunId": flowRunId,
           "activeFlowRun.status": "running", "activeFlowRun.aborted": { $ne: true },
-          "activeFlowRun.requestedNodeIds": { $ne: nodeId } },
+          "activeFlowRun.requestedNodeIds": { $ne: nodeId },
+          nodes: { $elemMatch: { id: nodeId, "data.status": { $nin: ["queued", "running"] } } } },
         { $addToSet: { "activeFlowRun.requestedNodeIds": nodeId, "activeFlowRun.waitForNodeIds": { $each: waitingOn } },
           $inc: { "activeFlowRun.requestRevision": 1 },
           $set: { "nodes.$[target].data.status": "queued", updatedAt: new Date() },
@@ -127,7 +136,7 @@ function defaultFlowDeps(): CanvasFlowWorkerDeps {
         { arrayFilters: [{ "target.id": nodeId }] },
       );
       if (result.modifiedCount === 1) return true;
-      return Boolean(await col.findOne({ _id: canvasId, clerkUserId,
+      return Boolean(await col.findOne({ _id: canvasId, ...canvasMemberFilter(clerkUserId), $and: [flowRunnerFilter(clerkUserId)],
         "activeFlowRun.flowRunId": flowRunId, "activeFlowRun.status": "running",
         "activeFlowRun.requestedNodeIds": nodeId }));
     },
@@ -135,7 +144,7 @@ function defaultFlowDeps(): CanvasFlowWorkerDeps {
       const col = await canvasProjectsCollection();
       const now = new Date();
       await col.updateOne(
-        { _id: canvasId, clerkUserId, "activeFlowRun.status": "running" },
+        { _id: canvasId, ...canvasMemberFilter(clerkUserId), "activeFlowRun.status": "running" },
         {
           $set: {
             "activeFlowRun.aborted": true,
@@ -146,7 +155,7 @@ function defaultFlowDeps(): CanvasFlowWorkerDeps {
         },
       );
       // Reset nodes that were pre-marked `queued` (e.g. waiting on upstream) without a live job.
-      const project = await col.findOne({ _id: canvasId, clerkUserId }, { projection: { nodes: 1 } });
+      const project = await col.findOne({ _id: canvasId, ...canvasMemberFilter(clerkUserId) }, { projection: { nodes: 1 } });
       if (!project) return;
       const queuedNodes = project.nodes.filter(
         (n) => n.type === "model" && n.data.status === "queued",
@@ -163,7 +172,6 @@ function defaultFlowDeps(): CanvasFlowWorkerDeps {
               .find({
                 _id: { $in: validJobIds },
                 canvasId,
-                clerkUserId,
                 status: { $in: ["queued", "running"] },
               })
               .toArray()
@@ -173,7 +181,7 @@ function defaultFlowDeps(): CanvasFlowWorkerDeps {
         if (node.data.lastJobId && liveJobIdSet.has(node.data.lastJobId)) continue;
         const restoredStatus = node.data.outputUrl?.trim() ? "completed" : "idle";
         await col.updateOne(
-          { _id: canvasId, clerkUserId, "nodes.id": node.id, "nodes.data.status": "queued" },
+          { _id: canvasId, ...canvasMemberFilter(clerkUserId), nodes: { $elemMatch: { id: node.id, "data.status": "queued", "data.lastJobId": node.data.lastJobId ?? { $exists: false } } } },
           {
             $set: { "nodes.$.data.status": restoredStatus, updatedAt: now },
             $unset: { "nodes.$.data.lastError": "" },
@@ -186,7 +194,7 @@ function defaultFlowDeps(): CanvasFlowWorkerDeps {
       const col = await canvasProjectsCollection();
       const now = new Date();
       await col.updateOne(
-        { _id: canvasId, clerkUserId, "nodes.id": nodeId },
+        { _id: canvasId, ...canvasMemberFilter(clerkUserId), nodes: { $elemMatch: { id: nodeId, "data.status": { $ne: "running" }, "data.lastJobId": { $exists: false } } } },
         {
           $set: {
             "nodes.$.data.status": "failed",
@@ -199,7 +207,7 @@ function defaultFlowDeps(): CanvasFlowWorkerDeps {
     markNodeQueued: async (canvasId, clerkUserId, nodeId) => {
       const col = await canvasProjectsCollection();
       await col.updateOne(
-        { _id: canvasId, clerkUserId, "nodes.id": nodeId },
+        { _id: canvasId, ...canvasMemberFilter(clerkUserId), nodes: { $elemMatch: { id: nodeId, "data.status": { $ne: "running" }, "data.lastJobId": { $exists: false } } } },
         { $set: { "nodes.$.data.status": "queued", updatedAt: new Date() }, $unset: { "nodes.$.data.lastError": "" } },
       );
     },
@@ -211,8 +219,10 @@ function defaultFlowDeps(): CanvasFlowWorkerDeps {
     submitFusedChain: (input) => submitFusedChain(input),
     findCanvasJobsByIds: async (canvasId, clerkUserId, jobIds) => {
       if (jobIds.length === 0) return [];
+      const projects = await canvasProjectsCollection();
+      if (!await projects.findOne({ _id: canvasId, ...canvasMemberFilter(clerkUserId) })) return [];
       const col = await canvasJobsCollection();
-      return col.find({ _id: { $in: jobIds }, canvasId, clerkUserId }).toArray();
+      return col.find({ _id: { $in: jobIds }, canvasId }).toArray();
     },
     findFlowNodeJobs: async (canvasId, clerkUserId, flowRunId, nodeIds) => {
       if (nodeIds.length === 0) return [];
@@ -228,7 +238,7 @@ function defaultFlowDeps(): CanvasFlowWorkerDeps {
       const res = await col.updateOne(
         {
           _id: canvasId,
-          clerkUserId,
+          $and: [canvasMemberFilter(clerkUserId), flowRunnerFilter(clerkUserId)],
           "activeFlowRun.flowRunId": flowRunId,
           "activeFlowRun.status": "running",
           "activeFlowRun.aborted": { $ne: true },
@@ -309,6 +319,9 @@ export async function startCanvasNodeAfterUpstream(
   if (!target || target.type !== "model") return null;
   const waitingOn = busyUpstreamModelIds(project.nodes, project.edges, params.nodeId);
   const active = project.activeFlowRun;
+  if (active?.status === "running" && (active.runnerUserId ?? project.clerkUserId) !== params.clerkUserId) {
+    return { ok: false, error: "此工作流由其他使用者付款，不能追加執行" };
+  }
   if (active?.status === "running" && !active.aborted &&
       (active.waves.slice(active.waveIndex).flat().includes(params.nodeId) || active.requestedNodeIds?.includes(params.nodeId))) {
     return { ok: true, activeFlowRun: active, waitingOn };
@@ -446,6 +459,7 @@ export async function startCanvasFlowRun(
   const rerunNodeIds = flowRerunNodeIds(project.nodes, project.edges, params.rerunNodeIds ?? []);
   const activeFlowRun: CanvasFlowRunState = {
     flowRunId,
+    runnerUserId: params.clerkUserId,
     status: "running",
     currentWave: 1,
     totalWaves: waves.length,
@@ -501,7 +515,7 @@ export async function executeCanvasFlowTask(
   const canvasObjectId = new ObjectId(task.targetId);
   const project = await resolved.findCanvasProject(canvasObjectId, clerkUserId);
   const run = project?.activeFlowRun;
-  if (!project || !run || run.flowRunId !== flowRunId) {
+  if (!project || !run || run.flowRunId !== flowRunId || (run.runnerUserId ?? project.clerkUserId) !== clerkUserId) {
     return { outcome: "completed", stage: "flow_superseded" };
   }
   if (run.aborted || run.status === "stopped") {
@@ -528,7 +542,7 @@ export async function executeCanvasFlowTask(
     ownedRun.totalWaves = ownedRun.waves.length;
     ownedRun.rerunNodeIds = [...new Set([...(ownedRun.rerunNodeIds ?? []), ...additions])];
   }
-  if (!owned || !ownedRun || ownedRun.flowRunId !== flowRunId) {
+  if (!owned || !ownedRun || ownedRun.flowRunId !== flowRunId || (ownedRun.runnerUserId ?? owned.clerkUserId) !== clerkUserId) {
     return { outcome: "completed", stage: "flow_superseded" };
   }
   if (ownedRun.aborted || ownedRun.status === "stopped") {
@@ -594,7 +608,7 @@ export async function executeCanvasFlowTask(
   // 2. Start the next runnable wave.
   while (waveIndex < ownedRun.waves.length) {
     const fresh = await resolved.findCanvasProject(canvasObjectId, clerkUserId);
-    if (!fresh?.activeFlowRun || fresh.activeFlowRun.aborted || fresh.activeFlowRun.status !== "running") {
+    if (!fresh?.activeFlowRun || fresh.activeFlowRun.flowRunId !== flowRunId || (fresh.activeFlowRun.runnerUserId ?? fresh.clerkUserId) !== clerkUserId || fresh.activeFlowRun.aborted || fresh.activeFlowRun.status !== "running") {
       return { outcome: "completed", stage: "flow_aborted" };
     }
 

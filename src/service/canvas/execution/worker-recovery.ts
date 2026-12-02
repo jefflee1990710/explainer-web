@@ -7,10 +7,11 @@ import type { EnqueueWorkerTaskInput } from "@/service/worker/task-queue";
 export async function recoverCanvasWorkerTasks(
   limit: number,
   enqueue: (input: EnqueueWorkerTaskInput) => Promise<unknown>,
+  deps = { jobs: canvasJobsCollection, projects: canvasProjectsCollection },
 ): Promise<number> {
   const [canvasJobsCol, canvasProjectsCol] = await Promise.all([
-    canvasJobsCollection(),
-    canvasProjectsCollection(),
+    deps.jobs(),
+    deps.projects(),
   ]);
   const [activeCanvasJobs, activeCanvasFlows] = await Promise.all([
     canvasJobsCol
@@ -38,7 +39,7 @@ export async function recoverCanvasWorkerTasks(
       targetId: project._id,
       lane: "cpu",
       dedupeKey: `canvas_flow:${run.flowRunId}`,
-      payload: { flowRunId: run.flowRunId, clerkUserId: project.clerkUserId },
+      payload: { flowRunId: run.flowRunId, clerkUserId: run.runnerUserId ?? project.clerkUserId },
     });
     enqueued += 1;
   }

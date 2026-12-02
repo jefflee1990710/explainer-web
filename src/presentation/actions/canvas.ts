@@ -66,6 +66,7 @@ export type RunCanvasNodeActionInput = {
   flowRunId?: string;
   // Optional latest client graph snapshot so clicking Run immediately after editing
   // persists the latest prompt/edges before executing.
+  before?: import('@/model/canvas-agent').CanvasAgentGraph;
   nodes?: CanvasNode[];
   edges?: CanvasEdge[];
   viewport?: CanvasViewport;
@@ -120,7 +121,7 @@ export async function renameCanvasProjectAction(
   if (!updated) {
     return { ok: false, error: "找不到畫布專案" };
   }
-  return { ok: true, project: serializeCanvasProject(updated) };
+  return { ok: true, project: serializeCanvasProject(updated, user.clerkUserId) };
 }
 
 // Deletes an owned Canvas project.
@@ -180,7 +181,7 @@ export async function saveCanvasEditorAction(canvasId:string, before: import('@/
   if(!result)return {ok:false as const};
   const {healFinishedCanvasRuns}=await import('@/service/canvas/use-cases/projects');
   const nodes=await healFinishedCanvasRuns(user.clerkUserId,result.project._id,result.project.nodes);
-  return {ok:true as const,project:serializeCanvasProject({...result.project,nodes}),conflicts:result.conflicts};
+  return {ok:true as const,project:serializeCanvasProject({...result.project,nodes}, user.clerkUserId),conflicts:result.conflicts};
 }
 
 // Saves graph nodes, edges, viewport, title, or thumbnail for an owned Canvas project.
@@ -193,7 +194,7 @@ export async function saveCanvasProjectAction(
   if (!updated) {
     return { ok: false, error: "找不到畫布專案" };
   }
-  return { ok: true, project: serializeCanvasProject(updated) };
+  return { ok: true, project: serializeCanvasProject(updated, user.clerkUserId) };
 }
 
 // Validates local file upload (<= 15 MB, strict MIME allowlist) and persists to Vercel Blob.
@@ -235,6 +236,7 @@ export async function runCanvasNodeAction(
     canvasId: input.canvasId,
     nodeId: input.nodeId,
     flowRunId: input.flowRunId,
+    before: input.before,
     nodes: input.nodes,
     edges: input.edges,
     viewport: input.viewport,
@@ -302,6 +304,7 @@ export async function refreshCanvasModelsAction(): Promise<{
 
 export async function runCanvasFlowAction(input: {
   canvasId: string;
+  before?: import('@/model/canvas-agent').CanvasAgentGraph;
   nodes?: CanvasNode[];
   edges?: CanvasEdge[];
   viewport?: CanvasViewport;
@@ -316,6 +319,7 @@ export async function runCanvasFlowAction(input: {
   const started = await runCanvasFlowWithPreSave({
     clerkUserId: user.clerkUserId,
     canvasId: input.canvasId,
+    before: input.before,
     nodes: input.nodes,
     edges: input.edges,
     viewport: input.viewport,

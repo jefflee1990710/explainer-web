@@ -73,7 +73,9 @@ export async function dispatchQueuedCanvasJobById(
     : await (await canvasJobsCollection()).findOne({ _id: jobId });
   if (!job || job.status !== "queued") return job;
 
-  const project = await resolved.findCanvasProject(job.canvasId, job.clerkUserId);
+  const project = resolved.findTrustedJobProject
+    ? await resolved.findTrustedJobProject(job)
+    : await resolved.findCanvasProject(job.canvasId, job.clerkUserId);
   const node = project?.nodes.find((n) => n.id === job.nodeId);
   const catalog = await resolved.getCatalog();
   const spec = findCanvasModel(job.modelId, catalog);
@@ -86,10 +88,19 @@ export async function dispatchQueuedCanvasJobById(
     typeof snapshot.durationSeconds === "number" && Number.isFinite(snapshot.durationSeconds)
       ? snapshot.durationSeconds
       : undefined;
-  const effectiveNode =
-    snapshotDuration !== undefined
-      ? { ...node, data: { ...node.data, durationSeconds: snapshotDuration } }
-      : node;
+  const savedData = snapshot.executionNodeData;
+  const effectiveNode: CanvasNode = {
+    ...node,
+    data: {
+      ...(savedData && typeof savedData === "object" ? savedData as CanvasNode["data"] : node.data),
+      ...(typeof snapshot.resolution === "string" ? { resolution: snapshot.resolution as CanvasNode["data"]["resolution"] } : {}),
+      ...(typeof snapshot.aspectRatio === "string" ? { aspectRatio: snapshot.aspectRatio as CanvasNode["data"]["aspectRatio"] } : {}),
+      ...(typeof snapshot.negativePrompt === "string" ? { negativePrompt: snapshot.negativePrompt } : {}),
+      ...(typeof snapshot.seed === "number" ? { seed: snapshot.seed } : {}),
+      ...(snapshot.toolParams && typeof snapshot.toolParams === "object" ? { toolParams: snapshot.toolParams as CanvasNode["data"]["toolParams"] } : {}),
+      ...(snapshotDuration !== undefined ? { durationSeconds: snapshotDuration } : {}),
+    },
+  };
 
   const res = await executeDispatchedCanvasJob(
     {

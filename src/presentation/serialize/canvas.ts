@@ -32,9 +32,10 @@ export function serializeCanvasFlowRun(
 }
 
 // Serializes a MongoDB CanvasProject into a plain JSON-safe DTO for Client Components.
-export function serializeCanvasProject(project: CanvasProject): CanvasProjectDto {
+export function serializeCanvasProject(project: CanvasProject, viewerUserId?: string): CanvasProjectDto {
   return {
     id: project._id.toHexString(),
+    role: viewerUserId && viewerUserId !== project.clerkUserId ? "editor" : "owner",
     title: project.title,
     ...(project.thumbnailUrl ? { thumbnailUrl: project.thumbnailUrl } : {}),
     viewport: project.viewport,
@@ -44,7 +45,8 @@ export function serializeCanvasProject(project: CanvasProject): CanvasProjectDto
     ),
     edges: project.edges,
     groups: canvasGroupsForProject(project.nodes, project.groups),
-    ...(project.agentUndo ? { agentUndoId: project.agentUndo.messageId } : {}),
+    ...(project.agentUndo && (project.agentUndo.userId ?? project.clerkUserId) === (viewerUserId ?? project.clerkUserId)
+      ? { agentUndoId: project.agentUndo.messageId } : {}),
     ...(project.activeFlowRun
       ? { activeFlowRun: serializeCanvasFlowRun(project.activeFlowRun) }
       : {}),
@@ -56,13 +58,16 @@ export function serializeCanvasProject(project: CanvasProject): CanvasProjectDto
 // Serializes a CanvasProject into a lightweight list item for the project switcher dropdown.
 export function serializeCanvasProjectSummary(
   project: CanvasProject,
+  viewerUserId?: string,
 ): CanvasProjectSummaryDto {
+  const isOwner = !viewerUserId || viewerUserId === project.clerkUserId;
   return {
     id: project._id.toHexString(),
+    role: isOwner ? "owner" : "editor",
     title: project.title,
     ...(project.thumbnailUrl ? { thumbnailUrl: project.thumbnailUrl } : {}),
     nodeCount: project.nodes.length,
-    ...(project.folderId ? { folderId: project.folderId.toHexString() } : {}),
+    ...(isOwner && project.folderId ? { folderId: project.folderId.toHexString() } : {}),
     createdAt: project.createdAt.toISOString(),
     updatedAt: project.updatedAt.toISOString(),
   };

@@ -23,6 +23,7 @@ describe("service/canvas/runtime", () => {
         edges: [],
       },
       {
+        findCanvasProject: async () => ({ clerkUserId: "user-1" } as CanvasProject),
         saveCanvasProject: async (_uid, _cid, patch) => {
           savedCalls.push(patch as Record<string, unknown>);
           return { _id: new ObjectId() } as CanvasProject;
@@ -191,6 +192,7 @@ describe("service/canvas/runtime", () => {
         rerunAll: true,
       },
       {
+        findCanvasProject: async () => ({ clerkUserId: "user-1" } as CanvasProject),
         saveCanvasProject: async () => {
           saved = true;
           return { _id: new ObjectId() } as CanvasProject;

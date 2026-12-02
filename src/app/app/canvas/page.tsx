@@ -1,7 +1,7 @@
 // Server Component entrypoint for the Interactive Node Canvas Editor (/app/canvas).
 
 import { redirect } from "next/navigation";
-import { requireAppUser } from "@/service/auth";
+import { getAuthSession, requireAppUser } from "@/service/auth";
 import { resolveUserUsdBalance } from "@/service/billing/credit-balance";
 import {
   serializeCanvasProject,
@@ -25,9 +25,18 @@ export default async function CanvasPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const params = await searchParams;
+  // Preserve the invitation destination through sign-in and registration switches.
+  if (!(await getAuthSession())) {
+    const next = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (typeof value === "string") next.set(key, value);
+    }
+    const destination = `/app/canvas${next.size ? `?${next.toString()}` : ""}`;
+    redirect(`/sign-in?next=${encodeURIComponent(destination)}`);
+  }
   const user = await requireAppUser();
   const requestedLocale = await getRequestLocale();
-  const params = await searchParams;
   const requestedId = firstQueryValue(params.id);
   const requestedTemplate = firstQueryValue(params.template);
 
@@ -54,8 +63,8 @@ export default async function CanvasPage({
   return (
     <CanvasWorkspace
       key={canvasId}
-      initialProject={serializeCanvasProject(activeProject)}
-      initialProjects={projects.map(serializeCanvasProjectSummary)}
+      initialProject={serializeCanvasProject(activeProject, user.clerkUserId)}
+      initialProjects={projects.map((project) => serializeCanvasProjectSummary(project, user.clerkUserId))}
       initialModels={catalog}
       initialAssets={assets}
       initialCreditUsd={balance.creditUsd}

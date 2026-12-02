@@ -12,6 +12,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { CanvasHeaderFlowStatus } from "@/app/app/canvas/canvas-header-flow-status";
+import { CanvasShareDialog } from "./canvas-share-dialog";
 import { CanvasHeaderTitle } from "@/app/app/canvas/canvas-header-title";
 import { CanvasLibraryDialog } from "@/app/app/canvas/canvas-library-dialog";
 import { ComposedInput } from "@/app/app/canvas/nodes/composed-text-field";
@@ -69,6 +70,7 @@ export function CanvasTopbar({
 }) {
   const isZh = locale === "zh-Hant" || locale === "zh-Hans";
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [sharingOpen, setSharingOpen] = useState(false);
   const titleRef = useRef(activeTitle);
   const skipTitleCommit = useRef(false);
   const [editingTitle, setEditingTitle] = useState(false);
@@ -178,6 +180,7 @@ export function CanvasTopbar({
 
       {/* Right: USD balance + primary Run Flow button */}
       <div className="flex items-center gap-2">
+        <button type="button" onClick={() => setSharingOpen(true)} className="h-8 rounded-[10px] border border-white/15 bg-white/4 px-3 text-xs font-semibold text-white/85 hover:border-[#c6f24b]/40">{isZh ? "分享" : "Share"}</button>
         <Link
           href="/app/billing"
           title={isZh ? "查看 USD Credit 餘額與加值" : "View USD Credit balance"}
@@ -219,6 +222,7 @@ export function CanvasTopbar({
         )}
       </div>
     </header>
+    {sharingOpen ? <CanvasShareDialog key={activeProjectId} canvasId={activeProjectId} isZh={isZh} onClose={() => setSharingOpen(false)} /> : null}
     {libraryOpen ? (
       <CanvasLibraryDialog
         locale={locale}

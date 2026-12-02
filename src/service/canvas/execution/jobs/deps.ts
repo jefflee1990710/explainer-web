@@ -2,6 +2,7 @@
 // Callers keep importing the public types from "@/service/canvas/execution/executor".
 
 import { ObjectId } from "mongodb";
+import { canvasMemberFilter } from "@/service/canvas/sharing/access";
 import {
   canvasJobsCollection,
   canvasProjectsCollection,
@@ -55,7 +56,13 @@ import {
   submitArgolinkCanvasVideo,
 } from "@/service/argolink/client";
 
+import { persistCanvasSubmission } from './submission';
+
 export type CanvasExecutorDeps = {
+  persistCanvasSubmission: (job: CanvasJob) => Promise<boolean>;
+  claimCanvasNode?: (canvasId: ObjectId, clerkUserId: string, nodeId: string, jobId: string, flowRunId?: string) => Promise<boolean>;
+  releaseCanvasNodeClaim?: (canvasId: ObjectId, nodeId: string, jobId: string) => Promise<void>;
+  findTrustedJobProject?: (job: CanvasJob) => Promise<CanvasProject | null>;
   findCanvasProject: (
     canvasId: ObjectId,
     clerkUserId: string,
@@ -65,6 +72,7 @@ export type CanvasExecutorDeps = {
     clerkUserId: string;
     nodeId: string;
     patch: Partial<CanvasNodeData>;
+    expectedJobId?: string;
     thumbnailUrl?: string;
     updatedAt: Date;
   }) => Promise<void>;
@@ -219,27 +227,50 @@ export type PollCanvasJobsResult = {
 function createDefaultDeps(): CanvasExecutorDeps {
   const defaultLedger = createDefaultCanvasJobLedgerDeps();
   return {
+    persistCanvasSubmission,
     findCanvasProject: async (canvasId, clerkUserId) => {
       const projects = await canvasProjectsCollection();
-      return projects.findOne({ _id: canvasId, clerkUserId });
+      return projects.findOne({ _id: canvasId, ...canvasMemberFilter(clerkUserId) });
+    },
+    findTrustedJobProject: async (job) => {
+      const projects = await canvasProjectsCollection();
+      return projects.findOne({ _id: job.canvasId, nodes: { $elemMatch: { id: job.nodeId, "data.lastJobId": job._id.toHexString() } } });
+    },
+    claimCanvasNode: async (canvasId, clerkUserId, nodeId, jobId, flowRunId) => {
+      const projects = await canvasProjectsCollection();
+      const result = await projects.updateOne({
+        _id: canvasId, ...canvasMemberFilter(clerkUserId),
+        nodes: { $elemMatch: { id: nodeId, $or: [{ "data.status": { $nin: ["queued", "running"] } }, { "data.status": "queued", "data.lastJobId": { $exists: false } }] } },
+        ...(flowRunId ? { "activeFlowRun.flowRunId": flowRunId, "activeFlowRun.status": "running", "activeFlowRun.aborted": { $ne: true },
+          $and: [{ $or: [{ "activeFlowRun.runnerUserId": clerkUserId }, { "activeFlowRun.runnerUserId": { $exists: false }, clerkUserId }] }] } : {}),
+      }, { $set: { "nodes.$.data.status": "queued", "nodes.$.data.lastJobId": jobId, updatedAt: new Date() } });
+      return result.modifiedCount === 1;
+    },
+    releaseCanvasNodeClaim: async (canvasId, nodeId, jobId) => {
+      const projects = await canvasProjectsCollection();
+      await projects.updateOne({ _id: canvasId, nodes: { $elemMatch: { id: nodeId, "data.lastJobId": jobId } } },
+        { $set: { "nodes.$.data.status": "idle", updatedAt: new Date() }, $unset: { "nodes.$.data.lastJobId": "" } });
     },
     updateCanvasNodeState: defaultLedger.updateCanvasNodeState,
     insertCanvasJob: defaultLedger.insertCanvasJob,
     updateCanvasJob: defaultLedger.updateCanvasJob,
     findCanvasJobsByIds: async (canvasId, clerkUserId, jobIds) => {
       if (jobIds.length === 0) return [];
+      const projects = await canvasProjectsCollection();
+      if (!await projects.findOne({ _id: canvasId, ...canvasMemberFilter(clerkUserId) })) return [];
       const jobs = await canvasJobsCollection();
       return jobs
-        .find({ _id: { $in: jobIds }, canvasId, clerkUserId })
+        .find({ _id: { $in: jobIds }, canvasId })
         .toArray();
     },
     findCompletedJobOutputs: async (canvasId, clerkUserId, nodeIds) => {
       if (nodeIds.length === 0) return [];
+      const projects = await canvasProjectsCollection();
+      if (!await projects.findOne({ _id: canvasId, ...canvasMemberFilter(clerkUserId) })) return [];
       const jobs = await canvasJobsCollection();
       return jobs
         .find({
           canvasId,
-          clerkUserId,
           nodeId: { $in: nodeIds },
           status: "completed",
           outputUrl: { $exists: true, $ne: "" },

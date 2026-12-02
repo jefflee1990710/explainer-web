@@ -5,6 +5,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ObjectId } from "mongodb";
+import { canvasMemberFilter } from "@/service/canvas/sharing/access";
 import { canvasProjectsCollection } from "@/dao";
 import type { CanvasMediaMeta, CanvasNode } from "@/model/canvas";
 import {
@@ -32,7 +33,7 @@ const defaultDeps: MediaMetaDeps = {
     const urlField = node.type === "media" ? "data.mediaUrl" : "data.outputUrl";
     // Only when the node still shows the probed file.
     await projects.updateOne(
-      { _id: canvasId, clerkUserId, nodes: { $elemMatch: { id: node.id, [urlField]: meta.url } } },
+      { _id: canvasId, ...canvasMemberFilter(clerkUserId), nodes: { $elemMatch: { id: node.id, [urlField]: meta.url } } },
       { $set: { "nodes.$.data.outputMeta": meta } },
     );
   },
