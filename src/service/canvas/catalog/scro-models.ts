@@ -224,7 +224,7 @@ export const SCRO_STATIC_MODELS: CanvasModelSpec[] = [
     providerModelId: "style-transfer",
     name: "Style Transfer",
     category: "scro-tool",
-    inputs: [imagePort(true)],
+    inputs: [imagePort(true), refImagesPort(1)],
     output: imageOutput(),
     presets: ["9:16", "1:1", "16:9"],
     defaultPresetId: "9:16",

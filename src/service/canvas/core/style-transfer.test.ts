@@ -101,6 +101,18 @@ describe("style transfer node", () => {
     assert.deepEqual(prepared.inputs.refImages, ["https://blob.example/hero.png"]);
   });
 
+  it("keeps content first, uses the selected style source only, and rejects incomplete choices", () => {
+    const run = (params: Record<string, unknown>, refs: string[] = ["style.png"]) => prepareStyleTransferRun(
+      modelNode("style", STYLE_TRANSFER_MODEL_ID, {toolParams:{imageModelId:"google:gemini-nano-banana-2.1", ...params}}),
+      {image:"subject.png",refImages:refs,videos:[]}, STATIC_CANVAS_MODELS);
+    for (const [params, match] of [[{styleMode:"prompt",stylePrompt:"rough charcoal"}, /rough charcoal/], [{styleMode:"preset",styleId:"watercolor"}, /watercolor/i]] as const) {
+      const result = run(params); assert.ok(result.ok); assert.match(result.inputs.prompt!,match); assert.deepEqual(result.inputs.refImages,["subject.png"]);
+    }
+    const reference=run({styleMode:"reference"}); assert.ok(reference.ok); assert.deepEqual(reference.inputs.refImages,["subject.png","style.png"]);
+    assert.equal(run({styleMode:"reference"},[]).ok,false); assert.equal(run({styleMode:"prompt",stylePrompt:" "}).ok,false);
+    assert.equal(run({styleMode:"preset",styleId:"unknown"}).ok,false);
+  });
+
   it("rejects a missing choice and a model that cannot take the picture", () => {
     const missing = prepareStyleTransferRun(
       style,

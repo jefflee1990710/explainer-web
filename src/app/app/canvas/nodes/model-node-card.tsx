@@ -219,6 +219,7 @@ export function ModelNodeCard({
         projectTitle={projectTitle}
         isFlowRunning={isFlowRunning}
         incomingCount={incomingByHandle.get("image") ?? 0}
+        styleWired={Boolean(incomingByHandle.get('refImages'))}
         outdated={isBusy ? undefined : outdatedNodes.get(id)}
         onUpdateNodeData={onUpdateNodeData}
         onDeleteNode={onDeleteNode}

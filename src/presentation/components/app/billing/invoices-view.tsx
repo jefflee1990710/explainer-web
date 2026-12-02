@@ -179,7 +179,9 @@ export function InvoicesView({
                             rel="noreferrer"
                             className="font-bold text-accent-ink underline hover:text-accent"
                           >
-                            {isEn ? "View" : "查看收據"}
+                            {rec.kind === "topup" && !rec.pdfUrl
+                              ? (isEn ? "Open receipt" : "開啟收據")
+                              : (isEn ? "View invoice" : "查看發票")}
                           </a>
                         ) : null}
                         {rec.pdfUrl ? (

@@ -87,14 +87,17 @@ export async function listCustomerInvoicesAndPayments(
       stripe.checkout.sessions.list({
         customer: stripeCustomerId,
         limit: 40,
+        expand: ["data.payment_intent.latest_charge", "data.invoice"],
       }),
     ]);
 
     const records: CustomerInvoiceRecord[] = [];
-    const seenSessionPaymentIntents = new Set<string>();
+    // Checkout and Invoices can describe the same paid top-up.
+    const topupInvoices = new Set(sessions.data.filter(s => s.mode === "payment" && s.payment_status === "paid")
+      .map(s => typeof s.invoice === "string" ? s.invoice : s.invoice?.id));
 
     for (const inv of invoices.data) {
-      if (inv.status === "draft" || inv.status === "void") continue;
+      if (inv.status === "draft" || inv.status === "void" || topupInvoices.has(inv.id)) continue;
       const amountUsd = Math.round(((inv.amount_paid || inv.amount_due || 0) / 100) * 100) / 100;
       const firstLine = inv.lines?.data?.[0];
       const desc =
@@ -119,11 +122,9 @@ export async function listCustomerInvoicesAndPayments(
     // Include one-time Checkout Sessions (`mode: "payment"`) for USD credit pack top-ups.
     for (const sess of sessions.data) {
       if (sess.mode !== "payment" || sess.payment_status !== "paid") continue;
-      const piId =
-        typeof sess.payment_intent === "string"
-          ? sess.payment_intent
-          : sess.payment_intent?.id;
-      if (piId) seenSessionPaymentIntents.add(piId);
+      const invoice = typeof sess.invoice === "object" ? sess.invoice : undefined;
+      const charge = typeof sess.payment_intent === "object" ? sess.payment_intent?.latest_charge : undefined;
+      const receiptUrl = typeof charge === "object" ? charge?.receipt_url : undefined;
 
       const packId = sess.metadata?.packId;
       const planId = sess.metadata?.planId;
@@ -155,9 +156,9 @@ export async function listCustomerInvoicesAndPayments(
         amountPaidUsd,
         currency: (sess.currency || "usd").toUpperCase(),
         status: "paid",
-        invoiceNumber: sess.id.slice(-8).toUpperCase(),
-        hostedUrl: null,
-        pdfUrl: null,
+        invoiceNumber: invoice?.number,
+        hostedUrl: invoice?.hosted_invoice_url || receiptUrl,
+        pdfUrl: invoice?.invoice_pdf,
         kind: "topup",
       });
     }

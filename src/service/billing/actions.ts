@@ -185,6 +185,7 @@ export async function startPackCheckoutAction(packId: PackId, options: CheckoutO
   const urls = checkoutUrls({ packId }, options.popup);
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
+    invoice_creation: { enabled: true },
     customer: customerId,
     line_items: [{ price: priceId, quantity: 1 }],
     success_url: urls.success_url,

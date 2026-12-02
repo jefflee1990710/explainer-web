@@ -1,6 +1,7 @@
 // Style transfer keeps one canvas node. Run sends the connected image through
 // the image model stored on the node, using that model's existing job path.
 
+import {styleIdSchema} from '@/model/style-id';
 import type { CanvasNode } from "@/model/canvas";
 import type { CanvasModelSpec } from "@/model/canvas-model";
 import type { ResolvedCanvasInputs } from "@/service/canvas/core/graph";
@@ -78,5 +79,36 @@ export function prepareStyleTransferRun(
       missingRequiredFields: [STYLE_TRANSFER_IMAGE_MODEL_KEY],
     };
   }
-  return { ok: true, spec, inputs: styleTransferGenerationInputs(imageUrl, spec) };
+  const prepared = styleTransferGenerationInputs(imageUrl, spec);
+  const params = node.data.toolParams ?? {};
+  switch (params.styleMode) {
+    case undefined:
+      break; // Saved nodes use the original automatic style.
+    case 'preset': {
+      if (params.styleId === 'auto') break;
+      const style = styleIdSchema.safeParse(params.styleId);
+      if (!style.success) return {ok:false, reason:'請選擇風格', missingRequiredFields:['styleId']};
+      prepared.prompt += ` Render in the ${style.data.replaceAll('-', ' ')} style.`;
+      break;
+    }
+    case 'prompt': {
+      const prompt = typeof params.stylePrompt === 'string' && params.stylePrompt.trim();
+      if (!prompt) return {ok:false, reason:'請輸入風格描述', missingRequiredFields:['stylePrompt']};
+      prepared.prompt += ` Artistic direction: ${prompt}`;
+      break;
+    }
+    case 'reference':
+      if (!inputs.refImages[0]) return {ok:false, reason:'請連接風格參考圖', missingRequiredFields:['refImages']};
+      if (!supportsStyleReference(spec)) return {ok:false, reason:'請選擇支援兩張參考圖的模型', missingRequiredFields:['imageModelId']};
+      prepared.refImages.push(inputs.refImages[0]);
+      prepared.prompt = 'Recreate the subject, pose and framing of image 1 using only the artistic style, palette and brushwork of image 2. Do not copy subjects or text from image 2.';
+      break;
+    default:
+      return {ok:false, reason:'請選擇風格來源', missingRequiredFields:['styleMode']};
+  }
+  return { ok: true, spec, inputs: prepared };
+}
+
+export function supportsStyleReference(spec: CanvasModelSpec) {
+  return spec.inputs.some(port => port.id === 'refImages' && (port.maxConnections ?? 1) >= 2);
 }

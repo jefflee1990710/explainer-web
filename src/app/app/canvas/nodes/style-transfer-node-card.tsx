@@ -13,7 +13,7 @@ import type { OutdatedReason } from "@/service/canvas/core/stale-outputs";
 import {
   STYLE_TRANSFER_IMAGE_MODEL_KEY,
   readStyleTransferModelId,
-  styleTransferImageModels,
+  styleTransferImageModels, supportsStyleReference,
 } from "@/service/canvas/core/style-transfer";
 import { CanvasDownloadButton } from "@/app/app/canvas/canvas-download-button";
 import { CanvasModelLogo } from "@/app/app/canvas/model-logo";
@@ -28,7 +28,10 @@ import { PORT_COLOR_MAP } from "@/app/app/canvas/nodes/port-colors";
 import { StyleTransferModelDialog } from "@/app/app/canvas/nodes/style-transfer-model-dialog";
 import "@/app/app/canvas/nodes/model-node-running.css";
 
+import { StyleTransferSourceFields } from './style-transfer-source-fields';
+
 type Props = {
+  styleWired: boolean;
   id: string;
   data: CanvasNodeData;
   selected: boolean;
@@ -55,6 +58,7 @@ export function StyleTransferNodeCard({
   projectTitle,
   isFlowRunning,
   incomingCount,
+  styleWired,
   outdated,
   onUpdateNodeData,
   onDeleteNode,
@@ -75,6 +79,11 @@ export function StyleTransferNodeCard({
   const imageWired = incomingCount > 0;
   const missing: string[] = [];
   if (!imageWired) missing.push(isZh ? "圖片" : "Image");
+  const params = data.toolParams ?? {};
+  const referenceMode = params.styleMode === 'reference';
+  if (referenceMode && !styleWired) missing.push(isZh ? '風格參考圖' : 'Style reference');
+  if (referenceMode && chosen && !supportsStyleReference(chosen)) missing.push(isZh ? '支援兩張參考圖的模型' : 'Model supporting two references');
+  if (params.styleMode === 'prompt' && !String(params.stylePrompt ?? '').trim()) missing.push(isZh ? '風格描述' : 'Style prompt');
   if (!chosenOk) missing.push(isZh ? "圖片模型" : "Image model");
   const canRun = !isBusy && !isFlowRunning && missing.length === 0;
   const isRerun = status === "completed" && Boolean(data.outputUrl?.trim()) && !outdated;
@@ -180,6 +189,8 @@ export function StyleTransferNodeCard({
       </div>
 
       <div className="space-y-2.5 p-3">
+        <StyleTransferSourceFields id={id} params={params} isZh={isZh} disabled={isBusy || isFlowRunning} wired={styleWired}
+          update={patch => onUpdateNodeData(id,{toolParams:{...params,...patch}})} />
         <button
           type="button"
           data-style-transfer-choice={chosenOk ? chosen?.id : ""}
@@ -288,7 +299,7 @@ export function StyleTransferNodeCard({
 
       {modelOpen ? (
         <StyleTransferModelDialog
-          catalog={catalog}
+          catalog={referenceMode ? catalog.filter(supportsStyleReference) : catalog}
           locale={locale}
           selectedModelId={chosenOk ? selectedModelId : undefined}
           onCancel={() => setModelOpen(false)}
