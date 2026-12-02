@@ -50,6 +50,7 @@ import {
 import { settingsStaleTargets } from "@/service/canvas/core/settings/apply";
 import { withoutModelSettingsEdges } from "@/service/canvas/core/settings/registry";
 import { SETTINGS_HANDLE } from "@/service/canvas/core/settings/types";
+import { generationInputsChanged } from '@/service/canvas/core/scdl/local-state';
 import { isGenerationInputPatch, markStaleOutputs } from "@/service/canvas/core/stale-outputs";
 import { swapNodeModel } from "@/service/canvas/core/model-swap";
 import { PORT_COLOR_MAP } from "@/app/app/canvas/nodes/port-colors";
@@ -440,6 +441,23 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
     },
     [setNodes],
   );
+
+  // Apply a validated local edit without advancing the server acknowledgement baseline.
+  async function applyScdl(before: CanvasAgentGraph, after: CanvasAgentGraph) {
+    if (planLockRef.current.nodeIds.size || before.nodes.some(n => n.data.status === 'running' || n.data.status === 'queued')) throw Error('Canvas is busy');
+    const diff = graphDelta(before, after);
+    const changed = new Set(diff.nodes.filter(n => generationInputsChanged(n.before?.data,n.after?.data)).map(n => n.id));
+    for (const e of [...before.edges,...after.edges]) {
+      if (changed.has(e.source) || diff.edges.some(d => d.id === e.id) || (diff.edgeOrder && JSON.stringify(before.edges.filter(v=>v.target===e.target).map(v=>v.id)) !== JSON.stringify(after.edges.filter(v=>v.target===e.target).map(v=>v.id)))) changed.add(e.target);
+    }
+    const candidate={...after,nodes:markStaleOutputs(after.nodes,after.edges,[...changed]).nodes};
+    await serialize(async()=>{
+      const res=await saveCanvasEditorAction(activeProjectIdRef.current,acknowledged.current,candidate,viewportRef.current,true);
+      if(!res.ok)throw Error('Canvas not saved');
+      acceptGraph(before,res.project);
+      if(res.conflicts)throw Error('Canvas changed in another tab; review the draft.');
+    });
+  }
 
   const handleEdgesChange: typeof onEdgesChange = useCallback(
     (changes) => {
@@ -973,7 +991,7 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
 
 
   return {
-    withAgentSave, acceptGraph, readGraph,
+    withAgentSave, acceptGraph, readGraph, applyScdl,
     scheduleAutosave,
     applyPendingGroupLayout,
     pendingGroupLayoutRef,

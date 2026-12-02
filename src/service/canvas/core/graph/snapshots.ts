@@ -28,7 +28,7 @@ export function mergeCanvasNodeSnapshots(
 }
 
 function mergeOneNode(previous: CanvasNode | undefined, node: CanvasNode): CanvasNode {
-  if (!previous || previous.type !== node.type || (node.type !== "model" && node.type !== "character")) {
+  if (!previous || previous.type !== node.type || previous.data.modelId !== node.data.modelId || (node.type !== "model" && node.type !== "character")) {
     return node;
   }
   const previousUrl = previous.data.outputUrl?.trim();

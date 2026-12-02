@@ -28,6 +28,8 @@
 
 ## 一、`talking-head-director`（坐定對嘴）完整 Pipeline 模型流程
 
+Canvas 展開時，Seedream 開場靜態圖按輸入順序接入最多 8 張不重複的角色／場景參考圖。
+
 | 階段 | 步驟說明 | 供應商 (Provider) | 模型 ID (Model) | 輸入 → 輸出與規格 | 單價參考 | 對應程式碼 |
 |---|---|---|---|---|---|---|
 | **1. 分鏡規劃 (Phase A)** | 講稿 ≤ 120 秒直接合為 **1 個完整 Clip**（單段上限 `120 秒`、總長上限 `240 秒`） | Google AI Studio | **`gemini-3.8-flash`** (`thinkingLevel: "low"`) | 講稿 + 場景提示 → `phaseA.clips[]`（單段 `5–120s`） | Gemini Token 計費 | `src/service/director/model.ts`<br>`src/service/director/talking-head.ts` |

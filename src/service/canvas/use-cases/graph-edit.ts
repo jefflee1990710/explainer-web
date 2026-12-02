@@ -1,3 +1,6 @@
+import { encodeScdl } from '@/service/canvas/core/scdl/codec';
+import { validateScdlGraph } from '@/service/canvas/core/scdl/validate';
+import { getCanvasModelCatalog } from '@/service/canvas/catalog/model-catalog';
 import { ObjectId, type ClientSession } from "mongodb";
 import { z } from "zod";
 import { canvasProjectsCollection } from "@/dao";
@@ -30,7 +33,7 @@ export async function readOwnedCanvas(userId: string, id: string) {
   });
 }
 type Edit =
-  | { delta: CanvasGraphDelta; turnId?: string; viewport?: CanvasViewport }
+  | { delta: CanvasGraphDelta; scdlBase?: string; turnId?: string; viewport?: CanvasViewport }
   | { undoId: string };
 // Compare the graph itself: some workers update metadata without changing updatedAt.
 export async function commitGraphEdit(
@@ -60,6 +63,11 @@ export async function commitGraphEdit(
     // Undo is all-or-nothing: retain its receipt if a later edit prevents a safe reversal.
     if ("undoId" in edit && conflicts)
       return { project: doc, conflicts, applied: false };
+    // XML replacement is atomic: never merge a stale tab's text into a different graph.
+    if ('scdlBase' in edit && edit.scdlBase !== undefined) {
+      if (encodeScdl(before) !== edit.scdlBase || conflicts) return {project:doc,conflicts:Math.max(1,conflicts),applied:false};
+      validateScdlGraph(graph, await getCanvasModelCatalog(), before);
+    }
     const parsed = editorGraphSchema.parse(graph);
     parsed.nodes = mergeCanvasNodeSnapshots(doc.nodes, parsed.nodes);
     const actual = graphDelta(before, parsed);
