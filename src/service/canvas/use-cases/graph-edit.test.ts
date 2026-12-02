@@ -3,7 +3,15 @@ import test from "node:test";
 import { BSON, ObjectId, type Collection } from "mongodb";
 import { graphDelta } from "@/service/canvas-agent/reconcile";
 import type { CanvasProject } from "@/model/canvas";
+import { encodeScdl } from '@/service/canvas/core/scdl/codec';
 import { commitGraphEdit } from "./graph-edit";
+
+test('stale SCDL cannot add a second edge to an occupied single input',async()=>{
+ const id=new ObjectId(),nodes:CanvasProject['nodes']=['a','b','tts'].map(k=>({id:k,type:k==='tts'?'model':'prompt',position:{x:0,y:0},data:k==='tts'?{modelId:'scro:tts'}:{text:k}}));
+ const original={nodes,edges:[],groups:[]};const edge=(source:string)=>({id:source,source,sourceHandle:'output',target:'tts',targetHandle:'prompt'});
+ const doc={...original,edges:[edge('a')],_id:id};const col={findOne:async()=>doc,findOneAndUpdate:async()=>assert.fail('must not write stale XML')};
+ const r=await commitGraphEdit('owner',String(id),{scdlBase:encodeScdl(original),delta:graphDelta(original,{...original,edges:[edge('b')]})},undefined,{projects:async()=>col as unknown as Collection<CanvasProject>});assert.equal(r?.applied,false);assert.equal(doc.edges.length,1);
+});
 
 test("CAS retry merges the latest document, persists a BSON-safe inverse, and consumes it once", async () => {
   const id = new ObjectId();

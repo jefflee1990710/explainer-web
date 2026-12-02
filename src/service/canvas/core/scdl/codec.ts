@@ -1,0 +1,26 @@
+import { SaxesParser } from 'saxes';
+import type { CanvasAgentGraph } from '@/model/canvas-agent';
+import {canvasNodeSchema,canvasEdgeSchema,canvasGroupSchema} from '@/model/canvas';
+
+// Only authorable fields cross the document boundary, never jobs, credits or previews.
+export const fields = new Set('label mediaKind mediaUrl fileName characterId text modelId presetId prompt negativePrompt aspectRatio resolution durationSeconds seed toolParams settings'.split(' '));
+export const protectedParams = new Set(['planStatus','plannerVideoId','expandedNodeIds','planError','planningWith']);
+const esc=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll('\r','&#13;');
+const attrs=(o:Record<string,string>)=>Object.entries(o).map(([k,v])=>` ${k}="${esc(v).replaceAll('\n','&#10;').replaceAll('\t','&#9;')}"`).join('');
+function val(v:unknown):string {
+  if(v===null)return '<null/>'; if(Array.isArray(v))return `<array>${v.map(val).join('')}</array>`;
+  if(typeof v==='object')return `<object>${props(v as Record<string,unknown>)}</object>`;
+  return `<${typeof v}>${esc(String(v))}</${typeof v}>`;
+}
+function props(o:Record<string,unknown>){return Object.keys(o).sort().filter(k=>o[k]!==undefined).map(k=>`<field${attrs({name:k})}>${val(o[k])}</field>`).join('');}
+export function encodeScdl(g:CanvasAgentGraph){return ['<scro-canvas version="1">','  <nodes>',...g.nodes.map(n=>`    <node${attrs({id:n.id,type:n.type,x:String(n.position.x),y:String(n.position.y)})}>${props(Object.fromEntries(Object.entries(n.data).filter(([k])=>fields.has(k)).map(([k,v])=>[k,k==='toolParams'&&v?Object.fromEntries(Object.entries(v).filter(([key])=>!protectedParams.has(key))):v])))}</node>`),'  </nodes>','  <connections>',...g.edges.map(e=>`    <connect${attrs({id:e.id,source:e.source,sourceHandle:e.sourceHandle,target:e.target,targetHandle:e.targetHandle})}/>`),'  </connections>','  <groups>',...(g.groups??[]).map(({id,...data})=>`    <group${attrs({id})}>${props(data)}</group>`),'  </groups>','</scro-canvas>'].join('\n');}
+type Tag={name:string,a:Record<string,string>,kids:Tag[],text:string,line:number};
+function fail(n:Tag,why:string):never{throw Error(`Line ${n.line} <${n.name}>: ${why}`);}
+function check(n:Tag,name:string,keys:string[]=[],leaf=false){if(n.name!==name||Object.keys(n.a).length!==keys.length||keys.some(k=>!Object.hasOwn(n.a,k)))fail(n,`Expected <${name}> with attributes ${keys.join(', ')}`);if(leaf&&n.kids.length)fail(n,'Unexpected child');if(!['string','number','boolean'].includes(name)&&n.text.trim())fail(n,'Unexpected text');}
+function num(v:string,n:Tag){v=v.trim();if(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(v)||!Number.isFinite(Number(v)))fail(n,'Expected finite number');return Number(v);}
+function values(n:Tag,allowed?:Set<string>){const entries=new Map<string,unknown>();for(const f of n.kids){check(f,'field',['name']);const k=f.a.name;if(!k||['__proto__','prototype','constructor'].includes(k)||entries.has(k)||allowed&&!allowed.has(k)||f.kids.length!==1)fail(f,`Invalid or duplicate field: ${k}`);entries.set(k,readValue(f.kids[0]));}return Object.fromEntries(entries);}
+function readValue(n:Tag):unknown{check(n,n.name,[],!['object','array'].includes(n.name));switch(n.name){case 'object':return values(n);case 'array':return n.kids.map(readValue);case 'string':return n.text;case 'number':return num(n.text.trim(),n);case 'boolean':if(!['true','false','1','0'].includes(n.text.trim()))fail(n,'Expected XML boolean');return ['true','1'].includes(n.text.trim());case 'null':return null;default:return fail(n,'Unknown value type');}}
+export function decodeScdl(xml:string):CanvasAgentGraph{
+ if(xml.length>4_000_000)throw Error('Document exceeds 4 MB');const stack:Tag[]=[];let root:Tag|undefined;const p=new SaxesParser();p.on('doctype',()=>{throw Error('DOCTYPE is not allowed')});p.on('opentag',t=>{if(stack.length>80)throw Error('XML nesting limit exceeded');const n={name:t.name,a:t.attributes,kids:[],text:'',line:p.line} as Tag;if(stack.length)stack[stack.length-1].kids.push(n);else root=n;stack.push(n)});p.on('closetag',()=>{stack.pop()});const text=(s:string)=>{if(stack.length)stack[stack.length-1].text+=s};p.on('text',text);p.on('cdata',text);p.write(xml).close();if(!root)throw Error('Empty document');check(root,'scro-canvas',['version']);if(root.a.version!=='1'||root.kids.length!==3)fail(root,'Expected version 1 with nodes, connections, groups');const [ns,es,gs]=root.kids;check(ns,'nodes');check(es,'connections');check(gs,'groups');
+ return {nodes:ns.kids.map(n=>{check(n,'node',['id','type','x','y']);const r=canvasNodeSchema.safeParse({id:n.a.id,type:n.a.type,position:{x:num(n.a.x,n),y:num(n.a.y,n)},data:values(n,fields)});if(!r.success)fail(n,`${n.a.id}: ${r.error.message}`);for(const key of Object.keys(r.data.data.toolParams??{}))if(protectedParams.has(key))fail(n,`Runtime field is read-only: ${key}`);return r.data}),edges:es.kids.map(n=>{check(n,'connect',['id','source','sourceHandle','target','targetHandle'],true);return canvasEdgeSchema.parse(n.a)}),groups:gs.kids.map(n=>{check(n,'group',['id']);return canvasGroupSchema.parse({id:n.a.id,...values(n,new Set(['title','color','kind','memberIds','collapsed','params']))})})};
+}

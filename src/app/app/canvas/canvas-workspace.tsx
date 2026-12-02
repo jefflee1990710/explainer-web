@@ -75,6 +75,7 @@ import { useCanvasJobs } from "@/app/app/canvas/workspace/use-canvas-jobs";
 import { useCanvasLibrary } from "@/app/app/canvas/workspace/use-canvas-library";
 import { useCanvasAgentReplay } from "@/app/app/canvas/workspace/use-canvas-agent-replay";
 import { useCanvasDirectors } from "@/app/app/canvas/workspace/use-canvas-directors";
+import { ScdlEditorPanel } from './scdl/scdl-editor-panel';
 import { useCanvasDocument } from "@/app/app/canvas/workspace/use-canvas-document";
 import { useCanvasCharacterBlueprint } from "@/app/app/canvas/workspace/use-canvas-character-blueprint";
 import { useCanvasOutfits } from "@/app/app/canvas/workspace/use-canvas-outfits";
@@ -369,7 +370,7 @@ function CanvasWorkspaceInner({
   });
 
   const {
-    withAgentSave, acceptGraph, readGraph,
+    withAgentSave, acceptGraph, readGraph, applyScdl,
     scheduleAutosave,
     applyPendingGroupLayout,
     pendingGroupLayoutRef,
@@ -918,6 +919,7 @@ function CanvasWorkspaceInner({
         </div>
       </div>
 
+      <ScdlEditorPanel key={activeProjectId} graph={{nodes:domainNodes,edges:domainEdges,groups:groupsApi.groups}} read={readGraph} apply={applyScdl} models={models} isZh={isZh} busy={isUploading || isFlowRunning} />
       <CanvasLightbox
         item={lightbox}
         projectTitle={activeTitle}

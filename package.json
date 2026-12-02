@@ -65,6 +65,7 @@
     "react-dom": "19.2.8",
     "react-resizable-panels": "^2.1.9",
     "react-window": "^2.3.4",
+    "saxes": "^6.0.0",
     "sharp": "^0.35.4",
     "sonner": "^1.7.4",
     "soundtouchjs": "^0.3.0",

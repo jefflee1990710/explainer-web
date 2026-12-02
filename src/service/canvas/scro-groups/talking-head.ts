@@ -59,7 +59,7 @@ export function buildTalkingHeadExpansion(input: TalkingHeadExpansionInput): {
     prompt: directorId ? "" : input.framePrompt,
   });
   fromDirector(1, "frame", frame);
-  [...new Set(input.frameRefUrls ?? [])].slice(0, 14).forEach((url, i) => {
+  [...new Set(input.frameRefUrls ?? [])].slice(0, 8).forEach((url, i) => {
     const name = `參考圖 ${i + 1}`;
     b.wire(b.media(`ref-${i + 1}`, { url, name, mediaKind: "image" }), frame, "refImages");
   });
