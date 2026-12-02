@@ -135,9 +135,13 @@ export function buildSequenceFfmpegArgs(seq: CanvasSequence, local: SequenceLoca
     const alpha = layer.opacity < 1 ? `,colorchannelmixer=aa=${n(layer.opacity)}` : "";
     const x = Math.round((W * layer.x) / 100);
     const y = Math.round((H * layer.y) / 100);
+    // B-roll fills the output even when its source aspect ratio differs from the timeline.
+    const scale = layer.id.startsWith("broll-") && layer.x === 0 && layer.y === 0 && layer.scalePct === 100
+      ? `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1`
+      : `scale=${even((W * layer.scalePct) / 100)}:-2`;
     filters.push(
-      `[${k}:v]scale=${even((W * layer.scalePct) / 100)}:-2,format=rgba${alpha}${shift}[ov${j}]`,
-      `[${video}][ov${j}]overlay=x=${x}:y=${y}:enable='between(t,${n(start)},${n(end)})':eof_action=pass[lv${j}]`,
+      `[${k}:v]${scale},format=rgba${alpha}${shift}[ov${j}]`,
+      `[${video}][ov${j}]overlay=x=${x}:y=${y}:enable='gte(t,${n(start)})*lt(t,${n(end)})':eof_action=pass[lv${j}]`,
     );
     video = `lv${j}`;
   });
@@ -164,7 +168,8 @@ export function buildSequenceFfmpegArgs(seq: CanvasSequence, local: SequenceLoca
   if (items.length) {
     const duckCount = items.filter((x) => x.item.duck).length;
     const mainLabels = Array.from({ length: duckCount + 1 }, (_, i) => `ma${i}`);
-    filters.push(`[${mainAudio}]asplit=${mainLabels.length}${mainLabels.map((l) => `[${l}]`).join("")}`);
+    // concat uses microseconds, while mixing and ducking need a sample-based audio clock.
+    filters.push(`[${mainAudio}]asettb=1/48000,asetpts=N/SR/TB,asplit=${mainLabels.length}${mainLabels.map((l) => `[${l}]`).join("")}`);
     let sidechain = 1;
     const mixed = items.map(({ item, source, len }, j) => {
       const k = addInput(source.file, item.loop ? ["-stream_loop", "-1"] : []);

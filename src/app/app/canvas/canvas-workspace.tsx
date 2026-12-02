@@ -57,6 +57,8 @@ import type {
 import type { CanvasFolderDto } from "@/model/canvas-dto";
 import type { CanvasAgentMessageDto } from "@/model/canvas-agent";
 import { CanvasAgentDock } from "@/app/app/canvas/agent/canvas-agent-dock";
+import { generateSequenceBroll } from "@/app/app/canvas/timeline/sequence-broll-workflow";
+import type { BrollGenerationRequest } from "@/app/app/canvas/timeline/sequence-broll-model";
 import { SequenceTimelineDrawer } from "@/app/app/canvas/timeline/sequence-timeline-drawer";
 import { useSequenceTimeline } from "@/app/app/canvas/timeline/use-sequence-timeline";
 import { CanvasLightbox } from "@/app/app/canvas/canvas-lightbox";
@@ -628,6 +630,30 @@ function CanvasWorkspaceInner({
     if (nodesRef.current.some((n) => n.id === replannedRunId)) void onRunNode(replannedRunId);
   }, [replannedRunId, onRunNode]);
 
+  const onGenerateBrollCandidates = useCallback(async (nodeId: string, request: BrollGenerationRequest) => {
+    if (isFlowRunning || planLockRef.current.nodeIds.has(nodeId)) throw new Error("請等待目前生成或規劃完成。");
+    const canvasId = activeProjectIdRef.current;
+    return generateSequenceBroll({
+      nodeId, request, models,
+      readGraph: () => ({ nodes: toDomainNodes(nodesRef.current), edges: toDomainEdges(edgesRef.current) }),
+      commit: (graph) => {
+        const nextNodes = toFlowNodes(graph.nodes);
+        const nextEdges = toFlowEdges(graph.edges, graph.nodes, models);
+        // Execution reads refs immediately, before React's next render.
+        nodesRef.current = nextNodes;
+        edgesRef.current = nextEdges;
+        setNodes(nextNodes);
+        setEdges(nextEdges);
+        scheduleAutosave();
+      },
+      runNode: async (id) => {
+        if (activeProjectIdRef.current !== canvasId) throw new Error("工作區已切換，已停止提交其餘候選。");
+        await onRunNode(id);
+      },
+      newId: () => crypto.randomUUID(),
+    });
+  }, [isFlowRunning, models, onRunNode, nodesRef, edgesRef, planLockRef, activeProjectIdRef, setNodes, setEdges, scheduleAutosave]);
+
   const nodeContextValue = useMemo(
     () => ({
       catalog: models,
@@ -648,6 +674,7 @@ function CanvasWorkspaceInner({
       onPlanExplainer,
       onBuildScroDirector: handleBuildScroDirector,
       outdatedNodes,
+      onGenerateBrollCandidates,
       onOpenTimeline: openTimeline,
       onConvertConcat: convertConcat,
       onSetDirectorClipJoin: setDirectorClipJoin,
@@ -670,6 +697,7 @@ function CanvasWorkspaceInner({
       onPlanExplainer,
       handleBuildScroDirector,
       outdatedNodes,
+      onGenerateBrollCandidates,
       openTimeline,
       convertConcat,
       setDirectorClipJoin,

@@ -69,11 +69,21 @@ describe("buildSequenceFfmpegArgs", () => {
     assert.ok(args.join(" ").includes("-stream_loop -1 -i bgm.mp3"));
     const f = filterOf(args);
     assert.match(f, /scale=216:-2,format=rgba,colorchannelmixer=aa=0\.5/);
-    assert.match(f, /enable='between\(t,1,2\)'/);
+    assert.match(f, /enable='gte\(t,1\)\*lt\(t,2\)'/);
     assert.match(f, /subtitles=t\.ass:fontsdir=\/fonts\[tv0\];\[tv0\]subtitles=c\.ass/);
     assert.match(f, /atrim=duration=5,volume=-6dB,afade=t=out:st=4:d=1,adelay=1000:all=1/);
     assert.match(f, /sidechaincompress/);
     assert.match(f, /amix=inputs=2:duration=first:normalize=0\[mix\]/);
+  });
+
+  it("crops full-frame B-roll to cover the output while keeping its audio out of the mix", () => {
+    const seq = canvasSequenceSchema.parse({ tracks: {
+      video: [{ id: "main", ref: "e1" }],
+      overlay: [{ id: "broll-cover", kind: "video", ref: "e2", startSec: 1, endSec: 3, x: 0, y: 0, scalePct: 100, opacity: 1 }],
+    } });
+    const filter = filterOf(buildSequenceFfmpegArgs(seq, local(), "out.mp4"));
+    assert.match(filter, /scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920/);
+    assert.doesNotMatch(filter, /\[1:a\]/);
   });
 
   it("fails clearly on an unwired clip, an unknown length, and the 4K cap", () => {

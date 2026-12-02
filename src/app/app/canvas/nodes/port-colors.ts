@@ -73,6 +73,8 @@ export type CanvasNodeActionsContextValue = {
   outdatedNodes: ReadonlyMap<string, OutdatedReason>;
   // Opens the bottom timeline drawer for a Sequence node.
   onOpenTimeline?: (nodeId: string) => void;
+  // Generates image candidates through the workspace's standard job lifecycle.
+  onGenerateBrollCandidates?: (nodeId: string, request: import("../timeline/sequence-broll-model").BrollGenerationRequest) => Promise<string[]>;
   // Replaces a concat chain with one Sequence node.
   onConvertConcat?: (nodeId: string) => void;
   // Explainer / Talking Head Director: join clips with Concat nodes or one Sequence.

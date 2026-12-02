@@ -74,10 +74,14 @@ export const sequenceAudioSchema = z.object({
 });
 
 export const canvasSequenceSchema = z.object({
+  captionOverride: z.string().optional(),
+  excludedVideoRefs: z.array(z.string()).optional(),
   version: z.literal(1).default(1),
   aspectRatio: z.enum(SEQUENCE_ASPECTS).default("9:16"),
   resolution: z.enum(SEQUENCE_RESOLUTIONS).default("1080p"),
   fps: z.union([z.literal(24), z.literal(30), z.literal(60)]).default(30),
+  // Registered wires remain available after their last timeline instance is removed.
+  sources: z.array(z.object(refFields)).optional(),
   tracks: z
     .object({
       video: z.array(sequenceClipSchema).max(SEQUENCE_LIMITS.videoClips).default([]),

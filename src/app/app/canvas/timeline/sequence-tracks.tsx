@@ -8,6 +8,7 @@ import { Film, ImageIcon, Music, Type } from "lucide-react";
 import type { CanvasSequence } from "@/model/canvas-sequence";
 import { audioItemSec, type PlacedClip } from "@/service/canvas/core/sequence";
 import { BeatMarkers } from "@/app/app/canvas/timeline/beat-markers";
+import { SequenceTrackMedia } from "./sequence-track-media";
 import {
   patchAudio,
   patchClip,
@@ -165,6 +166,17 @@ export function SequenceTracks({
                   );
                 }}
               >
+                <SequenceTrackMedia
+                  url={source?.url}
+                  kind={source?.kind ?? "video"}
+                  sourceDurationSec={source?.durationSec}
+                  inSec={p.inSec}
+                  outSec={p.outSec}
+                  durationSec={p.end - p.start}
+                  speed={p.clip.speed}
+                  width={w}
+                  muted={p.clip.muted}
+                />
                 <Handle
                   side="left"
                   onPointerDown={(e) => {
@@ -172,10 +184,10 @@ export function SequenceTracks({
                     startDrag(e, pps, (d) => onChange(patchClip(seq, p.clip.id, trimClip(p.clip, "in", d, source?.durationSec))));
                   }}
                 />
-                <div className="pointer-events-none truncate px-2.5 pt-1 font-semibold">
+                <div className="pointer-events-none relative truncate px-2.5 pt-1 font-semibold [text-shadow:0_1px_3px_#000]">
                   {index + 1}. {source?.label ?? "?"}
                 </div>
-                <div className="pointer-events-none truncate px-2.5 text-[9px] text-white/50">
+                <div className="pointer-events-none relative truncate px-2.5 text-[9px] text-white/80 [text-shadow:0_1px_3px_#000]">
                   {(p.end - p.start).toFixed(1)}s{p.clip.speed !== 1 ? ` · ${p.clip.speed}×` : ""}
                   {p.clip.muted ? (isZh ? " · 靜音" : " · muted") : ""}
                 </div>
@@ -263,9 +275,19 @@ export function SequenceTracks({
                   startDrag(e, pps, (d) => onChange(patchAudio(seq, item.id, shiftWindow({ startSec: item.startSec }, d, totalSec))));
                 }}
               >
+                <SequenceTrackMedia
+                  url={sources[item.ref]?.url}
+                  kind="audio"
+                  sourceDurationSec={sources[item.ref]?.durationSec}
+                  inSec={item.inSec}
+                  outSec={item.outSec !== undefined && item.outSec > item.inSec ? Math.min(item.outSec, sources[item.ref]?.durationSec ?? item.outSec) : sources[item.ref]?.durationSec ?? Infinity}
+                  durationSec={len}
+                  loop={item.loop}
+                  width={Math.max(8, len * pps)}
+                />
                 <BeatMarkers item={item} sourceSec={sources[item.ref]?.durationSec} totalSec={totalSec} pps={pps} />
-                <Music className="h-3 w-3 shrink-0" />
-                <span className="pointer-events-none truncate">
+                <Music className="relative h-3 w-3 shrink-0" />
+                <span className="pointer-events-none relative truncate [text-shadow:0_1px_3px_#000]">
                   {sources[item.ref]?.label ?? "?"}
                   {item.duck ? (isZh ? " · 自動壓低" : " · ducked") : ""}
                   {item.loop ? (isZh ? " · 循環" : " · loop") : ""}

@@ -73,7 +73,7 @@ export async function prepareSequenceRender(
   const local: SequenceLocalInputs = { sources, textFiles: {} };
 
   const textLayers = seq.tracks.overlay.filter((layer) => layer.kind === "text" && layer.text?.trim());
-  const captions = typeof snapshot.prompt === "string" ? snapshot.prompt.trim() : "";
+  const captions = (seq.captionOverride ?? (typeof snapshot.prompt === "string" ? snapshot.prompt : "")).trim();
   if (textLayers.length || captions) {
     const font = resolveSubtitleFont();
     if (!font) throw new Error(MISSING_CJK_FONT);

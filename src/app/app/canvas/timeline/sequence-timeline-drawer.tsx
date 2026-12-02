@@ -1,11 +1,15 @@
 "use client";
 
-// Bottom drawer that edits one `ffmpeg:sequence` node's timeline. The wires stay the source of
-// truth: wiring adds items, removing an item deletes its wire. Run renders it in one FFmpeg job.
+// Bottom drawer for one `ffmpeg:sequence` node. Wires register sources, while timeline
+// instances own their trims and can be removed independently. Run uses one FFmpeg job.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useReactFlow } from "@xyflow/react";
-import { AlertTriangle, Loader2, Minus, Pause, Play, Plus, Rows3, Type, X } from "lucide-react";
+import { AlertTriangle, Loader2, Minus, Pause, Play, Plus, Rows3, Type, X, Scissors, Trash2, Undo2, Redo2, StepBack, StepForward, Maximize2 } from "lucide-react";
+import { resolveNodeInputs } from "@/service/canvas/core/graph";
+import { SequenceTranscriptPanel } from "./sequence-transcript-panel";
+import { SequenceBrollPanel } from "./sequence-broll-panel";
+import { SequenceSourcePanel } from "./sequence-source-panel";
+import { removeSequenceItem, splitSequenceClip, stepSequenceFrame } from "./sequence-instance-edits";
 import type { CanvasSequence } from "@/model/canvas-sequence";
 import {
   placeClips,
@@ -26,19 +30,24 @@ import {
   addTextLayer,
   fitZoomIndex,
   formatSec,
-  removeTextLayer,
-  selectionRef,
   type SequenceSelection,
 } from "@/app/app/canvas/timeline/sequence-timeline-model";
 import { useSequenceSources } from "@/app/app/canvas/timeline/use-sequence-sources";
 
 const ZOOMS = [8, 15, 25, 40, 60, 90];
 
-export function SequenceTimelineDrawer({ nodeId, onClose }: { nodeId: string; onClose: () => void }) {
-  const { nodes, edges, catalog, locale, isFlowRunning, onUpdateNodeData, onRunNode } = useCanvasNodeActions();
+export function SequenceTimelineDrawer(props: { nodeId: string; onClose: () => void }) {
+  // Keyed editor state keeps histories and playback scoped to the selected Sequence.
+  return <SequenceTimelineEditor key={props.nodeId} {...props} />;
+}
+
+function SequenceTimelineEditor({ nodeId, onClose }: { nodeId: string; onClose: () => void }) {
+  const { nodes, edges, catalog, locale, isFlowRunning, onUpdateNodeData, onRunNode, onGenerateBrollCandidates } = useCanvasNodeActions();
   const isZh = locale === "zh-Hant" || locale === "zh-Hans";
   const t = (zh: string, en: string) => (isZh ? zh : en);
-  const { deleteElements } = useReactFlow();
+  const [expanded, setExpanded] = useState(false);
+  const [panel, setPanel] = useState<"inspector" | "sources" | "transcript" | "broll">("inspector");
+  const [history, setHistory] = useState<{ past: CanvasSequence[]; future: CanvasSequence[] }>({ past: [], future: [] });
   const node = nodes.find((n) => n.id === nodeId);
   const toolParams = node?.data.toolParams;
 
@@ -71,15 +80,29 @@ export function SequenceTimelineDrawer({ nodeId, onClose }: { nodeId: string; on
   const zoom = userZoom ?? fitZoomIndex(ZOOMS, paneWidth, totalSec, 80);
   const setZoom = (update: (z: number) => number) => setUserZoom(update(zoom));
 
-  const save = useCallback(
+  const write = useCallback(
     (next: CanvasSequence) => onUpdateNodeData(nodeId, { toolParams: { ...(toolParams ?? {}), sequence: next } }),
     [nodeId, onUpdateNodeData, toolParams],
   );
-
+  const save = useCallback((next: CanvasSequence) => {
+    if (sameSequence(seq, next)) return;
+    setHistory((prev) => ({ past: [...prev.past.slice(-99), seq], future: [] }));
+    write(next);
+  }, [seq, write]);
+  const restore = (direction: "undo" | "redo") => {
+    const list = direction === "undo" ? history.past : history.future;
+    const next = list.at(-1);
+    if (!next) return;
+    setHistory(direction === "undo"
+      ? { past: history.past.slice(0, -1), future: [...history.future, seq] }
+      : { past: [...history.past, seq], future: history.future.slice(0, -1) });
+    write(next);
+    setSelection(null);
+  };
   // New or removed wires are written into the stored document while the drawer is open.
   useEffect(() => {
-    if (node && !sameSequence(stored, seq)) save(seq);
-  }, [node, save, seq, stored]);
+    if (node && !sameSequence(stored, seq)) write(seq);
+  }, [node, write, seq, stored]);
 
   const onStop = useCallback(() => setPlaying(false), []);
   const onSeek = useCallback((sec: number) => {
@@ -89,19 +112,35 @@ export function SequenceTimelineDrawer({ nodeId, onClose }: { nodeId: string; on
 
   if (!node) return null;
 
+  const captionsText = seq.captionOverride ?? resolveNodeInputs(nodeId, nodes, edges, catalog).inputs.prompt ?? node.data.prompt ?? "";
   const captionsWired = edges.some((e) => e.target === nodeId && e.targetHandle === "prompt");
   const running = node.data.status === "queued" || node.data.status === "running";
 
   const removeSelected = () => {
-    const ref = selectionRef(seq, selection);
-    if (ref) void deleteElements({ edges: [{ id: ref }] });
-    else if (selection?.kind === "layer") save(removeTextLayer(seq, selection.id));
+    save(removeSequenceItem(seq, selection));
     setSelection(null);
   };
 
   return (
     <div
-      className="nodrag nowheel absolute inset-x-0 bottom-0 z-40 flex h-[340px] flex-col border-t border-white/10 bg-[#0e121a]/97 shadow-[0_-12px_40px_rgba(0,0,0,0.5)] backdrop-blur-md"
+      className={`nodrag nowheel absolute inset-x-0 bottom-0 z-40 flex ${expanded ? "h-[min(780px,90%)]" : "h-[440px]"} flex-col border-t border-white/10 bg-[#0e121a]/97 shadow-[0_-12px_40px_rgba(0,0,0,0.5)] backdrop-blur-md`}
+      tabIndex={0}
+      onKeyDown={(event) => {
+        if ((event.target as HTMLElement).closest("input, textarea, select, [contenteditable=true]")) return;
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z") {
+          event.preventDefault();
+          restore(event.shiftKey ? "redo" : "undo");
+        } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+          event.preventDefault();
+          onSeek(stepSequenceFrame(time, event.key === "ArrowLeft" ? -1 : 1, seq.fps, totalSec));
+        } else if (event.key === "Delete" || event.key === "Backspace") {
+          event.preventDefault();
+          removeSelected();
+        } else if (event.key.toLowerCase() === "s" && !event.metaKey && !event.ctrlKey) {
+          const clip = selection?.kind === "clip" ? selection.id : placed.find((item) => time >= item.start && time < item.end)?.clip.id;
+          if (clip) save(splitSequenceClip(seq, clip, time, durations));
+        }
+      }}
       data-testid="sequence-timeline"
     >
       {/* Header */}
@@ -167,11 +206,36 @@ export function SequenceTimelineDrawer({ nodeId, onClose }: { nodeId: string; on
         </div>
       </div>
 
+      <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-white/8 px-3 py-1">
+        {([
+          ["inspector", t("設定", "Inspector")], ["sources", t("來源", "Sources")],
+          ["transcript", t("逐字稿", "Transcript")], ["broll", "B-roll"],
+        ] as const).map(([key, label]) => (
+          <button key={key} type="button" onClick={() => setPanel(key)} className={`cursor-pointer rounded px-2 py-1 text-xs ${panel === key ? "bg-white/15 text-white" : "text-white/50 hover:text-white"}`}>{label}</button>
+        ))}
+        <div className="mx-2 h-4 border-l border-white/15" />
+        {([
+          [t("還原", "Undo"), Undo2, () => restore("undo"), history.past.length === 0],
+          [t("重做", "Redo"), Redo2, () => restore("redo"), history.future.length === 0],
+          [t("前一格", "Previous frame"), StepBack, () => onSeek(stepSequenceFrame(time, -1, seq.fps, totalSec)), false],
+          [t("下一格", "Next frame"), StepForward, () => onSeek(stepSequenceFrame(time, 1, seq.fps, totalSec)), false],
+          [t("切開", "Split"), Scissors, () => {
+            const clip = selection?.kind === "clip" ? selection.id : placed.find((item) => time >= item.start && time < item.end)?.clip.id;
+            if (clip) save(splitSequenceClip(seq, clip, time, durations));
+          }, placed.length === 0],
+          [t("刪除補位", "Ripple delete"), Trash2, removeSelected, selection === null],
+          [expanded ? t("縮小介面", "Collapse editor") : t("放大介面", "Expand editor"), Maximize2, () => setExpanded((value) => !value), false],
+        ] as const).map(([label, Icon, action, disabled]) => (
+          <button key={label} type="button" aria-label={label} title={label} onClick={action} disabled={disabled}
+            className="cursor-pointer rounded p-1.5 text-white/70 hover:bg-white/10 disabled:opacity-30"><Icon className="h-3.5 w-3.5" /></button>
+        ))}
+      </div>
       {/* Body: preview · tracks · inspector */}
       <div className="flex min-h-0 flex-1">
         <div className="w-[170px] shrink-0 border-r border-white/8">
           <SequencePreview
             seq={seq}
+            captionsText={captionsText}
             placed={placed}
             sources={sources}
             totalSec={totalSec}
@@ -203,19 +267,22 @@ export function SequenceTimelineDrawer({ nodeId, onClose }: { nodeId: string; on
           )}
         </div>
         <div className="w-[250px] shrink-0 overflow-y-auto border-l border-white/8 p-3">
-          <CanvasTextSettings nodeId={nodeId} nodes={nodes} edges={edges} isZh={isZh}>
+          {panel === "sources" && <SequenceSourcePanel seq={seq} sources={sources} isZh={isZh} onChange={save} />}
+          {panel === "transcript" && <SequenceTranscriptPanel seq={seq} durations={durations} captionsText={captionsText} isZh={isZh} onSeek={onSeek} onChange={save} />}
+          {panel === "broll" && <SequenceBrollPanel seq={seq} sources={sources} time={time} totalSec={totalSec} isZh={isZh} onChange={save} onGenerateCandidates={onGenerateBrollCandidates ? (request) => onGenerateBrollCandidates(nodeId, request) : undefined} />}
+          {panel === "inspector" && <CanvasTextSettings nodeId={nodeId} nodes={nodes} edges={edges} isZh={isZh}>
           <SequenceInspector
             seq={seq}
             selection={selection}
             sources={sources}
             isZh={isZh}
-            captionsText={node.data.prompt ?? ""}
+            captionsText={captionsText}
             captionsWired={captionsWired}
             onChange={save}
-            onCaptionsText={(prompt) => onUpdateNodeData(nodeId, { prompt })}
+            onCaptionsText={(captionOverride) => save({ ...seq, captionOverride })}
             onRemove={removeSelected}
           />
-          </CanvasTextSettings>
+          </CanvasTextSettings>}
         </div>
       </div>
     </div>

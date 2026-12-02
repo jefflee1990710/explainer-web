@@ -46,17 +46,15 @@ export function syncSequenceWithEdges(
   const imageEdges = onPort(SEQUENCE_PORTS.image);
 
   const rebind = <T extends { ref?: string; src?: string }>(items: T[], pool: readonly CanvasEdge[]): T[] => {
-    const used = new Set<string>();
     const out: T[] = [];
     for (const item of items) {
       if (!item.ref) {
         out.push(item);
         continue;
       }
-      let edge = pool.find((e) => e.id === item.ref && !used.has(e.id));
-      if (!edge && item.src) edge = pool.find((e) => edgeSrc(e) === item.src && !used.has(e.id) && !items.some((i) => i.ref === e.id));
+      let edge = pool.find((e) => e.id === item.ref);
+      if (!edge && item.src) edge = pool.find((e) => edgeSrc(e) === item.src);
       if (!edge) continue;
-      used.add(edge.id);
       out.push({ ...item, ref: edge.id, src: edgeSrc(edge) });
     }
     return out;
@@ -68,9 +66,12 @@ export function syncSequenceWithEdges(
   const overlayBound = rebind(overlay, overlayVideoPool);
   const audio = rebind(seq.tracks.audio, audioEdges);
 
-  const usedRefs = new Set([...video, ...overlayBound, ...audio].map((i) => i.ref).filter(Boolean));
+  const sourceEdges = [...videoEdges, ...imageEdges, ...audioEdges];
+  // Older documents acquire a registry on first sync. Registered empty sources stay empty.
+  const registered = rebind(seq.sources ?? [], sourceEdges);
+  const usedRefs = new Set([...registered, ...video, ...overlayBound, ...audio].map((i) => i.ref).filter(Boolean));
   for (const edge of videoEdges) {
-    if (usedRefs.has(edge.id) || video.length >= SEQUENCE_LIMITS.videoClips) continue;
+    if (usedRefs.has(edge.id) || seq.excludedVideoRefs?.includes(edge.id) || seq.excludedVideoRefs?.includes(edgeSrc(edge)) || video.length >= SEQUENCE_LIMITS.videoClips) continue;
     video.push({ id: newId("clip"), ref: edge.id, src: edgeSrc(edge), inSec: 0, speed: 1 });
   }
   for (const edge of imageEdges) {
@@ -106,7 +107,8 @@ export function syncSequenceWithEdges(
       loop: false,
     });
   }
-  return { ...seq, tracks: { ...seq.tracks, video, overlay: overlayBound, audio } };
+  const sources = sourceEdges.map((edge) => ({ ref: edge.id, src: edgeSrc(edge) }));
+  return { ...seq, sources, tracks: { ...seq.tracks, video, overlay: overlayBound, audio } };
 }
 
 // Same document as JSON, so callers can skip no-op writes.
