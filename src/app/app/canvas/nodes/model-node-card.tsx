@@ -299,8 +299,12 @@ export function ModelNodeCard({
   }
 
   const pendingOutfits = pendingCharacterOutfitSources(id, nodes, edges);
+  const hasBusyUpstream = edges.some((edge) => edge.target === id && nodes.some(
+    (node) => node.id === edge.source && node.type === "model" &&
+      (node.data.status === "queued" || node.data.status === "running"),
+  ));
   const canRun =
-    !isBusy && !isFlowRunning && missingRequiredLabels.length === 0 && pendingOutfits.length === 0;
+    !isBusy && (!isFlowRunning || hasBusyUpstream) && missingRequiredLabels.length === 0 && pendingOutfits.length === 0;
   const categoryLabel = isZh
     ? CATEGORY_LABELS[spec.category]["zh-Hant"]
     : CATEGORY_LABELS[spec.category].en;

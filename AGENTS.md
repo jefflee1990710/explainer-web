@@ -10,7 +10,9 @@ Next.js web app backed by MongoDB.
 strict · MongoDB (native driver, no ORM) · Tailwind CSS v4 · Zustand · Zod ·
 Vercel Blob · Firebase (auth) · Stripe (billing) · FFmpeg · opencut-wasm
 
-**Seed model routing:** Seedream images and Seedance videos use ArgoLink (`ARGOLINK_API_KEY`), including saved OpenRouter canvas model IDs. Seedream 5.0 Pro accepts up to 8 references, uses image edits when references exist, and costs $0.03 per 1K/2K image at the provider; existing customer pricing is retained. Seedance jobs use ArgoLink status polling; old OpenRouter jobs retain their original polling URLs.
+**Canvas media inputs:** HeyGen Video supports text and optional image, audio and video references. Google Nano Banana 2 Lite uses 1K. Google Omni accepts up to 15 seconds with one frame and up to 10 seconds with both start and end frames.
+
+**Seed model routing:** Seedream images and Seedance videos use ArgoLink (`ARGOLINK_API_KEY`), including saved OpenRouter canvas model IDs. Verified 2026-12-02 model pages list Seedream 5.0 Pro / 5.0 Flash / 5.5 with 1K/2K, 11 ratios, up to 8 references, and one output per app request. Old Lite / 4.5 IDs remain readable but unavailable. Saved Seedream 4K requests fall back to 2K. Seedance 2.0 / Fast / Mini accept 4–15s and 9 image / 3 video / 3 audio references (15 total); 2.5 accepts 4–30s and 30/10/10 (50 total); 2.5 Flash accepts 4–30s and 10/5/5 (20 total). Base 2.0 and 2.5 support 480p/720p/1080p/4K, Fast/Mini/2.5 Flash support 480p/720p. Frame mode excludes all reference assets, requires a first frame for an end frame, and forces adaptive aspect ratio on 2.5 / 2.5 Flash. Audio-only references require 2.5. Canvas currently exposes one video and one audio reference. Provider edit/extend modes are not exposed. Seedance uses ArgoLink polling; saved OpenRouter jobs retain their original polling URLs. See `pipeline-models.md` for verified sources, prices and media limitations.
 
 **AI providers:** Google Gemini (storyboard director) · OpenRouter (image + clip
 video) · MiniMax H3 (talking-head) · fal.ai (Scro Swap) · ArgoLink / Sand AI

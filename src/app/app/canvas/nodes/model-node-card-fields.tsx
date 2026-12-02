@@ -3,6 +3,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import type { CanvasNodeData } from "@/model/canvas";
+import { argolinkSeedModel, seedVideoCapabilities } from "@/service/argolink/seed-capabilities";
 import { libraryCharacterChoices } from "@/app/app/canvas/nodes/character-menu-options";
 import { CanvasTextDialogField } from "@/app/app/canvas/nodes/canvas-text-dialog-field";
 import { CanvasPreviewSelect } from "@/app/app/canvas/nodes/canvas-preview-select";
@@ -30,6 +31,17 @@ const RESOLUTION_OPTIONS = ["1k", "2k", "4k"] as const;
 
 export function ModelNodeCardFields(view: ModelNodeCardView) {
   const { id, data, catalog, locale, nodes, edges, characterOptions, onUpdateNodeData, showAdvanced, setShowAdvanced, promptEditorOpen, setPromptEditorOpen, isZh, spec, isBusy, isFlowRunning, promptPort, isPromptWired, status, durationSeconds, activePreset, outdated, templateVars, toolParams, updateToolParam } = view;
+  const seedModel = argolinkSeedModel(spec.providerModelId);
+  const seedVideo = seedVideoCapabilities(spec.providerModelId);
+  // Seedance 2.5 derives the output ratio from its connected first frame.
+  const followsFrameRatio = seedVideo?.adaptiveFramesOnly && edges.some(
+    (edge) => edge.target === id && edge.targetHandle === "startImage",
+  );
+  // Match Seed pickers to the provider while accepting saved legacy values.
+  const resolutionOptions: readonly string[] = seedVideo?.resolutions ?? (seedModel ? ["1k", "2k"] : RESOLUTION_OPTIONS);
+  const selectedResolution = data.resolution && resolutionOptions.includes(data.resolution)
+    ? data.resolution
+    : seedVideo ? "720p" : seedModel ? "2k" : data.resolution ?? "2k";
   const promptEdited = data.toolParams?.promptEdited === true;
   const wiredPrompt = isPromptWired ? readConnectedPromptText(id, nodes, edges) : undefined;
   const shownPrompt = isPromptWired && !promptEdited ? (wiredPrompt ?? "") : (data.prompt ?? "");
@@ -81,7 +93,8 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
             {isZh ? "比例" : "Ratio"}
           </label>
           <select
-            value={data.aspectRatio ?? "16:9"}
+            disabled={followsFrameRatio}
+            value={followsFrameRatio ? "adaptive" : data.aspectRatio ?? "16:9"}
             onChange={(e) =>
               onUpdateNodeData(id, {
                 aspectRatio: e.target.value as CanvasNodeData["aspectRatio"],
@@ -89,7 +102,8 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
             }
             className="nodrag disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer rounded-[8px] border border-white/10 bg-[#0b0e14] px-2 py-1 text-[11px] text-white/90 focus:border-[#c6f24b]/60 focus:outline-none"
           >
-            {(spec.provider === "google" || spec.provider === "argolink"
+            {followsFrameRatio && <option value="adaptive">{isZh ? "跟隨首幀" : "Match first frame"}</option>}
+            {(seedModel || spec.provider === "google" || spec.provider === "argolink"
               ? spec.presets
               : ASPECT_OPTIONS
             ).map((r) => (
@@ -107,7 +121,7 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
             {isZh ? "解析度" : "Resolution"}
           </label>
           <select
-            value={data.resolution ?? "2k"}
+            value={selectedResolution}
             onChange={(e) =>
               onUpdateNodeData(id, {
                 resolution: e.target.value as CanvasNodeData["resolution"],
@@ -115,7 +129,7 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
             }
             className="nodrag cursor-pointer rounded-[8px] border border-white/10 bg-[#0b0e14] px-2 py-1 text-[11px] text-white/90 focus:border-[#c6f24b]/60 focus:outline-none"
           >
-            {RESOLUTION_OPTIONS.map((res) => (
+            {resolutionOptions.map((res) => (
               <option key={res} value={res}>
                 {res.toUpperCase()}
               </option>

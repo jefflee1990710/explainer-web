@@ -95,7 +95,7 @@ export function googleStudioVideoRequest(input: {
       duration: `${googleStudioVideoSeconds({
         model,
         durationSeconds: input.durationSeconds,
-        hasEndFrame: Boolean(input.endImage),
+        hasEndFrame: Boolean(input.startImage && input.endImage),
       })}s`,
       delivery: "uri",
     },

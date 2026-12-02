@@ -95,6 +95,30 @@ describe("service/canvas/execution/providers", () => {
     }
   });
 
+  it("preserves Seed ratios and selected video resolution through dispatch", async () => {
+    for (const [modelId, submitKey, aspectRatio, resolution] of [
+      ["openrouter:bytedance-seed/seedream-5-5", "submitOpenRouterImage", "9:21", "2k"],
+      ["openrouter:bytedance/seedance-2.5", "submitOpenRouterCanvasVideo", "21:9", "4k"],
+    ] as const) {
+      const spec = findCanvasModel(modelId)!;
+      let sent: { aspectRatio: string; resolution: string } | undefined;
+      const ctx = {
+        spec,
+        node: { data: { aspectRatio, resolution } },
+        inputs: { prompt: "test", refImages: [], characterRefPositions: [] },
+        resolved: {
+          [submitKey]: async (input: { aspectRatio: string; resolution: string }) => {
+            sent = input;
+            throw new Error("stop before provider");
+          },
+        },
+      } as unknown as CanvasDispatchContext;
+      await assert.rejects(CANVAS_PROVIDER_ADAPTERS.openrouter.dispatch(ctx), /stop before provider/);
+      assert.equal(sent?.aspectRatio, aspectRatio);
+      assert.equal(sent?.resolution, resolution);
+    }
+  });
+
   it("maps Mentalok keyframes for ref2va and imageUrl for single-frame models", async () => {
     const h3 = findCanvasModel("mentalok:minimax-h3-ref2va")!;
     const wan = findCanvasModel("mentalok:wan-2-1")!;

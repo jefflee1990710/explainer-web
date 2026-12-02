@@ -58,7 +58,12 @@ export function googleStudioImageRequest(input: {
   const references = (input.referenceImages || []).slice(0, referenceLimit(model));
   // Gemini 2.5 Flash Image only documents images up to 1024px and rejects imageSize.
   const legacy = model === GOOGLE_STUDIO_NANO_BANANA;
-  const size = legacy ? "1K" : imageSize(input.resolution);
+  const spec = GOOGLE_STUDIO_IMAGE_MODELS.find((item) => item.id === model);
+  // Saved settings can retain a resolution from a previously selected model.
+  const resolution = input.resolution && spec?.resolutions.includes(input.resolution)
+    ? input.resolution
+    : spec?.resolutions[0];
+  const size = imageSize(resolution);
   return {
     contents: [
       {

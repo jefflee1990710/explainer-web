@@ -21,6 +21,14 @@ describe("service/canvas/catalog modular split", () => {
     assert.equal(CANVAS_HEYGEN_MAX_VIDEO_SECONDS, 120);
   });
 
+  it("exposes optional audio and video references for HeyGen Video", () => {
+    const spec = findCanvasModel("openrouter:heygen/heygen-video-1")!;
+    assert.equal(spec.inputs.find((port) => port.id === "refAudio")?.required, false);
+    assert.equal(spec.inputs.find((port) => port.id === "video")?.required, false);
+    assert.equal(spec.inputs.find((port) => port.id === "startImage")?.required, false);
+    assert.equal(spec.maxDurationSeconds, 30);
+  });
+
   it("composes STATIC_CANVAS_MODELS in exact provider order and resolves legacy MiniMax IDs", () => {
     const expectedTotal =
       MENTALOK_STATIC_MODELS.length +

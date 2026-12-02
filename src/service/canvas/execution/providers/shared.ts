@@ -66,7 +66,9 @@ export async function dispatchSyncImage(
     model: spec.providerModelId,
     prompt: withCanvasWardrobeLock(inputs.prompt || "", inputs.characterRefPositions),
     aspectRatio: normalizeOpenRouterImageAspectRatio(node.data.aspectRatio ?? node.data.presetId),
-    resolution: node.data.resolution,
+    resolution: node.data.resolution === "1k" || node.data.resolution === "2k" || node.data.resolution === "4k"
+      ? node.data.resolution
+      : undefined,
     referenceImageUrls: inputs.refImages,
   });
 

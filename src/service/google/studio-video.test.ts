@@ -38,6 +38,20 @@ test("Omni request is a background Interactions call at 720p", () => {
   );
 });
 
+test("Omni keeps 15 seconds for a lone end image and caps paired frames at 10", () => {
+  const image = { mimeType: "image/png", data: "frame" };
+  for (const startImage of [undefined, image]) {
+    const request = googleStudioVideoRequest({
+      model: "gemini-omni-1.2-flash",
+      prompt: "A paper boat reaches the shore",
+      durationSeconds: 15,
+      startImage,
+      endImage: image,
+    });
+    assert.equal(request.response_format.duration, startImage ? "10s" : "15s");
+  }
+});
+
 test("a completed interaction reads the last video step", async () => {
   const result = await googleStudioVideoResult(
     {

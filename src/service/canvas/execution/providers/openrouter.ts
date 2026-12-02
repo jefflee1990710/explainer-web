@@ -23,9 +23,22 @@ export const openRouterProvider: CanvasProviderAdapter = {
         : "OpenRouter 尚未設定 API Key（OPENROUTER_API_KEY），暫時無法執行此模型。",
   dispatch: async (ctx) => {
     if (ctx.spec.category === "image") {
-      return dispatchSyncImage(ctx, LABEL, (input) => ctx.resolved.submitOpenRouterImage(input));
+      return dispatchSyncImage(ctx, LABEL, (input) => ctx.resolved.submitOpenRouterImage({
+        ...input,
+        // Preserve every Seedream ratio selected in the model catalog.
+        ...(argolinkSeedModel(ctx.spec.providerModelId)
+          ? { aspectRatio: ctx.node.data.aspectRatio ?? ctx.node.data.presetId ?? input.aspectRatio }
+          : {}),
+      }));
     }
-    const response = await ctx.resolved.submitOpenRouterCanvasVideo(providerVideoInput(ctx));
+    const input = providerVideoInput(ctx);
+    const response = await ctx.resolved.submitOpenRouterCanvasVideo({
+      ...input,
+      // Seedance supports six fixed ratios in text/reference mode.
+      ...(argolinkSeedModel(ctx.spec.providerModelId)
+        ? { aspectRatio: ctx.node.data.aspectRatio ?? ctx.node.data.presetId ?? input.aspectRatio }
+        : {}),
+    });
     return settleVideoSubmitResponse(ctx, LABEL, response);
   },
   poll: async (job, resolved) => {

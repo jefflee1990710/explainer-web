@@ -1,4 +1,4 @@
-import { argolinkSeedModel, submitArgolinkSeedImage, submitArgolinkSeedVideo, isArgolinkMediaStatusUrl, fetchArgolinkSeedStatus } from "@/service/argolink/seed-media";
+import { argolinkSeedModel, argolinkSeedVideoBody, submitArgolinkSeedImage, submitArgolinkSeedVideo, isArgolinkMediaStatusUrl, fetchArgolinkSeedStatus } from "@/service/argolink/seed-media";
 import type { GenerationStatus } from "@/model/generation-job";
 import type { AspectRatio, VoLanguage } from "@/model/project";
 import type { GenerationSubmitResult } from "@/service/alicloud/generate";
@@ -81,7 +81,7 @@ export function openRouterAuthHeaders(url?: string | null): Record<string, strin
 // Map 16:9 -> 3:2 and 9:16 / 3:4 -> 2:3; Seedream and video keep the exact ratio.
 export function openRouterImageAspectRatio(
   model: string,
-  ratio: AspectRatio | "2:3" | "3:4",
+  ratio: string,
 ): string {
   if (!/gpt-5-image|gpt-image-1/i.test(model)) return ratio;
   if (ratio === "16:9") return "3:2";
@@ -131,7 +131,7 @@ export function isSeedanceRealPersonRejection(error?: string): boolean {
 export function openRouterImageBody(input: {
   model: string;
   prompt: string;
-  aspectRatio: AspectRatio | "2:3" | "3:4";
+  aspectRatio: string;
   quality?: "low" | "medium" | "high";
   resolution?: "1k" | "2k" | "4k";
   referenceImageUrls?: Array<string | undefined>;
@@ -195,7 +195,7 @@ export async function submitOpenRouterImage(
   input: {
     model: string;
     prompt: string;
-    aspectRatio: AspectRatio | "2:3" | "3:4";
+    aspectRatio: string;
     quality?: "low" | "medium" | "high";
     resolution?: "1k" | "2k" | "4k";
     referenceImageUrls?: Array<string | undefined>;
@@ -298,7 +298,7 @@ export type OpenRouterVideoFrameImage = {
 export type OpenRouterClipVideoRequestBody = {
   model: string;
   prompt: string;
-  aspect_ratio?: AspectRatio;
+  aspect_ratio?: string;
   duration?: number;
   resolution: string;
   generate_audio?: boolean;
@@ -546,11 +546,13 @@ export function openRouterClipVideoBody(input: {
       : model === OPENROUTER_WAN_3_VIDEO_MODEL
         ? "480p"
         : configured;
-  return {
+  const body = {
     model,
     prompt: capOpenRouterVideoPrompt(input.prompt),
     aspect_ratio: input.aspectRatio,
-    duration: clampVideoDurationSeconds(input.durationSeconds),
+    duration: argolinkSeedModel(model)
+      ? openRouterAccountVideoDuration(model, input.durationSeconds) ?? input.durationSeconds
+      : clampVideoDurationSeconds(input.durationSeconds),
     resolution,
     generate_audio: true,
     ...(input.callbackUrl ? { callback_url: input.callbackUrl } : {}),
@@ -571,6 +573,9 @@ export function openRouterClipVideoBody(input: {
         : []),
     ],
   };
+  return argolinkSeedModel(model)
+    ? { ...argolinkSeedVideoBody(body), model } as unknown as typeof body
+    : body;
 }
 
 function mapOpenRouterVideoStatus(status: string, error?: string): GenerationStatus {
@@ -750,8 +755,9 @@ export async function fetchOpenRouterStatus(
 export type OpenRouterCanvasVideoInput = {
   model: string;
   prompt?: string;
-  aspectRatio: AspectRatio;
+  aspectRatio: string;
   durationSeconds?: number;
+  resolution?: string;
   startImageUrl?: string;
   endImageUrl?: string;
   referenceImageUrls?: Array<string | undefined>;
@@ -769,7 +775,6 @@ export function openRouterCanvasVideoBody(
   const model = input.model;
   const isHeyGenAudioModel =
     isOpenRouterHeyGenAvatarModel(model) ||
-    model === OPENROUTER_HEYGEN_VIDEO_1_MODEL ||
     /heygen\/.*avatar/i.test(model);
 
   if (isHeyGenAudioModel) {
@@ -783,7 +788,7 @@ export function openRouterCanvasVideoBody(
       model,
       prompt: cleanPrompt,
       motionPrompt: cleanPrompt || undefined,
-      aspectRatio: input.aspectRatio,
+      aspectRatio: input.aspectRatio as AspectRatio,
       durationSeconds: input.durationSeconds,
       startImageUrl,
       audioUrl,
@@ -791,7 +796,7 @@ export function openRouterCanvasVideoBody(
     });
   }
 
-  const configured = clipVideoResolution();
+  const configured = input.resolution ?? clipVideoResolution();
   const preferredResolution =
     model === OPENROUTER_HAILUO_3_VIDEO_MODEL && configured !== "2K"
       ? "2K"
@@ -840,7 +845,7 @@ export function openRouterCanvasVideoBody(
     });
   }
 
-  return {
+  const body: OpenRouterClipVideoRequestBody = {
     model,
     prompt: capOpenRouterVideoPrompt((input.prompt || "").trim()),
     aspect_ratio: openRouterAccountVideoAspect(model, input.aspectRatio) ?? input.aspectRatio,
@@ -856,6 +861,10 @@ export function openRouterCanvasVideoBody(
     ...(frameImages.length > 0 ? { frame_images: frameImages } : {}),
     ...(refs.length > 0 ? { input_references: refs } : {}),
   };
+  // Validate Seed input modes before dispatch and expose the provider's adaptive frame ratio.
+  return argolinkSeedModel(model)
+    ? argolinkSeedVideoBody(body as unknown as Record<string, unknown>) as unknown as OpenRouterClipVideoRequestBody
+    : body;
 }
 
 // Submits a Canvas video job to OpenRouter /api/v1/videos with flexible optional inputs.

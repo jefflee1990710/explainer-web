@@ -8,8 +8,8 @@ import { type CanvasSettingsData, canvasSettingsDataSchema } from "@/model/canva
 // "settings" holds a tool's settings (Explainer, Swap, Teleport); it never runs.
 export type CanvasNodeType = "media" | "prompt" | "model" | "character" | "settings";
 export type CanvasMediaKind = "image" | "video" | "audio";
-export type CanvasAspectRatio = "16:9" | "9:16" | "1:1" | "4:3" | "3:4";
-export type CanvasResolution = "1k" | "2k" | "4k";
+export type CanvasAspectRatio = "16:9" | "9:16" | "1:1" | "4:3" | "3:4" | "3:2" | "2:3" | "21:9" | "2:1" | "1:2" | "9:21";
+export type CanvasResolution = "1k" | "2k" | "4k" | "480p" | "720p" | "1080p";
 export type CanvasNodeStatus =
   | "idle"
   | "queued"
@@ -114,6 +114,10 @@ export type CanvasFlowRunState = {
   rerunNodeIds?: string[];
   // Run Flow regenerates every node, including ones that already have a preview.
   rerunAll?: boolean;
+  // Explicit single-node requests appended while the scheduler is already running.
+  requestedNodeIds?: string[];
+  waitForNodeIds?: string[];
+  requestRevision?: number;
   aborted?: boolean;
   error?: string;
   startedAt: Date;
@@ -238,8 +242,14 @@ export const canvasAspectRatioSchema = z.enum([
   "1:1",
   "4:3",
   "3:4",
+  "3:2",
+  "2:3",
+  "21:9",
+  "2:1",
+  "1:2",
+  "9:21",
 ]);
-export const canvasResolutionSchema = z.enum(["1k", "2k", "4k"]);
+export const canvasResolutionSchema = z.enum(["1k", "2k", "4k", "480p", "720p", "1080p"]);
 export const canvasNodeStatusSchema = z.enum([
   "idle",
   "queued",
@@ -358,6 +368,9 @@ export const canvasFlowRunStateSchema: z.ZodType<CanvasFlowRunState> = z.object(
   failedNodeIds: z.array(z.string()),
   rerunNodeIds: z.array(z.string()).optional(),
   rerunAll: z.boolean().optional(),
+  requestedNodeIds: z.array(z.string()).optional(),
+  waitForNodeIds: z.array(z.string()).optional(),
+  requestRevision: z.number().int().min(0).optional(),
   aborted: z.boolean().optional(),
   error: z.string().optional(),
   startedAt: z.date(),

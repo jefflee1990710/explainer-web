@@ -6,7 +6,9 @@ import { canvasJobsCollection, canvasProjectsCollection } from "@/dao";
 import type { CanvasEdge, CanvasFlowRunState, CanvasJob, CanvasNode, CanvasProject } from "@/model/canvas";
 import type { WorkerTask } from "@/model/worker-task";
 import { submitCanvasNodeJob } from "@/service/canvas/execution/executor";
-import { computeExecutionWaves } from "@/service/canvas/core/graph";
+import { computeExecutionWaves, resolveNodeInputs } from "@/service/canvas/core/graph";
+import { findCanvasModel, getCanvasModelCatalog } from "@/service/canvas/catalog/model-catalog";
+import type { CanvasModelSpec } from "@/model/canvas-model";
 import { UPSTREAM_FAILED_ERROR } from "@/service/canvas/core/orphan-busy";
 import { flowRerunNodeIds, isOutputStale } from "@/service/canvas/core/stale-outputs";
 import { planFusedChain } from "@/service/canvas/core/chain-fusion";
@@ -15,13 +17,15 @@ import { scheduleCanvasFlowWorkerTask } from "@/service/worker/schedule";
 import type { WorkerTaskExecutionResult } from "@/service/worker/task-executor";
 
 export type CanvasFlowWorkerDeps = {
+  getCatalog: () => Promise<CanvasModelSpec[]>;
   findCanvasProject: (canvasId: ObjectId, clerkUserId: string) => Promise<CanvasProject | null>;
   setActiveFlowRun: (
     canvasId: ObjectId,
     clerkUserId: string,
     activeFlowRun: CanvasFlowRunState,
-    options?: { onlyIfRunningFlowId?: string },
+    options?: { onlyIfRunningFlowId?: string; queueNodeId?: string },
   ) => Promise<boolean | void>;
+  requestFlowNode: (canvasId: ObjectId, clerkUserId: string, flowRunId: string, nodeId: string, waitingOn: string[]) => Promise<boolean>;
   abortFlowRun: (canvasId: ObjectId, clerkUserId: string) => Promise<void>;
   scheduleFlowTask: (input: {
     canvasId: string;
@@ -80,6 +84,7 @@ function flowRunWithoutLock(run: CanvasFlowRunState): CanvasFlowRunState {
 
 function defaultFlowDeps(): CanvasFlowWorkerDeps {
   return {
+    getCatalog: getCanvasModelCatalog,
     findCanvasProject: async (canvasId, clerkUserId) => {
       const col = await canvasProjectsCollection();
       return col.findOne({ _id: canvasId, clerkUserId });
@@ -93,16 +98,38 @@ function defaultFlowDeps(): CanvasFlowWorkerDeps {
             "activeFlowRun.flowRunId": options.onlyIfRunningFlowId,
             "activeFlowRun.status": "running" as const,
             "activeFlowRun.aborted": { $ne: true },
+            "activeFlowRun.requestRevision": activeFlowRun.requestRevision ?? { $exists: false },
           }
         : {
             _id: canvasId,
             clerkUserId,
             "activeFlowRun.status": { $ne: "running" as const },
           };
+      const queuedNodeId = options?.queueNodeId;
       const res = await col.updateOne(filter, {
-        $set: { activeFlowRun, updatedAt: activeFlowRun.updatedAt },
-      });
+        $set: { activeFlowRun, updatedAt: activeFlowRun.updatedAt,
+          ...(queuedNodeId ? { "nodes.$[target].data.status": "queued" } : {}) },
+        ...(queuedNodeId ? { $unset: { "nodes.$[target].data.lastJobId": "" as const, "nodes.$[target].data.lastError": "" as const } } : {}),
+      }, queuedNodeId ? { arrayFilters: [{ "target.id": queuedNodeId }] } : {});
       return res.modifiedCount === 1;
+    },
+    requestFlowNode: async (canvasId, clerkUserId, flowRunId, nodeId, waitingOn) => {
+      const col = await canvasProjectsCollection();
+      // Atomic append preserves an in-flight step and deduplicates concurrent clicks.
+      const result = await col.updateOne(
+        { _id: canvasId, clerkUserId, "activeFlowRun.flowRunId": flowRunId,
+          "activeFlowRun.status": "running", "activeFlowRun.aborted": { $ne: true },
+          "activeFlowRun.requestedNodeIds": { $ne: nodeId } },
+        { $addToSet: { "activeFlowRun.requestedNodeIds": nodeId, "activeFlowRun.waitForNodeIds": { $each: waitingOn } },
+          $inc: { "activeFlowRun.requestRevision": 1 },
+          $set: { "nodes.$[target].data.status": "queued", updatedAt: new Date() },
+          $unset: { "nodes.$[target].data.lastJobId": "", "nodes.$[target].data.lastError": "" } },
+        { arrayFilters: [{ "target.id": nodeId }] },
+      );
+      if (result.modifiedCount === 1) return true;
+      return Boolean(await col.findOne({ _id: canvasId, clerkUserId,
+        "activeFlowRun.flowRunId": flowRunId, "activeFlowRun.status": "running",
+        "activeFlowRun.requestedNodeIds": nodeId }));
     },
     abortFlowRun: async (canvasId, clerkUserId) => {
       const col = await canvasProjectsCollection();
@@ -278,14 +305,51 @@ export async function startCanvasNodeAfterUpstream(
   const canvasObjectId = new ObjectId(params.canvasId);
   const project = await resolved.findCanvasProject(canvasObjectId, params.clerkUserId);
   if (!project) return null;
+  const target = project.nodes.find((node) => node.id === params.nodeId);
+  if (!target || target.type !== "model") return null;
   const waitingOn = busyUpstreamModelIds(project.nodes, project.edges, params.nodeId);
+  const active = project.activeFlowRun;
+  if (active?.status === "running" && !active.aborted &&
+      (active.waves.slice(active.waveIndex).flat().includes(params.nodeId) || active.requestedNodeIds?.includes(params.nodeId))) {
+    return { ok: true, activeFlowRun: active, waitingOn };
+  }
+  // Reject missing inline inputs now. Wired busy ports are validated against fresh outputs at submit.
+  if (waitingOn.length > 0) {
+    const catalog = await resolved.getCatalog();
+    const spec = target.data.modelId ? findCanvasModel(target.data.modelId, catalog) : undefined;
+    if (!spec) return { ok: false, error: "找不到可執行的模型" };
+    const check = resolveNodeInputs(target.id, project.nodes, project.edges, catalog);
+    if (!check.ok) {
+      const unresolved = check.missingRequiredFields.filter((field) => !project.edges.some(
+        (edge) => edge.target === target.id && edge.targetHandle === field && waitingOn.includes(edge.source),
+      ));
+      const missingOthers = check.missingUpstreamNodeIds.filter((id) => !waitingOn.includes(id));
+      if (unresolved.length || missingOthers.length || check.reason) {
+        return { ok: false, error: check.reason ?? `缺少必要輸入：${[...unresolved, ...missingOthers].join(", ")}` };
+      }
+    }
+  }
+  if (active?.status === "running" && !active.aborted) {
+    if (waitingOn.length === 0) return null;
+    const plannedNodes = new Set(active.waves.flat());
+    const externalUpstream = waitingOn.filter((id) => !plannedNodes.has(id));
+    const accepted = await resolved.requestFlowNode(canvasObjectId, params.clerkUserId, active.flowRunId, params.nodeId, externalUpstream);
+    if (!accepted) return { ok: false, error: "工作流狀態已變更，請重新執行" };
+    const updated = await resolved.findCanvasProject(canvasObjectId, params.clerkUserId);
+    return { ok: true, activeFlowRun: updated?.activeFlowRun ?? active, waitingOn };
+  }
   if (waitingOn.length === 0) return null;
   const started = await startCanvasFlowRun(
-    { clerkUserId: params.clerkUserId, canvasId: params.canvasId, nodeIds: [...waitingOn, params.nodeId] },
+    { clerkUserId: params.clerkUserId, canvasId: params.canvasId, nodeIds: [...waitingOn, params.nodeId], rerunNodeIds: [params.nodeId], waitForNodeIds: waitingOn, queueNodeId: params.nodeId },
     resolved,
   );
-  if (!started.ok) return started;
-  await resolved.markNodeQueued(canvasObjectId, params.clerkUserId, params.nodeId);
+  if (!started.ok) {
+    const current = (await resolved.findCanvasProject(canvasObjectId, params.clerkUserId))?.activeFlowRun;
+    if (current?.status === "running" && current.waves.slice(current.waveIndex).flat().includes(params.nodeId)) {
+      return { ok: true, activeFlowRun: current, waitingOn };
+    }
+    return started;
+  }
   return { ...started, waitingOn };
 }
 
@@ -341,6 +405,8 @@ export async function startCanvasFlowRun(
     nodeIds?: string[];
     rerunNodeIds?: string[];
     rerunAll?: boolean;
+    waitForNodeIds?: string[];
+    queueNodeId?: string;
   },
   deps?: Partial<CanvasFlowWorkerDeps>,
 ): Promise<
@@ -389,12 +455,14 @@ export async function startCanvasFlowRun(
     failedNodeIds: [],
     ...(rerunNodeIds.length > 0 ? { rerunNodeIds } : {}),
     ...(params.rerunAll ? { rerunAll: true } : {}),
+    ...(params.waitForNodeIds ? { waitForNodeIds: params.waitForNodeIds } : {}),
     aborted: false,
     startedAt: now,
     updatedAt: now,
   };
 
-  const started = await resolved.setActiveFlowRun(canvasObjectId, params.clerkUserId, activeFlowRun);
+  const started = await resolved.setActiveFlowRun(canvasObjectId, params.clerkUserId, activeFlowRun,
+    params.queueNodeId ? { queueNodeId: params.queueNodeId } : undefined);
   if (started === false) {
     return { ok: false, error: "這張畫布已有工作流正在執行中，請先等待完成或停止後再試" };
   }
@@ -450,6 +518,16 @@ export async function executeCanvasFlowTask(
   }
   const owned = await resolved.findCanvasProject(canvasObjectId, clerkUserId);
   const ownedRun = owned?.activeFlowRun;
+  if (owned && ownedRun?.status === "running" && ownedRun.requestedNodeIds?.length) {
+    // Only the step owner changes waves. Requests survive navigation and a concurrent save.
+    const planned = new Set(ownedRun.waves.flat());
+    const additions = ownedRun.requestedNodeIds.filter((id) => !planned.has(id));
+    const waiting = (ownedRun.waitForNodeIds ?? []).filter((id) => !planned.has(id));
+    const ordered = filterFlowWaves(computeExecutionWaves(owned.nodes, owned.edges), [...waiting, ...additions]);
+    ownedRun.waves = [...ownedRun.waves, ...ordered];
+    ownedRun.totalWaves = ownedRun.waves.length;
+    ownedRun.rerunNodeIds = [...new Set([...(ownedRun.rerunNodeIds ?? []), ...additions])];
+  }
   if (!owned || !ownedRun || ownedRun.flowRunId !== flowRunId) {
     return { outcome: "completed", stage: "flow_superseded" };
   }
@@ -460,6 +538,14 @@ export async function executeCanvasFlowTask(
     return { outcome: "completed", stage: `flow_${ownedRun.status}` };
   }
 
+  const saveConflict = async (): Promise<WorkerTaskExecutionResult> => {
+    const current = (await resolved.findCanvasProject(canvasObjectId, clerkUserId))?.activeFlowRun;
+    if (current?.status === "running" && current.flowRunId === flowRunId &&
+        current.requestRevision !== ownedRun.requestRevision) {
+      return { outcome: "requeue", delayMs: 3_000, stage: "flow_changed" };
+    }
+    return { outcome: "completed", stage: "flow_aborted" };
+  };
   const failedSet = new Set(ownedRun.failedNodeIds ?? []);
   let waveIndex = ownedRun.waveIndex;
   let activeWaveJobIds = [...(ownedRun.activeWaveJobIds ?? [])];
@@ -490,7 +576,7 @@ export async function executeCanvasFlowTask(
         onlyIfRunningFlowId: flowRunId,
       });
       if (saved === false) {
-        return { outcome: "completed", stage: "flow_aborted" };
+        return saveConflict();
       }
       return {
         outcome: "requeue",
@@ -525,6 +611,10 @@ export async function executeCanvasFlowTask(
         continue;
       }
       const node = fresh.nodes.find((n) => n.id === nodeId);
+      if (node?.data.status === "failed" && ownedRun.waitForNodeIds?.includes(nodeId)) {
+        failedSet.add(nodeId);
+        continue;
+      }
       const mustRerun =
         ownedRun.rerunAll || ownedRun.rerunNodeIds?.includes(nodeId) || isOutputStale(node?.data ?? {});
       // Completed nodes are reused unless this run regenerates every node, or that old preview.
@@ -536,7 +626,14 @@ export async function executeCanvasFlowTask(
 
     // A node already running from its own Run is watched, not submitted (and charged) again.
     const adoptedJobIds = await activeNodeJobIds(fresh, runnableIds, resolved, canvasObjectId, clerkUserId);
-    let toSubmit = runnableIds.filter((nodeId) => !adoptedJobIds.has(nodeId));
+    // An explicit wait observes an existing job and never restarts an upstream generation.
+    for (const nodeId of runnableIds) {
+      if (ownedRun.waitForNodeIds?.includes(nodeId) && !adoptedJobIds.has(nodeId)) {
+        failedSet.add(nodeId);
+        await resolved.markNodeFailed(canvasObjectId, clerkUserId, nodeId, UPSTREAM_FAILED_ERROR);
+      }
+    }
+    let toSubmit = runnableIds.filter((nodeId) => !adoptedJobIds.has(nodeId) && !failedSet.has(nodeId));
 
     // Idempotency guard: if a prior step already created a job for (flowRunId, nodeId),
     // adopt/settle it instead of submitting & charging a second time.
@@ -617,7 +714,7 @@ export async function executeCanvasFlowTask(
         onlyIfRunningFlowId: flowRunId,
       });
       if (saved === false) {
-        return { outcome: "completed", stage: "flow_aborted" };
+        return saveConflict();
       }
       return {
         outcome: "requeue",
@@ -646,7 +743,7 @@ export async function executeCanvasFlowTask(
     onlyIfRunningFlowId: flowRunId,
   });
   if (saved === false) {
-    return { outcome: "completed", stage: "flow_aborted" };
+    return saveConflict();
   }
   return {
     outcome: "completed",

@@ -2,7 +2,7 @@
 
 // Single-node run and the 3s job poll. A node waiting on a busy upstream becomes a flow.
 
-import { useCallback, useEffect, useMemo, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { useCallback, useEffect, useMemo, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { Edge } from "@xyflow/react";
 import { toast } from "sonner";
 import type { CanvasViewport } from "@/model/canvas";
@@ -106,7 +106,7 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
         }),
       );
     },
-    [setNodes, setEdges],
+    [jobOutputRef, setNodes, setEdges],
   );
 
   // Active-job 3-second polling loop (completely idle when no node is queued/running).
@@ -128,6 +128,7 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
 
   useEffect(() => {
     if (!activeJobIdsKey || isFlowRunning) return;
+    const canvasId = activeProjectIdRef.current;
     const jobIds = activeJobIdsKey.split(",");
     let alive = true;
     let inFlight = false;
@@ -137,10 +138,10 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
       inFlight = true;
       try {
         const res = await pollCanvasJobsAction({
-          canvasId: activeProjectIdRef.current,
+          canvasId,
           jobIds,
         });
-        if (!alive) return;
+        if (!alive || activeProjectIdRef.current !== canvasId) return;
         applyJobUpdates(res.jobs);
         syncWallet(res.creditUsd);
       } catch {
@@ -154,11 +155,15 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
       alive = false;
       window.clearInterval(timer);
     };
-  }, [activeJobIdsKey, isFlowRunning, applyJobUpdates, syncWallet]);
+  }, [activeJobIdsKey, activeProjectIdRef, isFlowRunning, applyJobUpdates, syncWallet]);
 
+  const pendingRuns = useRef(new Set<string>());
   const onRunNode = useCallback(
     async (nodeId: string) => {
-      if (planLockRef.current.nodeIds.has(nodeId)) return;
+      const canvasId = activeProjectIdRef.current;
+      const runKey = `${canvasId}:${nodeId}`;
+      if (planLockRef.current.nodeIds.has(nodeId) || pendingRuns.current.has(runKey)) return;
+      pendingRuns.current.add(runKey);
       // Cancel pending autosave because runCanvasNodeAction saves the latest graph itself.
       if (saveTimerRef.current) {
         clearTimeout(saveTimerRef.current);
@@ -173,7 +178,7 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
       );
       try {
         const res = await runCanvasNodeAction({
-          canvasId: activeProjectIdRef.current,
+          canvasId,
           nodeId,
           nodes: toDomainNodes(
             withRememberedJobOutputs(nodesRef.current, jobOutputRef.current),
@@ -181,6 +186,7 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
           edges: toDomainEdges(edgesRef.current),
           viewport: viewportRef.current,
         });
+        if (activeProjectIdRef.current !== canvasId) return;
         syncWallet(res.creditUsd);
         if (!res.ok) {
           setNodes((prev) =>
@@ -210,6 +216,15 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
           return;
         }
         if ("waitingForUpstream" in res) {
+          // Forget the previous job so autosave cannot restore an old preview's completed status.
+          const existingJob = jobOutputRef.current.get(nodeId);
+          const hasActiveJob = existingJob?.status === "running" || existingJob?.status === "queued";
+          if (!hasActiveJob) {
+            jobOutputRef.current.delete(nodeId);
+            setNodes((prev) => prev.map((node) => node.id === nodeId
+              ? { ...node, data: { ...node.data, status: "queued", lastJobId: undefined } }
+              : node));
+          }
           setIsFlowRunning(true);
           setFlowSettled(null);
           setRunFailureIds([...(res.activeFlowRun.failedNodeIds ?? [])]);
@@ -228,6 +243,7 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
           );
         }
       } catch (err) {
+        if (activeProjectIdRef.current !== canvasId) return;
         const msg = err instanceof Error ? err.message : "Execution failed";
         setNodes((prev) =>
           prev.map((n) =>
@@ -238,9 +254,13 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
         );
         scheduleAutosave();
         toast.error(msg);
+      } finally {
+        pendingRuns.current.delete(runKey);
       }
     },
-    [setNodes, syncWallet, applyJobUpdates, isZh, scheduleAutosave],
+    [activeProjectIdRef, applyJobUpdates, edgesRef, isZh, jobOutputRef, nodesRef,
+      planLockRef, saveTimerRef, scheduleAutosave, setFlowSettled, setFlowWaveProgress,
+      setIsFlowRunning, setNodes, setRunFailureIds, setSaveStatus, syncWallet, viewportRef],
   );
 
   return { onRunNode };

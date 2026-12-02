@@ -15,6 +15,8 @@ import {
   videoOutput,
   videoPort,
 } from "@/service/canvas/catalog/ports";
+import { seedVideoCapabilities, argolinkSeedModel } from "@/service/argolink/seed-capabilities";
+import { isAvailableSeedImageModel } from "@/service/openrouter/account-media-models";
 import { officialMinimaxCanvasModel } from "@/service/minimax/official-canvas";
 import {
   OPENROUTER_ACCOUNT_IMAGE_MODELS,
@@ -67,7 +69,7 @@ function ratioPresets(aspects: readonly string[], fallback: string): string[] {
 // Turns the usable-account snapshot into canvas specs. 403 models are already absent.
 function buildOpenRouterAccountModels(): CanvasModelSpec[] {
   const images = OPENROUTER_ACCOUNT_IMAGE_MODELS.map((model): CanvasModelSpec => {
-    const presets = ratioPresets(model.aspects, "1:1");
+    const presets = argolinkSeedModel(model.id) ? [...model.aspects] : ratioPresets(model.aspects, "1:1");
     const supportsResolution = model.resolutions.some(
       (value) => value === "1K" || value === "2K" || value === "4K",
     );
@@ -88,12 +90,14 @@ function buildOpenRouterAccountModels(): CanvasModelSpec[] {
       }),
       supportsAspectRatio: model.aspects.length > 0,
       ...(supportsResolution ? { supportsResolution: true } : {}),
-      available: true,
+      available: isAvailableSeedImageModel(model.id),
+      ...(!isAvailableSeedImageModel(model.id) ? { hiddenInSidebar: true } : {}),
     };
   });
 
   const videos = OPENROUTER_ACCOUNT_VIDEO_MODELS.map((model): CanvasModelSpec => {
-    const presets = ratioPresets(model.aspects, "16:9");
+    const seed = seedVideoCapabilities(model.id);
+    const presets = seed ? [...model.aspects] : ratioPresets(model.aspects, "16:9");
     const durations = model.durations.filter((value) => value > 0);
     const minDurationSeconds = durations.length > 0 ? Math.min(...durations) : 5;
     // HeyGen length follows the wired voice, up to the canvas cap.
@@ -112,8 +116,14 @@ function buildOpenRouterAccountModels(): CanvasModelSpec[] {
       inputs.push(promptPort(true));
       if (model.frames.includes("first_frame")) inputs.push(startImagePort(false));
       if (model.frames.includes("last_frame")) inputs.push(endImagePort(false));
-      const refMax = OPENROUTER_VIDEO_REF_MAX[model.id];
+      // HeyGen Video accepts optional media references in general-purpose scenes.
+      if (model.id === "heygen/heygen-video-1") {
+        inputs.push(refAudioPort(false), videoPort(false));
+      }
+      const refMax = seed?.images ?? OPENROUTER_VIDEO_REF_MAX[model.id];
       if (refMax) inputs.push(refImagesPort(refMax));
+      // Existing Canvas video/audio ports each supply one optional reference asset.
+      if (seed) inputs.push(videoPort(false), refAudioPort(false));
     }
     const defaultPresetId =
       model.avatar && presets.includes("9:16")
@@ -138,6 +148,7 @@ function buildOpenRouterAccountModels(): CanvasModelSpec[] {
       defaultDurationSeconds,
       minDurationSeconds,
       maxDurationSeconds,
+      ...(seed ? { supportsResolution: true } : {}),
       supportsAspectRatio: model.aspects.length > 0,
       available: true,
     };

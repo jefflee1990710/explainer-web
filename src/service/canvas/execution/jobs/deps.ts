@@ -109,7 +109,7 @@ export type CanvasExecutorDeps = {
   submitOpenRouterImage: (input: {
     model: string;
     prompt: string;
-    aspectRatio: AspectRatio | "2:3" | "3:4";
+    aspectRatio: string;
     quality?: "low" | "medium" | "high";
     resolution?: "1k" | "2k" | "4k";
     referenceImageUrls?: Array<string | undefined>;

@@ -1,10 +1,24 @@
 # Scro Pipeline 與全導演模型對照表
 
-最後更新日期：2026-11-27
+最後更新日期：2026-12-02
 
 > **2026-12-02 Seed 路由更新**：所有 Seedream 圖片及 Seedance 影片改走 ArgoLink（`ARGOLINK_API_KEY`）。既有 `bytedance-seed/seedream-*`／`bytedance/seedance-*` 模型 ID 保留以相容已儲存畫布；提交時轉成 ArgoLink ID（如 `seedream-5.0-pro`、`seedance-2.0-fast`）。Seedream 5.0 Pro 使用 `/v1/images/generations`，有參考圖則用 `/v1/images/edits`，最多 8 張參考圖，1K／2K 供應商價均 `$0.03/張`；目前用戶價格維持既有設定。Seedance 使用 `/v1/videos/generations`，保留首尾幀與圖片／影片／音訊參考，並經 `/v1/videos/{request_id}` 輪詢；不把 OpenRouter webhook 送到 ArgoLink，也不再因 Seedance 審核拒絕而自動切換其他模型。既有已提交 OpenRouter 任務仍依原 status URL 查詢。其他模型路由與價格維持不變。
 
+> **Canvas 媒體輸入規格**：HeyGen Video 支援純文字及選用的圖片、音訊、影片參考。Google Nano Banana 2 Lite 使用 1K。Google Omni 單圖最長 15 秒，首尾雙幀最長 10 秒。
+
 > **計費**：OpenRouter 圖片與影片按目錄供應商價再加 50%（× 1.5）。Seedream 5.0 Pro 2K 的 ArgoLink 供應商成本為 `$0.03`，用戶價格維持 `$0.135`。Hailuo 3 是 `$0.13/s`，用戶 `$0.195/s`。HeyGen Avatar IV 是 `$0.05/s`，用戶 `$0.075/s`。圖表解說靜幀是 Nano Banana 2.1 1K（1120 output tokens），用戶 `$0.0504`。畫布上的 Gemini 圖片與 Omni 影片不走 OpenRouter，直連 Google AI Studio，同樣按 Google 公開價 × 1.5：Nano Banana 2 1K `$0.1008`、Nano Banana 2 Lite 1K `$0.0504`、Nano Banana Pro 1K/2K `$0.201`、Nano Banana `$0.0585`、Omni 1.2 Flash 720p `$0.1043/s`（預設 10 秒）。畫布文字節點按每百萬 token 計輸入與輸出，公開價 × 1.5，跑完才依實際用量扣費（事前不預扣固定金額）。Gemini 仍走 Google AI Studio（`canvasChatModel`）。2026-11-27 的用戶價（輸入／輸出，每百萬 token）是當天 Google AI Studio 與 ArgoLink 模型頁公開價 × 1.5。Gemini 4（`gemini-4-carbon`、`gemini-4-argon`、`gemini-4-neon`、`gemini-4-hydrogen`）走 Interactions API，較早的 Gemini 文字模型走 generateContent。有時段的價：`gemini-4-carbon` 與 `gemini-4-argon` 用戶 `$3`／`$15`（至 2026-11-30；2026-12-01 起 `$6`／`$30`）；`gemini-3.8-flash` 與 `gemini-3.6-flash` 用戶 `$1.125`／`$5.625`（至 2026-12-31；2027-01-01 起 `$2.25`／`$11.25`）。固定價：`gemini-4-neon` `$4.50`／`$22.50`、`gemini-4-hydrogen` `$2.25`／`$11.25`、`gemini-3.5-flash-lite` `$0.45`／`$3.75`、`gemini-3.1-flash-lite` `$0.375`／`$2.25`、`gemini-3-flash-preview` `$0.75`／`$4.50`、`gemini-2.5-flash-lite` `$0.15`／`$0.60`。Claude 與 GPT 走 ArgoLink `POST https://argolink.io/v1/chat/completions`（只用 `ARGOLINK_API_KEY`），用戶價是頁面價 × 1.5：`claude-opus-5` 與 `claude-opus-4-8` `$2.625`／`$13.125`、`claude-opus-5-5` `$2.10`／`$10.50`、`claude-fable-5` 與 `claude-fable-5-1` `$5.25`／`$26.25`、`claude-fable-5-2` `$4.20`／`$21`、`claude-sonnet-5` 與 `claude-sonnet-5-5` `$1.05`／`$5.25`、`claude-haiku-5-5` `$0.0525`／`$0.2625`、`gpt-6-astra` `$3.45`／`$17.25`、`gpt-6.2-astra` `$3`／`$15`、`gpt-5.5` `$1.725`／`$10.35`、`gpt-5.6-sol` `$1.38`／`$6.90`、`gpt-5.6-terra` `$0.69`／`$4.14`、`gpt-6.2-sol` `$0.75`／`$3.75`、`gpt-6-sol` 與 `gpt-6.1-sol` `$0.69`／`$3.45`、`gpt-6.1-terra` `$0.345`／`$1.725`。已下架或將於 2026-12-01 改路由的 Gemini 2.5 Pro／Flash，以及長上下文分級計價的 `gemini-3.1-pro-preview`，沒有放進這個單一費率目錄。目錄若已有用戶價就不再加 1.5。
+
+## Seed 能力審核（2026-12-02）
+
+已逐一核對 ArgoLink 模型頁，程式共用能力資料為 `src/service/argolink/seed-capabilities.ts`。既有 OpenRouter 節點 ID 持續可讀，提交時轉成供應商 ID，包括 `seedream-5-5` → `seedream-5.5`。
+
+- 圖片模型 `seedream-5.0-pro`、`seedream-5.0-flash`、`seedream-5.5` 均支援 1K／2K、最多 8 張參考圖、每次一張。11 種比例為 `1:1`、`16:9`、`9:16`、`4:3`、`3:4`、`3:2`、`2:3`、`21:9`、`2:1`、`1:2`、`9:21`。文字用 `/v1/images/generations`，參考圖用 `/v1/images/edits`。Pro／Flash 輸出 JPEG，5.5 輸出 PNG。參考圖可用公開 HTTPS 或 data URL，合共最多 48 MB，回傳圖片 URL 保留 7 天。Pro 供應商價為 `$0.03/張`，Flash 為 `$0.015/張`，5.5 為 1K `$0.016`／2K `$0.028`，每張參考圖另加 `$0.0064`。用戶價沿用既有目錄。舊 4K 圖片設定降至 2K。`seedream-5.0-lite` 與 `seedream-4.5` 缺少目前模型頁，保留舊節點識別但標為 unavailable 並從新增清單隱藏，執行時提供明確錯誤。
+- `seedance-2.0` 為 4–15 整數秒、480p／720p／1080p／4K，最多圖片 9、影片 3、音訊 3，合共 15 個參考素材。`seedance-2.0-fast` 與 `seedance-2.0-mini` 秒數及素材數相同，解析度為 480p／720p。2.0 系列音訊參考需至少一張圖片或一段影片。
+- `seedance-2.5` 為 4–30 整數秒、480p／720p／1080p／4K，最多圖片 30、影片 10、音訊 10，合共 50 個。`seedance-2.5-flash` 為 4–30 整數秒、480p／720p，最多圖片 10、影片 5、音訊 5，合共 20 個。兩者接受純音訊參考。
+- 全部 Seedance 的固定比例為 `21:9`、`16:9`、`4:3`、`1:1`、`3:4`、`9:16`。文字／素材參考模式使用固定比例，首尾幀模式禁止混合任何參考素材，尾幀需搭配首幀。2.5／2.5 Flash 首幀及首尾幀強制 `aspect_ratio: "adaptive"`，並移除衝突 `ratio`／`size`。2.0 系列首幀可用固定比例或 adaptive。每次只能一段，拒絕 seed、watermark=true 和 n>1。
+- Canvas 開放完整比例、逐模型解析度與秒數，圖片參考埠套用逐模型上限。現有影片／音訊參考埠各接一段，因此 UI 可用數量低於供應商的多影片／多音訊上限。供應商 edit／extend 模式目前未提供 UI。影片參考素材須為可公開下載的 HTTPS，圖片 JPEG／PNG ≤20 MiB，影片 MP4／MOV ≤100 MiB，音訊 WAV／MP3 ≤15 MB。2.0 系列影片與音訊各段 2–15 秒，各類合共最多 15 秒。2.5／2.5 Flash 各段 2–30 秒，各類合共最多 30 秒。遠端檔案實際大小、格式與時長交供應商驗證，本機只驗證請求欄位、數量與模式。供應商對參考影片秒數另行計費，既有 Canvas 用戶估價仍按輸出長度與目錄計算。
+
+來源為 [Seedream 5.0 Pro](https://argolink.io/en/models/seedream-5.0-pro)、[Seedream 5.0 Flash](https://argolink.io/en/models/seedream-5.0-flash)、[Seedream 5.5](https://argolink.io/en/models/seedream-5.5)、[Seedance 2.0](https://argolink.io/en/models/seedance-2.0)、[Seedance 2.0 Fast](https://argolink.io/en/models/seedance-2.0-fast)、[Seedance 2.0 Mini](https://argolink.io/en/models/seedance-2.0-mini)、[Seedance 2.5](https://argolink.io/en/models/seedance-2.5) 與 [Seedance 2.5 Flash](https://argolink.io/en/models/seedance-2.5-flash)。驗證只使用文件與本機 mocks。
 
 > **同步規則（Sync Contract）**：只要系統中任何導演流程、LLM、圖片生成、影片生成、語音合成（TTS / STS / Forced Alignment）、解析度或後處理邏輯有變更，**必須同步更新本檔案**，確保本表與系統設計 100% 一致。
 

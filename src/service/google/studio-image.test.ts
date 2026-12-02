@@ -57,6 +57,18 @@ test("Nano Banana 2.1 request asks Google AI Studio for the project ratio and si
   );
 });
 
+test("Nano Banana 2 Lite keeps its only supported 1K resolution for saved higher sizes", () => {
+  for (const resolution of ["1k", "2k", "4k"] as const) {
+    const request = googleStudioImageRequest({
+      model: "gemini-3.1-flash-lite-image",
+      prompt: "a paper boat",
+      aspectRatio: "1:1",
+      resolution,
+    });
+    assert.equal(request.generationConfig.imageConfig.imageSize, "1K");
+  }
+});
+
 test("the delivered still is the last non-thought image", () => {
   const image = googleStudioImageFromResponse({
     candidates: [

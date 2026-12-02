@@ -184,7 +184,7 @@ test("openRouterClipVideoBody formats /api/v1/videos payload for bytedance/seeda
       model: "bytedance/seedance-2.0-fast",
       prompt: "camera pans right",
       aspect_ratio: "9:16",
-      duration: 5,
+      duration: 4,
       resolution: "720p",
       generate_audio: true,
       frame_images: [
@@ -618,7 +618,7 @@ test("openRouterCanvasVideoBody supports text-only, first/last frames, reference
   assert.equal("frame_images" in t2v, false);
   assert.equal("input_references" in t2v, false);
 
-  // First/last frame + reference images.
+  // Seed frame and reference modes are mutually exclusive.
   const framed = openRouterCanvasVideoBody({
     model: "bytedance/seedance-2.0",
     prompt: "Smooth camera push in",
@@ -626,16 +626,25 @@ test("openRouterCanvasVideoBody supports text-only, first/last frames, reference
     durationSeconds: 8,
     startImageUrl: "https://blob/start.png",
     endImageUrl: "https://blob/end.png",
-    referenceImageUrls: ["https://blob/ref1.png", undefined, "https://blob/ref2.png"],
   });
   assert.deepEqual(framed.frame_images, [
     { type: "image_url", image_url: { url: "https://blob/start.png" }, frame_type: "first_frame" },
     { type: "image_url", image_url: { url: "https://blob/end.png" }, frame_type: "last_frame" },
   ]);
-  assert.deepEqual(framed.input_references, [
-    { type: "image_url", image_url: { url: "https://blob/ref1.png" } },
-    { type: "image_url", image_url: { url: "https://blob/ref2.png" } },
-  ]);
+  assert.equal(framed.input_references, undefined);
+  const referenced = openRouterCanvasVideoBody({
+    model: "bytedance/seedance-2.0",
+    aspectRatio: "9:16",
+    referenceImageUrls: ["https://blob/ref1.png", undefined, "https://blob/ref2.png"],
+  });
+  assert.equal(referenced.input_references?.length, 2);
+  assert.equal(referenced.frame_images, undefined);
+  assert.throws(() => openRouterCanvasVideoBody({
+    model: "bytedance/seedance-2.0",
+    aspectRatio: "9:16",
+    startImageUrl: "https://blob/start.png",
+    referenceImageUrls: ["https://blob/ref1.png"],
+  }), /首尾幀不能/);
 
   // HeyGen Avatar IV delegates to openRouterHeyGenAudioVideoBody.
   const heygen = openRouterCanvasVideoBody({
@@ -674,6 +683,38 @@ test("openRouterCanvasVideoBody supports text-only, first/last frames, reference
   assert.equal(hailuo23.resolution, "1080p");
   assert.equal(hailuo23.duration, 6);
   assert.equal("generate_audio" in hailuo23, false);
+});
+
+test("openRouterCanvasVideoBody accepts HeyGen Video text-only and optional media", () => {
+  const textOnly = openRouterCanvasVideoBody({
+    model: OPENROUTER_HEYGEN_VIDEO_1_MODEL,
+    prompt: "A paper boat drifts downstream",
+    aspectRatio: "16:9",
+    durationSeconds: 30,
+  });
+  assert.equal(textOnly.duration, 30);
+  assert.equal(textOnly.generate_audio, true);
+  assert.equal("input_references" in textOnly, false);
+  assert.equal("motion_prompt" in textOnly, false);
+
+  const withMedia = openRouterCanvasVideoBody({
+    model: OPENROUTER_HEYGEN_VIDEO_1_MODEL,
+    prompt: "Animate the storefront with the supplied narration",
+    aspectRatio: "9:16",
+    durationSeconds: 12,
+    startImageUrl: "https://blob/store.png",
+    audioUrl: "https://blob/narration.mp3",
+    videoUrl: "https://blob/motion.mp4",
+    referenceImageUrls: ["https://blob/product.png"],
+  });
+  assert.deepEqual(withMedia.frame_images, [
+    { type: "image_url", image_url: { url: "https://blob/store.png" }, frame_type: "first_frame" },
+  ]);
+  assert.deepEqual(withMedia.input_references, [
+    { type: "image_url", image_url: { url: "https://blob/product.png" } },
+    { type: "audio_url", audio_url: { url: "https://blob/narration.mp3" } },
+    { type: "video_url", video_url: { url: "https://blob/motion.mp4" } },
+  ]);
 });
 
 test("openRouterCanvasVideoBody sends Avatar 6 and Avatar 6 Turbo without duration or aspect_ratio", () => {

@@ -1,4 +1,5 @@
 import type { AspectRatio } from "@/model/project";
+import { argolinkSeedModel, seedVideoCapabilities, SEED_IMAGE_MODELS, SEED_IMAGE_ASPECTS, SEED_VIDEO_ASPECTS } from "@/service/argolink/seed-capabilities";
 
 // Snapshot of OpenRouter image and video models this account can run on the canvas.
 // Each row was checked with the same POST body the canvas sends.
@@ -28,7 +29,7 @@ export type OpenRouterAccountVideoModel = {
   videoIn: boolean;
 };
 
-export const OPENROUTER_ACCOUNT_IMAGE_MODELS: readonly OpenRouterAccountImageModel[] = [
+const ACCOUNT_IMAGE_SNAPSHOT: readonly OpenRouterAccountImageModel[] = [
   {
     "id": "microsoft/mai-image-2.7-flash",
     "name": "Microsoft AI: MAI-Image-2.7 Flash",
@@ -1175,7 +1176,13 @@ export const OPENROUTER_ACCOUNT_IMAGE_MODELS: readonly OpenRouterAccountImageMod
   }
 ];
 
-export const OPENROUTER_ACCOUNT_VIDEO_MODELS: readonly OpenRouterAccountVideoModel[] = [
+// Seed capabilities come from ArgoLink docs, independently of the older account snapshot.
+export const OPENROUTER_ACCOUNT_IMAGE_MODELS: readonly OpenRouterAccountImageModel[] = ACCOUNT_IMAGE_SNAPSHOT.map(model => {
+  if (!argolinkSeedModel(model.id)) return model;
+  return { ...model, refMax: 8, aspects: [...SEED_IMAGE_ASPECTS], resolutions: ["1K", "2K"] };
+});
+
+const ACCOUNT_VIDEO_SNAPSHOT: readonly OpenRouterAccountVideoModel[] = [
   {
     "id": "heygen/heygen-avatar-6-turbo",
     "name": "HeyGen: Avatar 6 Turbo",
@@ -2152,6 +2159,25 @@ export const OPENROUTER_ACCOUNT_VIDEO_MODELS: readonly OpenRouterAccountVideoMod
   }
 ];
 
+export const OPENROUTER_ACCOUNT_VIDEO_MODELS: readonly OpenRouterAccountVideoModel[] = ACCOUNT_VIDEO_SNAPSHOT.map(model => {
+  const caps = seedVideoCapabilities(model.id);
+  if (!caps) return model;
+  return {
+    ...model,
+    resolutions: caps.resolutions.map(value => value === "4k" ? "4K" : value),
+    aspects: [...SEED_VIDEO_ASPECTS],
+    durations: Array.from({ length: caps.maxSeconds - 3 }, (_, index) => index + 4),
+    frames: ["first_frame", "last_frame"],
+    videoIn: false,
+  };
+});
+
+// Unsupported old IDs remain addressable so saved graphs can display a useful model error.
+export function isAvailableSeedImageModel(id: string): boolean {
+  const seed = argolinkSeedModel(id);
+  return !seed || SEED_IMAGE_MODELS.includes(seed);
+}
+
 const RESOLUTION_PREFERENCE = ["720p", "1080p", "2K", "768p", "480p", "4K", "360p"];
 
 function videoModel(model: string): OpenRouterAccountVideoModel | undefined {
@@ -2165,7 +2191,8 @@ export function openRouterAccountVideoResolution(
 ): string | undefined {
   const row = videoModel(model);
   if (!row || row.resolutions.length === 0) return undefined;
-  if (row.resolutions.includes(configured)) return configured;
+  const matched = row.resolutions.find(value => value.toLowerCase() === configured.toLowerCase());
+  if (matched) return matched;
   return (
     RESOLUTION_PREFERENCE.find((value) => row.resolutions.includes(value)) ??
     row.resolutions[0]
@@ -2191,8 +2218,8 @@ const CANVAS_ASPECTS: readonly AspectRatio[] = ["16:9", "9:16", "1:1"];
 // Keeps the requested canvas ratio when the model lists it, otherwise the closest 16:9 / 9:16 / 1:1.
 export function openRouterAccountVideoAspect(
   model: string,
-  ratio: AspectRatio,
-): AspectRatio | undefined {
+  ratio: string,
+): string | undefined {
   const aspects = videoModel(model)?.aspects ?? [];
   if (aspects.length === 0) return undefined;
   if (aspects.includes(ratio)) return ratio;

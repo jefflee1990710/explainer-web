@@ -651,7 +651,7 @@ describe("canvas worker runner — multi-wave flow", () => {
 describe("waiting for a running upstream node", () => {
   const nodes: CanvasNode[] = [
     { id: "img", type: "model", position: { x: 0, y: 0 }, data: { modelId: "openrouter:img", status: "running", lastJobId: "" } },
-    { id: "done", type: "model", position: { x: 0, y: 0 }, data: { modelId: "openrouter:img", status: "completed" } },
+    { id: "done", type: "model", position: { x: 0, y: 0 }, data: { modelId: "openrouter:img", status: "completed", outputUrl: "https://blob.example/end.png" } },
     { id: "vid", type: "model", position: { x: 0, y: 0 }, data: { modelId: "openrouter:minimax/hailuo-3" } },
   ];
   const edges = [
@@ -693,9 +693,11 @@ describe("waiting for a running upstream node", () => {
     const submitted: string[] = [];
     const queued: string[] = [];
     const deps = {
+      getCatalog: async () => [{ id: nodes[2]!.data.modelId, providerModelId: nodes[2]!.data.modelId, inputs: [], output: { type: "video" } }] as unknown as import("@/model/canvas-model").CanvasModelSpec[],
       findCanvasProject: async () => ({ ...project }),
-      setActiveFlowRun: async (_id: ObjectId, _uid: string, run: CanvasFlowRunState) => {
+      setActiveFlowRun: async (_id: ObjectId, _uid: string, run: CanvasFlowRunState, options?: { queueNodeId?: string }) => {
         project.activeFlowRun = run;
+        if (options?.queueNodeId) queued.push(options.queueNodeId);
       },
       scheduleFlowTask: () => {},
       markNodeQueued: async (_cid: ObjectId, _uid: string, nodeId: string) => {
@@ -743,6 +745,96 @@ describe("waiting for a running upstream node", () => {
     project.nodes[0]!.data.outputUrl = "https://blob.example/img.png";
     await executeCanvasFlowTask(task, deps);
     assert.deepEqual(submitted, ["vid"]);
+  });
+
+  it("appends a request to the current last wave, deduplicates clicks, and consumes the fresh image once", async () => {
+    const project = makeProject(nodes.map((node) => ({ ...node, data: { ...node.data } })), edges);
+    const upstreamId = new ObjectId();
+    project.nodes[0]!.data.lastJobId = upstreamId.toHexString();
+    project.activeFlowRun = {
+      flowRunId: "flow-active", status: "running", currentWave: 2, totalWaves: 2,
+      waveIndex: 1, waves: [["text"], ["img"]], activeWaveJobIds: [upstreamId.toHexString()],
+      failedNodeIds: [], startedAt: new Date(), updatedAt: new Date(),
+    };
+    const catalog = [{ id: nodes[2]!.data.modelId, providerModelId: nodes[2]!.data.modelId, inputs: [{ id: "startImage", required: true }], output: { type: "video" } }] as unknown as import("@/model/canvas-model").CanvasModelSpec[];
+    let appends = 0;
+    let submissions = 0;
+    let upstreamStatus: CanvasJob["status"] = "running";
+    const deps = {
+      getCatalog: async () => catalog,
+      findCanvasProject: async () => structuredClone(project),
+      requestFlowNode: async (_id: ObjectId, _uid: string, _flow: string, nodeId: string, waitingOn: string[]) => {
+        appends += 1;
+        project.activeFlowRun!.requestedNodeIds = [nodeId];
+        project.activeFlowRun!.waitForNodeIds = waitingOn;
+        project.activeFlowRun!.requestRevision = 1;
+        project.nodes[2]!.data.status = "queued";
+        return true;
+      },
+      claimFlowStep: async () => true,
+      setActiveFlowRun: async (_id: ObjectId, _uid: string, run: CanvasFlowRunState) => { project.activeFlowRun = run; },
+      findCanvasJobsByIds: async () => [{ _id: upstreamId, nodeId: "img", status: upstreamStatus }] as CanvasJob[],
+      findFlowNodeJobs: async () => [] as CanvasJob[],
+      submitNodeQueued: async () => {
+        submissions += 1;
+        assert.equal(project.nodes[0]!.data.outputUrl, "https://blob.example/fresh.png");
+        return { ok: true as const, job: { _id: new ObjectId(), nodeId: "vid", status: "completed" } as CanvasJob, creditUsd: 9 };
+      },
+    };
+    const input = { clerkUserId: "user-1", canvasId: project._id.toHexString(), nodeId: "vid" };
+    assert.equal((await startCanvasNodeAfterUpstream(input, deps))?.ok, true);
+    assert.equal((await startCanvasNodeAfterUpstream(input, deps))?.ok, true);
+    assert.equal(appends, 1);
+    project.activeFlowRun!.waves.push(["vid"]);
+    project.activeFlowRun!.requestedNodeIds = [];
+    assert.equal((await startCanvasNodeAfterUpstream(input, deps))?.ok, true);
+    assert.equal(appends, 1);
+    project.activeFlowRun!.waves.pop();
+    project.activeFlowRun!.requestedNodeIds = ["vid"];
+    const task: WorkerTask = { _id: new ObjectId(), kind: "canvas_flow", lane: "cpu", status: "in_progress",
+      targetId: input.canvasId, payload: { clerkUserId: "user-1", flowRunId: "flow-active" },
+      attempts: 1, maxAttempts: 5, nextAttemptAt: new Date(), createdAt: new Date(), updatedAt: new Date() };
+    await executeCanvasFlowTask(task, deps);
+    assert.equal(submissions, 0);
+    assert.deepEqual(project.activeFlowRun!.waves, [["text"], ["img"], ["vid"]]);
+    upstreamStatus = "completed";
+    project.nodes[0]!.data.status = "completed";
+    project.nodes[0]!.data.outputUrl = "https://blob.example/fresh.png";
+    await executeCanvasFlowTask(task, deps);
+    await executeCanvasFlowTask(task, deps);
+    assert.equal(submissions, 1);
+    assert.equal(project.activeFlowRun!.status, "completed");
+
+    // A stopped scheduler never submits a waiting target.
+    project.activeFlowRun!.status = "stopped";
+    await executeCanvasFlowTask(task, deps);
+    assert.equal(submissions, 1);
+
+    // An upstream failure cancels the dependent request without another submission.
+    project.activeFlowRun = { ...project.activeFlowRun!, status: "running", waveIndex: 1,
+      activeWaveJobIds: [upstreamId.toHexString()], failedNodeIds: [] };
+    upstreamStatus = "failed";
+    const failed: string[] = [];
+    await executeCanvasFlowTask(task, { ...deps, markNodeFailed: async (_id, _uid, nodeId) => { failed.push(nodeId); } });
+    assert.deepEqual(failed, ["vid"]);
+    assert.equal(submissions, 1);
+    assert.equal(project.activeFlowRun!.status, "failed");
+  });
+
+  it("preserves required prompt validation while an image is running", async () => {
+    const project = makeProject(nodes, edges);
+    let appended = false;
+    const result = await startCanvasNodeAfterUpstream(
+      { clerkUserId: "user-1", canvasId: project._id.toHexString(), nodeId: "vid" },
+      {
+        findCanvasProject: async () => project,
+        getCatalog: async () => [{ id: nodes[2]!.data.modelId, providerModelId: nodes[2]!.data.modelId, inputs: [{ id: "prompt", required: true }], output: { type: "video" } }] as unknown as import("@/model/canvas-model").CanvasModelSpec[],
+        requestFlowNode: async () => { appended = true; return true; },
+      },
+    );
+    assert.equal(result?.ok, false);
+    if (result && !result.ok) assert.match(result.error, /prompt/);
+    assert.equal(appended, false);
   });
 
   it("returns null when nothing upstream is running", async () => {

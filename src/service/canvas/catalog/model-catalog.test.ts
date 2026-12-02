@@ -255,12 +255,15 @@ describe("canvas model catalog", () => {
       output: "image" | "video";
       refMax?: number;
     }> = [
-      { slug: "bytedance-seed/seedream-5-0-pro", category: "image", output: "image", refMax: 14 },
-      { slug: "bytedance-seed/seedream-5-0-lite", category: "image", output: "image", refMax: 14 },
-      { slug: "bytedance-seed/seedream-5-5", category: "image", output: "image", refMax: 10 },
-      { slug: "bytedance/seedance-2.0", category: "video", output: "video", refMax: 4 },
-      { slug: "bytedance/seedance-2.0-fast", category: "video", output: "video", refMax: 4 },
-      { slug: "bytedance/seedance-2.0-mini", category: "video", output: "video", refMax: 4 },
+      { slug: "bytedance-seed/seedream-5-0-pro", category: "image", output: "image", refMax: 8 },
+      { slug: "bytedance-seed/seedream-5-0-flash", category: "image", output: "image", refMax: 8 },
+      { slug: "bytedance-seed/seedream-5-0-lite", category: "image", output: "image", refMax: 8 },
+      { slug: "bytedance-seed/seedream-5-5", category: "image", output: "image", refMax: 8 },
+      { slug: "bytedance/seedance-2.0", category: "video", output: "video", refMax: 9 },
+      { slug: "bytedance/seedance-2.0-fast", category: "video", output: "video", refMax: 9 },
+      { slug: "bytedance/seedance-2.0-mini", category: "video", output: "video", refMax: 9 },
+      { slug: "bytedance/seedance-2.5", category: "video", output: "video", refMax: 30 },
+      { slug: "bytedance/seedance-2.5-flash", category: "video", output: "video", refMax: 10 },
       { slug: "alibaba/wan-3.0", category: "video", output: "video" },
       { slug: "heygen/avatar-iv", category: "video", output: "video" },
     ];
