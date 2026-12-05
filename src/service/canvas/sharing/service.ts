@@ -29,10 +29,11 @@ export type CanvasSharingDependencies = {
   now: () => Date;
   appUrl: string;
   sendMail: (input: { to: string; subject: string; text: string; html: string }) => Promise<boolean>;
+  scheduleDelivery?: (work: () => Promise<void>) => void;
 };
 
 // All authority changes run in one project-serialized Mongo transaction.
-export function createCanvasSharingService({ repository, now, appUrl, sendMail }: CanvasSharingDependencies) {
+export function createCanvasSharingService({ repository, now, appUrl, sendMail, scheduleDelivery }: CanvasSharingDependencies) {
   return {
     async get(actor: CanvasSharingIdentity, canvasId: string): Promise<CanvasSharingDto> {
       validId(canvasId);
@@ -42,7 +43,7 @@ export function createCanvasSharingService({ repository, now, appUrl, sendMail }
         const ids = project.editorUserIds ?? [];
         if (role === "editor") return { canvasId, role, editorCount: ids.length };
         const invitations = await tx.listInvitations();
-        return { canvasId, role, editorCount: ids.length, editors: ids.map((userId) => ({ userId, email: invitations.find((i) => i.status === 'accepted' && i.acceptedUserId === userId)?.email })), invitations: invitations.filter((i) => (i.status === "pending" || i.status === "sending") && i.expiresAt > now()).map(dto) };
+        return { canvasId, role, editorCount: ids.length, editors: ids.map((userId) => ({ userId, email: invitations.find((i) => i.status === 'accepted' && i.acceptedUserId === userId)?.email })), invitations: invitations.filter((i) => (i.status === "pending" || i.status === "sending" || i.status === "send_failed") && i.expiresAt > now()).map(dto) };
       });
     },
     async invite(actor: CanvasSharingIdentity, canvasId: string, email: string): Promise<CanvasInvitationDto> {
@@ -60,18 +61,28 @@ export function createCanvasSharingService({ repository, now, appUrl, sendMail }
       });
       const url = new URL("/app/canvas", appUrl);
       url.searchParams.set("invitation", invitation._id.toHexString()); url.searchParams.set("token", token);
-      let sent = false;
-      try {
-        sent = await sendMail({ to: invitation.email, subject: "Scro canvas invitation", text: `You are invited to edit ${title}. Sign in or register, then explicitly accept: ${url.href}`, html: `<p>You are invited to edit <strong>${escapeHtml(title)}</strong>.</p><p><a href="${escapeHtml(url.href)}">Sign in or register to accept</a></p>` });
-      } catch { /* Delivery errors never expose SMTP or account details. */ }
-      const final = await repository.transaction(canvasId, async (tx) => {
-        await owned(tx, actor);
-        const current = (await tx.listInvitations()).find((i) => i._id.equals(invitation._id));
-        if (!current || current.status !== "sending") return fail("invitation_unavailable");
-        current.status = sent ? "pending" : "send_failed"; current.updatedAt = now();
-        await tx.saveInvitation(current); return current;
-      });
-      if (!sent) return fail("delivery_failed");
+      const deliver = async () => {
+        let sent = false;
+        try {
+          sent = await sendMail({ to: invitation.email, subject: "Scro canvas invitation", text: `You are invited to edit ${title}. Sign in or register, then explicitly accept: ${url.href}`, html: `<p>You are invited to edit <strong>${escapeHtml(title)}</strong>.</p><p><a href="${escapeHtml(url.href)}">Sign in or register to accept</a></p>` });
+        } catch { /* Delivery errors never expose SMTP or account details. */ }
+        const final = await repository.transaction(canvasId, async (tx) => {
+          await owned(tx, actor);
+          const current = (await tx.listInvitations()).find((i) => i._id.equals(invitation._id));
+          // Revocation wins over a late SMTP response.
+          if (!current || current.status !== "sending") return null;
+          current.status = sent ? "pending" : "send_failed"; current.updatedAt = now();
+          await tx.saveInvitation(current); return current;
+        });
+        if (!sent && !scheduleDelivery) return fail("delivery_failed");
+        return final;
+      };
+      if (scheduleDelivery) {
+        scheduleDelivery(async () => { await deliver(); });
+        return dto(invitation);
+      }
+      const final = await deliver();
+      if (!final) return fail("invitation_unavailable");
       return dto(final);
     },
     async revoke(actor: CanvasSharingIdentity, canvasId: string, invitationId: string): Promise<void> {

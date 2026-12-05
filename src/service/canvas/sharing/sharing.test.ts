@@ -12,7 +12,7 @@ const owner = { userId: "owner", email: "owner@example.com", emailVerified: true
 const editor = { userId: "editor", email: "EDITOR@example.com", emailVerified: true };
 
 // A serialized in-memory transaction double: no Mongo, Firebase or SMTP network calls.
-function fixture() {
+function fixture(scheduleDelivery?: (work: () => Promise<void>) => void) {
   const project: CanvasProject = { _id: new ObjectId(canvasId), clerkUserId: "owner", title: '<img src=x onerror="alert(1)">', viewport: { x: 0, y: 0, zoom: 1 }, nodes: [], edges: [], createdAt: new Date(), updatedAt: new Date() };
   const invitations = new Map<string, CanvasInvitation>();
   let count = 0;
@@ -46,9 +46,47 @@ function fixture() {
   let sent: { to: string; html: string; text: string } | undefined;
   let delivery: boolean | Error = true;
   const service = sharing.createCanvasSharingService({ repository, now: () => now,
-    appUrl: "https://scro.io", sendMail: async (mail) => { sent = mail; if (delivery instanceof Error) throw delivery; return delivery; } });
+    appUrl: "https://scro.io", scheduleDelivery, sendMail: async (mail) => { sent = mail; if (delivery instanceof Error) throw delivery; return delivery; } });
   return { service, project, invitations, get sent() { return sent; }, advance: () => { now = new Date("2026-12-10T10:00:00Z"); }, failMail: (value: boolean | Error) => { delivery = value; } };
 }
+
+test("background invitation returns before SMTP and settles after delivery", async () => {
+  const tasks: (() => Promise<void>)[] = [];
+  const f = fixture((work) => { tasks.push(work); });
+  const invite = await f.service.invite(owner, canvasId, editor.email);
+  assert.equal(invite.status, "sending");
+  assert.equal(f.sent, undefined);
+  await assert.rejects(f.service.respond(editor, invite.id, "accept"));
+  await tasks[0]();
+  assert.equal(f.invitations.get(invite.id)?.status, "pending");
+  await f.service.respond(editor, invite.id, "accept");
+  assert.deepEqual(f.project.editorUserIds, ["editor"]);
+});
+
+test("background SMTP failure stays visible and allows a fresh invitation", async () => {
+  for (const failure of [false, new Error("smtp rejected")]) {
+    const tasks: (() => Promise<void>)[] = [];
+    const f = fixture((work) => { tasks.push(work); });
+    f.failMail(failure);
+    const invite = await f.service.invite(owner, canvasId, editor.email);
+    await tasks[0]();
+    assert.equal(f.invitations.get(invite.id)?.status, "send_failed");
+    const view = await f.service.get(owner, canvasId);
+    assert.ok(view.role === "owner" && view.invitations.some((i) => i.id === invite.id && i.status === "send_failed"));
+    await assert.rejects(f.service.respond(editor, invite.id, "accept"));
+    const retry = await f.service.invite(owner, canvasId, editor.email);
+    assert.notEqual(retry.id, invite.id);
+  }
+});
+
+test("background completion does not resurrect a revoked invitation", async () => {
+  const tasks: (() => Promise<void>)[] = [];
+  const f = fixture((work) => { tasks.push(work); });
+  const invite = await f.service.invite(owner, canvasId, editor.email);
+  await f.service.revoke(owner, canvasId, invite.id);
+  await tasks[0]();
+  assert.equal(f.invitations.get(invite.id)?.status, "revoked");
+});
 
 test("pure access grants only owner or accepted editor; owner wins", () => {
   assert.equal(typeof access.canvasRole, "function");

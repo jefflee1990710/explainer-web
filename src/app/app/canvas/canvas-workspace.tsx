@@ -69,6 +69,8 @@ import { CanvasSelectionBox } from "@/app/app/canvas/canvas-selection-box";
 import { CANVAS_DEFAULT_EDGE_OPTIONS, CANVAS_EDGE_TYPES } from "@/app/app/canvas/canvas-edge-delete-button";
 import { useCanvasModifierSelection } from "@/app/app/canvas/use-canvas-modifier-selection";
 import "@/app/app/canvas/canvas-multi-select.css";
+import "@/app/app/canvas/canvas-node-categories.css";
+import { nodeCategoryColor } from "@/app/app/canvas/nodes/node-category-colors";
 import { CanvasPendingInvitations } from "./canvas-pending-invitations";
 import { CanvasTopbar, type SaveStatus } from "@/app/app/canvas/canvas-topbar";
 import { useCanvasFlow } from "@/app/app/canvas/workspace/use-canvas-flow";
@@ -85,6 +87,7 @@ import { useCanvasCharacterBlueprint } from "@/app/app/canvas/workspace/use-canv
 import { useCanvasOutfits } from "@/app/app/canvas/workspace/use-canvas-outfits";
 import { useCanvasProxies } from "@/app/app/canvas/workspace/use-canvas-proxies";
 import { useCanvasPaneDrop } from "@/app/app/canvas/workspace/use-canvas-pane-drop";
+import { guardCanvasHistorySwipe } from "@/app/app/canvas/workspace/canvas-gesture-guard";
 import { useCanvasGroupActions } from "@/app/app/canvas/groups/use-canvas-group-actions";
 import { FAILED_EDGE_STROKE } from "@/app/app/canvas/workspace/canvas-timing";
 import {
@@ -254,16 +257,16 @@ function CanvasWorkspaceInner({
   const runAfterReplanRef = useRef(new Map<string, string>());
   const [replannedRunId, setReplannedRunId] = useState<string | null>(null);
   const flowNodes = useMemo(() => {
-    if (planLocks.nodeIds.size === 0 && planLocks.groupIds.size === 0) return groupsApi.displayNodes;
     return groupsApi.displayNodes.map((node) => {
       if (node.type === GROUP_FRAME_TYPE) {
         if (!planLocks.groupIds.has(node.data.group.id)) return node;
         return { ...node, draggable: false, data: { ...node.data, planLocked: true } };
       }
-      if (!planLocks.nodeIds.has(node.id)) return node;
-      return { ...node, draggable: false, connectable: false, deletable: false };
+      const styled = { ...node, className: `${node.className ?? ""} scro-category-node`, style: { ...node.style, "--node-category-color": nodeCategoryColor(node.type, node.data, models) } };
+      if (!planLocks.nodeIds.has(node.id)) return styled;
+      return { ...styled, draggable: false, connectable: false, deletable: false };
     });
-  }, [groupsApi.displayNodes, planLocks]);
+  }, [groupsApi.displayNodes, planLocks, models]);
   const flowEdges = useMemo(() => {
     if (planLocks.nodeIds.size === 0) return displayEdges;
     return displayEdges.map((edge) =>
@@ -616,6 +619,9 @@ function CanvasWorkspaceInner({
   });
 
   const paneRootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (paneRootRef.current) return guardCanvasHistorySwipe(paneRootRef.current);
+  }, []);
   const hiddenIds = useMemo(
     () => new Set(groupsApi.groups.filter((group) => group.collapsed).flatMap((group) => group.memberIds)),
     [groupsApi.groups],
@@ -848,7 +854,7 @@ function CanvasWorkspaceInner({
                           ? "#38bdf8"
                           : n.type === "prompt" || n.type === "character"
                             ? "#c6f24b"
-                            : "#a78bfa"
+                          : nodeCategoryColor(n.type, n.data as import("@/model/canvas").CanvasNodeData, models)
                     }
                     maskColor="rgba(11, 14, 19, 0.72)"
                     className="!bottom-16 !right-3 !rounded-xl !border !border-white/10 !bg-[#12161f]/90"

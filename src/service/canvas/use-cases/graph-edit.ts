@@ -81,7 +81,9 @@ export async function commitGraphEdit(
         const data = { ...node.data };
         const keys = ['status', 'lastJobId', 'lastCostUsd', 'lastError', 'outputClearedAt'] as const;
         for (const key of keys) delete data[key];
-        if (saved) for (const key of keys) Object.assign(data, { [key]: saved.data[key] });
+        if (saved) for (const key of keys) {
+          if (saved.data[key] != null) Object.assign(data, { [key]: saved.data[key] });
+        }
         if (saved && (saved.data.status === 'running' || saved.data.status === 'queued')) {
           return { ...saved, position: node.position };
         }

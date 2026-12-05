@@ -1,0 +1,7 @@
+/* Category accents stay distinct from selection rings and execution-status badges. */
+.react-flow__node.scro-category-node > div {
+  border-top: 3px solid var(--node-category-color);
+}
+.react-flow__node.scro-category-node > div > div:first-child {
+  background-image: linear-gradient(color-mix(in srgb, var(--node-category-color) 12%, transparent), color-mix(in srgb, var(--node-category-color) 12%, transparent));
+}

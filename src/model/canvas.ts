@@ -319,8 +319,10 @@ export function isUnsettledMediaUpload(
 export const canvasNodeDataSchema: z.ZodType<CanvasNodeData> = z.preprocess((value) => {
   if (!value || typeof value !== "object" || Array.isArray(value)) return value;
   const data = { ...value } as Record<string, unknown>;
-  // Legacy/BSON snapshots use null for unset settings; omit keys to avoid re-saving null.
-  for (const key of ["aspectRatio", "resolution", "durationSeconds"] as const) {
+  // Every top-level node-data field is optional. BSON serializes explicit
+  // undefined values as null; normalize those unset fields on read/save.
+  // Do not recurse into toolParams: nested null values may be meaningful.
+  for (const key of Object.keys(data)) {
     if (data[key] === null) delete data[key];
   }
   return data;

@@ -32,35 +32,56 @@ explainer-web/
 │   ├── dao/           # MongoDB data-access layer (one file per collection)
 │   ├── model/         # Plain types and Zod schemas — no imports from other layers
 │   ├── service/       # Business logic grouped by domain (canvas, ffmpeg, worker, …)
-│   ├── presentation/  # Next.js Server Actions (bridge between app/ and service/)
+│   ├── presentation/  # Server Actions, shared components, and serializers
 │   ├── types/         # Shared TypeScript type definitions
 │   ├── util/          # Shared utilities
-│   └── opencut/       # OpenCut WASM video-editor integration stubs
+│   └── opencut/       # Embedded OpenCut video editor (excluded from root ESLint)
 ├── worker/
 │   └── src/           # Standalone GPU/CPU background worker (Vast.ai)
 ├── scripts/           # Seed and migration scripts (run with tsx)
 ├── public/            # Static assets (images, videos, previews)
 ├── docs/              # Internal documentation
-├── opencut/           # OpenCut sub-project (excluded from tsconfig and ESLint)
+├── opencut/           # Separate Bun sub-project with its own AGENTS.md
 └── experiments/       # Scratch work (excluded from tsconfig and ESLint)
 ```
 
+The root TypeScript and ESLint configs exclude the top-level `opencut/` sub-project.
+
 Key files: `next.config.ts` · `eslint.config.mjs` · `tsconfig.json` · `.env.example`
+
+- Canvas: `src/app/app/canvas/page.tsx` loads the React Flow workspace and serializes
+  initial data. Server Actions live in `src/presentation/actions/canvas.ts`.
+- Canvas services: `src/service/canvas/` contains shared `core/` and `catalog/`
+  modules and server-side `use-cases/` and `execution/`. See `pipeline-models.md`
+  for provider and model details.
+- Infrastructure: `src/dao/mongo.ts` manages the MongoDB connection and
+  `worker/src/index.ts` starts the background worker.
 
 ## Common commands
 
-```bash
-# Install
-npm install
+Use Node.js 22.13+ on an LTS release. Run these commands from the repository root.
 
-# Dev server
+```bash
+# Install from package-lock.json (npm install also works for dependency updates)
+npm ci
+
+# Dev server (webpack)
 npm run dev
 
-# Production build (the `run` is required)
+# Production build (webpack)
 npm run build
 
 # Lint
 npm run lint
+
+# App test suite
+npx tsx --test 'src/**/*.test.ts' 'src/**/*.test.tsx'
+
+# Single app test file
+npx tsx --test src/util/app-url.test.ts
+
+# Worker tests
+npm --prefix worker test
 
 # Start background worker locally
 npm run worker:start
@@ -77,9 +98,8 @@ npm run migrate:folders
 npm run migrate:usd-credits
 ```
 
-No test runner script is defined in `package.json`. Test files (`*.test.ts`) sit
-alongside source files in `src/service/` and `src/app/` and are run directly with
-Node or tsx.
+The root `package.json` has no `test` script. App tests use `node:test` and are
+co-located with source across `src/` as `*.test.ts` and `*.test.tsx`.
 
 ## Architecture notes
 
@@ -88,10 +108,11 @@ Node or tsx.
 - `src/model/` — pure data shapes; must not import from service, dao, or presentation
 - `src/dao/` — MongoDB reads/writes; server-only
 - `src/service/` — domain logic; AI provider calls originate here
-- `src/presentation/` — Server Actions consumed by App Router pages
+- `src/presentation/` — Server Actions for App Router pages, shared components, and serializers
 - `src/app/` — routes, pages, and browser-side canvas UI
 
-**Separate worker process** (`worker/src/`): polls MongoDB `worker-tasks` and runs a
+**Separate worker process** (`worker/src/`): claims tasks from the MongoDB
+`workerTasks` queue when `WORKER_QUEUE_ENABLED` is set to `true` or `1`. It runs a
 two-lane loop — GPU concurrency (default 1) and CPU/API concurrency (default 6).
 Deployed to a Vast.ai GPU box running ComfyUI. Detects local ComfyUI at
 `http://127.0.0.1:8188` on startup; falls back to `COMFY_BASE_URL`. Calls back to
@@ -103,8 +124,8 @@ Client initialises Firebase Auth with `NEXT_PUBLIC_FIREBASE_*` vars; server uses
 `FIREBASE_PROJECT_ID` / `FIREBASE_ADMIN_CLIENT_EMAIL` / `FIREBASE_ADMIN_PRIVATE_KEY`.
 
 **Database:** MongoDB via native driver. All collections accessed through `src/dao/`.
-Worker task queue is a MongoDB collection (`worker-tasks`); indexes are ensured at
-worker startup.
+The worker task queue uses the `workerTasks` MongoDB collection. The worker
+ensures its indexes at startup when the queue is enabled.
 
 **Video pipeline:** Server-side reel concat via `ffmpeg-static`; client-side timeline
 editor via `opencut-wasm` (sync WASM, `syncWebAssembly: true` in webpack config).
@@ -117,17 +138,23 @@ NVENC GPU encoding is auto-detected at worker startup.
 - TypeScript `strict: true` (`tsconfig.json`)
 - Import alias: `@/` → `src/`
 - ESLint: `eslint-config-next` core-web-vitals + TypeScript rules (`eslint.config.mjs`)
-- **Layer boundary rules** enforced via `no-restricted-imports`:
-  - Canvas UI (`src/app/app/canvas/**`) must not import `@/dao`, `mongodb`, `node:*`,
-    or `@/service/canvas/{execution,use-cases,legacy}/**`
-  - `src/service/canvas/core/` and `catalog/` carry the same restriction (pure modules)
-  - `src/model/` must not import from `@/service`, `@/dao`, or `@/presentation`
+- **Layer boundary rules** enforced via `@typescript-eslint/no-restricted-imports`:
+  - Canvas UI (`src/app/app/canvas/**/*.{ts,tsx}`, excluding `page.tsx` and
+    `*.test.ts`) blocks value imports from `@/dao` and its modules, `mongodb`,
+    `node:*`, and `@/service/canvas/{execution,use-cases,legacy}/*`. Type-only
+    imports are allowed.
+  - TypeScript files in `src/service/canvas/core/` and `catalog/` follow the same
+    restriction and allow type-only imports. `*.test.ts` files are excluded.
+  - The model import rule applies to `src/model/canvas*.ts` (excluding `*.test.ts`)
+    and blocks imports from `@/service/*`, `@/dao`, `@/dao/*`, and `@/presentation/*`.
 - Seed and migration scripts use `tsx` with no compile step
 - Server-only modules: anything that reaches MongoDB, Node APIs, or paid providers
 
 ## Environment setup
 
-Copy `.env.example` to `.env.local`.
+Copy `.env.example` to `.env.local`. Populate the Firebase client and server
+variables from the table below. The template still lists legacy Clerk variables
+and omits the current Firebase settings.
 
 | Variable | Purpose |
 |---|---|

@@ -1,5 +1,6 @@
 "use server";
 
+import { after } from "next/server";
 import type { CanvasSharingActionResult, CanvasSharingIdentity, RespondCanvasInvitationInput } from "@/model/canvas-sharing";
 import { getAuthSession, requireAppUser } from "@/service/auth";
 import { adminAuth } from "@/service/firebase/admin";
@@ -22,6 +23,7 @@ function service() {
     repository: mongoSharingRepository, now: () => new Date(),
     appUrl: process.env.NEXT_PUBLIC_APP_URL || "https://scro.io",
     sendMail: async (input) => isSmtpConfigured() ? sendMail(input) : false,
+    scheduleDelivery: (work) => after(work),
   });
 }
 async function result<T>(work: (actor: CanvasSharingIdentity) => Promise<T>): Promise<CanvasSharingActionResult<T>> {
