@@ -39,7 +39,6 @@ function renderTopbar(flowStatus: CanvasFlowHeaderStatus | null, locale = "en") 
       activeProjectId: "canvas-1",
       activeTitle: "Untitled Canvas",
       saveStatus: "saved",
-      creditUsd: 12,
       flowModelCount: 4,
       isFlowRunning: false,
       flowWaveProgress: null,

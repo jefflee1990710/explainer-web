@@ -1,24 +1,19 @@
 "use client";
 
-// Top bar for /app/canvas: project switcher, USD credit badge, and Run Flow.
+// Canvas header: project switcher, collaboration controls, and Run Flow.
 
 import { useRef, useState } from "react";
-import Link from "next/link";
 import {
   Check,
   Loader2,
   Play,
   Square,
-  Wallet,
 } from "lucide-react";
 import { CanvasHeaderFlowStatus } from "@/app/app/canvas/canvas-header-flow-status";
 import { CanvasShareDialog } from "./canvas-share-dialog";
-import { CanvasUpdateAffected } from "./canvas-update-affected";
-import type { CanvasEdge, CanvasNode } from "@/model/canvas";
 import { CanvasHeaderTitle } from "@/app/app/canvas/canvas-header-title";
 import { CanvasLibraryDialog } from "@/app/app/canvas/canvas-library-dialog";
 import { ComposedInput } from "@/app/app/canvas/nodes/composed-text-field";
-import { formatUsd } from "@/service/billing/usd";
 import type { CanvasFolderDto } from "@/model/canvas-dto";
 import type { CanvasProjectSummaryDto } from "@/model/canvas-dto";
 import type { CanvasFlowHeaderStatus } from "@/app/app/canvas/flow-header-status";
@@ -32,7 +27,6 @@ export function CanvasTopbar({
   activeProjectId,
   activeTitle,
   saveStatus,
-  creditUsd,
   flowModelCount,
   isFlowRunning,
   flowWaveProgress,
@@ -47,7 +41,6 @@ export function CanvasTopbar({
   onDeleteFolder,
   onRunFlow,
   onStopFlow,
-  affectedRun,
   avatarSlot,
 }: {
   avatarSlot?: (el: HTMLDivElement | null) => void;
@@ -57,7 +50,6 @@ export function CanvasTopbar({
   activeProjectId: string;
   activeTitle: string;
   saveStatus: SaveStatus;
-  creditUsd: number;
   flowModelCount: number;
   isFlowRunning: boolean;
   flowWaveProgress: { current: number; total: number } | null;
@@ -72,7 +64,6 @@ export function CanvasTopbar({
   onDeleteFolder: (folderId: string) => void;
   onRunFlow: () => void;
   onStopFlow: () => void;
-  affectedRun?: { nodes: CanvasNode[]; edges: CanvasEdge[]; onRun: (nodeIds: string[]) => Promise<void> };
 }) {
   const isZh = locale === "zh-Hant" || locale === "zh-Hans";
   const [libraryOpen, setLibraryOpen] = useState(false);
@@ -184,20 +175,10 @@ export function CanvasTopbar({
         </span>
       </div>
 
-      {/* Right: USD balance + primary Run Flow button */}
+      {/* Collaboration controls and the primary flow action. */}
       <div className="flex items-center gap-2">
-        {affectedRun ? <CanvasUpdateAffected isZh={isZh} {...affectedRun} disabled={isFlowRunning} /> : null}
         <div ref={avatarSlot} />
         <button type="button" onClick={() => setSharingOpen(true)} className="h-8 rounded-[10px] border border-white/15 bg-white/4 px-3 text-xs font-semibold text-white/85 hover:border-[#c6f24b]/40">{isZh ? "分享" : "Share"}</button>
-        <Link
-          href="/app/billing"
-          title={isZh ? "查看 USD Credit 餘額與加值" : "View USD Credit balance"}
-          className="hidden items-center gap-1.5 rounded-[10px] border border-white/10 bg-white/4 px-2.5 py-1.5 text-xs font-semibold text-white/85 transition hover:border-[#c6f24b]/40 hover:text-white lg:inline-flex"
-        >
-          <Wallet className="h-3.5 w-3.5 text-[#c6f24b]" />
-          <span className="tabular-nums">{formatUsd(creditUsd)}</span>
-        </Link>
-
         {isFlowRunning ? (
           <button
             type="button"

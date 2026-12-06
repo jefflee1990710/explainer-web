@@ -24,6 +24,8 @@ import {
 import { CanvasAgentClearDialog } from "@/app/app/canvas/agent/canvas-agent-clear-dialog";
 import { CanvasAgentContextChips } from "@/app/app/canvas/agent/canvas-agent-context-chips";
 import { CanvasAgentComposer } from "@/app/app/canvas/agent/canvas-agent-composer";
+import { CanvasConversationPanel } from './canvas-conversation-panel';
+import { CanvasDockTabs, type DockTab } from './canvas-dock-tabs';
 import { CanvasAgentEmpty } from "@/app/app/canvas/agent/canvas-agent-empty";
 import {
   CanvasAgentHeader,
@@ -97,6 +99,7 @@ export function CanvasAgentDock({
   const isZh = locale === "zh-Hant" || locale === "zh-Hans";
   const copy = canvasAgentCopy(isZh);
 
+  const [tab, setTab] = useState<DockTab>('assistant');
   const [messages, setMessages] = useState<CanvasAgentMessageDto[]>(initialMessages);
   const fallbackLanguage = defaultCanvasAgentLanguage(locale);
   // localStorage is the source of truth, so a reload or another canvas keeps the choice.
@@ -316,7 +319,7 @@ export function CanvasAgentDock({
     language,
     side,
     busy: busy || clearing,
-    hasMessages: messages.length > 0,
+    hasMessages: tab === 'assistant' && messages.length > 0,
     onLanguageChange: changeLanguage,
     lockSide,
     onToggleSide: toggleSide,
@@ -376,6 +379,9 @@ export function CanvasAgentDock({
 
       <CanvasAgentHeader {...headerProps} collapsed={placedRight ? false : collapsed} />
 
+      {!collapsed && <CanvasDockTabs tab={tab} select={setTab} isZh={isZh} />}
+      <CanvasConversationPanel key={canvasId} canvasId={canvasId} active={tab==='conversation' && !collapsed && !hidden} isZh={isZh} />
+      <div className={tab==='assistant'?'flex min-h-0 flex-1 flex-col':'hidden'}>
       {confirmClear ? (
         <CanvasAgentClearDialog
           copy={copy}
@@ -454,6 +460,7 @@ export function CanvasAgentDock({
             onRemove={onRemoveContext}
           />
           <CanvasAgentComposer copy={copy} busy={busy} onSend={(text, imageUrls) => void send(text, imageUrls)} />
+      </div>
       </div>
     </div>
   );

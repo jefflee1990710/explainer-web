@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import type { TokenRequest, PubSubClient } from "@ably/pubsub-device";
 import type { CanvasProjectDto } from "@/model/canvas-dto";
-import { CANVAS_SAVED_EVENT } from "@/service/canvas/core/realtime";
+import { CANVAS_CHAT_EVENT, CANVAS_SAVED_EVENT } from "@/service/canvas/core/realtime";
 
 export function useSharedCanvasRefresh(project: CanvasProjectDto, accept: (project: CanvasProjectDto) => void) {
   const router = useRouter();
@@ -55,7 +55,10 @@ export function useSharedCanvasRefresh(project: CanvasProjectDto, accept: (proje
       };
       client.connection.on(update);
       channel.on(update);
-      await channel.subscribe(CANVAS_SAVED_EVENT, refresh);
+      await Promise.all([
+        channel.subscribe(CANVAS_SAVED_EVENT, refresh),
+        channel.subscribe(CANVAS_CHAT_EVENT, () => { if (alive) window.dispatchEvent(new CustomEvent(CANVAS_CHAT_EVENT, { detail: project.id })); }),
+      ]);
     })().catch(() => { ready = false; });
     return () => {
       alive = false;
