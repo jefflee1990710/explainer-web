@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Realtime, type TokenRequest } from "ably";
 import { collaboratorColor, collaboratorPresenceSchema } from "./collaborator-presence";
 
-export type CanvasPeer = { id: string; userId: string; color: string; cursor: { x: number; y: number } | null };
+export type CanvasPeer = { id: string; userId: string; name: string; color: string; cursor: { x: number; y: number } | null };
 export type PresenceStatus = "connecting" | "connected" | "reconnecting" | "unavailable";
 
 export function useCanvasPresence(canvasId: string) {
@@ -40,7 +40,7 @@ export function useCanvasPresence(canvasId: string) {
         setPeers(members.flatMap((member) => {
           const data = collaboratorPresenceSchema.safeParse(member.data);
           if (!data.success || data.data.sessionId === sessionId || !member.clientId) return [];
-          return [{ id: `${member.connectionId}:${data.data.sessionId}`, userId: member.clientId, color: collaboratorColor(member.clientId), cursor: data.data.cursor }];
+          return [{ id: `${member.connectionId}:${data.data.sessionId}`, userId: member.clientId, name: `Editor ${member.clientId.slice(-4)}`, color: collaboratorColor(member.clientId), cursor: data.data.cursor }];
         }));
       };
       await channel.presence.subscribe(() => { void refresh().catch(() => {}); });
