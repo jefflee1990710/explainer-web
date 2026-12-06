@@ -948,6 +948,8 @@ function CanvasWorkspaceInner({
               onGroup={insertScroGroup}
             />
 
+            <CanvasRightRail active={drawer} select={setDrawer} unread={unread} isZh={isZh}/>
+
             {/* Local file drop overlay */}
             {isDraggingFile ? (
               <div className="pointer-events-none absolute inset-4 z-30 flex items-center justify-center rounded-2xl border-2 border-dashed border-[#c6f24b] bg-[#c6f24b]/10 backdrop-blur-xs">
@@ -985,7 +987,6 @@ function CanvasWorkspaceInner({
             <div hidden={drawer!=='scdl'}><ScdlEditorPanel drawerOpen={drawer==='scdl'} key={activeProjectId} graph={{nodes:domainNodes,edges:domainEdges,groups:groupsApi.groups}} read={readGraph} apply={applyScdl} models={models} isZh={isZh} busy={isUploading || isFlowRunning} /></div>
             <div hidden={drawer!=='export'}><CanvasExportPanel graph={{nodes:domainNodes,edges:domainEdges,groups:groupsApi.groups}} read={readGraph} title={activeTitle} isZh={isZh}/></div>
           </aside>
-          <CanvasRightRail active={drawer} select={setDrawer} unread={unread} isZh={isZh}/>
         </div>
       </div>
 

@@ -8,7 +8,9 @@ Next.js web app backed by MongoDB.
 
 **Stack:** Next.js 16.3.5 (App Router, webpack mode) · React 19 · TypeScript 5
 strict · MongoDB (native driver, no ORM) · Tailwind CSS v4 · Zustand · Zod ·
-Vercel Blob · Firebase (auth) · Stripe (billing) · FFmpeg · opencut-wasm
+Vercel Blob · Firebase (auth) · Stripe (billing) · FFmpeg · opencut-wasm ·
+Ably (canvas real-time) · Yjs (CRDT collaborative text) · Fabric.js (annotation canvas) ·
+mediabunny (browser media decode) · Vercel AI SDK
 
 **Sequence B-roll:** After confirmation, the timeline submits two 1K Google image nodes, preferring Nano Banana 2.1 and falling back to an available Google image model from the catalog. A 4:5 sequence requests 3:4 candidates and crops the selected overlay to cover the output frame.
 
@@ -32,6 +34,7 @@ explainer-web/
 │   ├── dao/           # MongoDB data-access layer (one file per collection)
 │   ├── model/         # Plain types and Zod schemas — no imports from other layers
 │   ├── service/       # Business logic grouped by domain (canvas, ffmpeg, worker, …)
+│   │   └── mcp/       # MCP server: brief, reel-edit, wardrobe, character, generation, life tools
 │   ├── presentation/  # Server Actions, shared components, and serializers
 │   ├── types/         # Shared TypeScript type definitions
 │   ├── util/          # Shared utilities
@@ -96,6 +99,13 @@ npm run seed:sound-effects
 # Migration examples
 npm run migrate:folders
 npm run migrate:usd-credits
+
+# More seed scripts: seed:academy, seed:director-previews, seed:character-looks,
+# seed:life-templates, seed:text-styles, seed:editor-previews, seed:search-guides,
+# seed:keyword-guides, seed:image-tips, seed:{halloween,christmas,new-year,lunar-new-year}-guides
+# backfill:profiles — backfill character profile data
+# comfy:gpu — list/stop/switch Vast GPU instances (its `use` subcommand can rent
+#   and delete instances; not a harmless seed script)
 ```
 
 The root `package.json` has no `test` script. App tests use `node:test` and are
@@ -130,6 +140,22 @@ ensures its indexes at startup when the queue is enabled.
 **Video pipeline:** Server-side reel concat via `ffmpeg-static`; client-side timeline
 editor via `opencut-wasm` (sync WASM, `syncWebAssembly: true` in webpack config).
 NVENC GPU encoding is auto-detected at worker startup.
+
+**Real-time presence:** Ably PubSub (`@ably/pubsub-server` / `@ably/pubsub-device`)
+powers canvas co-presence and graph-saved push. The server publishes via
+`src/service/canvas/use-cases/notify-graph-saved.ts`; the client subscribes in
+`use-canvas-presence.ts` (collaborator cursors) and `use-shared-canvas-refresh.ts`
+(save/chat events trigger canvas refresh). Tokens are minted at
+`src/app/api/canvas/[canvasId]/realtime-token/route.ts` (60-second, channel-scoped).
+Gated by `CANVAS_REALTIME_ENABLED=1`, `CANVAS_REALTIME_NAMESPACE` and `ABLY_API_KEY`.
+
+**MCP server:** `src/service/mcp/server.ts` exposes brief, reel-edit, wardrobe,
+character, generation and life tools over the Model Context Protocol, served at
+`src/presentation/api/mcp/route.ts` with `WebStandardStreamableHTTPServerTransport`
+and API-key authentication.
+
+`src/proxy.ts` redirects protected-page visitors without a session cookie to login
+and passes language / referral cookies.
 
 **Server Actions body limit:** 60 MB (frame annotations + brand video uploads).
 
@@ -173,6 +199,9 @@ and omits the current Firebase settings.
 | `ALICLOUD_API_KEY` | DashScope image + clip (overrides Higgsfield when set) |
 | `ELEVENLABS_API_KEY` | Voice cloning |
 | `BLOB_READ_WRITE_TOKEN` | Vercel Blob storage |
+| `ABLY_API_KEY` | Ably PubSub — canvas real-time presence and notifications |
+| `CANVAS_REALTIME_ENABLED` | Set to `1` to enable canvas real-time features |
+| `CANVAS_REALTIME_NAMESPACE` | Ably channel namespace for canvas real-time |
 | `COMFY_BASE_URL` / `COMFY_API_KEY` | Self-hosted ComfyUI endpoint |
 | `VAST_API_KEY` | Provision Vast.ai GPU worker box |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | SendLayer SMTP (finish-mail) |
