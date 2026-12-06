@@ -28,5 +28,8 @@ export async function POST(request: Request, context: { params: Promise<{ canvas
     ttl: 60_000,
     capability: JSON.stringify({ [channel]: ["presence", "subscribe"], [changesChannel]: ["subscribe"] }),
   });
-  return NextResponse.json({ token, channel, changesChannel, userId: session.uid }, { headers });
+  return NextResponse.json({ token, channel, changesChannel, userId: session.uid,
+    name: typeof session.name === "string" ? session.name.slice(0, 80) : undefined,
+    avatarUrl: typeof session.picture === "string" && session.picture.startsWith("https://") && session.picture.length <= 2048 ? session.picture : undefined,
+  }, { headers });
 }

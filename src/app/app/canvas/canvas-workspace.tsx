@@ -72,6 +72,7 @@ import "@/app/app/canvas/canvas-multi-select.css";
 import "@/app/app/canvas/canvas-node-categories.css";
 import { nodeCategoryColor } from "@/app/app/canvas/nodes/node-category-colors";
 import { CanvasPendingInvitations } from "./canvas-pending-invitations";
+import { CanvasCollaborators } from "./canvas-collaborators";
 import { CanvasTopbar, type SaveStatus } from "@/app/app/canvas/canvas-topbar";
 import { useCanvasFlow } from "@/app/app/canvas/workspace/use-canvas-flow";
 import { useCanvasJobs } from "@/app/app/canvas/workspace/use-canvas-jobs";
@@ -618,6 +619,7 @@ function CanvasWorkspaceInner({
     scheduleAutosave,
   });
 
+  const [avatarSlot, setAvatarSlot] = useState<HTMLDivElement | null>(null);
   const paneRootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (paneRootRef.current) return guardCanvasHistorySwipe(paneRootRef.current);
@@ -745,6 +747,7 @@ function CanvasWorkspaceInner({
       {isSwitchingProject || isCreatingProject ? <CanvasSwitchOverlay isZh={isZh} /> : null}
       <CanvasPendingInvitations isZh={isZh} />
       <CanvasTopbar
+        avatarSlot={setAvatarSlot}
         locale={locale}
         projects={projects}
         folders={folders}
@@ -860,6 +863,7 @@ function CanvasWorkspaceInner({
                     className="!bottom-16 !right-3 !rounded-xl !border !border-white/10 !bg-[#12161f]/90"
                   />
                 </ReactFlow>
+                <CanvasCollaborators canvasId={activeProjectId} pane={paneRootRef} avatars={avatarSlot} isZh={isZh} />
                 {timelineNodeId ? <SequenceTimelineDrawer nodeId={timelineNodeId} onClose={closeTimeline} /> : null}
               </CanvasGroupActionsContext.Provider>
               </PlanLockProvider>

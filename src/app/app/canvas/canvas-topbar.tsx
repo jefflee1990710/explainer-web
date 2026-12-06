@@ -48,7 +48,9 @@ export function CanvasTopbar({
   onRunFlow,
   onStopFlow,
   affectedRun,
+  avatarSlot,
 }: {
+  avatarSlot?: (el: HTMLDivElement | null) => void;
   locale: string;
   projects: readonly CanvasProjectSummaryDto[];
   folders: readonly CanvasFolderDto[];
@@ -185,6 +187,7 @@ export function CanvasTopbar({
       {/* Right: USD balance + primary Run Flow button */}
       <div className="flex items-center gap-2">
         {affectedRun ? <CanvasUpdateAffected isZh={isZh} {...affectedRun} disabled={isFlowRunning} /> : null}
+        <div ref={avatarSlot} />
         <button type="button" onClick={() => setSharingOpen(true)} className="h-8 rounded-[10px] border border-white/15 bg-white/4 px-3 text-xs font-semibold text-white/85 hover:border-[#c6f24b]/40">{isZh ? "分享" : "Share"}</button>
         <Link
           href="/app/billing"

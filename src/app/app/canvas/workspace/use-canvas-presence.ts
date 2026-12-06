@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createClient, type PubSubClient, type TokenRequest } from "@ably/pubsub-device";
-import { collaboratorColor, collaboratorPresenceSchema } from "./collaborator-presence";
+import { onlineSessions } from "./collaborator-presence";
 
-export type CanvasPeer = { id: string; userId: string; name: string; color: string; cursor: { x: number; y: number } | null };
+export type CanvasPeer = ReturnType<typeof onlineSessions>[number];
 export type PresenceStatus = "connecting" | "connected" | "reconnecting" | "unavailable";
 
 export function useCanvasPresence(canvasId: string) {
@@ -20,12 +20,15 @@ export function useCanvasPresence(canvasId: string) {
     const token = async () => {
       const response = await fetch(`/api/canvas/${encodeURIComponent(canvasId)}/realtime-token`, { method: "POST" });
       if (!response.ok) throw new Error(`realtime:${response.status}`);
-      return response.json() as Promise<{ token: TokenRequest; channel: string; userId: string }>;
+      return response.json() as Promise<{ token: TokenRequest; channel: string; userId: string; name?: string; avatarUrl?: string }>;
     };
     void (async () => {
       const initial = await token();
       if (!alive) return;
+      const profile = { sessionId, name: initial.name, avatarUrl: initial.avatarUrl };
+      let first: TokenRequest | undefined = initial.token;
       realtime = createClient({ authCallback: (_params, callback) => {
+        if (first) { const value = first; first = undefined; callback(null, value); return; }
         void token().then((result) => callback(null, result.token), () => callback("Realtime authorization unavailable", null));
       }});
       const channel = realtime.channels.get(initial.channel);
@@ -37,21 +40,17 @@ export function useCanvasPresence(canvasId: string) {
       const refresh = async () => {
         const members = await channel.presence.get();
         if (!alive) return;
-        setPeers(members.flatMap((member) => {
-          const data = collaboratorPresenceSchema.safeParse(member.data);
-          if (!data.success || data.data.sessionId === sessionId || !member.clientId) return [];
-          return [{ id: `${member.connectionId}:${data.data.sessionId}`, userId: member.clientId, name: `Editor ${member.clientId.slice(-4)}`, color: collaboratorColor(member.clientId), cursor: data.data.cursor }];
-        }));
+        setPeers(onlineSessions(members, sessionId));
       };
       await channel.presence.subscribe(() => { void refresh().catch(() => {}); });
       if (!alive) return;
-      await channel.presence.enter({ sessionId, cursor: null, updatedAt: Date.now() });
+      await channel.presence.enter({ ...profile, cursor: null, updatedAt: Date.now() });
       await refresh();
       publish.current = (cursor) => {
         if (timer) clearTimeout(timer);
         timer = setTimeout(() => {
           lastSent = Date.now();
-          if (alive && realtime?.connection.state === "connected") void channel.presence.update({ sessionId, cursor, updatedAt: Date.now() }).catch(() => {});
+          if (alive && realtime?.connection.state === "connected") void channel.presence.update({ ...profile, cursor, updatedAt: Date.now() }).catch(() => {});
         }, Math.max(0, 70 - (Date.now() - lastSent)));
       };
     })().catch(() => { if (alive) setStatus("unavailable"); });
