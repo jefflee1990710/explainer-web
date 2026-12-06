@@ -5,7 +5,7 @@ import { useRouteTransition } from "@/presentation/studio/route-transition";
 import { isStudioNavActive } from "@/presentation/studio/studio-nav-active";
 
 // Header shortcut into the studio canvas. Same /app/canvas link the rest of the app uses.
-export function StudioHeaderCanvasLink() {
+export function StudioHeaderCanvasLink({ label }: { label: string }) {
   const { activePathname } = useRouteTransition();
   const active = isStudioNavActive(activePathname, "/app/canvas");
 
@@ -19,7 +19,7 @@ export function StudioHeaderCanvasLink() {
           : "text-[var(--studio-muted)] hover:bg-[var(--studio-fill)] hover:text-[var(--studio-ink)]"
       }`}
     >
-      <span>Canvas</span>
+      <span>{label}</span>
     </Link>
   );
 }

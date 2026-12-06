@@ -29,6 +29,8 @@ export const zhHant: Messages = {
     directors: "導演",
     styles: "風格",
     characters: "AI Influencer",
+    canvas: "畫布",
+    output: "輸出成果",
     tasks: "生成任務",
     mcp: "MCP",
     affiliate: "聯盟",

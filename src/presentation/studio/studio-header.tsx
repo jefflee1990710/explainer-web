@@ -27,8 +27,8 @@ export function StudioHeader({
         wordClassName="inline text-xl font-bold tracking-tight text-[var(--studio-ink)]"
       />
       <div className="flex min-w-0 items-center gap-1 sm:gap-2">
-        <StudioHeaderCanvasLink />
-        <HeaderLink href="/app/output" label="Output" active={isStudioNavActive(activePathname, "/app/output")} />
+        <StudioHeaderCanvasLink label={t("nav.canvas")} />
+        <HeaderLink href="/app/output" label={t("nav.output")} active={isStudioNavActive(activePathname, "/app/output")} />
         <TasksHoverMenu
           label={t("nav.tasks")}
           active={isStudioNavActive(activePathname, "/app/tasks")}

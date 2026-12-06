@@ -28,10 +28,10 @@ export const CATEGORY_LABELS: Record<
   audio: { "zh-Hant": "音訊", en: "Audio" },
   text: { "zh-Hant": "文字", en: "Text" },
   "scro-tool": { "zh-Hant": "Scro 工具", en: "Scro Tool" },
-  ffmpeg: { "zh-Hant": "FFmpeg", en: "FFmpeg" },
-  editing: { "zh-Hant": "修圖", en: "Edit" },
+  ffmpeg: { "zh-Hant": "影音處理（FFmpeg）", en: "Media processing (FFmpeg)" },
+  editing: { "zh-Hant": "圖片編輯", en: "Image editing" },
   segmentation: { "zh-Hant": "去背/分割", en: "Cutout" },
-  upscale: { "zh-Hant": "放大", en: "Upscale" },
+  upscale: { "zh-Hant": "畫質提升", en: "Upscaling" },
 };
 
 export type CanvasLightboxItem = {

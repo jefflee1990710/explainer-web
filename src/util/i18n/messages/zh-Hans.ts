@@ -11,6 +11,8 @@ export const zhHans: Partial<Messages> = {
     directors: "导演",
     styles: "风格",
     characters: "AI Influencer",
+    canvas: "画布",
+    output: "输出成果",
     tasks: "生成任务",
     mcp: "MCP",
     affiliate: "联盟",

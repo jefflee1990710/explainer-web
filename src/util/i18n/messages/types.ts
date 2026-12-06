@@ -62,6 +62,8 @@ export type Messages = {
     directors: string;
     styles: string;
     characters: string;
+    canvas: string;
+    output: string;
     tasks: string;
     mcp: string;
     affiliate: string;

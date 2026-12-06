@@ -12,9 +12,9 @@ import type { CanvasModelCategory } from "@/service/canvas/catalog/model-catalog
 export type AssetNavSection = "characters" | "products" | "recent" | "outfit";
 
 const ASSET_SECTIONS: { id: AssetNavSection; zh: string; en: string }[] = [
+  { id: "recent", zh: "最近使用", en: "Recently used" },
   { id: "characters", zh: "角色", en: "Characters" },
   { id: "products", zh: "產品", en: "Products" },
-  { id: "recent", zh: "最近", en: "Recent" },
   { id: "outfit", zh: "穿搭", en: "Outfit" },
 ];
 
@@ -57,7 +57,7 @@ export function CanvasSidebarNav({
     },
     {
       id: "directors",
-      label: isZh ? "導演" : "Director",
+      label: isZh ? "導演工作流" : "Director workflows",
       icon: <Clapperboard className="h-3.5 w-3.5 shrink-0" />,
     },
     {
@@ -99,14 +99,16 @@ export function CanvasSidebarNav({
             </button>
             {item.id === "models" ? (
               <ChildGroup>
-                {modelCategories.map((cat) => (
+                {[[isZh ? '生成模型' : 'Generation', ['text','image','video','audio']], [isZh ? '影像處理' : 'Image processing', ['editing','segmentation','upscale']]].map(([heading, categories]) => {
+                  const visible = modelCategories.filter(cat=>categories.includes(cat));
+                  return visible.length ? <div key={String(heading)}><p className="px-2 pt-2 text-[10px] text-white/50">{heading}</p>{visible.map((cat) => (
                   <ChildButton
                     key={cat}
                     label={isZh ? CATEGORY_LABELS[cat]["zh-Hant"] : CATEGORY_LABELS[cat].en}
                     active={open && activeCategory === cat}
                     onClick={() => onSelectCategory("models", cat)}
                   />
-                ))}
+                ))}</div> : null; })}
               </ChildGroup>
             ) : null}
             {item.id === "tools" ? (

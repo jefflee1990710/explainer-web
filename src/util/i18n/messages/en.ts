@@ -29,6 +29,8 @@ export const en: Messages = {
     directors: "Director",
     styles: "Style",
     characters: "AI Influencer",
+    canvas: "Canvas",
+    output: "Output",
     tasks: "Tasks",
     mcp: "MCP",
     affiliate: "Affiliate",
