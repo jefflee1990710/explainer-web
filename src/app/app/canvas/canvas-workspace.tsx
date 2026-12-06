@@ -80,6 +80,8 @@ import { useCanvasJobs } from "@/app/app/canvas/workspace/use-canvas-jobs";
 import { useCanvasLibrary } from "@/app/app/canvas/workspace/use-canvas-library";
 import { useCanvasAgentReplay } from "@/app/app/canvas/workspace/use-canvas-agent-replay";
 import { useCanvasDirectors } from "@/app/app/canvas/workspace/use-canvas-directors";
+import { CanvasRightRail, type CanvasDrawer } from './canvas-right-rail';
+import { CanvasExportPanel } from './canvas-export-panel';
 import { ScdlEditorPanel } from './scdl/scdl-editor-panel';
 import { useSharedCanvasRefresh } from "./workspace/use-shared-canvas-refresh";
 import { applyCanvasFlowRefresh } from './workspace/canvas-flow-refresh';
@@ -168,6 +170,8 @@ function CanvasWorkspaceInner({
   const modelsRef = useRef(models);
   const [assets, setAssets] = useState<CanvasLibraryAssetsResult>(initialAssets);
   const [creditUsd, setCreditUsd] = useState(initialCreditUsd);
+  const [drawer,setDrawer]=useState<CanvasDrawer|null>(null);
+  const [unread,setUnread]=useState(0);
   const [contextRefs, setContextRefs] = useState<CanvasAgentContextRef[]>([]);
   const [shortcut,setShortcut] = useState<{target:NodeShortcutTarget; reference:string; seq:number}|null>(null);
   function pickShortcut(id:string,target:NodeShortcutTarget) {
@@ -895,6 +899,7 @@ function CanvasWorkspaceInner({
                     choice.kind === "group"
                       ? { kind: "group", id: choice.groupId }
                       : { kind: "node", id: nodeMenu.nodeId };
+                  setDrawer('assistant');
                   setContextRefs((prev) => addContextRef(prev, ref));
                   setNodeMenu(null);
                 }}
@@ -956,6 +961,8 @@ function CanvasWorkspaceInner({
           </div>
 
           <CanvasAgentDock
+            drawerTab={drawer==='assistant'||drawer==='conversation'?drawer:null}
+            hidden={drawer!=='assistant'&&drawer!=='conversation'} onDrawerChange={setDrawer} onUnreadChange={setUnread}
             shortcut={shortcut}
             onConfirmExecution={confirmAgentExecution}
             locale={locale}
@@ -973,10 +980,15 @@ function CanvasWorkspaceInner({
             onUndo={undoAgentTurn}
             onSideChange={() => {}}
           />
+          <aside hidden={drawer!=='scdl' && drawer!=='export'} className="w-[min(22.5rem,60vw)] shrink-0 overflow-auto border-l border-white/10 bg-[#0e121a]">
+            <header className="flex h-10 items-center justify-between border-b border-white/10 px-3 text-sm font-bold">{drawer==='scdl'?'SCDL Editor':isZh?'匯出與匯出設定':'Export and settings'}<button type="button" aria-label={isZh?'收合':'Close'} onClick={()=>setDrawer(null)}>×</button></header>
+            <div hidden={drawer!=='scdl'}><ScdlEditorPanel drawerOpen={drawer==='scdl'} key={activeProjectId} graph={{nodes:domainNodes,edges:domainEdges,groups:groupsApi.groups}} read={readGraph} apply={applyScdl} models={models} isZh={isZh} busy={isUploading || isFlowRunning} /></div>
+            <div hidden={drawer!=='export'}><CanvasExportPanel graph={{nodes:domainNodes,edges:domainEdges,groups:groupsApi.groups}} read={readGraph} title={activeTitle} isZh={isZh}/></div>
+          </aside>
+          <CanvasRightRail active={drawer} select={setDrawer} unread={unread} isZh={isZh}/>
         </div>
       </div>
 
-      <ScdlEditorPanel key={activeProjectId} graph={{nodes:domainNodes,edges:domainEdges,groups:groupsApi.groups}} read={readGraph} apply={applyScdl} models={models} isZh={isZh} busy={isUploading || isFlowRunning} />
       <CanvasLightbox
         item={lightbox}
         projectTitle={activeTitle}

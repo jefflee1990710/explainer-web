@@ -59,7 +59,7 @@ type Phase = "thinking" | "applying";
 
 export function CanvasAgentDock({
   locale,
-  shortcut,
+  shortcut, drawerTab, onDrawerChange, onUnreadChange,
   canvasId,
   side,
   hidden = false,
@@ -78,6 +78,9 @@ export function CanvasAgentDock({
   onSideChange,
 }: {
   locale: LocaleId;
+  drawerTab?: DockTab | null;
+  onDrawerChange?: (tab:DockTab|null)=>void;
+  onUnreadChange?: (count:number)=>void;
   shortcut?: {target:DockTab; reference:string; seq:number}|null;
   canvasId: string;
   side: CanvasAgentDockSide;
@@ -102,7 +105,8 @@ export function CanvasAgentDock({
   const isZh = locale === "zh-Hant" || locale === "zh-Hans";
   const copy = canvasAgentCopy(isZh);
 
-  const [tab, setTab] = useState<DockTab>('assistant');
+  const [localTab, setTab] = useState<DockTab>('assistant');
+  const tab=drawerTab??localTab;
   const [messages, setMessages] = useState<CanvasAgentMessageDto[]>(initialMessages);
   const fallbackLanguage = defaultCanvasAgentLanguage(locale);
   // localStorage is the source of truth, so a reload or another canvas keeps the choice.
@@ -111,10 +115,12 @@ export function CanvasAgentDock({
     () => readCanvasAgentLanguage(fallbackLanguage),
     () => fallbackLanguage,
   );
-  const [collapsed, setCollapsed] = useState(false);
-  useEffect(()=>{if(shortcut){setTab(shortcut.target);setCollapsed(false);}},[shortcut]);
-  const openRoom = useCallback(() => { setTab('conversation'); setCollapsed(false); }, []);
+  const [localCollapsed, setCollapsed] = useState(false);
+  const collapsed=drawerTab===undefined && localCollapsed;
+  useEffect(()=>{if(shortcut){setTab(shortcut.target);onDrawerChange?.(shortcut.target);setCollapsed(false);}},[shortcut,onDrawerChange]);
+  const openRoom = useCallback(() => { setTab('conversation'); onDrawerChange?.('conversation'); setCollapsed(false); }, [onDrawerChange]);
   const notifications = useChatNotifications(canvasId, tab==='conversation' && !collapsed && !hidden, isZh, openRoom);
+  useEffect(()=>{onUnreadChange?.(notifications.count);},[onUnreadChange,notifications.count]);
   const [motionReady, setMotionReady] = useState(false);
   const [resizing, setResizing] = useState(false);
   const [height, setHeight] = useState(DEFAULT_HEIGHT);
@@ -333,7 +339,7 @@ export function CanvasAgentDock({
       setClearError("");
       setConfirmClear(true);
     },
-    onToggleCollapsed: toggleCollapsed,
+    onToggleCollapsed: onDrawerChange ? ()=>onDrawerChange(null) : toggleCollapsed,
   };
 
   return (
@@ -383,9 +389,9 @@ export function CanvasAgentDock({
         />
       ) : null}
 
-      <CanvasAgentHeader {...headerProps} collapsed={placedRight ? false : collapsed} />
+      {drawerTab==='conversation' ? <header className="flex h-10 shrink-0 items-center justify-between border-b border-white/10 px-3 text-sm font-bold">{isZh?'協作聊天室':'Collab Chatroom'}<button type="button" aria-label={isZh?'收合':'Close'} onClick={()=>onDrawerChange?.(null)}>×</button></header> : <CanvasAgentHeader {...headerProps} collapsed={placedRight ? false : collapsed} />}
 
-      {!collapsed && <CanvasDockTabs tab={tab} select={setTab} isZh={isZh} unread={notifications.count} />}
+      {drawerTab===undefined && !collapsed && <CanvasDockTabs tab={tab} select={setTab} isZh={isZh} unread={notifications.count} />}
       {tab==='conversation' && !collapsed && notifications.permission==='default' && <button type="button" onClick={()=>void notifications.enable()} className="self-end px-3 py-1 text-xs text-[#c6f24b]">{isZh?'啟用桌面通知':'Enable desktop notifications'}</button>}
       <CanvasConversationPanel insert={shortcut?.target==='conversation'?shortcut:null} key={canvasId} canvasId={canvasId} active={tab==='conversation' && !collapsed && !hidden} isZh={isZh} />
       <div className={tab==='assistant'?'flex min-h-0 flex-1 flex-col':'hidden'}>
