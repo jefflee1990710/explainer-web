@@ -56,6 +56,7 @@ import type {
 } from "@/model/canvas-dto";
 import type { CanvasFolderDto } from "@/model/canvas-dto";
 import type { CanvasAgentMessageDto } from "@/model/canvas-agent";
+import { CanvasNodeShortcuts, type NodeShortcutTarget } from './canvas-node-shortcuts';
 import { CanvasAgentDock } from "@/app/app/canvas/agent/canvas-agent-dock";
 import { generateSequenceBroll } from "@/app/app/canvas/timeline/sequence-broll-workflow";
 import type { BrollGenerationRequest } from "@/app/app/canvas/timeline/sequence-broll-model";
@@ -168,6 +169,16 @@ function CanvasWorkspaceInner({
   const [assets, setAssets] = useState<CanvasLibraryAssetsResult>(initialAssets);
   const [creditUsd, setCreditUsd] = useState(initialCreditUsd);
   const [contextRefs, setContextRefs] = useState<CanvasAgentContextRef[]>([]);
+  const [shortcut,setShortcut] = useState<{target:NodeShortcutTarget; reference:string; seq:number}|null>(null);
+  function pickShortcut(id:string,target:NodeShortcutTarget) {
+    const groupId=groupIdFromFrameId(id);
+    const group=groupId ? groupsApi.groups.find(g=>g.id===groupId) : undefined;
+    const node=domainNodes.find(n=>n.id===id);
+    if(!node && !group)return;
+    if(target==='assistant')setContextRefs(prev=>addContextRef(prev,group?{kind:'group',id:group.id}:{kind:'node',id}));
+    const label=group?.title || node?.data.label || node?.data.modelId || node?.type || id;
+    setShortcut(prev=>({target,reference:`${label} [${group?'group':'node'}:${group?.id??id}]`,seq:(prev?.seq??0)+1}));
+  }
   const [nodeMenu, setNodeMenu] = useState<{ x: number; y: number; nodeId: string } | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
   const [isUploading, setIsUploading] = useState(false);
@@ -836,6 +847,7 @@ function CanvasWorkspaceInner({
                   className="dark"
                   proOptions={{ hideAttribution: true }}
                 >
+                  {flowNodes.filter(n=>n.selected && !n.hidden).map(n=><CanvasNodeShortcuts key={n.id} id={n.id} isZh={isZh} onPick={pickShortcut} />)}
                   <Background
                     variant={BackgroundVariant.Dots}
                     gap={22}
@@ -944,6 +956,7 @@ function CanvasWorkspaceInner({
           </div>
 
           <CanvasAgentDock
+            shortcut={shortcut}
             onConfirmExecution={confirmAgentExecution}
             locale={locale}
             canvasId={activeProjectId}

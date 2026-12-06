@@ -15,6 +15,15 @@ export async function readChatPage(canvasId: string, before?: string): Promise<C
   const rows = await (await collection()).find({canvasId:new ObjectId(canvasId), ...(before ? {_id:{$lt:new ObjectId(before)}} : {})}).sort({_id:-1}).limit(50).toArray();
   return rows.reverse().map(({_id, name, avatarUrl, text, createdAt}) => ({id:_id.toHexString(),name,avatarUrl,text,createdAt:createdAt.toISOString()}));
 }
+// Count other members' messages without loading private message bodies into notifications.
+export async function chatUnreadSnapshot(canvasId: string, userId: string, after?: string) {
+  const col = await collection();
+  const filter = { canvasId: new ObjectId(canvasId), userId: { $ne: userId } };
+  const last = await col.findOne(filter, { sort: {_id:-1}, projection:{_id:1} });
+  const latest = last?._id.toHexString() ?? null;
+  const count = last && after ? await col.countDocuments({...filter,_id:{$gt:new ObjectId(after),$lte:last._id}}) : 0;
+  return { latest, count };
+}
 export async function insertChatMessage(canvasId: string, userId: string, profile: {name:string; avatarUrl?:string}, text: string) {
   await (await collection()).insertOne({_id:new ObjectId(),canvasId:new ObjectId(canvasId),userId,...profile,text,createdAt:new Date()});
 }

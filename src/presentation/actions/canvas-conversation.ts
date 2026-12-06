@@ -2,7 +2,7 @@
 
 import { getAuthSession } from '@/service/auth';
 import { readOwnedCanvas } from '@/service/canvas/use-cases/graph-edit';
-import { insertChatMessage, readChatPage } from '@/dao/canvas-conversation';
+import { chatUnreadSnapshot, insertChatMessage, readChatPage } from '@/dao/canvas-conversation';
 import { CANVAS_CHAT_LIMIT } from '@/model/canvas-conversation';
 import { CANVAS_CHAT_EVENT } from '@/service/canvas/core/realtime';
 import { notifyCanvasEvent } from '@/service/canvas/use-cases/notify-graph-saved';
@@ -17,6 +17,11 @@ export async function listCanvasChatAction(canvasId: string, before?: string) {
   await member(canvasId);
   if (before !== undefined && (typeof before !== 'string' || !/^[a-f\d]{24}$/i.test(before))) throw new Error('Invalid cursor');
   return readChatPage(canvasId,before);
+}
+export async function canvasChatUnreadAction(canvasId: string, after?: string) {
+  const session = await member(canvasId);
+  if (after !== undefined && (typeof after !== 'string' || !/^[a-f\d]{24}$/i.test(after))) throw new Error('Invalid cursor');
+  return chatUnreadSnapshot(canvasId,session.uid,after);
 }
 export async function sendCanvasChatAction(canvasId: string, raw: string) {
   const session = await member(canvasId);

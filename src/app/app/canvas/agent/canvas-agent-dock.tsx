@@ -24,6 +24,7 @@ import {
 import { CanvasAgentClearDialog } from "@/app/app/canvas/agent/canvas-agent-clear-dialog";
 import { CanvasAgentContextChips } from "@/app/app/canvas/agent/canvas-agent-context-chips";
 import { CanvasAgentComposer } from "@/app/app/canvas/agent/canvas-agent-composer";
+import { useChatNotifications } from './use-chat-notifications';
 import { CanvasConversationPanel } from './canvas-conversation-panel';
 import { CanvasDockTabs, type DockTab } from './canvas-dock-tabs';
 import { CanvasAgentEmpty } from "@/app/app/canvas/agent/canvas-agent-empty";
@@ -58,6 +59,7 @@ type Phase = "thinking" | "applying";
 
 export function CanvasAgentDock({
   locale,
+  shortcut,
   canvasId,
   side,
   hidden = false,
@@ -76,6 +78,7 @@ export function CanvasAgentDock({
   onSideChange,
 }: {
   locale: LocaleId;
+  shortcut?: {target:DockTab; reference:string; seq:number}|null;
   canvasId: string;
   side: CanvasAgentDockSide;
   // Editor layout keeps the dock mounted but out of the layout.
@@ -109,6 +112,9 @@ export function CanvasAgentDock({
     () => fallbackLanguage,
   );
   const [collapsed, setCollapsed] = useState(false);
+  useEffect(()=>{if(shortcut){setTab(shortcut.target);setCollapsed(false);}},[shortcut]);
+  const openRoom = useCallback(() => { setTab('conversation'); setCollapsed(false); }, []);
+  const notifications = useChatNotifications(canvasId, tab==='conversation' && !collapsed && !hidden, isZh, openRoom);
   const [motionReady, setMotionReady] = useState(false);
   const [resizing, setResizing] = useState(false);
   const [height, setHeight] = useState(DEFAULT_HEIGHT);
@@ -379,8 +385,9 @@ export function CanvasAgentDock({
 
       <CanvasAgentHeader {...headerProps} collapsed={placedRight ? false : collapsed} />
 
-      {!collapsed && <CanvasDockTabs tab={tab} select={setTab} isZh={isZh} />}
-      <CanvasConversationPanel key={canvasId} canvasId={canvasId} active={tab==='conversation' && !collapsed && !hidden} isZh={isZh} />
+      {!collapsed && <CanvasDockTabs tab={tab} select={setTab} isZh={isZh} unread={notifications.count} />}
+      {tab==='conversation' && !collapsed && notifications.permission==='default' && <button type="button" onClick={()=>void notifications.enable()} className="self-end px-3 py-1 text-xs text-[#c6f24b]">{isZh?'啟用桌面通知':'Enable desktop notifications'}</button>}
+      <CanvasConversationPanel insert={shortcut?.target==='conversation'?shortcut:null} key={canvasId} canvasId={canvasId} active={tab==='conversation' && !collapsed && !hidden} isZh={isZh} />
       <div className={tab==='assistant'?'flex min-h-0 flex-1 flex-col':'hidden'}>
       {confirmClear ? (
         <CanvasAgentClearDialog
