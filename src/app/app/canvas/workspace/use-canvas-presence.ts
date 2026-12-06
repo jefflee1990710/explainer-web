@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Realtime, type TokenRequest } from "ably";
+import { createClient, type PubSubClient, type TokenRequest } from "@ably/pubsub-device";
 import { collaboratorColor, collaboratorPresenceSchema } from "./collaborator-presence";
 
 export type CanvasPeer = { id: string; userId: string; name: string; color: string; cursor: { x: number; y: number } | null };
@@ -13,7 +13,7 @@ export function useCanvasPresence(canvasId: string) {
   const publish = useRef<(cursor: CanvasPeer["cursor"]) => void>(() => {});
   useEffect(() => {
     let alive = true;
-    let realtime: Realtime | undefined;
+    let realtime: PubSubClient | undefined;
     let lastSent = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const sessionId = crypto.randomUUID();
@@ -25,7 +25,7 @@ export function useCanvasPresence(canvasId: string) {
     void (async () => {
       const initial = await token();
       if (!alive) return;
-      realtime = new Realtime({ authCallback: (_params, callback) => {
+      realtime = createClient({ authCallback: (_params, callback) => {
         void token().then((result) => callback(null, result.token), () => callback("Realtime authorization unavailable", null));
       }});
       const channel = realtime.channels.get(initial.channel);

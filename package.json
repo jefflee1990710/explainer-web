@@ -32,6 +32,8 @@
     "comfy:gpu": "tsx scripts/comfy-gpu.ts"
   },
   "dependencies": {
+    "@ably/pubsub-device": "^3.3.0",
+    "@ably/pubsub-server": "^3.3.0",
     "@ai-sdk/google": "^4.0.74",
     "@ffmpeg/ffmpeg": "^0.12.15",
     "@ffmpeg/util": "^0.12.2",
@@ -42,7 +44,6 @@
     "@radix-ui/react-separator": "^1.2.0",
     "@vercel/blob": "^2.8.0",
     "@xyflow/react": "^13.0.2",
-    "ably": "^2.30.0",
     "ai": "^7.0.105",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

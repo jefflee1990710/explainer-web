@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { Rest } from "ably";
+import { createHttpClient } from "@ably/pubsub-server";
+import { canvasChangesChannel } from "@/service/canvas/core/realtime";
 import { getAuthSession } from "@/service/auth";
 import { readOwnedCanvas } from "@/service/canvas/use-cases/graph-edit";
 
@@ -18,13 +19,14 @@ export async function POST(request: Request, context: { params: Promise<{ canvas
   const key = process.env.ABLY_API_KEY;
   const namespace = process.env.CANVAS_REALTIME_NAMESPACE;
   if (!key || !namespace) return NextResponse.json({ error: "realtime_unavailable" }, { status: 503, headers });
-  // Presence only until durable collaboration and revocation gates are enabled.
+  // Browsers can receive save notices, but only the server can publish them.
+  const changesChannel = canvasChangesChannel(namespace, canvasId);
   const channel = `${namespace}:canvas:${canvasId}:presence`;
-  const ably = new Rest(key);
+  const ably = createHttpClient(key);
   const token = await ably.auth.createTokenRequest({
     clientId: session.uid,
     ttl: 60_000,
-    capability: JSON.stringify({ [channel]: ["presence", "subscribe"] }),
+    capability: JSON.stringify({ [channel]: ["presence", "subscribe"], [changesChannel]: ["subscribe"] }),
   });
-  return NextResponse.json({ token, channel, userId: session.uid }, { headers });
+  return NextResponse.json({ token, channel, changesChannel, userId: session.uid }, { headers });
 }
