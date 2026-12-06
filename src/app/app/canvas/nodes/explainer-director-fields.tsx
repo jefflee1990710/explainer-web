@@ -3,6 +3,7 @@
 // Explainer Director parameters: character, length, ratio, art style, languages,
 // background, presenter position, and text style. The topic field sits above these.
 
+import { AspectRatioField } from '../aspect-ratio-field';
 import type { CanvasNodeData } from "@/model/canvas";
 import {
   EXPLAINER_PRESENTER_POSITIONS,
@@ -75,20 +76,7 @@ export function ExplainerDirectorFields({ data, isZh, disabled, characterOptions
           isZh={isZh}
           onChange={(durationPreset) => setParams({ durationPreset })}
         />
-        <label className={`col-span-2 ${DIALOG_LABEL}`}>
-          {isZh ? "比例" : "Ratio"}
-          <select
-            value={data.aspectRatio ?? "9:16"}
-            onChange={(e) => onUpdate({ aspectRatio: e.target.value as CanvasNodeData["aspectRatio"] })}
-            className={DIALOG_FIELD}
-          >
-            {["9:16", "16:9", "1:1"].map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="col-span-2"><AspectRatioField isZh={isZh} value={data.aspectRatio ?? '9:16'} onChange={aspectRatio=>onUpdate({aspectRatio})}/></div>
         <label className={`col-span-2 ${DIALOG_LABEL}`}>
           {isZh ? "畫面文字語言" : "On-screen text"}
           <select

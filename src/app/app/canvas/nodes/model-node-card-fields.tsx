@@ -25,6 +25,8 @@ import {
 import type { ModelNodeCardView } from "@/app/app/canvas/nodes/model-node-card-view";
 import { readConnectedPromptText } from "@/service/canvas/core/graph";
 
+import { AspectRatioSelect } from '@/presentation/components/aspect-ratio-select';
+
 const ASPECT_OPTIONS = ["16:9", "9:16", "1:1", "3:4"] as const;
 const RESOLUTION_OPTIONS = ["1k", "2k", "4k"] as const;
 
@@ -92,26 +94,11 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
           <label className="text-[10px] text-white/50">
             {isZh ? "比例" : "Ratio"}
           </label>
-          <select
-            disabled={followsFrameRatio}
-            value={followsFrameRatio ? "adaptive" : data.aspectRatio ?? "16:9"}
-            onChange={(e) =>
-              onUpdateNodeData(id, {
-                aspectRatio: e.target.value as CanvasNodeData["aspectRatio"],
-              })
-            }
-            className="nodrag disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer rounded-[8px] border border-white/10 bg-[#0b0e14] px-2 py-1 text-[11px] text-white/90 focus:border-[#c6f24b]/60 focus:outline-none"
-          >
-            {followsFrameRatio && <option value="adaptive">{isZh ? "跟隨首幀" : "Match first frame"}</option>}
-            {(seedModel || spec.provider === "google" || spec.provider === "argolink"
-              ? spec.presets
-              : ASPECT_OPTIONS
-            ).map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
-            ))}
-          </select>
+          <AspectRatioSelect label={isZh?'比例':'Ratio'} disabled={followsFrameRatio}
+            value={followsFrameRatio?'adaptive':data.aspectRatio??'16:9'}
+            display={followsFrameRatio?(isZh?'跟隨首幀':'Match first frame'):undefined}
+            options={seedModel || spec.provider==='google' || spec.provider==='argolink'?spec.presets:ASPECT_OPTIONS}
+            onChange={ratio=>onUpdateNodeData(id,{aspectRatio:ratio as CanvasNodeData['aspectRatio']})} />
         </div>
       ) : null}
 
@@ -144,12 +131,12 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
       spec.id === "scro:teleport" ||
       spec.id === "scro:swap-render" ||
       spec.id === "scro:teleport-render" ? (
-        <div className="flex flex-col gap-1">
+        <div className="col-span-full flex flex-col gap-1">
           <label className="text-[10px] text-white/50">
             {isZh ? "秒數" : "Duration"} ({durationSeconds}s)
           </label>
           <input
-            type="number"
+            type="range" aria-label={isZh?'影片秒數':'Video duration'} aria-valuetext={`${durationSeconds}s`} step={1}
             min={spec.minDurationSeconds ?? 5}
             max={spec.maxDurationSeconds ?? 15}
             value={durationSeconds}
@@ -159,8 +146,9 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
                 onUpdateNodeData(id, { durationSeconds: parsed });
               }
             }}
-            className="nodrag disabled:cursor-not-allowed disabled:opacity-50 rounded-[8px] border border-white/10 bg-[#0b0e14] px-2 py-1 text-[11px] text-white/90 focus:border-[#c6f24b]/60 focus:outline-none"
+            className="nodrag nopan w-full accent-[#c6f24b]"
           />
+          <div aria-hidden="true" className="flex justify-between text-[10px] text-white/50"><span>{spec.minDurationSeconds ?? 5}s</span><span>{spec.maxDurationSeconds ?? 15}s</span></div>
         </div>
       ) : null}
     </div>

@@ -1,4 +1,5 @@
 "use client";
+import { AspectRatioSelect } from '@/presentation/components/aspect-ratio-select';
 
 // Right panel of the timeline drawer: fields for the selected clip, layer, or audio item, or
 // the sequence's own settings and captions when nothing is selected.
@@ -200,12 +201,7 @@ export function SequenceInspector({
   const captions = seq.tracks.captions;
   return (
     <div className="grid grid-cols-2 gap-2">
-      <SelectField
-        label={t("畫面比例", "Aspect")}
-        value={seq.aspectRatio}
-        options={SEQUENCE_ASPECTS.map((v) => ({ value: v, label: v }))}
-        onChange={(aspectRatio) => onChange({ ...seq, aspectRatio })}
-      />
+      <div className="flex flex-col gap-1 text-[10px] text-white/60">{t('畫面比例','Aspect')}<AspectRatioSelect label={t('畫面比例','Aspect')} value={seq.aspectRatio} options={SEQUENCE_ASPECTS} onChange={v=>onChange({...seq,aspectRatio:v as typeof seq.aspectRatio})}/></div>
       <SelectField
         label={t("解像度", "Resolution")}
         value={seq.resolution}
