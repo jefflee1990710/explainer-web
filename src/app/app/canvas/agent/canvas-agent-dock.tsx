@@ -472,7 +472,7 @@ export function CanvasAgentDock({
             isZh={isZh}
             onRemove={onRemoveContext}
           />
-          <CanvasAgentComposer copy={copy} busy={busy} onSend={(text, imageUrls) => void send(text, imageUrls)} />
+          <CanvasAgentComposer insert={tab === 'assistant' && !collapsed && !hidden && shortcut?.target === 'assistant' ? shortcut : null} isZh={isZh} copy={copy} busy={busy} onSend={(text, imageUrls) => void send(text, imageUrls)} />
       </div>
       </div>
     </div>

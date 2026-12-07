@@ -5,6 +5,8 @@ import { CANVAS_CHAT_LIMIT, type CanvasChatMessage } from '@/model/canvas-conver
 import { listCanvasChatAction, sendCanvasChatAction } from '@/presentation/actions/canvas-conversation';
 import { CANVAS_CHAT_EVENT } from '@/service/canvas/core/realtime';
 
+import { CanvasReferenceInput } from './canvas-reference-input';
+
 export function CanvasConversationPanel({ canvasId, active, isZh, insert }: {canvasId:string; active:boolean; isZh:boolean; insert?:{reference:string;seq:number}|null}) {
   const [rows,setRows] = useState<CanvasChatMessage[]>([]);
   const [draft,setDraft] = useState('');
@@ -12,16 +14,6 @@ export function CanvasConversationPanel({ canvasId, active, isZh, insert }: {can
   const [loading,setLoading] = useState(true);
   const [older,setOlder] = useState(false);
   const [error,setError] = useState('');
-  const inserted = useRef(0);
-  const composer = useRef<HTMLTextAreaElement>(null);
-  useEffect(()=>{
-    if(!active || !insert || inserted.current===insert.seq)return;
-    inserted.current=insert.seq;
-    const next=`${draft}${draft && !/\s$/.test(draft)?' ':''}${insert.reference} `;
-    if(next.length>CANVAS_CHAT_LIMIT)setError(isZh?'草稿空間不足，無法加入節點。':'Not enough space to add the node.');
-    else setDraft(next);
-    composer.current?.focus();
-  },[active,insert,draft,isZh]);
   const list = useRef<HTMLDivElement>(null);
   const bottom = useRef(true);
   const lock = useRef(false);
@@ -65,6 +57,6 @@ export function CanvasConversationPanel({ canvasId, active, isZh, insert }: {can
       {rows.map(m=><article key={m.id} className="flex items-start gap-2 text-sm"><span className="relative grid size-7 shrink-0 place-items-center overflow-hidden rounded-full bg-white/10 text-xs">{Array.from(m.name)[0]}{m.avatarUrl && <img src={m.avatarUrl} alt="" referrerPolicy="no-referrer" className="absolute inset-0 size-full object-cover" onError={e=>{e.currentTarget.hidden=true;}}/>}</span><div className="min-w-0"><strong className="text-xs">{m.name}</strong> <time dateTime={m.createdAt} className="text-[10px] text-white/50">{new Date(m.createdAt).toLocaleString(isZh?'zh-Hant':'en')}</time><p className="whitespace-pre-wrap break-words">{m.text}</p></div></article>)}
     </div>
     {error && <p role="alert" className="px-3 text-xs text-red-300">{error}</p>}
-    <form className="flex gap-2 border-t border-white/10 p-2" onSubmit={e=>{e.preventDefault();void send();}}><textarea ref={composer} aria-label={isZh?'協作訊息':'Collaboration message'} placeholder={isZh?'傳訊息給畫布成員…':'Message canvas members…'} value={draft} maxLength={CANVAS_CHAT_LIMIT} disabled={sending} onChange={e=>setDraft(e.target.value)} className="min-w-0 flex-1 resize-none rounded-lg bg-white/5 p-2 text-sm"/><button disabled={sending||!draft.trim()} className="self-end rounded-lg bg-[#c6f24b] px-3 py-2 text-xs font-bold text-black disabled:opacity-40">{isZh?'送出':'Send'}</button></form>
+    <form className="flex gap-2 border-t border-white/10 p-2" onSubmit={e=>{e.preventDefault();void send();}}><CanvasReferenceInput insert={active ? insert : null} onOverflow={()=>setError(isZh?'草稿空間不足，無法加入節點。':'Not enough space to add the node.')} aria-label={isZh?'協作訊息':'Collaboration message'} placeholder={isZh?'傳訊息給畫布成員…':'Message canvas members…'} value={draft} maxLength={CANVAS_CHAT_LIMIT} disabled={sending} onValue={setDraft}/><button disabled={sending||!draft.trim()} className="self-end rounded-lg bg-[#c6f24b] px-3 py-2 text-xs font-bold text-black disabled:opacity-40">{isZh?'送出':'Send'}</button></form>
   </section>;
 }

@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowUp, Plus, X } from "lucide-react";
 import { uploadCanvasMediaFile } from "@/app/app/canvas/workspace/upload-canvas-media";
 import { Spinner } from "@/presentation/components/spinner";
-import { ComposedTextarea } from "@/app/app/canvas/nodes/composed-text-field";
+import { CanvasReferenceInput } from "./canvas-reference-input";
 import type { CanvasAgentCopy } from "@/app/app/canvas/agent/canvas-agent-copy";
 
 const MESSAGE_MAX = 2000;
@@ -30,7 +30,11 @@ export function CanvasAgentComposer({
   copy,
   busy,
   onSend,
+  insert,
+  isZh,
 }: {
+  insert?: { reference: string; seq: number } | null;
+  isZh: boolean;
   copy: CanvasAgentCopy;
   busy: boolean;
   onSend: (text: string, imageUrls: string[]) => void;
@@ -205,7 +209,9 @@ export function CanvasAgentComposer({
             event.target.value = "";
           }}
         />
-        <ComposedTextarea
+        <CanvasReferenceInput
+          insert={insert}
+          onOverflow={() => setLocalError(isZh ? '草稿空間不足，無法加入節點。' : 'Not enough space to add the node.')}
           rows={4}
           maxLength={MESSAGE_MAX}
           value={input}
@@ -219,7 +225,7 @@ export function CanvasAgentComposer({
               void submit();
             }
           }}
-          className="max-h-40 min-h-24 min-w-0 flex-1 resize-none overflow-y-auto rounded-[10px] border border-white/10 bg-[#0b0e14] px-3 py-2 text-[13px] leading-5 text-white placeholder:text-white/35 focus:border-[#c6f24b]/60 focus:outline-none disabled:opacity-60"
+          className="border border-white/10 bg-[#0b0e14]"
         />
         <button
           type="submit"
