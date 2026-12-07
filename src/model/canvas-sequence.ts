@@ -5,7 +5,7 @@ import { z } from "zod";
 import { SUBTITLE_LOOK_IDS } from "@/model/subtitle-look-id";
 
 export const SEQUENCE_MODEL_ID = "ffmpeg:sequence";
-export const SEQUENCE_ASPECTS = ["9:16", "16:9", "1:1", "4:5"] as const;
+export const SEQUENCE_ASPECTS = ["9:16", "16:9", "1:1", "4:5", "21:9"] as const;
 export const SEQUENCE_RESOLUTIONS = ["720p", "1080p", "4k"] as const;
 export const SEQUENCE_FPS = [24, 30, 60] as const;
 export const SEQUENCE_TRANSITIONS = ["cut", "fade", "dissolve", "wipeleft", "wiperight", "slideleft", "slideright"] as const;

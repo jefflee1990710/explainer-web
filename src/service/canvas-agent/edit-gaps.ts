@@ -80,7 +80,9 @@ export function findCanvasAgentEditIssues(g: CanvasAgentWorkingGraph): CanvasAge
       }
     }
 
-    if (modelId === "ffmpeg:frame-grab") pastEnd("ffmpegAtSec", "grabs", num(node, "ffmpegAtSec") ?? 0);
+    if (modelId === "ffmpeg:frame-grab" && node.data.toolParams?.ffmpegFramePick !== "start" && node.data.toolParams?.ffmpegFramePick !== "end") {
+      pastEnd("ffmpegAtSec", "grabs", num(node, "ffmpegAtSec") ?? 0);
+    }
     if (modelId === "ffmpeg:freeze") pastEnd("ffmpegAtSec", "freezes", num(node, "ffmpegAtSec") ?? 0);
     if (modelId === "ffmpeg:text") pastEnd("ffmpegTextStartSec", "text starts", num(node, "ffmpegTextStartSec") ?? 0);
     if (modelId === "ffmpeg:overlay") pastEnd("ffmpegOverlayStartSec", "overlay starts", num(node, "ffmpegOverlayStartSec") ?? 0);

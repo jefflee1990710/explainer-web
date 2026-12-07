@@ -31,6 +31,8 @@ export function sequenceFrameSize(seq: Pick<CanvasSequence, "aspectRatio" | "res
   switch (seq.aspectRatio) {
     case "16:9":
       return { width: even((short * 16) / 9), height: short };
+    case "21:9":
+      return { width: even((short * 21) / 9), height: short };
     case "1:1":
       return { width: short, height: short };
     case "4:5":

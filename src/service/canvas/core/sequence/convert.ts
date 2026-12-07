@@ -2,7 +2,7 @@
 // Nested concats that feed only the chain are absorbed; their clips keep their order and joins.
 
 import type { CanvasEdge, CanvasGroup, CanvasNode } from "@/model/canvas";
-import { canvasSequenceSchema, type CanvasSequence, type SequenceClip } from "@/model/canvas-sequence";
+import { canvasSequenceSchema, SEQUENCE_ASPECTS, type CanvasSequence, type SequenceClip } from "@/model/canvas-sequence";
 import { SEQUENCE_MODEL_ID } from "@/model/canvas-sequence";
 import { edgeSrc, SEQUENCE_PORTS, sequenceItemId } from "@/service/canvas/core/sequence/document";
 
@@ -62,7 +62,7 @@ export function planConcatToSequence(g: Graph, concatId: string): ConcatToSequen
     absorbedIds: absorbed,
     clips,
     downstream: g.edges.filter((e) => e.source === concatId),
-    aspectRatio: (["9:16", "16:9", "1:1", "4:5"] as const).find((a) => a === aspect) ?? "9:16",
+    aspectRatio: SEQUENCE_ASPECTS.find((a) => a === aspect) ?? "9:16",
   };
 }
 

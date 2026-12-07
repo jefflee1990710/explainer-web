@@ -49,3 +49,22 @@ it("mock generation registers two selectable images without extending video/audi
   assert.deepEqual(resynced.tracks.video, synced.tracks.video);
   assert.deepEqual(resynced.tracks.audio, synced.tracks.audio);
 });
+
+it("requests 16:9 stills for a 21:9 sequence", async () => {
+  const sequence = canvasSequenceSchema.parse({ aspectRatio: "21:9" });
+  let graph: { nodes: CanvasNode[]; edges: CanvasEdge[] } = {
+    nodes: [{ id: "seq", type: "model", position: { x: 0, y: 0 }, data: { modelId: "ffmpeg:sequence", toolParams: { sequence } } }],
+    edges: [],
+  };
+  let n = 0;
+  await generateSequenceBroll({
+    nodeId: "seq",
+    request: { prompt: "Skyline", startSec: 0, endSec: 2, aspectRatio: "21:9", paidGenerationAuthorized: true, count: 2, preserveAudio: true, preserveDuration: true },
+    models: GOOGLE_STATIC_MODELS,
+    readGraph: () => graph,
+    commit: (next) => { graph = next; },
+    newId: () => String(++n),
+    runNode: async () => {},
+  });
+  assert.deepEqual(graph.nodes.filter((node) => node.id !== "seq").map((node) => node.data.aspectRatio), ["16:9", "16:9"]);
+});

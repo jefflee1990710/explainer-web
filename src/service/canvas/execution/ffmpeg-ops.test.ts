@@ -215,6 +215,14 @@ describe("canvas edit nodes", () => {
       buildCanvasFfmpegArgs("ffmpeg:frame-grab", { toolParams: { ffmpegAtSec: 1.5 } }, local, "out.jpg").join(" "),
       /-ss 1\.500 -frames:v 1/,
     );
+    assert.match(
+      buildCanvasFfmpegArgs("ffmpeg:frame-grab", { toolParams: { ffmpegFramePick: "start", ffmpegAtSec: 4 } }, local, "out.jpg").join(" "),
+      /-ss 0\.000 -frames:v 1/,
+    );
+    assert.match(
+      buildCanvasFfmpegArgs("ffmpeg:frame-grab", { toolParams: { ffmpegFramePick: "end", ffmpegAtSec: 1 } }, local, "out.jpg").join(" "),
+      /-ss 5\.950 -frames:v 1/,
+    );
     const burned = buildCanvasFfmpegArgs(
       "ffmpeg:burn-subtitles",
       { prompt: "你好" },

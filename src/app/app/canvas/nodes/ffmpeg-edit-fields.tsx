@@ -239,17 +239,32 @@ export function FfmpegEditFields({
   }
 
   if (modelId === "ffmpeg:frame-grab") {
+    const pick = String(toolParams.ffmpegFramePick ?? "time");
     return (
       <div className="flex flex-col gap-1">
-        <Label>{isZh ? "時間點（秒）" : "Time (seconds)"}</Label>
-        <input
-          type="number"
-          min={0}
-          step={0.1}
-          value={Number(toolParams.ffmpegAtSec ?? 0)}
-          onChange={(e) => onToolParam("ffmpegAtSec", Number(e.target.value))}
-          className={fieldClass}
-        />
+        <Label>{isZh ? "取哪一幀" : "Frame"}</Label>
+        <select
+          value={pick}
+          onChange={(e) => onToolParam("ffmpegFramePick", e.target.value)}
+          className={`${fieldClass} cursor-pointer`}
+        >
+          <option value="time">{isZh ? "指定秒數" : "Time"}</option>
+          <option value="start">{isZh ? "輸入片段開頭" : "Input clip start frame"}</option>
+          <option value="end">{isZh ? "輸入片段結尾" : "Input clip last frame"}</option>
+        </select>
+        {pick === "time" ? (
+          <>
+            <Label>{isZh ? "時間點（秒）" : "Time (seconds)"}</Label>
+            <input
+              type="number"
+              min={0}
+              step={0.1}
+              value={Number(toolParams.ffmpegAtSec ?? 0)}
+              onChange={(e) => onToolParam("ffmpegAtSec", Number(e.target.value))}
+              className={fieldClass}
+            />
+          </>
+        ) : null}
       </div>
     );
   }

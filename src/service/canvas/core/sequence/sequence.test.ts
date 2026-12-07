@@ -55,6 +55,9 @@ describe("sequence timeline", () => {
     assert.deepEqual(sequenceFrameSize({ aspectRatio: "9:16", resolution: "1080p" }), { width: 1080, height: 1920 });
     assert.deepEqual(sequenceFrameSize({ aspectRatio: "16:9", resolution: "720p" }), { width: 1280, height: 720 });
     assert.deepEqual(sequenceFrameSize({ aspectRatio: "4:5", resolution: "1080p" }), { width: 1080, height: 1350 });
+    assert.deepEqual(sequenceFrameSize({ aspectRatio: "21:9", resolution: "1080p" }), { width: 2520, height: 1080 });
+    assert.deepEqual(sequenceFrameSize({ aspectRatio: "21:9", resolution: "720p" }), { width: 1680, height: 720 });
+    assert.equal(canvasSequenceSchema.parse({ aspectRatio: "21:9" }).aspectRatio, "21:9");
   });
 
   it("caps audio items at the timeline end and loops to fill", () => {

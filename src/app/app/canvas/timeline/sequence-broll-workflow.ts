@@ -34,7 +34,8 @@ export async function generateSequenceBroll(input: {
       modelId: model.id,
       presetId: model.defaultPresetId,
       resolution: "1k",
-      aspectRatio: request.aspectRatio === "4:5" ? "3:4" : request.aspectRatio,
+      // Google stills have no 4:5 or 21:9. The overlay crop covers the sequence frame.
+      aspectRatio: request.aspectRatio === "4:5" ? "3:4" : request.aspectRatio === "21:9" ? "16:9" : request.aspectRatio,
       label: `B-roll ${index + 1}`,
       status: "idle",
       prompt: `${request.prompt.trim()}\nCreate a full-frame B-roll still image. Variation ${index + 1} of 2. ${index === 0 ? "Use a wide establishing composition." : "Use a distinct close-up detail composition."} No text or captions.`,

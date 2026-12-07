@@ -250,7 +250,10 @@ export function buildEditFfmpegArgs(
 
   if (modelId === "ffmpeg:frame-grab") {
     if (!video) throw new Error("截圖需要輸入影片");
-    const at = Math.min(Math.max(0, duration - 0.05), Math.max(0, numParam(snapshot, "ffmpegAtSec", 0)));
+    const pick = strParam(snapshot, "ffmpegFramePick", "time");
+    // Stay just inside the file so the last frame still decodes.
+    const latest = Math.max(0, duration - 0.05);
+    const at = pick === "start" ? 0 : pick === "end" ? latest : Math.min(latest, Math.max(0, numParam(snapshot, "ffmpegAtSec", 0)));
     return ["-y", "-i", video, "-ss", at.toFixed(3), "-frames:v", "1", "-q:v", "3", outputFile];
   }
 

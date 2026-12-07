@@ -319,8 +319,8 @@ export const FFMPEG_STATIC_MODELS: CanvasModelSpec[] = [
     basePriceUsd: 0,
     supportsAspectRatio: false,
     available: true,
-    agentHint: "Outputs one frame as an image.",
-    toolParams: [num("ffmpegAtSec", 0, 36_000)],
+    agentHint: "Outputs one frame as an image. ffmpegFramePick start or end takes the input clip's first or last frame and ignores ffmpegAtSec.",
+    toolParams: [oneOf("ffmpegFramePick", ["time", "start", "end"], "time = ffmpegAtSec; start or end needs no seconds"), num("ffmpegAtSec", 0, 36_000)],
   },
   {
     id: "ffmpeg:burn-subtitles",
