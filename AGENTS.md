@@ -20,10 +20,14 @@ mediabunny (browser media decode) · Vercel AI SDK
 
 **Seed model routing:** Seedream images and Seedance videos prefer ArgoLink (`ARGOLINK_API_KEY`), including saved OpenRouter canvas model IDs. Same-model OpenRouter fallback requires `OPENROUTER_API_KEY` and the exact catalog intersection: Seedream 5.0 Pro / 5.0 Flash / 5.5 and Seedance 2.0 / Fast / Mini / 2.5 / 2.5 Flash. Only pre-accept HTTP 429 or explicit service-unavailable 502/503/504 can fall back once; never validation/moderation/auth/billing failures, ambiguous timeouts/network failures, responses with acceptance evidence, or polls. Fallback rebuilds the original input against OpenRouter's original catalog (not ArgoLink adaptive-frame transforms); actual provider status URLs remain authoritative. MAGI-2 and other single-provider models never fall back; no non-Seed dual-listed media route was found. User pricing is unchanged; fallback supplier cost follows the matching OpenRouter catalog. Verified 2026-12-02 model pages list Seedream 5.0 Pro / 5.0 Flash / 5.5 with 1K/2K, 11 ratios, up to 8 references, and one output per app request. Old Lite / 4.5 IDs remain readable but unavailable. Saved Seedream 4K requests fall back to 2K. Seedance 2.0 / Fast / Mini accept 4–15s and 9 image / 3 video / 3 audio references (15 total); 2.5 accepts 4–30s and 30/10/10 (50 total); 2.5 Flash accepts 4–30s and 10/5/5 (20 total). Base 2.0 and 2.5 support 480p/720p/1080p/4K, Fast/Mini/2.5 Flash support 480p/720p. Frame mode excludes all reference assets, requires a first frame for an end frame, and forces adaptive aspect ratio on 2.5 / 2.5 Flash. Audio-only references require 2.5. Canvas currently exposes one video and one audio reference. Provider edit/extend modes are not exposed. Seedance uses ArgoLink polling; saved OpenRouter jobs retain their original polling URLs. See `pipeline-models.md` for verified sources, prices and media limitations.
 
+**Canvas assistant:** The canvas chat assistant uses ArgoLink chat completions
+with `gpt-6.1-sol` (GPT-6.1 Sol). Storyboard and other director chats stay on
+Gemini `gemini-3.8-flash` (`DIRECTOR_MODEL`).
+
 **AI providers:** Google Gemini (storyboard director) · OpenRouter (image + clip
-video) · MiniMax H3 (talking-head) · fal.ai (Scro Swap) · ArgoLink / Sand AI
-MAGI-2 (canvas) · Higgsfield (video gen) · AliCloud DashScope · ElevenLabs
-(voice cloning) · OpenAI (auxiliary)
+video) · MiniMax H3 (talking-head) · fal.ai (Scro Swap) · ArgoLink (canvas
+assistant GPT-6.1 Sol, Sand AI MAGI-2, canvas text) · Higgsfield (video gen) ·
+AliCloud DashScope · ElevenLabs (voice cloning) · OpenAI (auxiliary)
 
 ## Repository layout
 

@@ -5,7 +5,7 @@
 
 import { generateText, hasToolCall, stepCountIs, type ModelMessage, type ToolSet } from "ai";
 import type { CanvasEdge, CanvasGroup, CanvasNode } from "@/model/canvas";
-import { directorModel, storyboardProviderOptions } from "@/service/director/model";
+import { canvasAgentModel } from "@/service/canvas-agent/model";
 import { normalizeCanvasGroups } from "@/service/canvas/core/groups";
 import type { CanvasModelSpec } from "@/service/canvas/catalog/model-catalog";
 import type {
@@ -54,11 +54,9 @@ export type CanvasAgentGenerate = (input: {
 
 const defaultGenerate: CanvasAgentGenerate = async ({ system, messages, tools, maxSteps }) => {
   const result = await generateText({
-    model: directorModel(),
+    model: canvasAgentModel(),
     system,
     messages: messages as ModelMessage[],
-    // Same low-thinking setting as storyboard planning, so each tool step stays fast.
-    providerOptions: storyboardProviderOptions(),
     // ask_user hands the turn back to the user, so the loop stops right after it.
     ...(tools ? { tools, stopWhen: [stepCountIs(maxSteps), hasToolCall("ask_user"), hasToolCall("request_execution")] } : {}),
   });
