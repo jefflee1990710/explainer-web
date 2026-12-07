@@ -379,6 +379,7 @@ function CanvasWorkspaceInner({
     getBeforeGraph: () => runBeforeGraphRef.current(),
     initialFlowRun: initialProject.activeFlowRun,
     nodes,
+    edges,
     models,
     locale,
     isZh,

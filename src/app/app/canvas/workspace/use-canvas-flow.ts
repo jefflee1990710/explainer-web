@@ -29,6 +29,7 @@ export type CanvasFlowHookDeps = {
   getBeforeGraph: () => import("@/model/canvas-agent").CanvasAgentGraph;
   initialFlowRun: CanvasProjectDto["activeFlowRun"];
   nodes: FlowNode[];
+  edges: Edge[];
   models: readonly CanvasModelSpec[];
   locale: string;
   isZh: boolean;
@@ -50,6 +51,7 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
   const {
     initialFlowRun,
     nodes,
+    edges,
     models,
     locale,
     isZh,
@@ -100,6 +102,7 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
     () =>
       deriveCanvasFlowHeaderStatus({
         nodes,
+        edges,
         models,
         locale,
         isFlowRunning,
@@ -107,7 +110,7 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
         settled: flowSettled,
         runFailureIds,
       }),
-    [nodes, models, locale, isFlowRunning, flowWaveProgress, flowSettled, runFailureIds],
+    [nodes, edges, models, locale, isFlowRunning, flowWaveProgress, flowSettled, runFailureIds],
   );
 
   const flowStartingRef = useRef(false);

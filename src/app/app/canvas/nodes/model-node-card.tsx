@@ -14,6 +14,8 @@ import { isExplainerPlannerNode } from "@/service/canvas/directors/explainer-pla
 import { SETTINGS_HANDLE } from "@/service/canvas/core/settings/types";
 import { modelPromptVars, readConnectedPromptText } from "@/service/canvas/core/graph";
 import { CharacterBlueprintNodeCard } from "@/app/app/canvas/nodes/character-blueprint-node-card";
+import { recoveringDependencyIds } from "@/service/canvas/core/upstream-recovery";
+import { UPSTREAM_FAILED_ERROR } from "@/service/canvas/core/orphan-busy";
 import { pendingCharacterOutfitSources } from "@/service/canvas/core/character-wardrobe";
 import { ExplainerPlanningCard } from "@/app/app/canvas/nodes/explainer-planning-card";
 import { ExplainerDirectorCard } from "@/app/app/canvas/nodes/explainer-director-card";
@@ -71,6 +73,9 @@ export function ModelNodeCard({
   const [swapOpen, setSwapOpen] = useState(false);
   const [promptEditorOpen, setPromptEditorOpen] = useState(false);
 
+  const recovering = data.status === "failed" && data.lastError === UPSTREAM_FAILED_ERROR && recoveringDependencyIds(nodes, edges).has(id);
+  // This is display-only: an old skipped node has not itself queued a new job.
+  if (recovering) data = { ...data, status: "idle", lastError: undefined };
   const isZh = locale === "zh-Hant" || locale === "zh-Hans";
   const withTextSettings = (child: ReactNode) => (
     <CanvasTextSettings nodeId={id} nodes={nodes} edges={edges} isZh={isZh}>
@@ -315,7 +320,9 @@ export function ModelNodeCard({
   // Finished and current: running again is optional, so the button reads Re-run.
   const isRerun = status === "completed" && Boolean(data.outputUrl?.trim()) && !outdated;
 
-  const statusBadge = outdated
+  const statusBadge = recovering
+    ? { text: isZh ? "等待上游" : "Waiting for upstream", cls: "border-sky-500/40 text-sky-300" }
+    : outdated
     ? { text: outdatedBadgeText(isZh), cls: OUTDATED_BADGE_CLASS }
     : status === "running" || status === "queued"
       ? {

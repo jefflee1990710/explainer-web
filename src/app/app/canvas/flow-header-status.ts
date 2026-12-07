@@ -4,6 +4,9 @@
 import { findCanvasModel, type CanvasModelSpec } from "@/service/canvas/catalog/model-catalog";
 import { canvasModelDisplayName } from "@/service/canvas/catalog/model-names";
 
+import { recoveringDependencyIds } from "@/service/canvas/core/upstream-recovery";
+import { formatCanvasJobError } from "./format-canvas-job-error";
+
 export type CanvasFlowFailure = {
   name: string;
   error?: string;
@@ -62,7 +65,7 @@ export function describeFlowFailures(
       ? canvasModelDisplayName(spec, locale)
       : node?.data.label?.trim() || node?.data.fileName?.trim() || role?.name || id;
     const name = role && !base.endsWith(` ${role.index}`) ? `${base} ${role.index}` : base;
-    const error = node?.data.lastError?.trim();
+    const error = formatCanvasJobError(node?.data.modelId, node?.data.lastError?.trim(), zh);
     if (error) return { name, error };
     if (!node) {
       return {
@@ -85,6 +88,7 @@ function isBusyStatus(status: string | undefined): boolean {
 // After it settles, a card that is retried or fails on its own updates the count.
 export function deriveCanvasFlowHeaderStatus(input: {
   nodes: readonly FlowHeaderNode[];
+  edges?: readonly { source: string; target: string }[];
   models: readonly CanvasModelSpec[];
   locale: string;
   isFlowRunning: boolean;
@@ -98,7 +102,8 @@ export function deriveCanvasFlowHeaderStatus(input: {
     .filter((node) => node.data.status === "failed")
     .map((node) => node.id);
   const failedIds = input.isFlowRunning ? [...(input.runFailureIds ?? [])] : liveFailedIds;
-  const failures = describeFlowFailures(input.nodes, failedIds, input.models, input.locale);
+  const recovering = recoveringDependencyIds(input.nodes, input.edges ?? []);
+  const failures = describeFlowFailures(input.nodes, failedIds.filter(id => !recovering.has(id)), input.models, input.locale);
   const current = input.wave?.current ?? 0;
   const total = input.wave?.total ?? 0;
 

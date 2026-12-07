@@ -32,7 +32,7 @@ explainer-web/
 ├── src/
 │   ├── app/           # Next.js App Router pages and API routes
 │   ├── dao/           # MongoDB data-access layer (one file per collection)
-│   ├── model/         # Plain types and Zod schemas — no imports from other layers
+│   ├── model/         # Plain types and Zod schemas
 │   ├── service/       # Business logic grouped by domain (canvas, ffmpeg, worker, …)
 │   │   └── mcp/       # MCP server: brief, reel-edit, wardrobe, character, generation, life tools
 │   ├── presentation/  # Server Actions, shared components, and serializers
@@ -86,8 +86,8 @@ npx tsx --test src/util/app-url.test.ts
 # Worker tests
 npm --prefix worker test
 
-# Start background worker locally
-npm run worker:start
+# Start the local worker and claim queued tasks
+WORKER_QUEUE_ENABLED=1 npm run worker:start
 
 # Deploy worker to Vast.ai
 npm run worker:deploy
@@ -113,9 +113,10 @@ co-located with source across `src/` as `*.test.ts` and `*.test.tsx`.
 
 ## Architecture notes
 
-**Layered imports** (allowed direction: `app → presentation → service → dao → model`):
+**Layered imports:** Prefer `app → presentation → service → dao → model`.
+The canvas server page calls service use cases directly; see the scoped ESLint rules below.
 
-- `src/model/` — pure data shapes; must not import from service, dao, or presentation
+- `src/model/` — keep data shapes independent of service, dao, and presentation
 - `src/dao/` — MongoDB reads/writes; server-only
 - `src/service/` — domain logic; AI provider calls originate here
 - `src/presentation/` — Server Actions for App Router pages, shared components, and serializers
@@ -133,7 +134,10 @@ the web app via `WorkerApiClient` or directly via MongoDB.
 Client initialises Firebase Auth with `NEXT_PUBLIC_FIREBASE_*` vars; server uses
 `FIREBASE_PROJECT_ID` / `FIREBASE_ADMIN_CLIENT_EMAIL` / `FIREBASE_ADMIN_PRIVATE_KEY`.
 
-**Database:** MongoDB via native driver. All collections accessed through `src/dao/`.
+**Database:** `src/dao/mongo.ts` manages the native MongoDB client connection.
+Collection operations usually live in `src/dao/`. One exception is
+`src/service/canvas/collaboration/text-store.ts`, which updates `canvas_projects`
+and `canvas_collaborative_text` in one transaction.
 The worker task queue uses the `workerTasks` MongoDB collection. The worker
 ensures its indexes at startup when the queue is enabled.
 
@@ -165,14 +169,14 @@ and passes language / referral cookies.
 - Import alias: `@/` → `src/`
 - ESLint: `eslint-config-next` core-web-vitals + TypeScript rules (`eslint.config.mjs`)
 - **Layer boundary rules** enforced via `@typescript-eslint/no-restricted-imports`:
-  - Canvas UI (`src/app/app/canvas/**/*.{ts,tsx}`, excluding `page.tsx` and
+  - Canvas UI (`src/app/app/canvas/**/*.{ts,tsx}`, excluding the server entry `src/app/app/canvas/page.tsx` and
     `*.test.ts`) blocks value imports from `@/dao` and its modules, `mongodb`,
     `node:*`, and `@/service/canvas/{execution,use-cases,legacy}/*`. Type-only
     imports are allowed.
   - TypeScript files in `src/service/canvas/core/` and `catalog/` follow the same
     restriction and allow type-only imports. `*.test.ts` files are excluded.
-  - The model import rule applies to `src/model/canvas*.ts` (excluding `*.test.ts`)
-    and blocks imports from `@/service/*`, `@/dao`, `@/dao/*`, and `@/presentation/*`.
+  - The model rule applies only to `src/model/canvas*.ts` (excluding `*.test.ts`)
+    and blocks both value and type imports from `@/service/*`, `@/dao`, `@/dao/*`, and `@/presentation/*`.
 - Seed and migration scripts use `tsx` with no compile step
 - Server-only modules: anything that reaches MongoDB, Node APIs, or paid providers
 

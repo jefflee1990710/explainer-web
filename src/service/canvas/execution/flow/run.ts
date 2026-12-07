@@ -295,7 +295,9 @@ async function activeNodeJobIds(
   const jobs = await deps.findCanvasJobsByIds(canvasId, clerkUserId, [...byJobId.keys()].map((id) => new ObjectId(id)));
   for (const job of jobs) {
     const nodeId = byJobId.get(job._id.toHexString());
-    if (nodeId && isBusyStatus(job.status)) out.set(nodeId, job._id.toHexString());
+    // The job may settle between the graph read and this lookup. Adopt that exact job
+    // anyway: the normal wave poll handles success/failure without submitting it twice.
+    if (nodeId === job.nodeId) out.set(job.nodeId, job._id.toHexString());
   }
   return out;
 }
@@ -441,9 +443,18 @@ export async function startCanvasFlowRun(
   }
 
   let waves: string[][];
+  const waitFor = new Set(params.waitForNodeIds ?? []);
   try {
     waves = computeExecutionWaves(project.nodes, project.edges);
-    if (params.nodeIds) waves = filterFlowWaves(waves, params.nodeIds);
+    if (params.nodeIds) {
+      // A group boundary does not make an in-flight input safe to reuse.
+      const scope = new Set(params.nodeIds);
+      const busy = new Set(project.nodes.filter(n => n.type === "model" && isBusyStatus(n.data.status)).map(n => n.id));
+      for (const edge of project.edges) {
+        if (scope.has(edge.target) && !scope.has(edge.source) && busy.has(edge.source)) waitFor.add(edge.source);
+      }
+      waves = filterFlowWaves(waves, [...scope, ...waitFor]);
+    }
   } catch (error) {
     return {
       ok: false,
@@ -470,7 +481,7 @@ export async function startCanvasFlowRun(
     failedNodeIds: [],
     ...(rerunNodeIds.length > 0 ? { rerunNodeIds } : {}),
     ...(params.rerunAll ? { rerunAll: true } : {}),
-    ...(params.waitForNodeIds ? { waitForNodeIds: params.waitForNodeIds } : {}),
+    ...(waitFor.size ? { waitForNodeIds: [...waitFor] } : {}),
     aborted: false,
     startedAt: now,
     updatedAt: now,
@@ -633,7 +644,7 @@ export async function executeCanvasFlowTask(
       const mustRerun =
         ownedRun.rerunAll || ownedRun.rerunNodeIds?.includes(nodeId) || isOutputStale(node?.data ?? {});
       // Completed nodes are reused unless this run regenerates every node, or that old preview.
-      if (node?.data.status === "completed" && node.data.outputUrl?.trim() && !mustRerun) {
+      if (node?.data.status === "completed" && (ownedRun.waitForNodeIds?.includes(nodeId) || (node.data.outputUrl?.trim() && !mustRerun))) {
         continue;
       }
       runnableIds.push(nodeId);

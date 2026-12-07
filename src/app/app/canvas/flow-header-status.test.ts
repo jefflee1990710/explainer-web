@@ -17,6 +17,24 @@ const base = {
   runFailureIds: [] as string[],
 };
 
+test("a parent retry supersedes inherited failures but not independent failures", () => {
+  const blocked = "上游節點失敗，這個節點沒有執行";
+  const nodes = [node("parent", "running"), node("child", "failed", blocked), node("leaf", "failed", blocked), node("other", "failed", "decoder failed")];
+  const edges = [{ source: "parent", target: "child" }, { source: "child", target: "leaf" }];
+  const status = deriveCanvasFlowHeaderStatus({ ...base, nodes, edges, isFlowRunning: false, settled: null });
+  assert.deepEqual(status?.failures.map(f => f.name), ["other"]);
+});
+
+test("frame grab explains missing output without exposing temporary paths", () => {
+  const frame = node("frame", "failed", "ENOENT: no such file or directory, open '/tmp/canvas-ffmpeg-example/output.jpg'");
+  frame.data.modelId = "ffmpeg:frame-grab";
+  for (const [locale, hint] of [["en", /earlier time/], ["zh-TW", /較早的時間點/]] as const) {
+    const result = deriveCanvasFlowHeaderStatus({ ...base, locale, nodes: [frame], isFlowRunning: false, settled: null });
+    assert.match(result!.failures[0]!.error!, hint);
+    assert.doesNotMatch(result!.failures[0]!.error!, /ENOENT|\/tmp/);
+  }
+});
+
 test("finished flow pill follows cards that are still failed", () => {
   const status = deriveCanvasFlowHeaderStatus({
     ...base,

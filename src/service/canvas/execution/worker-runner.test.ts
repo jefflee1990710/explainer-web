@@ -753,8 +753,11 @@ describe("waiting for a running upstream node", () => {
       createdAt: new Date(),
       updatedAt: new Date(),
     };
-    await executeCanvasFlowTask(task, deps);
+    // The job can finish after the graph read but before the scheduler adopts it.
+    jobs.get(upstreamJobId.toHexString())!.status = "completed";
+    await executeCanvasFlowTask(task, { ...deps, markNodeFailed: async () => { assert.fail("a completed upstream is not a failure"); } });
     assert.deepEqual(submitted, []);
+    assert.equal(project.activeFlowRun?.status, "running");
     assert.deepEqual(project.activeFlowRun?.activeWaveJobIds, [upstreamJobId.toHexString()]);
 
     jobs.get(upstreamJobId.toHexString())!.status = "completed";
@@ -852,6 +855,16 @@ describe("waiting for a running upstream node", () => {
     assert.equal(result?.ok, false);
     if (result && !result.ok) assert.match(result.error, /prompt/);
     assert.equal(appended, false);
+  });
+
+  it("includes busy external parents as wait-only waves in a scoped run", async () => {
+    const project = makeProject(nodes, edges);
+    const res = await startCanvasFlowRun({ clerkUserId: "user-1", canvasId: project._id.toHexString(), nodeIds: ["vid"] }, {
+      findCanvasProject: async () => project, setActiveFlowRun: async () => true, scheduleFlowTask: () => {},
+    });
+    assert.ok(res.ok);
+    assert.deepEqual(res.activeFlowRun.waves, [["img"], ["vid"]]);
+    assert.deepEqual(res.activeFlowRun.waitForNodeIds, ["img"]);
   });
 
   it("returns null when nothing upstream is running", async () => {
