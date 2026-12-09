@@ -26,6 +26,7 @@ import {
   parseCanvasAgentImageUrls,
 } from "./chat-images";
 import { CANVAS_AGENT_HISTORY_LIMIT, runCanvasAgentTurn } from "./loop";
+import { parseCanvasAgentDocuments } from "./chat-documents";
 
 // Consume the receipt and mark its history entry in the same transaction.
 export async function undoCanvasAgentTurn(
@@ -72,6 +73,7 @@ export type SendCanvasAgentMessageInput = {
   text: string;
   language: CanvasAgentLanguage;
   imageUrls?: string[];
+  documents?: { url: string; name: string }[];
 };
 export async function sendCanvasAgentMessage(
   userId: string,
@@ -80,8 +82,10 @@ export async function sendCanvasAgentMessage(
   const text = input.text.trim();
   const images = parseCanvasAgentImageUrls(input.imageUrls, userId);
   if (!images.ok) return images;
+  const documents = parseCanvasAgentDocuments(input.documents, userId, images.urls.length);
+  if (!documents.ok) return documents;
   if (
-    (!text && !images.urls.length) ||
+    (!text && !images.urls.length && !documents.documents.length) ||
     text.length > 2000 ||
     !isCanvasAgentLanguage(input.language)
   )
@@ -104,6 +108,8 @@ export async function sendCanvasAgentMessage(
     language: input.language,
     message: text,
     imageUrls: images.urls,
+    documents: documents.documents,
+    documentUserId: userId,
     catalog,
     history: history.map((m) => ({
       role: m.role,
@@ -111,6 +117,10 @@ export async function sendCanvasAgentMessage(
         ? `${m.text}\n[Asked the user: ${m.question.question} Options: ${m.question.options.map((o) => o.label).join(" / ")}]`
         : m.text,
       imageUrls: filterCanvasAgentImageUrls(m.imageUrls, userId),
+      documents: (() => {
+        const parsed = parseCanvasAgentDocuments(m.documents, userId);
+        return parsed.ok ? parsed.documents : [];
+      })(),
     })),
     assets: [
       ...library.characters,
@@ -133,6 +143,7 @@ export async function sendCanvasAgentMessage(
     createdAt: new Date(now),
     text,
     ...(images.urls.length ? { imageUrls: images.urls } : {}),
+    ...(documents.documents.length ? { documents: documents.documents } : {}),
   };
   const reply: CanvasAgentMessage = {
     ...common,

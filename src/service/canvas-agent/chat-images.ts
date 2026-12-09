@@ -10,7 +10,8 @@ const EMPTY_IMAGE_TEXT =
 
 export type CanvasAgentModelContent =
   | string
-  | Array<{ type: "text"; text: string } | { type: "image"; image: URL }>;
+  | Array<{ type: "text"; text: string } | { type: "image"; image: URL } |
+    { type: "file"; data: Uint8Array; mediaType: "application/pdf"; filename: string }>;
 
 export type CanvasAgentModelMessage = {
   role: "user" | "assistant";

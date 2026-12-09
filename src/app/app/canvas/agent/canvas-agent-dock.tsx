@@ -129,8 +129,8 @@ export function CanvasAgentDock({
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [clearError, setClearError] = useState("");
-  const [pending, setPending] = useState<{ text: string; imageUrls: string[] } | null>(null);
-  const [failed, setFailed] = useState<{ text: string; imageUrls: string[] } | null>(null);
+  const [pending, setPending] = useState<{ text: string; imageUrls: string[]; documents: { url: string; name: string }[] } | null>(null);
+  const [failed, setFailed] = useState<{ text: string; imageUrls: string[]; documents: { url: string; name: string }[] } | null>(null);
   const [undoableId, setUndoableId] = useState<string | null>(initialUndoId??null);
   const turnLock=useRef(false);
   const [undoneIds, setUndoneIds] = useState<ReadonlySet<string>>(new Set());
@@ -222,16 +222,16 @@ export function CanvasAgentDock({
   );
 
   const send = useCallback(
-    async (text: string, imageUrls: string[] = []) => {
+    async (text: string, imageUrls: string[] = [], documents: { url: string; name: string }[] = []) => {
       if (busy || turnLock.current) return;
       const message = composeCanvasAgentMessage(
         text,
         formatCanvasAgentContext(contextRefs, contextNodes, contextGroups),
       );
-      if (!message.trim() && imageUrls.length === 0) return;
+      if (!message.trim() && imageUrls.length === 0 && documents.length === 0) return;
       turnLock.current = true;
       onContextConsumed();
-      const draft = { text: message, imageUrls };
+      const draft = { text: message, imageUrls, documents };
       setFailed(null);
       setPending(draft);
       setPhase("thinking");
@@ -241,6 +241,7 @@ export function CanvasAgentDock({
           text: message,
           language,
           ...(imageUrls.length > 0 ? { imageUrls } : {}),
+          ...(documents.length > 0 ? { documents } : {}),
         });
         if (!res.ok) {
           setFailed(draft);
@@ -418,6 +419,7 @@ export function CanvasAgentDock({
                 role={message.role}
                 text={message.text}
                 imageUrls={message.imageUrls}
+                documents={message.documents}
                 ops={message.ops}
                 question={message.question}
                 questionAnswered={index < messages.length - 1 || pending !== null}
@@ -440,6 +442,7 @@ export function CanvasAgentDock({
                   role="user"
                   text={pending.text}
                   imageUrls={pending.imageUrls}
+                  documents={pending.documents}
                 />
                 {failed ? (
                   <CanvasAgentMessage
@@ -448,7 +451,7 @@ export function CanvasAgentDock({
                     role="assistant"
                     variant="error"
                     text={copy.error}
-                    onRetry={() => void send(failed.text, failed.imageUrls)}
+                    onRetry={() => void send(failed.text, failed.imageUrls, failed.documents)}
                   />
                 ) : null}
               </>
@@ -472,7 +475,7 @@ export function CanvasAgentDock({
             isZh={isZh}
             onRemove={onRemoveContext}
           />
-          <CanvasAgentComposer insert={tab === 'assistant' && !collapsed && !hidden && shortcut?.target === 'assistant' ? shortcut : null} isZh={isZh} copy={copy} busy={busy} onSend={(text, imageUrls) => void send(text, imageUrls)} />
+          <CanvasAgentComposer insert={tab === 'assistant' && !collapsed && !hidden && shortcut?.target === 'assistant' ? shortcut : null} isZh={isZh} copy={copy} busy={busy} onSend={(text, imageUrls, documents) => void send(text, imageUrls, documents)} />
       </div>
       </div>
     </div>

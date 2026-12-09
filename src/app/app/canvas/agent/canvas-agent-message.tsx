@@ -12,6 +12,7 @@ import {
 } from "@/app/app/canvas/agent/canvas-agent-copy";
 import { CanvasAgentQuestion } from "@/app/app/canvas/agent/canvas-agent-question";
 import { CanvasAgentReadme } from "@/app/app/canvas/agent/canvas-agent-readme";
+import { CanvasAgentDocuments } from "./canvas-agent-documents";
 
 export function CanvasAgentMessage({
   copy,
@@ -19,6 +20,7 @@ export function CanvasAgentMessage({
   role,
   text,
   imageUrls,
+  documents,
   ops,
   variant = "normal",
   note,
@@ -36,6 +38,7 @@ export function CanvasAgentMessage({
   role: "user" | "assistant";
   text?: string;
   imageUrls?: readonly string[];
+  documents?: readonly { url: string; name: string }[];
   ops?: CanvasAgentOp[];
   question?: CanvasAgentQuestionData;
   questionAnswered?: boolean;
@@ -50,7 +53,7 @@ export function CanvasAgentMessage({
 }) {
   if (role === "user") {
     const photos = imageUrls ?? [];
-    if (!text?.trim() && photos.length === 0) return null;
+    if (!text?.trim() && photos.length === 0 && !documents?.length) return null;
     return (
       <div className="flex justify-end">
         <div className="flex max-w-[80%] flex-col gap-1.5 rounded-2xl rounded-br-md bg-[#c6f24b] px-3 py-2">
@@ -67,6 +70,7 @@ export function CanvasAgentMessage({
               ))}
             </div>
           ) : null}
+          {documents?.length ? <CanvasAgentDocuments documents={documents} /> : null}
           {text?.trim() ? (
             <p className="whitespace-pre-wrap text-[13px] leading-5 text-[#11141b]">{text}</p>
           ) : null}

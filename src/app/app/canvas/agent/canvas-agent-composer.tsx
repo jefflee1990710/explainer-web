@@ -1,29 +1,31 @@
 "use client";
 
 // Text box + send button for the canvas agent. Enter sends, Shift+Enter adds a line.
-// A photo can be picked with the add button or dropped onto the box.
+// Images and PDFs can be picked with the add button or dropped onto the box.
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, Plus, X } from "lucide-react";
+import { put } from "@vercel/blob/client";
+import { prepareCanvasAgentDocumentUploadAction } from "@/presentation/actions/canvas-agent";
+import { checkAgentAttachment, MAX_AGENT_ATTACHMENTS } from "./canvas-agent-attachment-rules";
+import { CanvasAgentDocumentAttachment } from "./canvas-agent-document-attachment";
 import { uploadCanvasMediaFile } from "@/app/app/canvas/workspace/upload-canvas-media";
 import { Spinner } from "@/presentation/components/spinner";
 import { CanvasReferenceInput } from "./canvas-reference-input";
 import type { CanvasAgentCopy } from "@/app/app/canvas/agent/canvas-agent-copy";
 
 const MESSAGE_MAX = 2000;
-const MAX_IMAGES = 4;
-const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+type Attachment = {
+  id: string;
+  file: File;
+  kind: "image" | "document";
+  previewUrl?: string;
+};
 
-type Attachment = { id: string; file: File; previewUrl: string };
-
-function asImageFile(file: File): File | null {
-  if (IMAGE_TYPES.has(file.type)) return file;
-  const match = /\.(png|jpe?g|webp)$/i.exec(file.name);
-  if (!match) return null;
-  if (file.type && file.type !== "application/octet-stream") return null;
-  const ext = match[1]?.toLowerCase() ?? "";
-  const type = ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
-  return new File([file], file.name, { type });
+function releasePreviews(items: readonly Attachment[]) {
+  for (const item of items) {
+    if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+  }
 }
 
 export function CanvasAgentComposer({
@@ -37,13 +39,14 @@ export function CanvasAgentComposer({
   isZh: boolean;
   copy: CanvasAgentCopy;
   busy: boolean;
-  onSend: (text: string, imageUrls: string[]) => void;
+  onSend: (text: string, imageUrls: string[], documents: { url: string; name: string }[]) => void | Promise<void>;
 }) {
   const textRef = useRef("");
   const fileRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
   const sendingRef = useRef(false);
   const attachmentsRef = useRef<Attachment[]>([]);
+  const uploadedUrlsRef = useRef(new Map<string, string>());
   const [input, setInputState] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -63,25 +66,38 @@ export function CanvasAgentComposer({
 
   useEffect(() => {
     return () => {
-      for (const item of attachmentsRef.current) URL.revokeObjectURL(item.previewUrl);
+      releasePreviews(attachmentsRef.current);
     };
   }, []);
 
   function addFiles(list: FileList | readonly File[]) {
     if (waiting || sendingRef.current) return;
-    const images = [...list].map(asImageFile).filter((file): file is File => file !== null);
-    if (images.length === 0) {
-      if (list.length > 0) setLocalError(copy.imageOnly);
-      return;
+    const room = Math.max(0, MAX_AGENT_ATTACHMENTS - attachmentsRef.current.length);
+    const accepted: Attachment[] = [];
+    const errors = new Set<string>();
+    for (const original of list) {
+      const checked = checkAgentAttachment(original);
+      if (!checked.ok) {
+        errors.add(copy[checked.error]);
+        continue;
+      }
+      if (accepted.length >= room) {
+        errors.add(copy.attachmentLimit);
+        continue;
+      }
+      const file = original.type === checked.contentType ? original : new File([original], original.name, {
+        type: checked.contentType,
+        lastModified: original.lastModified,
+      });
+      accepted.push({
+        id: crypto.randomUUID(),
+        file,
+        kind: checked.kind,
+        previewUrl: checked.kind === "image" ? URL.createObjectURL(file) : undefined,
+      });
     }
-    const room = MAX_IMAGES - attachmentsRef.current.length;
-    if (room <= 0 || images.length > room) setLocalError(copy.imageLimit);
-    else setLocalError("");
-    const accepted = images.slice(0, Math.max(0, room)).map((file) => ({
-      id: crypto.randomUUID(),
-      file,
-      previewUrl: URL.createObjectURL(file),
-    }));
+    // Keep valid attachments, but never silently discard unsupported files in mixed drops.
+    setLocalError([...errors].join(" "));
     if (accepted.length === 0) return;
     const next = [...attachmentsRef.current, ...accepted];
     attachmentsRef.current = next;
@@ -90,7 +106,8 @@ export function CanvasAgentComposer({
 
   function removeAttachment(id: string) {
     const hit = attachmentsRef.current.find((item) => item.id === id);
-    if (hit) URL.revokeObjectURL(hit.previewUrl);
+    if (hit) releasePreviews([hit]);
+    uploadedUrlsRef.current.delete(id);
     const next = attachmentsRef.current.filter((item) => item.id !== id);
     attachmentsRef.current = next;
     setAttachments(next);
@@ -106,25 +123,53 @@ export function CanvasAgentComposer({
     setUploading(true);
     try {
       const urls: string[] = [];
+      const documents: { url: string; name: string }[] = [];
       for (const item of files) {
-        const res = await uploadCanvasMediaFile(item.file);
-        if (!res.ok) {
-          setLocalError(res.error);
+        const checked = checkAgentAttachment(item.file);
+        if (!checked.ok) {
+          setLocalError(copy[checked.error]);
           return;
         }
-        if (res.mediaKind !== "image") {
-          setLocalError(copy.imageOnly);
-          return;
+        // Reuse completed uploads if another attachment fails and the user retries.
+        let uploadedUrl = uploadedUrlsRef.current.get(item.id);
+        if (!uploadedUrl) {
+          if (item.kind === "document") {
+            const prepared = await prepareCanvasAgentDocumentUploadAction({ fileName: item.file.name, size: item.file.size });
+            if (!prepared.ok) {
+              setLocalError(prepared.error);
+              return;
+            }
+            const blob = await put(prepared.pathname, item.file, {
+              access: "public",
+              token: prepared.token,
+              contentType: "application/pdf",
+            });
+            uploadedUrl = blob.url;
+          } else {
+            const res = await uploadCanvasMediaFile(item.file);
+            if (!res.ok) {
+              setLocalError(res.error);
+              return;
+            }
+            if (res.mediaKind !== "image") {
+              setLocalError(copy.unsupportedAttachment);
+              return;
+            }
+            uploadedUrl = res.url;
+          }
         }
-        urls.push(res.url);
+        uploadedUrlsRef.current.set(item.id, uploadedUrl);
+        if (item.kind === "document") documents.push({ url: uploadedUrl, name: item.file.name });
+        else urls.push(uploadedUrl);
       }
-      for (const item of files) URL.revokeObjectURL(item.previewUrl);
+      await onSend(text, urls, documents);
+      releasePreviews(files);
+      uploadedUrlsRef.current.clear();
       attachmentsRef.current = [];
       setAttachments([]);
-      onSend(text, urls);
       setInput("");
     } catch {
-      setLocalError(copy.imageFailed);
+      setLocalError(copy.attachmentFailed);
     } finally {
       sendingRef.current = false;
       setUploading(false);
@@ -161,17 +206,25 @@ export function CanvasAgentComposer({
         dragging ? "bg-[#c6f24b]/8 ring-1 ring-inset ring-[#c6f24b]/70" : ""
       }`}
     >
-      {dragging ? <p className="text-center text-[12px] text-[#c6f24b]">{copy.dropImage}</p> : null}
+      {dragging ? <p className="text-center text-[12px] text-[#c6f24b]">{copy.dropAttachment}</p> : null}
       {attachments.length > 0 ? (
         <div className="flex flex-wrap gap-2">
-          {attachments.map((item) => (
+          {attachments.map((item) => item.kind === "document" ? (
+            <CanvasAgentDocumentAttachment
+              key={item.id}
+              name={item.file.name}
+              removeLabel={copy.removeAttachment}
+              disabled={waiting}
+              onRemove={() => removeAttachment(item.id)}
+            />
+          ) : (
             <span key={item.id} className="relative h-14 w-14">
               {/* eslint-disable-next-line @next/next/no-img-element -- local preview, not a remote asset */}
               <img src={item.previewUrl} alt="" className="h-14 w-14 rounded-lg object-cover" />
               <button
                 type="button"
-                aria-label={copy.removeImage}
-                title={copy.removeImage}
+                aria-label={copy.removeAttachment}
+                title={copy.removeAttachment}
                 disabled={waiting}
                 onClick={() => removeAttachment(item.id)}
                 className="absolute -right-1 -top-1 flex h-4 w-4 cursor-pointer items-center justify-center rounded-full bg-[#11141b] text-white ring-1 ring-white/30 disabled:opacity-40"
@@ -190,9 +243,9 @@ export function CanvasAgentComposer({
       <div className="flex items-end gap-2">
         <button
           type="button"
-          aria-label={copy.addImage}
-          title={attachments.length >= MAX_IMAGES ? copy.imageLimit : copy.addImage}
-          disabled={waiting || attachments.length >= MAX_IMAGES}
+          aria-label={copy.addAttachment}
+          title={attachments.length >= MAX_AGENT_ATTACHMENTS ? copy.attachmentLimit : copy.addAttachment}
+          disabled={waiting || attachments.length >= MAX_AGENT_ATTACHMENTS}
           onClick={() => fileRef.current?.click()}
           className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border border-white/10 bg-white/5 text-white/80 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
         >
@@ -201,7 +254,7 @@ export function CanvasAgentComposer({
         <input
           ref={fileRef}
           type="file"
-          accept="image/png,image/jpeg,image/webp"
+          accept="image/png,image/jpeg,image/webp,application/pdf,.png,.jpg,.jpeg,.webp,.pdf"
           multiple
           className="hidden"
           onChange={(event) => {

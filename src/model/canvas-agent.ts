@@ -84,5 +84,6 @@ export type CanvasAgentMessageDto = {
   executionQuote?: CanvasAgentExecutionQuote;
   executionConfirmed?: boolean;
   imageUrls?: string[];
+  documents?: { url: string; name: string }[];
   createdAt: string;
 };

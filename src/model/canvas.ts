@@ -245,6 +245,8 @@ export type CanvasAgentMessage = {
   question?: CanvasAgentQuestion;
   // Public image URLs the user attached on this turn.
   imageUrls?: string[];
+  // PDF attachments uploaded to the user's dedicated Blob folder.
+  documents?: { url: string; name: string }[];
   createdAt: Date;
 };
 

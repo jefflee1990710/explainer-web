@@ -27,6 +27,7 @@ import {
   chatImageAssets,
   type CanvasAgentModelMessage,
 } from "@/service/canvas-agent/chat-images";
+import { addCanvasAgentDocumentMessages, type CanvasAgentDocument } from "./chat-documents";
 import { buildCanvasAgentTools } from "@/service/canvas-agent/tools";
 import { createWorkingGraph } from "@/service/canvas-agent/working-graph";
 import type {
@@ -43,6 +44,7 @@ export type CanvasAgentHistoryMessage = {
   role: "user" | "assistant";
   text: string;
   imageUrls?: readonly string[];
+  documents?: readonly CanvasAgentDocument[];
 };
 
 export type CanvasAgentGenerate = (input: {
@@ -74,6 +76,9 @@ export async function runCanvasAgentTurn(input: {
   assets: readonly CanvasLibraryAsset[];
   characters?: readonly CanvasLibraryCharacterOption[];
   imageUrls?: readonly string[];
+  documents?: readonly CanvasAgentDocument[];
+  documentUserId?: string;
+  documentFetch?: typeof fetch;
   generate?: CanvasAgentGenerate;
 }): Promise<{
   reply: string;
@@ -97,7 +102,16 @@ export async function runCanvasAgentTurn(input: {
     assets: [...chatImageAssets(built.imageUrls), ...input.assets],
   });
   const system = buildCanvasAgentSystemPrompt({ language: input.language, graph });
-  const messages = built.messages;
+  // Match image history trimming so document parts attach to the same user message.
+  const recent = input.history.slice(-CANVAS_AGENT_HISTORY_LIMIT);
+  while (recent[0]?.role === "assistant") recent.shift();
+  const messages = await addCanvasAgentDocumentMessages({
+    messages: built.messages,
+    history: recent,
+    documents: input.documents,
+    userId: input.documentUserId ?? "",
+    fetch: input.documentFetch,
+  });
 
   const first = await generate({
     system,

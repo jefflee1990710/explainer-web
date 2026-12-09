@@ -22,6 +22,7 @@ export function serializeCanvasAgentMessage(message: CanvasAgentMessage): Canvas
     ...(message.executionQuote ? {executionQuote:message.executionQuote} : {}),
     ...(message.executionConfirmedAt ? {executionConfirmed:true} : {}),
     ...(message.imageUrls && message.imageUrls.length > 0 ? { imageUrls: message.imageUrls } : {}),
+    ...(message.documents?.length ? { documents: message.documents } : {}),
     ...(message.conflicts ? { conflicts: message.conflicts } : {}),
     ...(message.undone ? { undone: true } : {}),
     createdAt: message.createdAt.toISOString(),

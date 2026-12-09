@@ -16,6 +16,16 @@ export type SendCanvasAgentMessageResult = Awaited<
   ReturnType<typeof sendCanvasAgentMessage>
 >;
 
+// Sign a dedicated PDF upload after checking the authenticated user.
+export async function prepareCanvasAgentDocumentUploadAction(input: {
+  fileName: string;
+  size: number;
+}) {
+  const user = await requireAppUser();
+  const { prepareCanvasAgentDocumentUpload } = await import("@/service/canvas-agent/chat-documents");
+  return prepareCanvasAgentDocumentUpload(user.clerkUserId, input);
+}
+
 export async function confirmCanvasAgentExecutionAction(canvasId:string,messageId:string,quoteId:string): Promise<{ok:true;flowRunId:string}|{ok:false;error:string;quote?:import('@/model/canvas-agent').CanvasAgentExecutionQuote}> {
   const user = await requireAppUser();
   try {
