@@ -3,17 +3,38 @@
 // Renders a canvas-assistant reply as a compact README on the dark chat dock.
 
 import type { ReactNode } from "react";
+import { CanvasAgentReadmeTable, type ReadmeTableAlign } from "./canvas-agent-readme-table";
 
 type ReadmeBlock =
   | { kind: "h"; text: string }
   | { kind: "ul"; items: string[] }
   | { kind: "ol"; items: string[] }
   | { kind: "code"; text: string }
+  | { kind: "table"; headers: string[]; align: ReadmeTableAlign[]; rows: string[][] }
   | { kind: "p"; text: string };
 
 const LIST_MARK = /^[-*•]\s+(.*)$/;
 const ORDER_MARK = /^\d+\.\s+(.*)$/;
 const HEADING_MARK = /^#{1,3}\s+(.*)$/;
+
+function tableCells(line: string): string[] {
+  let trimmed = line.trim();
+  if (trimmed.startsWith("|")) trimmed = trimmed.slice(1);
+  if (trimmed.endsWith("|")) trimmed = trimmed.slice(0, -1);
+  return trimmed.split("|").map((cell) => cell.trim());
+}
+
+function isTableSeparator(line: string): boolean {
+  if (!line.includes("|") || !line.includes("-")) return false;
+  const cells = tableCells(line);
+  return cells.length > 1 && cells.every((cell) => /^:?-{2,}:?$/.test(cell));
+}
+
+function tableAlign(cell: string): ReadmeTableAlign {
+  if (cell.startsWith(":") && cell.endsWith(":")) return "center";
+  if (cell.endsWith(":")) return "right";
+  return "left";
+}
 
 function renderInline(text: string): ReactNode[] {
   const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\)|\*[^*]+\*)/g;
@@ -74,7 +95,8 @@ export function parseAgentReadme(content: string): ReadmeBlock[] {
     list = null;
   };
 
-  for (const raw of lines) {
+  for (let index = 0; index < lines.length; index += 1) {
+    const raw = lines[index] ?? "";
     const line = raw.trim();
     if (fence) {
       if (line.startsWith("```")) {
@@ -94,6 +116,25 @@ export function parseAgentReadme(content: string): ReadmeBlock[] {
     if (!line) {
       flushParagraph();
       flushList();
+      continue;
+    }
+    const next = lines[index + 1]?.trim() ?? "";
+    // shortcut: a "|" inside a cell becomes another column.
+    if (line.includes("|") && isTableSeparator(next)) {
+      flushParagraph();
+      flushList();
+      const headers = tableCells(line);
+      const align = tableCells(next).map(tableAlign);
+      const rows: string[][] = [];
+      index += 2;
+      while (index < lines.length) {
+        const row = lines[index]?.trim() ?? "";
+        if (!row.includes("|") || isTableSeparator(row)) break;
+        rows.push(tableCells(row));
+        index += 1;
+      }
+      index -= 1;
+      blocks.push({ kind: "table", headers, align, rows });
       continue;
     }
     const heading = line.match(HEADING_MARK);
@@ -148,6 +189,17 @@ export function CanvasAgentReadme({ text }: { text: string }) {
                 <li key={itemIndex}>{renderInline(item)}</li>
               ))}
             </Tag>
+          );
+        }
+        if (block.kind === "table") {
+          return (
+            <CanvasAgentReadmeTable
+              key={index}
+              headers={block.headers}
+              align={block.align}
+              rows={block.rows}
+              renderCell={renderInline}
+            />
           );
         }
         if (block.kind === "code") {
