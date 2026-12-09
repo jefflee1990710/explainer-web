@@ -48,6 +48,21 @@ describe("submitExplainerFrame", () => {
     });
   });
 
+  it('allows another member on the bound canvas and rejects a forged cross-canvas reference', async () => {
+    const canvasId = new ObjectId();
+    let writes = 0;
+    const deps = {
+      findVideo: async () => ({ ...video(), canvasId }),
+      stillBlocker: async () => null,
+      storeStartPrompt: async () => { writes++; },
+      regenerateStart: async () => {},
+    };
+    await submitExplainerFrame({ clerkUserId: 'u2', canvasId: String(canvasId), node, prompt: 'shared' }, deps);
+    assert.equal(writes, 1);
+    await assert.rejects(submitExplainerFrame({ clerkUserId: 'u2', canvasId: String(new ObjectId()), node, prompt: 'forged' }, deps), /畫布/);
+    assert.equal(writes, 1);
+  });
+
   it("refuses another user's video and blocked locks", async () => {
     await assert.rejects(
       submitExplainerFrame({ clerkUserId: "u2", node, prompt: "x" }, { findVideo: async () => null }),

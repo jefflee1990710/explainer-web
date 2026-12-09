@@ -58,6 +58,8 @@ function createHarness(options: {
   let spendSeq = 0;
 
   const baseDeps: CanvasExecutorDeps = {
+    ownsCanvasResource: async () => false,
+    frameBelongsToCanvas: async () => false,
     persistCanvasSubmission: async (job) => {
       if (jobs.has(job._id.toHexString())) return true;
       if (job.chargedUsd > 0) await baseDeps.consumeCreditUsd(job.clerkUserId, job.chargedUsd);
@@ -1136,12 +1138,14 @@ describe("canvas executor", () => {
       ],
       overrides: {
         probeAudioDurationSec: async () => 25,
+        ownsCanvasResource: async (kind, id, owner) => kind === 'character' && id === 'char-1' && owner === 'user_1',
         submitScroAsyncNode: async () => ({
           domainKind: "video",
           externalJobId: new ObjectId().toHexString(),
         }),
       } as Partial<CanvasExecutorDeps>,
     });
+    harness.project.resourceGrants = [{ kind: 'character', id: 'char-1', ownerUserId: 'user_1' }];
 
     const res = await submitCanvasNodeJob(
       {

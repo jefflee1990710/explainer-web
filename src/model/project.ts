@@ -614,6 +614,8 @@ export type Project = {
   autoProduceAllClips?: boolean;
   // Canvas Explainer planner: Phase A + Phase B only, no frames until a canvas frame node runs.
   canvasPlanOnly?: boolean;
+  // Trusted origin of a canvas-created backing record; never accepted from graph parameters.
+  canvasId?: ObjectId;
   canvasPlan?: {
     prompts: PhaseBPrompt[];
     // Start-still prompts built exactly as the frame pipeline would submit them.

@@ -168,6 +168,8 @@ describe("video style transfer", () => {
       throw new Error("unused canvas dep");
     };
     const deps: CanvasExecutorDeps = {
+      ownsCanvasResource: unused,
+      frameBelongsToCanvas: unused,
       persistCanvasSubmission: async (job) => {
         await deps.consumeCreditUsd(job.clerkUserId,job.chargedUsd);
         await deps.insertCanvasJob(job);

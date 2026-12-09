@@ -94,6 +94,7 @@ export const scroProvider: CanvasProviderAdapter = {
       const out = await resolved.executeScroSyncNode({
         clerkUserId: ctx.clerkUserId,
         jobIdHex: ctx.jobIdHex,
+        canvasIdHex: ctx.canvasIdHex,
         modelId: spec.id,
         node,
         inputs,
@@ -127,6 +128,7 @@ export const scroProvider: CanvasProviderAdapter = {
     const pollRes = await resolved
       .pollScroAsyncJob({
         clerkUserId: job.clerkUserId,
+        canvasIdHex: job.canvasId.toHexString(),
         domainKind: job.domainKind,
         externalJobId: job.externalJobId,
       })

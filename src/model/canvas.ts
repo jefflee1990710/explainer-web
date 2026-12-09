@@ -175,6 +175,8 @@ export type CanvasProject = {
   clerkUserId: string;
   // Accepted collaborators only; pending invitations never grant access.
   editorUserIds?: string[];
+  // Server-only grants, issued when an authorized member selects a private resource.
+  resourceGrants?: import('@/service/canvas/sharing/resources').CanvasResourceGrant[];
   title: string;
   thumbnailUrl?: string;
   // Missing on canvases that have not been filed into a folder.

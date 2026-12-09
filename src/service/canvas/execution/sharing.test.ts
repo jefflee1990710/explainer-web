@@ -76,20 +76,82 @@ describe("shared canvas execution", () => {
     }
   });
 
-  it("rejects private Scro backing services for an editor", async () => {
+  it("accepts Scro tools and charges the editor", async () => {
     const { project, deps, charges } = fixture();
     project.nodes[0]!.data.modelId = "scro:tts";
     const result = await submitCanvasNodeJob({ canvasId: project._id.toHexString(), clerkUserId: "editor", nodeId: "image", queueToWorker: true }, deps);
+    assert.equal(result.ok, true);
+    assert.deepEqual(charges, ['editor']);
+  });
+
+  it('accepts Scro tools and charges the owner on a shared graph', async()=>{
+    const {project,deps,charges}=fixture(); project.nodes[0]!.data.modelId='scro:tts';
+    const result=await submitCanvasNodeJob({canvasId:String(project._id),clerkUserId:'owner',nodeId:'image',queueToWorker:true},deps);
+    assert.equal(result.ok,true); assert.deepEqual(charges,['owner']);
+  });
+  it('rejects an editor-forged private reference before charging the owner', async () => {
+    const { project, deps, charges } = fixture();
+    project.nodes[0]!.data.modelId = 'scro:life';
+    project.nodes[0]!.data.toolParams = { characterId: String(new ObjectId()) };
+    const result = await submitCanvasNodeJob({ canvasId: String(project._id), clerkUserId: 'owner', nodeId: 'image', queueToWorker: true }, deps);
     assert.equal(result.ok, false);
-    if (!result.ok) assert.match(result.error, /共享|私人/);
     assert.deepEqual(charges, []);
   });
 
-  it('rejects private Scro backing use even by an owner on an editable shared graph', async()=>{
-    const {project,deps,charges}=fixture(); project.nodes[0]!.data.modelId='scro:tts';
-    const result=await submitCanvasNodeJob({canvasId:String(project._id),clerkUserId:'owner',nodeId:'image',queueToWorker:true},deps);
-    assert.equal(result.ok,false); if(!result.ok) assert.match(result.error,/共享|私人/); assert.deepEqual(charges,[]);
+  it('rejects an ungranted raw voice after valid text substitution before charging', async () => {
+    const { project, deps, charges } = fixture();
+    project.nodes[0]!.data.modelId = 'scro:tts';
+    project.nodes[0]!.data.prompt = '{{script}}';
+    project.nodes[0]!.data.toolParams = { ttsVoiceId: 'untrusted-raw-voice' };
+    project.nodes.push({id:'settings',type:'settings',position:{x:0,y:0},data:{settings:{vars:{script:'Hello'}}}});
+    project.edges.push({id:'settings-edge',source:'settings',target:'image',sourceHandle:'settings',targetHandle:'settings'});
+    const result = await submitCanvasNodeJob({canvasId:String(project._id),clerkUserId:'owner',nodeId:'image',queueToWorker:true},deps);
+    assert.equal(result.ok,false);
+    assert.deepEqual(charges,[]);
   });
+
+  it('accepts an owner-granted voice for an editor and dispatches the paid snapshot', async () => {
+    const {project,deps,charges,jobs}=fixture();
+    project.nodes[0].data={modelId:'scro:tts',prompt:'Hello',toolParams:{ttsVoiceId:'shared-private-voice'}};
+    project.resourceGrants=[{kind:'voice',id:'shared-private-voice',ownerUserId:'owner'}];
+    deps.ownsCanvasResource=async(kind,id,owner)=>kind==='voice' && id==='shared-private-voice' && owner==='owner';
+    const result=await submitCanvasNodeJob({canvasId:String(project._id),clerkUserId:'editor',nodeId:'image',queueToWorker:true},deps);
+    assert.equal(result.ok,true);
+    assert.deepEqual(charges,['editor']);
+    let synthesized=0;
+    deps.findCanvasJobById=async()=>jobs[0];
+    deps.findTrustedJobProject=async()=>project;
+    deps.executeScroSyncNode=async(params)=>{synthesized++;assert.equal(params.node.data.toolParams?.ttsVoiceId,'shared-private-voice');return {outputUrl:'https://example.com/voice.mp3',outputKind:'audio'};};
+    await dispatchQueuedCanvasJobById(jobs[0]._id,deps);
+    assert.equal(synthesized,1);
+  });
+
+  it('checks frame membership and canvas binding before any debit', async()=>{
+    for (const modelId of ['scro:explainer-frame', 'scro:director-frame']) {
+    for(const runner of ['owner','editor','outsider']) {
+      for(const sameCanvas of [true,false]) {
+        const {project,deps,charges}=fixture();
+        project.nodes[0].data={modelId,prompt:'Opening',toolParams:{plannerVideoId:String(new ObjectId()),clipNumber:1}};
+        deps.frameBelongsToCanvas=async(_video,canvas)=>sameCanvas && canvas.equals(project._id);
+        const result=await submitCanvasNodeJob({canvasId:String(project._id),clerkUserId:runner,nodeId:'image',queueToWorker:true},deps);
+        assert.equal(result.ok,runner!=='outsider' && sameCanvas,`${runner}/${sameCanvas}`);
+        assert.deepEqual(charges,runner!=='outsider' && sameCanvas?[runner]:[]);
+      }
+    }
+    }
+  });
+
+  it('rejects invalid frame IDs before lookup or debit', async () => {
+    for (const modelId of ['scro:explainer-frame', 'scro:director-frame']) {
+      const { project, deps, charges } = fixture();
+      project.nodes[0].data = { modelId, prompt: 'Opening', toolParams: { plannerVideoId: 'invalid', clipNumber: 1 } };
+      deps.frameBelongsToCanvas = async () => assert.fail('invalid IDs must not reach persistence');
+      const result = await submitCanvasNodeJob({ canvasId: String(project._id), clerkUserId: 'editor', nodeId: 'image', queueToWorker: true }, deps);
+      assert.equal(result.ok, false);
+      assert.deepEqual(charges, []);
+    }
+  });
+
   it("does not hydrate an old completion over a newer running upstream job", async () => {
     const { project, deps } = fixture();
     const oldId = new ObjectId();

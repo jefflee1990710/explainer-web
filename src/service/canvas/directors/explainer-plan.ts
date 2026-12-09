@@ -1,5 +1,6 @@
 // Canvas Explainer planner: start the free plan and read it back as expandable nodes.
 
+import { canvasMemberFilter } from '@/service/canvas/sharing/access';
 import { ObjectId } from "mongodb";
 import { canvasProjectsCollection, videosCollection } from "@/dao";
 import type { CanvasEdge, CanvasGroup, CanvasGroupKind, CanvasNode } from "@/model/canvas";
@@ -77,11 +78,9 @@ export function explainerPlanSource(node: CanvasNode, vars?: SettingsVars): stri
 
 export async function loadPrivateCanvasPlanner(clerkUserId: string, canvasId: string, nodeId: string, deps = { projects: canvasProjectsCollection }) {
   if (!ObjectId.isValid(canvasId)) return null;
-  // Editable IDs on a shared graph are never authority over private backing videos.
   const canvas = await (await deps.projects()).findOne({
     _id: new ObjectId(canvasId),
-    clerkUserId,
-    $or: [{ editorUserIds: { $exists: false } }, { editorUserIds: { $size: 0 } }],
+    ...canvasMemberFilter(clerkUserId),
   });
   const node = canvas?.nodes.find((n) => n.id === nodeId);
   return canvas && node && isDirectorPlannerNode(node) ? { canvas, node } : null;
@@ -130,6 +129,7 @@ export async function startCanvasExplainerPlan(params: {
   try {
     const videoId = await createCanvasDirectorVideo({
       clerkUserId: params.clerkUserId,
+      canvasIdHex: params.canvasId,
       modelId: isTalking ? "scro:talking-head" : "scro:explainer",
       node: plannerNode,
       inputs,
@@ -137,7 +137,7 @@ export async function startCanvasExplainerPlan(params: {
     });
     const plannerVideoId = videoId.toHexString();
     await (await canvasProjectsCollection()).updateOne(
-      { _id: loaded.canvas._id, clerkUserId: params.clerkUserId },
+      { _id: loaded.canvas._id, ...canvasMemberFilter(params.clerkUserId) },
       {
         $set: {
           "nodes.$[n].data.toolParams.plannerVideoId": plannerVideoId,
@@ -367,7 +367,7 @@ export async function readCanvasExplainerPlan(params: {
   }
   const video = await (await videosCollection()).findOne({
     _id: new ObjectId(plannerVideoId),
-    clerkUserId: params.clerkUserId,
+    canvasId: loaded.canvas._id,
   });
   // Lock check only once prompts exist; it may submit the character still.
   const ready = Boolean(video?.canvasPlan?.prompts?.length) && video?.status === "production";

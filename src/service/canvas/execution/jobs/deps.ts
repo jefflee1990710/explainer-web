@@ -2,6 +2,8 @@
 // Callers keep importing the public types from "@/service/canvas/execution/executor".
 
 import { ObjectId } from "mongodb";
+import { videosCollection } from "@/dao";
+import { ownsCanvasResource } from "@/service/canvas/sharing/resource-records";
 import { canvasMemberFilter } from "@/service/canvas/sharing/access";
 import {
   canvasJobsCollection,
@@ -59,6 +61,8 @@ import {
 import { persistCanvasSubmission } from './submission';
 
 export type CanvasExecutorDeps = {
+  ownsCanvasResource: typeof ownsCanvasResource;
+  frameBelongsToCanvas: (videoId: ObjectId, canvasId: ObjectId) => Promise<boolean>;
   persistCanvasSubmission: (job: CanvasJob, approvedGraph?: Pick<CanvasProject, 'nodes' | 'edges'>) => Promise<boolean>;
   claimCanvasNode?: (canvasId: ObjectId, clerkUserId: string, nodeId: string, jobId: string, flowRunId?: string) => Promise<boolean>;
   releaseCanvasNodeClaim?: (canvasId: ObjectId, nodeId: string, jobId: string) => Promise<void>;
@@ -228,6 +232,8 @@ function createDefaultDeps(): CanvasExecutorDeps {
   const defaultLedger = createDefaultCanvasJobLedgerDeps();
   return {
     persistCanvasSubmission,
+    ownsCanvasResource,
+    frameBelongsToCanvas: async (videoId, canvasId) => Boolean(await (await videosCollection()).findOne({ _id: videoId, canvasId })),
     findCanvasProject: async (canvasId, clerkUserId) => {
       const projects = await canvasProjectsCollection();
       return projects.findOne({ _id: canvasId, ...canvasMemberFilter(clerkUserId) });

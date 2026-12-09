@@ -5,6 +5,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { canvasResourceOwner, ownsCanvasResource } from '@/service/canvas/sharing/resource-records';
 import { ObjectId } from "mongodb";
 import {
   charactersCollection,
@@ -239,6 +240,8 @@ async function defaultLoadCharacterBlueprintUrl(
 }
 
 export type ScroSyncDeps = {
+  canvasResourceOwner: typeof canvasResourceOwner;
+  ownsCanvasResource: typeof ownsCanvasResource;
   synthesizeSpeech: (
     voiceId: string,
     text: string,
@@ -263,6 +266,7 @@ export type ScroSyncDeps = {
 export async function executeScroSyncNode(
   params: {
     clerkUserId: string;
+    canvasIdHex?: string;
     jobIdHex: string;
     modelId: string;
     node: CanvasNode;
@@ -271,6 +275,8 @@ export async function executeScroSyncNode(
   deps?: Partial<ScroSyncDeps>,
 ): Promise<{ outputUrl: string; outputKind: "image" | "audio" }> {
   const resolved: ScroSyncDeps = {
+    canvasResourceOwner,
+    ownsCanvasResource,
     synthesizeSpeech: (voiceId, text, options) => synthesizeSpeech(voiceId, text, options),
     synthesizeConversational: async (voiceId, text, options) =>
       (await synthesizeSpeechWithTimestamps(voiceId, text, options)).audio,
@@ -285,6 +291,11 @@ export async function executeScroSyncNode(
   if (params.modelId === "scro:tts") {
     const text = params.inputs.prompt?.trim() || "";
     if (!text) throw new Error("ElevenLabs TTS 需要輸入講稿文字");
+    const rawVoice = readToolParamStr(params.node, 'ttsVoiceId') ?? readToolParamStr(params.node, 'voicePreset');
+    if (rawVoice && rawVoice.length >= 10) {
+      const owner = await resolved.canvasResourceOwner(params.canvasIdHex, params.clerkUserId, 'voice', rawVoice);
+      if (!await resolved.ownsCanvasResource('voice', rawVoice, owner)) throw new Error('私人聲音尚未獲擁有者授權');
+    }
     const { voiceId, language } = resolveTtsVoiceId(params.node);
     const speed = readToolParamNum(params.node, "ttsSpeed") ?? 1.0;
 
@@ -300,7 +311,7 @@ export async function executeScroSyncNode(
       const col = await charactersCollection();
       const charDoc = (await col.findOne({
         _id: new ObjectId(characterId),
-        clerkUserId: params.clerkUserId,
+        clerkUserId: await resolved.canvasResourceOwner(params.canvasIdHex, params.clerkUserId, 'character', characterId),
       })) as Character | null;
       const clonedId =
         charDoc?.voiceSamples?.[language]?.elevenVoiceId ??
@@ -332,7 +343,7 @@ export async function executeScroSyncNode(
 
   const characterId = readToolParamStr(params.node, "characterId");
   const blueprintUrl = characterId
-    ? await resolved.loadCharacterBlueprintUrl(params.clerkUserId, characterId)
+    ? await resolved.loadCharacterBlueprintUrl(await resolved.canvasResourceOwner(params.canvasIdHex, params.clerkUserId, 'character', characterId), characterId)
     : undefined;
   const refs = [
     ...(blueprintUrl ? [blueprintUrl] : []),
@@ -372,7 +383,7 @@ export async function executeScroSyncNode(
       const pCol = await productsCollection();
       const prod = await pCol.findOne({
         _id: new ObjectId(productId),
-        clerkUserId: params.clerkUserId,
+        clerkUserId: await resolved.canvasResourceOwner(params.canvasIdHex, params.clerkUserId, 'product', productId),
       });
       if (prod?.blueprintUrl) refs.push(prod.blueprintUrl);
       if (prod?.name) productName = prod.name;
@@ -430,7 +441,7 @@ export async function submitScroAsyncNode(
   if (modelId === "scro:explainer-frame" || modelId === "scro:director-frame") {
     const prompt = inputs.prompt?.trim();
     if (!prompt) throw new Error("分鏡靜幀需要提示詞");
-    return submitExplainerFrame({ clerkUserId, node, prompt });
+    return submitExplainerFrame({ clerkUserId, canvasId: params.canvasIdHex, node, prompt });
   }
 
   if (modelId === "scro:swap" || modelId === "scro:swap-render") {
@@ -446,6 +457,10 @@ export async function submitScroAsyncNode(
     };
     const mode = modeMap[rawMode] ?? "character_swap";
     const characterId = readToolParamStr(node, "characterId");
+    const sharedBlueprint = characterId && params.canvasIdHex
+      ? await defaultLoadCharacterBlueprintUrl(await canvasResourceOwner(params.canvasIdHex, clerkUserId, 'character', characterId), characterId)
+      : undefined;
+    if (characterId && params.canvasIdHex && !sharedBlueprint) throw new Error('找不到指定角色定裝圖');
     const objectEditMode = (readToolParamStr(node, "objectEditMode") ?? "change") as JutsuObjectEditMode;
     const objectTarget = readToolParamStr(node, "objectTarget") ?? "person";
 
@@ -456,8 +471,8 @@ export async function submitScroAsyncNode(
         sourceVideoUrl: inputs.video,
         sectionStart: 0,
         sectionLength: Math.min(15, Math.max(2, Math.round(node.data.durationSeconds ?? 6))),
-        characterId,
-        referenceImageUrls: inputs.refImages.slice(0, 6),
+        characterId: sharedBlueprint ? undefined : characterId,
+        referenceImageUrls: [...(sharedBlueprint ? [sharedBlueprint] : []), ...inputs.refImages].slice(0, 6),
         relightId: readToolParamStr(node, "lightLookId"),
         customLightPrompt: mode === "relight_video" ? inputs.prompt : undefined,
         customEditPrompt: mode === "character_swap" ? inputs.prompt : undefined,
@@ -498,7 +513,7 @@ export async function submitScroAsyncNode(
   }
 
   if (modelId === "scro:talking-head" || modelId === "scro:explainer") {
-    const videoId = await createCanvasDirectorVideo({ clerkUserId, modelId, node, inputs });
+    const videoId = await createCanvasDirectorVideo({ clerkUserId, canvasIdHex: params.canvasIdHex, modelId, node, inputs });
     schedulePhaseAWorkerTask(videoId);
     return { domainKind: "video", externalJobId: videoId.toHexString() };
   }
@@ -509,6 +524,7 @@ export async function submitScroAsyncNode(
 // Inserts the backing `videos` doc for a canvas Talking Head / Explainer node (billing stays on canvas_jobs).
 export async function createCanvasDirectorVideo(params: {
   clerkUserId: string;
+  canvasIdHex?: string;
   modelId: "scro:talking-head" | "scro:explainer";
   node: CanvasNode;
   inputs: ResolvedCanvasInputs;
@@ -531,11 +547,11 @@ export async function createCanvasDirectorVideo(params: {
   const characterId = readToolParamStr(node, "characterId");
   const characterIds = characterId ? [characterId] : [];
   const styleId = readToolParamStr(node, "styleId") || (isTalking ? "cinematic-realistic" : "whiteboard");
-  const castResult = await buildCast(clerkUserId, styleId, characterIds, {});
+  const castResult = await buildCast(characterId ? await canvasResourceOwner(params.canvasIdHex, clerkUserId, 'character', characterId) : clerkUserId, styleId, characterIds, {}, { readOnly: true });
   if (!castResult.ok) throw new Error(castResult.error);
 
   const productId = readToolParamStr(node, "productId");
-  const productResult = await buildProducts(clerkUserId, productId ? [productId] : []);
+  const productResult = await buildProducts(productId ? await canvasResourceOwner(params.canvasIdHex, clerkUserId, 'product', productId) : clerkUserId, productId ? [productId] : []);
   if (!productResult.ok) throw new Error(productResult.error);
 
   const language = normalizeLanguage(readToolParamStr(node, "language"));
@@ -554,6 +570,7 @@ export async function createCanvasDirectorVideo(params: {
   const insert = await videos.insertOne({
     userId: user._id,
     clerkUserId,
+    ...(params.canvasIdHex ? { canvasId: new ObjectId(params.canvasIdHex) } : {}),
     skillId: skill._id,
     skillSlug: ruleSlug,
     styleId,
@@ -638,6 +655,7 @@ export async function pollScroAsyncJob(
   params: {
     clerkUserId: string;
     domainKind: "video" | "jutsu" | "teleport" | "explainer_frame";
+    canvasIdHex?: string;
     externalJobId: string;
   },
   deps?: Partial<PollScroAsyncDeps>,
@@ -658,8 +676,8 @@ export async function pollScroAsyncJob(
 
   if (params.domainKind === "explainer_frame") {
     return pollExplainerFrame(
-      { clerkUserId: params.clerkUserId, externalJobId: params.externalJobId },
-      { findVideo: resolved.findVideo },
+      { clerkUserId: params.clerkUserId, canvasId: params.canvasIdHex, externalJobId: params.externalJobId },
+      params.canvasIdHex ? undefined : { findVideo: resolved.findVideo },
     );
   }
 

@@ -1,3 +1,5 @@
+import { authorizeResourceEdits } from '@/service/canvas/sharing/resources';
+import { ownsCanvasResource } from '@/service/canvas/sharing/resource-records';
 import { canvasMemberFilter } from '@/service/canvas/sharing/access';
 import { encodeScdl } from '@/service/canvas/core/scdl/codec';
 import { validateScdlGraph } from '@/service/canvas/core/scdl/validate';
@@ -94,6 +96,7 @@ export async function commitGraphEdit(
         if ((node.data.status === 'running' || node.data.status === 'queued') && !parsed.nodes.some((item) => item.id === node.id)) parsed.nodes.push(node);
       }
     }
+    const resourceGrants = await authorizeResourceEdits(doc.nodes, parsed.nodes, doc.resourceGrants ?? [], userId, ownsCanvasResource);
     const actual = graphDelta(before, parsed);
     const changed =
       actual.nodes.length +
@@ -113,6 +116,7 @@ export async function commitGraphEdit(
       {
         $set: {
           ...parsed,
+          resourceGrants,
           updatedAt: new Date(
             Math.max(Date.now(), doc.updatedAt.getTime() + 1),
           ),

@@ -1,6 +1,8 @@
 // Multi-project MongoDB CRUD and Scro library asset aggregation
 // for the Interactive Node Canvas Editor (/app/canvas).
 
+import { authorizeResourceEdits } from '@/service/canvas/sharing/resources';
+import { ownsCanvasResource } from '@/service/canvas/sharing/resource-records';
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import {
@@ -63,8 +65,9 @@ export async function listCanvasProjects(
 export async function createCanvasProject(
   clerkUserId: string,
   input?: CreateCanvasProjectInput,
+  deps = { projects: canvasProjectsCollection, owns: ownsCanvasResource },
 ): Promise<CanvasProject> {
-  const projects = await canvasProjectsCollection();
+  const projects = await deps.projects();
   const now = new Date();
   const nodes = input?.nodes ? nodesArraySchema.parse(input.nodes) : [];
   const edges = input?.edges ? edgesArraySchema.parse(input.edges) : [];
@@ -92,6 +95,7 @@ export async function createCanvasProject(
     viewport,
     nodes,
     edges,
+    resourceGrants: await authorizeResourceEdits([], nodes, [], clerkUserId, deps.owns),
     createdAt: now,
     updatedAt: now,
   };
@@ -266,7 +270,7 @@ export async function saveCanvasProject(
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     const existing = await projects.findOne(
       { _id: canvasObjectId, ...canvasMemberFilter(clerkUserId) },
-      { projection: { nodes: 1, updatedAt: 1 } },
+      { projection: { nodes: 1, updatedAt: 1, resourceGrants: 1 } },
     );
     if (!existing) return null;
 
@@ -274,6 +278,7 @@ export async function saveCanvasProject(
     const attemptSet: Partial<CanvasProject> = {
       ...setFields,
       nodes: mergedNodes,
+      resourceGrants: await authorizeResourceEdits(existing.nodes, mergedNodes, existing.resourceGrants ?? [], clerkUserId, ownsCanvasResource),
       updatedAt: new Date(),
     };
     const filter = { _id: canvasObjectId, ...canvasMemberFilter(clerkUserId), editorUserIds: current.editorUserIds ?? { $exists: false }, updatedAt: existing.updatedAt, nodes: existing.nodes };

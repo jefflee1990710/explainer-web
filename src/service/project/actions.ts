@@ -419,6 +419,7 @@ export async function buildCast(
   styleId: string,
   characterIds: string[],
   characterSelections: CharacterSelectionMap = {},
+  options: { readOnly?: boolean } = {},
 ): Promise<{ ok: true; cast: CastMember[] } | { ok: false; error: string }> {
   if (characterIds.length === 0) return { ok: true, cast: [] };
   const characters = await charactersCollection();
@@ -455,7 +456,7 @@ export async function buildCast(
       : pendingStyleVersion;
 
     // Auto-add the video's style behind the scenes when the character only has its realistic foundation (or selected realistic look).
-    if (!activeVersion && selectedVersion && styleId && versionStyleId(character, selectedVersion) !== styleId) {
+    if (!options.readOnly && !activeVersion && selectedVersion && styleId && versionStyleId(character, selectedVersion) !== styleId) {
       const now = new Date();
       const refUrls = [selectedVersion.portraitUrl, selectedVersion.profileUrl].filter(
         (u): u is string => Boolean(u),

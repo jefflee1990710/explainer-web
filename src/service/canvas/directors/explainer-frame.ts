@@ -7,7 +7,7 @@ import type { Project } from "@/model/project";
 import { regenerateFrame, stillBlocker } from "@/service/higgsfield/pipeline";
 
 export type ExplainerFrameDeps = {
-  findVideo: (videoId: ObjectId, clerkUserId: string) => Promise<Project | null>;
+  findVideo: (videoId: ObjectId, clerkUserId: string, canvasId?: string) => Promise<Project | null>;
   stillBlocker: (project: Project) => Promise<string | null>;
   storeStartPrompt: (
     videoId: ObjectId,
@@ -19,8 +19,8 @@ export type ExplainerFrameDeps = {
 };
 
 const defaultDeps: ExplainerFrameDeps = {
-  findVideo: async (videoId, clerkUserId) =>
-    (await videosCollection()).findOne({ _id: videoId, clerkUserId }),
+  findVideo: async (videoId, clerkUserId, canvasId) =>
+    (await videosCollection()).findOne({ _id: videoId, ...(canvasId ? { canvasId: new ObjectId(canvasId) } : { clerkUserId }) }),
   stillBlocker,
   storeStartPrompt: async (videoId, clipNumber, prompt, hasFrame) => {
     const videos = await videosCollection();
@@ -65,7 +65,7 @@ function parseJobId(externalJobId: string) {
 }
 
 export async function submitExplainerFrame(
-  params: { clerkUserId: string; node: CanvasNode; prompt: string },
+  params: { canvasId?: string; clerkUserId: string; node: CanvasNode; prompt: string },
   deps?: Partial<ExplainerFrameDeps>,
 ): Promise<{ domainKind: "explainer_frame"; externalJobId: string }> {
   const resolved = { ...defaultDeps, ...deps };
@@ -75,7 +75,8 @@ export async function submitExplainerFrame(
     throw new Error("這個分鏡靜幀缺少規劃資料，請刪除這組節點，再拖入 Explainer 重新建立");
   }
   const videoId = new ObjectId(videoHex);
-  const project = await resolved.findVideo(videoId, params.clerkUserId);
+  const project = await resolved.findVideo(videoId, params.clerkUserId, params.canvasId);
+  if (params.canvasId && project?.canvasId?.toHexString() !== params.canvasId) throw new Error('找不到這個畫布的分鏡');
   if (!project?.phaseA) throw new Error("找不到這個解說的分鏡，請刪除這組節點，再拖入 Explainer 重新建立");
   if (!project.phaseA.clips.some((clip) => clip.clipNumber === clipNumber)) {
     throw new Error("找不到這段分鏡，請刪除這組節點，再拖入 Explainer 重新建立");
@@ -86,7 +87,7 @@ export async function submitExplainerFrame(
     (frame) => frame.clipNumber === clipNumber && frame.position === "start",
   );
   await resolved.storeStartPrompt(videoId, clipNumber, params.prompt, hasFrame);
-  const fresh = await resolved.findVideo(videoId, params.clerkUserId);
+  const fresh = await resolved.findVideo(videoId, params.clerkUserId, params.canvasId);
   if (!fresh) throw new Error("找不到這個解說的分鏡，請刪除這組節點，再拖入 Explainer 重新建立");
   await resolved.regenerateStart(fresh, clipNumber);
   return {
@@ -96,9 +97,9 @@ export async function submitExplainerFrame(
 }
 
 export async function pollExplainerFrame(
-  params: { clerkUserId: string; externalJobId: string },
+  params: { canvasId?: string; clerkUserId: string; externalJobId: string },
   deps?: {
-    findVideo?: (videoId: ObjectId, clerkUserId: string) => Promise<Pick<Project, "frames"> | null>;
+    findVideo?: (videoId: ObjectId, clerkUserId: string, canvasId?: string) => Promise<Pick<Project, "frames"> | null>;
   },
 ): Promise<
   | { status: "running" }
@@ -108,7 +109,7 @@ export async function pollExplainerFrame(
   const findVideo = deps?.findVideo ?? defaultDeps.findVideo;
   const parsed = parseJobId(params.externalJobId);
   if (!parsed) return { status: "failed", error: "無效的分鏡靜幀任務" };
-  const project = await findVideo(parsed.videoId, params.clerkUserId);
+  const project = await findVideo(parsed.videoId, params.clerkUserId, params.canvasId);
   if (!project) return { status: "failed", error: "找不到這個解說的分鏡" };
   const frame = (project.frames || []).find(
     (f) => f.clipNumber === parsed.clipNumber && f.position === "start",

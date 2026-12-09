@@ -1,6 +1,7 @@
 // Validates one model card, charges USD Credit, and either queues a worker or dispatches now.
 // Callers keep importing submitCanvasNodeJob from "@/service/canvas/execution/executor".
 
+import { nodeResources, resourceOwner } from '@/service/canvas/sharing/resources';
 import { ObjectId } from "mongodb";
 import { executionSettings } from '@/service/canvas-agent/execution-approval';
 import { canvasTextUserRates } from '@/service/canvas/catalog/text-token-price';
@@ -135,11 +136,6 @@ export async function submitCanvasNodeJob(
     };
   }
 
-  // Private Scro backing records have no trusted shared-canvas association yet.
-  if (spec.provider === "scro" && (project.editorUserIds?.length || project.clerkUserId !== input.clerkUserId)) {
-    return { ok: false, code: "INVALID_INPUTS", error: "共享畫布暫不支援此私人 Scro 工具；請在私人畫布執行後分享產出的媒體" };
-  }
-
   // Verify provider credentials before charging any USD credit.
   const adapter = canvasProviderAdapter(spec.provider);
   const credentialError = adapter?.credentialError?.(spec, resolved);
@@ -229,6 +225,23 @@ export async function submitCanvasNodeJob(
       missingRequiredFields: providerCheck.missingRequiredFields,
       creditUsd,
     };
+  }
+
+  const settingVars = modelPromptVars(node.id, projectNodes, project.edges, catalog);
+  const filledParams = fillToolParams(spec.id, node.data.toolParams, settingVars, catalog);
+  if (spec.provider === "scro") {
+    if (spec.id === 'scro:explainer-frame' || spec.id === 'scro:director-frame') {
+      const id = filledParams?.plannerVideoId;
+      if (typeof id !== 'string' || !ObjectId.isValid(id) || !await resolved.frameBelongsToCanvas(new ObjectId(id), project._id)) {
+        return {ok:false,code:'INVALID_INPUTS',error:'分鏡未綁定此畫布，請重新建立分鏡'};
+      }
+    }
+    for (const ref of nodeResources({ ...node, data: { ...node.data, toolParams: filledParams } })) {
+      const owner = resourceOwner(project.resourceGrants ?? [], ref.kind, ref.id);
+      if (!owner || !await resolved.ownsCanvasResource(ref.kind, ref.id, owner)) {
+        return { ok: false, code: "INVALID_INPUTS", error: "私人資源尚未獲擁有者授權，請由資源擁有者清除選擇並保存，再重新選擇及保存" };
+      }
+    }
   }
 
   // Recalculate authoritative USD cost server-side before deducting wallet balance.
@@ -353,11 +366,9 @@ export async function submitCanvasNodeJob(
         : activeSpec.defaultPresetId
       : node.data.aspectRatio || node.data.presetId || activeSpec.defaultPresetId;
 
-  const settingVars = modelPromptVars(node.id, projectNodes, project.edges, catalog);
   const negativePrompt = node.data.negativePrompt?.trim()
     ? renderPromptTemplate(node.data.negativePrompt.trim(), settingVars).text.trim()
     : "";
-  const filledParams = fillToolParams(spec.id, node.data.toolParams, settingVars, catalog);
   const inputSnapshot: Record<string, unknown> = {
     // Freeze provider settings: collaborators may edit the node while a paid job waits.
     executionNodeData: structuredClone(node.data),

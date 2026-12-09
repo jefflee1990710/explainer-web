@@ -137,6 +137,45 @@ describe("scro canvas dispatch — sync execution", () => {
     assert.equal(out.outputUrl, "https://blob.example/canvas/user-1/job123.mp3");
   });
 
+  for (const scenario of [
+    { name: 'shared granted raw voice', canvas: true, granted: true, owned: true, ok: true },
+    { name: 'shared raw voice without grant', canvas: true, granted: false, owned: true, ok: false },
+    { name: 'shared raw voice with ownership mismatch', canvas: true, granted: true, owned: false, ok: false },
+    { name: 'own raw voice', canvas: false, granted: true, owned: true, ok: true },
+  ]) it(`authorizes ${scenario.name} before synthesis`, async () => {
+    const canvasIdHex = scenario.canvas ? new ObjectId().toHexString() : undefined;
+    let synthesized = 0;
+    const run = executeScroSyncNode({
+      clerkUserId: 'editor', canvasIdHex, jobIdHex: 'voice-job', modelId: 'scro:tts',
+      node: makeNode('tts', 'scro:tts', { toolParams: { ttsVoiceId: 'private-raw-voice' } }),
+      inputs: emptyInputs({ prompt: 'Hello' }),
+    }, {
+      canvasResourceOwner: async (canvas, runner, kind, id) => {
+        assert.equal(canvas, canvasIdHex);
+        assert.equal(runner, 'editor');
+        assert.equal(kind, 'voice');
+        assert.equal(id, 'private-raw-voice');
+        if (!scenario.granted) throw new Error('私人資源尚未獲擁有者授權');
+        return scenario.canvas ? 'owner' : runner;
+      },
+      ownsCanvasResource: async (kind, id, owner) => {
+        assert.equal(kind, 'voice');
+        assert.equal(id, 'private-raw-voice');
+        assert.equal(owner, scenario.canvas ? 'owner' : 'editor');
+        return scenario.owned;
+      },
+      synthesizeSpeech: async (voice) => {
+        assert.equal(voice, 'private-raw-voice');
+        synthesized++;
+        return Buffer.from('audio');
+      },
+      persistAudioBuffer: async () => 'https://blob.example/voice.mp3',
+    });
+    if (scenario.ok) assert.equal((await run).outputKind, 'audio');
+    else await assert.rejects(run, /授權/);
+    assert.equal(synthesized, scenario.ok ? 1 : 0);
+  });
+
   it("uses conversational ElevenLabs delivery when ttsConversational is set", async () => {
     const calls: unknown[] = [];
     await executeScroSyncNode(

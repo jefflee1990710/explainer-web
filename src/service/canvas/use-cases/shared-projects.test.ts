@@ -2,7 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ObjectId, type Collection, type Filter } from "mongodb";
 import type { CanvasProject } from "@/model/canvas";
-import { listCanvasProjects, getOrCreateDefaultCanvasProject, deleteCanvasProject, saveCanvasProject } from "./projects";
+import { createCanvasProject, listCanvasProjects, getOrCreateDefaultCanvasProject, deleteCanvasProject, saveCanvasProject } from "./projects";
+
+test('creation grants initial resources and rejects forged references before insert', async () => {
+ const nodes: CanvasProject['nodes']=[{id:'voice',type:'model',position:{x:0,y:0},data:{modelId:'scro:tts',toolParams:{ttsVoiceId:'private-voice-id'}}}];
+ const inserted: CanvasProject[]=[];
+ const projects=async()=>({insertOne:async(value:CanvasProject)=>{inserted.push(value);return {insertedId:value._id};}}) as unknown as Collection<CanvasProject>;
+ await createCanvasProject('owner',{nodes},{projects,owns:async()=>true});
+ assert.deepEqual(inserted[0].resourceGrants,[{kind:'voice',id:'private-voice-id',ownerUserId:'owner'}]);
+ await assert.rejects(createCanvasProject('outsider',{nodes},{projects,owns:async()=>false}),/擁有者/);
+ assert.equal(inserted.length,1);
+});
 const id = new ObjectId();
 const doc = { _id: id, clerkUserId: 'owner', editorUserIds: ['editor'], nodes: [], edges: [], title: 'Shared', viewport: { x: 0, y: 0, zoom: 1 }, createdAt: new Date(), updatedAt: new Date() } as CanvasProject;
 const member = (filter: Filter<CanvasProject>) => assert.deepEqual(filter.$or, [{ clerkUserId: 'editor' }, { editorUserIds: 'editor' }]);
