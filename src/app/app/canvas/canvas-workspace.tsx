@@ -284,13 +284,26 @@ function CanvasWorkspaceInner({
     });
   }, [groupsApi.displayNodes, planLocks, models]);
   const flowEdges = useMemo(() => {
-    if (planLocks.nodeIds.size === 0) return displayEdges;
-    return displayEdges.map((edge) =>
-      planLocks.nodeIds.has(edge.source) || planLocks.nodeIds.has(edge.target)
-        ? { ...edge, deletable: false, reconnectable: false }
-        : edge,
-    );
-  }, [displayEdges, planLocks]);
+    const selectedIds = new Set(flowNodes.filter((node) => node.selected).map((node) => node.id));
+    return displayEdges.map((edge) => {
+      const connected = selectedIds.has(edge.source) || selectedIds.has(edge.target);
+      const locked = planLocks.nodeIds.has(edge.source) || planLocks.nodeIds.has(edge.target);
+      // Selection highlights connected wires without changing their saved colors or running animation.
+      return {
+        ...edge,
+        ...(locked ? { deletable: false, reconnectable: false } : {}),
+        animated: connected || edge.animated,
+        style: {
+          ...edge.style,
+          ...(selectedIds.size > 0 ? { opacity: connected ? 1 : 0.25 } : {}),
+          ...(connected ? {
+            strokeWidth: 3,
+            filter: `drop-shadow(0 0 4px ${edge.style?.stroke ?? "#c6f24b"})`,
+          } : {}),
+        },
+      };
+    });
+  }, [displayEdges, flowNodes, planLocks]);
 
   // A new library character shows up in the Assets list without waiting for a reload.
   const rememberCharacter = useCallback((character: PublicCharacter) => {

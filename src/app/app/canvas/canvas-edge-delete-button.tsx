@@ -1,39 +1,17 @@
 "use client";
 
-// Selected connections retain their interaction controls while routing around visible cards.
+// All connections use Bezier curves and retain their selection controls.
 
-import { useId, useMemo, type MouseEvent, type PointerEvent } from "react";
+import { useId, type MouseEvent, type PointerEvent } from "react";
 import {
   BaseEdge,
   EdgeToolbar,
   useReactFlow,
-  useNodesStore,
-  type NodesStore,
+  getBezierPath,
   type EdgeProps,
 } from "@xyflow/react";
 import { Trash2 } from "lucide-react";
-import { routeCanvasEdge, type EdgeObstacle } from "./canvas-edge-routing";
 import { useI18n } from "@/presentation/components/i18n-provider";
-
-// One geometry projection per node-store update, shared by every edge.
-const obstacleCache = new WeakMap<NodesStore, string>();
-function visibleGeometry(state: NodesStore): string {
-  const cached = obstacleCache.get(state);
-  if (cached) return cached;
-  const result: EdgeObstacle[] = [];
-  for (const node of state.nodeLookup.values()) {
-    const group = node.data.group;
-    const collapsed = group && typeof group === "object" && "collapsed" in group && group.collapsed === true;
-    if (node.hidden || (node.type === "groupFrame" && !collapsed)) continue;
-    const width = node.measured.width ?? node.width;
-    const height = node.measured.height ?? node.height;
-    if (!width || !height) continue;
-    result.push({ id: node.id, ...node.internals.positionAbsolute, width, height });
-  }
-  const geometry = JSON.stringify(result);
-  obstacleCache.set(state, geometry);
-  return geometry;
-}
 
 // Selected wires show the button. A locked wire keeps that button disabled.
 export function connectionDeleteControl(edge: {
@@ -97,19 +75,17 @@ export function CanvasSelectableEdge(props: EdgeProps) {
   const isZh = locale === "zh-Hant" || locale === "zh-Hans";
   const control = connectionDeleteControl(props);
   const markerId = `canvas-arrow-${useId().replace(/:/g, "")}`;
-  const geometryKey = useNodesStore(visibleGeometry);
   const strokeColor = props.style?.stroke ?? "#c6f24b";
-  const curvature = edgeCurvature(props.pathOptions);
-  const { path, labelX, labelY } = useMemo(() => {
-    const rectangles = JSON.parse(geometryKey) as EdgeObstacle[];
-    const isEndpoint = (r: EdgeObstacle) => r.id === props.source || r.id === props.target;
-    return routeCanvasEdge({
-      sourceX: props.sourceX, sourceY: props.sourceY, sourcePosition: props.sourcePosition,
-      targetX: props.targetX, targetY: props.targetY, targetPosition: props.targetPosition, curvature,
-    }, rectangles.filter(r => !isEndpoint(r)), rectangles.filter(isEndpoint));
-  },
-  [geometryKey, props.source, props.target, props.sourceX, props.sourceY, props.sourcePosition,
-    props.targetX, props.targetY, props.targetPosition, curvature]);
+  // Keep the wire and delete control on the same standard Bezier path.
+  const [path, labelX, labelY] = getBezierPath({
+    sourceX: props.sourceX,
+    sourceY: props.sourceY,
+    sourcePosition: props.sourcePosition,
+    targetX: props.targetX,
+    targetY: props.targetY,
+    targetPosition: props.targetPosition,
+    curvature: edgeCurvature(props.pathOptions),
+  });
 
   return (
     <>

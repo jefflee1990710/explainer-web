@@ -51,13 +51,14 @@ test("connections retain their interaction hit area, labels and explicit markers
   assert.match(renderEdge({}), /<marker /);
 });
 
-test("rendered edges avoid measured cards and collapsed group proxies but ignore expanded frames and hidden nodes", () => {
+test("connections keep their Bezier path even with cards or collapsed groups in the way", () => {
   const blocker: Node = { id: "c", position: { x: 80, y: 0 }, measured: { width: 60, height: 100 }, data: {} };
   const clear = edgePathMarkup(renderEdge({}));
-  assert.notEqual(edgePathMarkup(renderEdge({}, [blocker])), clear);
+  assert.match(clear, /d="M[^"]*C/);
+  assert.equal(edgePathMarkup(renderEdge({}, [blocker])), clear);
   assert.equal(edgePathMarkup(renderEdge({}, [{ ...blocker, hidden: true }])), clear);
   assert.equal(edgePathMarkup(renderEdge({}, [{ ...blocker, type: "groupFrame", data: { group: { collapsed: false } } }])), clear);
-  assert.notEqual(edgePathMarkup(renderEdge({}, [{ ...blocker, type: "groupFrame", data: { group: { collapsed: true } } }])), clear);
+  assert.equal(edgePathMarkup(renderEdge({}, [{ ...blocker, type: "groupFrame", data: { group: { collapsed: true } } }])), clear);
 });
 
 function renderEdge(patch: Partial<EdgeProps>, initialNodes: Node[] = []): string {
