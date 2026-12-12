@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Position, ReactFlowProvider, type EdgeProps } from "@xyflow/react";
+import { Position, ReactFlowProvider, type EdgeProps, type Node } from "@xyflow/react";
 import { I18nProvider } from "@/presentation/components/i18n-provider";
 import {
   CANVAS_EDGE_TYPES,
@@ -42,7 +42,25 @@ test("selecting a connection keeps the existing bezier stroke", () => {
   assert.equal(CANVAS_EDGE_TYPES.default, CanvasSelectableEdge);
 });
 
-function renderEdge(patch: Partial<EdgeProps>): string {
+test("connections retain their interaction hit area, labels and explicit markers", () => {
+  const html = renderEdge({ label: "Image input", interactionWidth: 28, markerEnd: "url(#existing)" });
+  assert.match(html, /Image input/);
+  assert.match(html, /stroke-width="28"/);
+  assert.match(html, /marker-end="url\(#existing\)"/);
+  assert.doesNotMatch(html, /<marker /);
+  assert.match(renderEdge({}), /<marker /);
+});
+
+test("rendered edges avoid measured cards and collapsed group proxies but ignore expanded frames and hidden nodes", () => {
+  const blocker: Node = { id: "c", position: { x: 80, y: 0 }, measured: { width: 60, height: 100 }, data: {} };
+  const clear = edgePathMarkup(renderEdge({}));
+  assert.notEqual(edgePathMarkup(renderEdge({}, [blocker])), clear);
+  assert.equal(edgePathMarkup(renderEdge({}, [{ ...blocker, hidden: true }])), clear);
+  assert.equal(edgePathMarkup(renderEdge({}, [{ ...blocker, type: "groupFrame", data: { group: { collapsed: false } } }])), clear);
+  assert.notEqual(edgePathMarkup(renderEdge({}, [{ ...blocker, type: "groupFrame", data: { group: { collapsed: true } } }])), clear);
+});
+
+function renderEdge(patch: Partial<EdgeProps>, initialNodes: Node[] = []): string {
   const props: EdgeProps = {
     id: "e1",
     source: "a",
@@ -57,13 +75,15 @@ function renderEdge(patch: Partial<EdgeProps>): string {
     deletable: true,
     ...patch,
   };
-  return renderToStaticMarkup(shell(createElement(CanvasSelectableEdge, props)));
+  return renderToStaticMarkup(shell(createElement(CanvasSelectableEdge, props), initialNodes));
 }
 
-function shell(child: ReactNode) {
-  return createElement(ReactFlowProvider, {
-    children: createElement(I18nProvider, { initialLocale: "zh-Hant", children: child }),
-  });
+function shell(child: ReactNode, initialNodes: Node[]) {
+  // eslint-disable-next-line react/no-children-prop
+  return createElement(ReactFlowProvider, { initialNodes, children:
+    // Required children props are part of these providers' public types.
+    // eslint-disable-next-line react/no-children-prop
+    createElement(I18nProvider, { initialLocale: "zh-Hant", children: child }) });
 }
 
 function edgePathMarkup(html: string): string {
