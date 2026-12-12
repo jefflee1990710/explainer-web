@@ -394,7 +394,7 @@ export function CanvasAgentDock({
 
       {drawerTab===undefined && !collapsed && <CanvasDockTabs tab={tab} select={setTab} isZh={isZh} unread={notifications.count} />}
       {tab==='conversation' && !collapsed && notifications.permission==='default' && <button type="button" onClick={()=>void notifications.enable()} className="self-end px-3 py-1 text-xs text-[#c6f24b]">{isZh?'啟用桌面通知':'Enable desktop notifications'}</button>}
-      <CanvasConversationPanel insert={shortcut?.target==='conversation'?shortcut:null} key={canvasId} canvasId={canvasId} active={tab==='conversation' && !collapsed && !hidden} isZh={isZh} />
+      <CanvasConversationPanel nodes={contextNodes} groups={contextGroups} insert={shortcut?.target==='conversation'?shortcut:null} key={canvasId} canvasId={canvasId} active={tab==='conversation' && !collapsed && !hidden} isZh={isZh} />
       <div className={tab==='assistant'?'flex min-h-0 flex-1 flex-col':'hidden'}>
       {confirmClear ? (
         <CanvasAgentClearDialog
@@ -475,7 +475,7 @@ export function CanvasAgentDock({
             isZh={isZh}
             onRemove={onRemoveContext}
           />
-          <CanvasAgentComposer insert={tab === 'assistant' && !collapsed && !hidden && shortcut?.target === 'assistant' ? shortcut : null} isZh={isZh} copy={copy} busy={busy} onSend={(text, imageUrls, documents) => void send(text, imageUrls, documents)} />
+          <CanvasAgentComposer nodes={contextNodes} groups={contextGroups} insert={tab === 'assistant' && !collapsed && !hidden && shortcut?.target === 'assistant' ? shortcut : null} isZh={isZh} copy={copy} busy={busy} onSend={(text, imageUrls, documents) => void send(text, imageUrls, documents)} />
       </div>
       </div>
     </div>

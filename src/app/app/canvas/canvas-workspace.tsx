@@ -180,8 +180,7 @@ function CanvasWorkspaceInner({
     const node=domainNodes.find(n=>n.id===id);
     if(!node && !group)return;
     if(target==='assistant')setContextRefs(prev=>addContextRef(prev,group?{kind:'group',id:group.id}:{kind:'node',id}));
-    const label=group?.title || node?.data.label || node?.data.modelId || node?.type || id;
-    setShortcut(prev=>({target,reference:`${label} [${group?'group':'node'}:${group?.id??id}]`,seq:(prev?.seq??0)+1}));
+    setShortcut(prev=>({target,reference:`[${group?'group':'node'}:${group?.id??id}]`,seq:(prev?.seq??0)+1}));
   }
   const [nodeMenu, setNodeMenu] = useState<{ x: number; y: number; nodeId: string } | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");

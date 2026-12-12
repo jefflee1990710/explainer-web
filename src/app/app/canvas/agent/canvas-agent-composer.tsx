@@ -12,6 +12,7 @@ import { CanvasAgentDocumentAttachment } from "./canvas-agent-document-attachmen
 import { uploadCanvasMediaFile } from "@/app/app/canvas/workspace/upload-canvas-media";
 import { Spinner } from "@/presentation/components/spinner";
 import { CanvasReferenceInput } from "./canvas-reference-input";
+import type { CanvasGroup, CanvasNode } from '@/model/canvas';
 import type { CanvasAgentCopy } from "@/app/app/canvas/agent/canvas-agent-copy";
 
 const MESSAGE_MAX = 2000;
@@ -33,9 +34,13 @@ export function CanvasAgentComposer({
   busy,
   onSend,
   insert,
+  nodes,
+  groups,
   isZh,
 }: {
   insert?: { reference: string; seq: number } | null;
+  nodes: readonly CanvasNode[];
+  groups: readonly CanvasGroup[];
   isZh: boolean;
   copy: CanvasAgentCopy;
   busy: boolean;
@@ -263,6 +268,8 @@ export function CanvasAgentComposer({
           }}
         />
         <CanvasReferenceInput
+          nodes={nodes}
+          groups={groups}
           insert={insert}
           onOverflow={() => setLocalError(isZh ? '草稿空間不足，無法加入節點。' : 'Not enough space to add the node.')}
           rows={4}

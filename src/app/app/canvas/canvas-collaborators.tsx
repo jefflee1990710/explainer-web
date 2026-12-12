@@ -35,11 +35,9 @@ export function CanvasCollaborators({ canvasId, pane, avatars, isZh }: {
     const el = pane.current;
     if (!el) return;
     const move = (event: PointerEvent) => publish.current(screenToFlowPosition({ x:event.clientX, y:event.clientY }));
-    const leave = () => publish.current(null);
+    // Keep the last cursor position while this session remains online.
     el.addEventListener('pointermove', move);
-    el.addEventListener('pointerleave', leave);
-    window.addEventListener('blur', leave);
-    return () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerleave', leave); window.removeEventListener('blur', leave); };
+    return () => { el.removeEventListener('pointermove', move); };
   }, [pane, screenToFlowPosition]);
   return <>
     {avatars && createPortal(<CanvasOnlineAvatars peers={peers} isZh={isZh} following={following} toggle={id=>setFollowing(prev=>prev===id?null:id)} />, avatars)}
