@@ -65,6 +65,8 @@ import { useSequenceTimeline } from "@/app/app/canvas/timeline/use-sequence-time
 import { CanvasLightbox } from "@/app/app/canvas/canvas-lightbox";
 import { CanvasSidebar } from "@/app/app/canvas/canvas-sidebar";
 import { CanvasFitViewButton } from "@/app/app/canvas/canvas-fit-view-button";
+import { CanvasAutoLayoutButton } from "./canvas-auto-layout-button";
+import { autoLayoutCanvas } from "./workspace/canvas-auto-layout";
 import { CanvasMultiSelectMenu } from "@/app/app/canvas/canvas-multi-select-menu";
 import { CanvasSelectionBox } from "@/app/app/canvas/canvas-selection-box";
 import { CANVAS_DEFAULT_EDGE_OPTIONS, CANVAS_EDGE_TYPES } from "@/app/app/canvas/canvas-edge-delete-button";
@@ -297,7 +299,7 @@ function CanvasWorkspaceInner({
           ...edge.style,
           ...(selectedIds.size > 0 ? { opacity: connected ? 1 : 0.25 } : {}),
           ...(connected ? {
-            strokeWidth: 3,
+            strokeWidth: 4,
             filter: `drop-shadow(0 0 4px ${edge.style?.stroke ?? "#c6f24b"})`,
           } : {}),
         },
@@ -882,7 +884,19 @@ function CanvasWorkspaceInner({
                     color="#262e3e"
                   />
                   <Controls className="!border-white/10 !bg-[#12161f]/90" />
-                  <Panel position="bottom-right" className="!m-3">
+                  <Panel position="bottom-right" className="!m-3 flex gap-2">
+                    <CanvasAutoLayoutButton
+                      isZh={isZh}
+                      disabled={nodes.length === 0 || isFlowRunning || planLocks.nodeIds.size > 0}
+                      onLayout={() => {
+                        setNodes(autoLayoutCanvas(nodes, edges, groupsApi.groups));
+                        scheduleAutosave();
+                        // Wait for React Flow to paint the new positions before fitting the view.
+                        requestAnimationFrame(() => requestAnimationFrame(() => {
+                          void reactFlow.fitView({ padding: 0.2, duration: 250 });
+                        }));
+                      }}
+                    />
                     <CanvasFitViewButton isZh={isZh} />
                   </Panel>
                   <MiniMap
