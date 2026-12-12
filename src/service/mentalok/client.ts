@@ -52,6 +52,7 @@ export type MentalokJobRecord = {
 export type MentalokCreateJobPayload = {
   modelId: string;
   presetId?: string;
+  durationSec?: number;
   prompt?: string;
   negativePrompt?: string;
   seed?: number;
@@ -383,6 +384,31 @@ export async function ensureMentalokUrl(
   return uploaded.url;
 }
 
+// Video processors still require a default duration for API validation/billing.
+// Resolve it from live metadata rather than guessing from the input video's length.
+async function withMentalokVideoDuration(
+  payload: MentalokCreateJobPayload,
+  options?: MentalokClientOptions,
+): Promise<MentalokCreateJobPayload> {
+  if (!payload.videoUrl || payload.durationSec !== undefined) return payload;
+  const response = await (options?.fetch ?? fetch)(
+    `${mentalokBaseUrl(options?.baseUrl)}/api/v1/models/${encodeURIComponent(payload.modelId)}`,
+    { method: "GET", headers: { Authorization: `Bearer ${assertMentalokApiKey(options?.apiKey)}`, Accept: "application/json" } },
+  );
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(extractMentalokError(body, `Mentalok model details request failed (${response.status})`));
+  }
+  const root = asRecord(body);
+  const model = asRecord(root.model ?? root);
+  if (model.mediaType !== "video") return payload;
+  const presets = Array.isArray(model.presets) ? model.presets.map(asRecord) : [];
+  const preset = presets.find((item) => item.id === payload.presetId);
+  const duration = finiteNonNegativeNumber(preset?.durationSec)
+    ?? finiteNonNegativeNumber(asRecord(model.videoPricing).defaultDurationSec);
+  return duration !== undefined && duration > 0 ? { ...payload, durationSec: duration } : payload;
+}
+
 // Submits a new Mentalok AI Studio generation job.
 export async function createMentalokJob(
   payload: MentalokCreateJobPayload,
@@ -391,6 +417,7 @@ export async function createMentalokJob(
   const key = assertMentalokApiKey(options?.apiKey);
   const fetchFn = options?.fetch ?? fetch;
   const url = `${mentalokBaseUrl(options?.baseUrl)}/api/v1/jobs`;
+  const resolvedPayload = await withMentalokVideoDuration(payload, options);
 
   const response = await fetchFn(url, {
     method: "POST",
@@ -399,7 +426,7 @@ export async function createMentalokJob(
       "Content-Type": "application/json",
       Accept: "application/json",
     },
-    body: JSON.stringify(stripUndefined(payload)),
+    body: JSON.stringify(stripUndefined(resolvedPayload)),
   });
 
   const body = await response.json().catch(() => ({}));

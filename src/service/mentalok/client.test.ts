@@ -120,6 +120,56 @@ describe("mentalok client", () => {
     assert.equal(uploaded.expiresAt, "2026-11-21T00:00:00Z");
   });
 
+  it("fills SAM video duration from model pricing when the preset has no duration", async () => {
+    const calls: string[] = [];
+    const fakeFetch: typeof fetch = async (url, init) => {
+      calls.push(String(url));
+      if (init?.method === "GET") {
+        return Response.json({ model: {
+          mediaType: "video",
+          videoPricing: { defaultDurationSec: 5, billingMode: "metered_output" },
+          presets: [{ id: "sam31-vid-standard", steps: 2 }],
+        } });
+      }
+      const body = JSON.parse(String(init?.body));
+      assert.equal(body.durationSec, 5);
+      assert.equal(body.videoUrl, "https://example.com/input.mp4");
+      return Response.json({ job: { id: "sam_job", status: "queued" } });
+    };
+    await createMentalokJob({
+      modelId: "sam-3-1-video", presetId: "sam31-vid-standard",
+      videoUrl: "https://example.com/input.mp4", prompt: "People inside video",
+    }, { apiKey: "test", fetch: fakeFetch });
+    assert.equal(calls[0], `${MENTALOK_DEFAULT_BASE_URL}/api/v1/models/sam-3-1-video`);
+    assert.equal(calls.length, 2);
+  });
+
+  it("uses the selected video's preset duration before the model default", async () => {
+    for (const preset of [{ durationSec: 8 }, { durationSec: 10 }]) {
+      await createMentalokJob({ modelId: "video-model", presetId: "hq", videoUrl: "https://example.com/in.mp4" }, {
+        apiKey: "test",
+        fetch: async (_url, init) => {
+          if (init?.method === "GET") return Response.json({ model: {
+            mediaType: "video", videoPricing: { defaultDurationSec: 5 },
+            presets: [{ id: "standard", durationSec: 3 }, { id: "hq", ...preset }],
+          } });
+          assert.equal(JSON.parse(String(init?.body)).durationSec, preset.durationSec);
+          return Response.json({ id: "job", status: "queued" });
+        },
+      });
+    }
+  });
+
+  it("preserves explicit video duration without a model lookup", async () => {
+    await createMentalokJob({ modelId: "sam-3-1-video", durationSec: 5, videoUrl: "https://example.com/in.mp4" }, {
+      apiKey: "test", fetch: async (_url, init) => {
+        assert.equal(init?.method, "POST");
+        assert.equal(JSON.parse(String(init.body)).durationSec, 5);
+        return Response.json({ id: "job", status: "queued" });
+      },
+    });
+  });
+
   it("creates and polls a Mentalok generation job", async () => {
     const fakeFetch: typeof fetch = async (url, init) => {
       if (init?.method === "POST") {
