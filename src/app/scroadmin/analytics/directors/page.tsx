@@ -1,4 +1,3 @@
-import { AnalyticsSectionNav } from "@/app/scroadmin/analytics/analytics-section-nav";
 import { DirectorCatalogBrowser } from "@/app/scroadmin/analytics/directors/director-catalog-browser";
 import { SCRO_ADMIN_EMAIL } from "@/service/academy/admin";
 import { listHardcodedDirectorCatalog } from "@/service/director/admin-catalog";
@@ -14,7 +13,6 @@ export default async function ScroAdminDirectorsPage() {
   return (
     <main className="space-y-6">
       <div className="space-y-4">
-        <AnalyticsSectionNav />
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Hardcoded directors</p>
           <h1 className="mt-1 font-display text-3xl font-bold text-[#12141c]">導演設定與提示詞</h1>

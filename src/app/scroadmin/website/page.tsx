@@ -1,16 +1,16 @@
-import { AnalyticsSectionNav } from "@/app/scroadmin/analytics/analytics-section-nav";
 import { WebsiteAnalyticsDashboard } from "@/app/scroadmin/website/website-analytics-dashboard";
+import { requireScroAdmin } from "@/service/academy/admin";
 import { getWebsiteAnalyticsReport } from "@/service/analytics/website-analytics";
 
 export const dynamic = "force-dynamic";
 
 // Admin Website Entry & Registration/Login Funnel page (`/scroadmin/website`).
 export default async function ScroAdminWebsiteAnalyticsPage() {
+  await requireScroAdmin();
   const report = await getWebsiteAnalyticsReport();
 
   return (
     <main className="space-y-6">
-      <AnalyticsSectionNav />
       <div>
         <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
           Website Traffic & Registration / Login Funnel
@@ -19,7 +19,7 @@ export default async function ScroAdminWebsiteAnalyticsPage() {
           官網進站與註冊 / 登入轉換分析
         </h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-zinc-600">
-          獨立分析訪客從首頁、功能著陸頁與部落格進站後，點擊進入註冊 (`/sign-up`) 或登入 (`/sign-in`) 的轉換漏斗，並無縫銜接至登入後的 `/scroadmin/analytics` 工作台行為分析。
+          觀察官網來源、註冊與回訪登入，以及 `/app/canvas` 編輯器到達。保留驗證與流失診斷；Canvas 到達不代表啟用成功或完成創作。
         </p>
       </div>
       <WebsiteAnalyticsDashboard report={report} />

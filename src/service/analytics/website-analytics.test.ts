@@ -81,7 +81,7 @@ test("buildWebsiteAnalyticsFromEvents links anonId to sign-up and studio flow ac
       anonId: "anon_1",
       sessionId: "sess_1",
       clerkUserId: "user_1",
-      path: "/app",
+      path: "/app/canvas",
       createdAt: new Date(base + 5000),
     },
     // Visitor 2: enters /cantonese, goes to /sign-in, fails auth and drops off
@@ -158,6 +158,20 @@ test("buildWebsiteAnalyticsFromEvents links anonId to sign-up and studio flow ac
   assert.equal(visitor1.userEmail, "founder@hk.co");
 });
 
+test("Canvas entry requires a normalized Canvas page view, never legal or generic app events", () => {
+  const paths = ["/app", "/app/videos/new", "/legal/accept", "/app/canvas/other", "/app/canvas?project=private", "/app/canvas/?hl=en", "/app/canvas#node"];
+  const events: WebsiteAnalyticsEventInput[] = paths.map((path, index) => ({
+    event: "page_view", path, anonId: `visitor_${index}`, createdAt: new Date(),
+  }));
+  events.push({ event: "legal_accepted", path: "/legal/accept", anonId: "legal", createdAt: new Date() });
+  events.push({ event: "canvas_action", category: "editor", path: "/app/canvas", anonId: "action_only", createdAt: new Date() });
+  const report = buildWebsiteAnalyticsFromEvents(events);
+  assert.equal(report.kpis.visitorsEnteredStudio, 3);
+  assert.equal(report.observation.eventCount, events.length);
+  assert.ok(!report.recentVisitors.find((v) => v.anonId === "legal")?.reachedStudio);
+  assert.ok(!report.recentVisitors.find((v) => v.anonId === "action_only")?.reachedStudio);
+});
+
 test("buildWebsiteAnalyticsFromEvents diagnoses Step 2 and Step 3 drop-off reasons accurately", () => {
   const base = new Date("2026-10-30T02:00:00.000Z").getTime();
   const events: WebsiteAnalyticsEventInput[] = [
@@ -195,7 +209,7 @@ test("buildWebsiteAnalyticsFromEvents diagnoses Step 2 and Step 3 drop-off reaso
       event: "legal_dialog_shown",
       anonId: "anon_legal_stop",
       clerkUserId: "user_legal",
-      path: "/app/videos/new",
+      path: "/app/canvas",
       params: { firstTime: true },
       createdAt: new Date(base + 5000),
     },

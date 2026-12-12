@@ -1275,6 +1275,29 @@ export type Messages = {
     creatorStorySeries: string;
   };
   scroAdmin: {
+    workspace: string;
+    users: string;
+    insights: string;
+    websiteFunnel: string;
+    productAnalytics: string;
+    directors: string;
+    openCanvas: string;
+    openMenu: string;
+    closeMenu: string;
+    skipContent: string;
+    usersBody: string;
+    totalUsers: string;
+    new7d: string;
+    new30d: string;
+    name: string;
+    email: string;
+    registered: string;
+    noUsers: string;
+    previous: string;
+    next: string;
+    page: string;
+    usersNote: string;
+
     title: string;
     subtitle: string;
     deniedTitle: string;

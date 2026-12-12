@@ -2,6 +2,7 @@
 
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
+import { analyticsPath } from "./analytics-route";
 import { track } from "@/presentation/components/analytics/track";
 
 // Map pathname into a human-readable funnel stage so drop-off reports are immediately clear.
@@ -23,7 +24,8 @@ function resolveUxStageFromPath(pathname: string): string {
   if (pathname.startsWith("/sign-in")) return "auth_sign_in";
   if (pathname.startsWith("/sign-up")) return "auth_sign_up";
   if (pathname.startsWith("/legal/accept")) return "onboarding_legal";
-  if (pathname === "/app" || pathname === "/app/canvas") return "studio_home";
+  if (pathname === "/app/canvas") return "canvas_editor";
+  if (pathname === "/app") return "studio_redirect";
   if (pathname === "/app/characters/generate") return "character_wizard";
   if (pathname.startsWith("/app/characters/")) return "character_detail";
   if (pathname === "/app/characters") return "character_list";
@@ -52,14 +54,14 @@ export function UxRouteTracker() {
     if (pathname.startsWith("/scroadmin")) return;
 
     const search = searchParams?.toString() ?? "";
-    const fullPath = search ? `${pathname}?${search}` : pathname;
+    const fullPath = pathname.startsWith("/app") ? analyticsPath(pathname) : search ? `${pathname}?${search}` : pathname;
     if (lastTrackedRef.current === fullPath) return;
     lastTrackedRef.current = fullPath;
 
     const stage = resolveUxStageFromPath(pathname);
     track("page_view", {
-      page_path: fullPath,
-      page_location: typeof window !== "undefined" ? window.location.href : fullPath,
+      page_path: analyticsPath(pathname),
+      page_location: `${window.location.origin}${analyticsPath(pathname)}`,
       page_title: typeof document !== "undefined" ? document.title : "",
       ux_stage: stage,
     });

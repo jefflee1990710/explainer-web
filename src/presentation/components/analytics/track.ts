@@ -1,3 +1,4 @@
+import { analyticsPath, analyticsReferrer } from "./analytics-route";
 import { recordClientUxEventAction } from "@/presentation/actions/analytics";
 
 type Gtag = (...args: unknown[]) => void;
@@ -80,9 +81,21 @@ function sendClientEvent(event: string, params?: Record<string, unknown>): Promi
       w.dataLayer?.push(args);
     };
   }
-  w.gtag("event", event, params);
+  const safePath = analyticsPath(window.location.pathname);
+  const privateRoute = /^\/(app|sign-in|sign-up|legal)(\/|$)/.test(window.location.pathname);
+  // Keep auth/Canvas GA payloads to classifications; full auth next targets stay in first-party diagnostics.
+  const gaParams = privateRoute
+    ? Object.fromEntries(Object.entries(params ?? {}).filter(([key]) => ["method", "mode", "code", "entryReason", "inAppBrowser", "ux_stage"].includes(key)))
+    : params;
+  w.gtag("event", event, {
+    ...gaParams,
+    page_path: safePath,
+    page_location: `${window.location.origin}${safePath}`,
+    page_referrer: analyticsReferrer(document.referrer),
+    page_title: privateRoute ? safePath : document.title,
+  });
 
-  const path = `${window.location.pathname}${window.location.search || ""}`;
+  const path = window.location.pathname.startsWith("/app") ? safePath : `${window.location.pathname}${window.location.search || ""}`;
   const referrer = document.referrer || null;
   const locale = document.documentElement.lang || null;
   const anonId = getOrCreateAnonId();

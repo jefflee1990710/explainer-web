@@ -67,11 +67,16 @@ export function WebsiteAnalyticsDashboard({
 
   return (
     <div className="space-y-8">
+      <p className="rounded-xl border border-zinc-200 bg-white p-4 text-sm leading-6 text-zinc-600">
+        事件樣本：最近最多 5,000 筆非機械流量事件（非固定 30 日）。目前 {report.observation.eventCount.toLocaleString()} 筆；
+        {report.observation.firstEventIso && report.observation.lastEventIso ? `${new Date(report.observation.firstEventIso).toLocaleString("zh-HK")} — ${new Date(report.observation.lastEventIso).toLocaleString("zh-HK")}` : "尚無事件"}。
+        註冊 7 / 30 日統計獨立以帳號建立時間計算。Canvas 到達不代表已建立內容或產生輸出。
+      </p>
       {/* Top KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-zinc-200 bg-white p-5">
           <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-            官網不重複訪客 (Website Visitors)
+            可觀察訪客 (Observed Visitors)
           </p>
           <p className="mt-2 font-display text-3xl font-bold text-[#12141c]">
             {report.kpis.uniqueWebsiteVisitors}
@@ -96,20 +101,20 @@ export function WebsiteAnalyticsDashboard({
 
         <div className="rounded-2xl border border-zinc-200 bg-white p-5">
           <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-            註冊 / 登入轉換率 (Visitor → Account)
+            有驗證成功或登入狀態的訪客比例
           </p>
           <p className="mt-2 font-display text-3xl font-bold text-emerald-600">
             {report.kpis.visitorToAuthRatePercent}%
           </p>
           <p className="mt-1 text-xs text-zinc-500">
-            已轉換：{report.kpis.convertedToAccountVisitors} 人（近 7 日新註冊{" "}
+            已驗證 / 已登入：{report.kpis.convertedToAccountVisitors} 人（近 7 日新註冊{" "}
             {report.kpis.newSignUps7d} 人 / 30 日 {report.kpis.newSignUps30d} 人）
           </p>
         </div>
 
         <div className="rounded-2xl border border-zinc-200 bg-[#12141c] p-5 text-white">
           <p className="text-xs font-semibold uppercase tracking-wider text-[#c6f24b]">
-            進入登入後工作台 (Entered /app Flow)
+            到達 Canvas (Observed Editor Entry)
           </p>
           <p className="mt-2 font-display text-3xl font-bold text-white">
             {report.kpis.visitorsEnteredStudio}{" "}
@@ -118,12 +123,12 @@ export function WebsiteAnalyticsDashboard({
             </span>
           </p>
           <div className="mt-2 flex items-center justify-between">
-            <span className="text-xs text-white/70">銜接登入後創作漏斗</span>
+            <span className="text-xs text-white/70">到達編輯器 ≠ 完成創作</span>
             <Link
               href="/scroadmin/analytics"
               className="inline-flex items-center rounded-full bg-[#c6f24b] px-3 py-1 text-xs font-bold text-[#12141c] transition hover:bg-[#d5f76e]"
             >
-              查看登入後流向 (/analytics) →
+              歷史產品分析 →
             </Link>
           </div>
         </div>
@@ -140,7 +145,7 @@ export function WebsiteAnalyticsDashboard({
               : "bg-white text-zinc-700 hover:bg-zinc-100"
           }`}
         >
-          1. 官網進站 → 註冊/登入 → 工作台漏斗
+          1. 訪客 → 驗證 → Canvas
         </button>
         <button
           type="button"
@@ -173,10 +178,10 @@ export function WebsiteAnalyticsDashboard({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="font-display text-xl font-bold text-[#12141c]">
-                  官網進站至註冊 / 登入轉換漏斗 (Website Entry → Auth → Studio Funnel)
+                  訪客、驗證與 Canvas 到達概況
                 </h2>
                 <p className="mt-1 text-sm text-zinc-600">
-                  透過持久化匿名訪客 ID (`anonId`) 串聯未登入前的著陸頁瀏覽、進入 `/sign-up` 或 `/sign-in`、完成帳號驗證，以及進入 `/app` 登入後流程。
+                  以匿名訪客 ID 串聯樣本內的頁面瀏覽與驗證事件；包含回訪及已有登入狀態的訪客。各階段是觀察總數，不要求同一工作階段依序發生，並非新客註冊同期群。
                 </p>
               </div>
               <Link
@@ -296,7 +301,7 @@ export function WebsiteAnalyticsDashboard({
                     「3. 完成註冊或登入帳號」後的流向與停頓原因
                   </h3>
                   <p className="mt-1 text-xs text-zinc-500">
-                    追蹤完成驗證的用戶是否進入 `/app`、是否停在首次必填「服務條款彈窗 (`AcceptPoliciesDialog`)」、或在 `/app/videos/new` 立即按返回離開。
+                    區分條款提示、未觀察到 Canvas 頁面瀏覽，以及到達 Canvas 後返回其他頁面；缺少追蹤不等於放棄創作。
                   </p>
                 </div>
               </div>
@@ -611,7 +616,7 @@ export function WebsiteAnalyticsDashboard({
                 訪客進站路徑與註冊明細 ({filteredVisitors.length} 位訪客)
               </h2>
               <p className="mt-1 text-xs text-zinc-500">
-                追蹤每位訪客的首個進站著陸頁、完整頁面軌跡、是否完成註冊/登入，以及是否進入 `/app` 工作台。
+                顯示樣本內的首個著陸頁、最多八個路徑、驗證狀態，以及是否觀察到 `/app/canvas` 頁面瀏覽。
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -646,7 +651,7 @@ export function WebsiteAnalyticsDashboard({
                   <th className="px-3 py-3">首站進站頁 (Entry)</th>
                   <th className="px-3 py-3">來源 / 語系</th>
                   <th className="px-3 py-3">瀏覽軌跡 (Path Trail)</th>
-                  <th className="px-3 py-3">登入後工作台</th>
+                  <th className="px-3 py-3">Canvas 頁面瀏覽</th>
                   <th className="px-3 py-3">最後活動時間</th>
                 </tr>
               </thead>
@@ -707,7 +712,7 @@ export function WebsiteAnalyticsDashboard({
                             href="/scroadmin/analytics"
                             className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 hover:underline"
                           >
-                            已進入 /app → 查看創作流向
+                            已到達 Canvas → 歷史產品分析
                           </Link>
                         ) : (
                           <span className="text-zinc-400">未進入</span>

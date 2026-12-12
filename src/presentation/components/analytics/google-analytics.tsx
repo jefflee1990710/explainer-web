@@ -20,7 +20,7 @@ export function GoogleAnalytics() {
               function gtag(){dataLayer.push(arguments);}
               window.gtag = gtag;
               gtag('js', new Date());
-              gtag('config', '${id}', { send_page_view: false });
+              gtag('config', '${id}', { send_page_view: false, page_location: window.location.origin + '/', page_referrer: '', page_title: 'Scro' });
             `}
           </Script>
         </>

@@ -97,6 +97,7 @@ export type WebsiteAnalyticsEventInput = {
 
 export type WebsiteAnalyticsReport = {
   generatedAtIso: string;
+  observation: { eventCount: number; firstEventIso: string | null; lastEventIso: string | null };
   kpis: {
     totalPublicPageViews: number;
     uniqueWebsiteVisitors: number;
@@ -140,7 +141,7 @@ const LANDING_PAGE_LABELS: Record<string, string> = {
 // Normalize URL path to group dynamic blog slugs or query strings cleanly.
 export function normalizeWebsitePath(rawPath?: string | null): string {
   if (!rawPath) return "/";
-  const clean = (rawPath.split("?")[0] || "/").trim();
+  const clean = (rawPath.split(/[?#]/)[0] || "/").trim();
   if (!clean.startsWith("/")) return "/";
   if (clean.length > 1 && clean.endsWith("/")) {
     return clean.slice(0, -1);
@@ -175,8 +176,8 @@ export function isAuthPath(cleanPath: string): boolean {
   return cleanPath.startsWith("/sign-in") || cleanPath.startsWith("/sign-up");
 }
 
-export function isStudioPath(cleanPath: string): boolean {
-  return cleanPath === "/app" || cleanPath.startsWith("/app/") || cleanPath.startsWith("/legal/accept");
+export function isCanvasPath(path: string): boolean {
+  return normalizeWebsitePath(path) === "/app/canvas";
 }
 
 export const BOT_USER_AGENT_REGEX =
@@ -389,7 +390,7 @@ export function buildWebsiteAnalyticsFromEvents(
     const cleanPath = ev.path ? normalizeWebsitePath(ev.path) : null;
     const isPublic = cleanPath ? isPublicMarketingPath(cleanPath) : false;
     const isAuth = cleanPath ? isAuthPath(cleanPath) : false;
-    const isStudio = cleanPath ? isStudioPath(cleanPath) : false;
+    const isStudio = ev.event === "page_view" && Boolean(cleanPath && isCanvasPath(cleanPath));
 
     let visitor = visitors.get(visitorKey);
     if (!visitor) {
@@ -526,11 +527,9 @@ export function buildWebsiteAnalyticsFromEvents(
       ev.event === "legal_accept_error"
     ) {
       visitor.sawLegalDialog = true;
-      visitor.reachedStudio = true;
     } else if (ev.event === "legal_accepted" || ev.event === "legal_dialog_accepted") {
       visitor.acceptedLegalDialog = true;
       visitor.didStudioAction = true;
-      visitor.reachedStudio = true;
       visitor.hasAuthenticatedEvent = true;
     }
 
@@ -559,7 +558,7 @@ export function buildWebsiteAnalyticsFromEvents(
       }
     }
 
-    if (isStudio || ev.event === "legal_accepted" || ev.category === "onboarding") {
+    if (isStudio) {
       visitor.reachedStudio = true;
       visitor.hasAuthenticatedEvent = true;
     }
@@ -707,18 +706,18 @@ export function buildWebsiteAnalyticsFromEvents(
     label: string;
     description: string;
   } {
-    if (!v.reachedStudio) {
-      return {
-        id: "non_studio_destination",
-        label: "登入狀態僅瀏覽公開頁或 `/academy`（未進入 `/app` 工作台）",
-        description: "帶有已登入 Session 瀏覽首頁、`/academy` 教學或 `/pricing`，該次訪問並未開啟 `/app` 工作台。",
-      };
-    }
     if (v.sawLegalDialog && !v.acceptedLegalDialog && !v.didStudioAction) {
       return {
         id: "blocked_at_legal_dialog",
-        label: "進入 `/app` 後停在「服務條款與私隱政策」強制彈窗 (`AcceptPoliciesDialog`)",
-        description: "首次註冊進入 `/app` 時彈出必填服務條款與私隱政策同意框，未勾選同意即返回或離開。",
+        label: "停在服務條款與私隱政策步驟",
+        description: "觀察到條款提示但未接受，並非 Canvas 進入證據。",
+      };
+    }
+    if (!v.reachedStudio) {
+      return {
+        id: "non_studio_destination",
+        label: "未觀察到 Canvas 頁面瀏覽",
+        description: "事件樣本中有登入狀態或驗證成功事件，但沒有 `/app/canvas` page_view；可能前往其他頁面或缺少追蹤。",
       };
     }
     const lastClean = v.lastPath || "";
@@ -727,14 +726,14 @@ export function buildWebsiteAnalyticsFromEvents(
     if (!v.didStudioAction && backedOutToPublic) {
       return {
         id: "entered_app_then_backed_out",
-        label: "完成註冊自動導向 `/app/videos/new` 後未操作即按返回離開 (Immediate Back-Out)",
-        description: "完成註冊後進入 `/app/videos/new`（或看到條款彈窗/新片精靈），未建立角色或分鏡即按上一頁返回。",
+        label: "觀察到 Canvas 後返回公開頁或驗證頁",
+        description: "先瀏覽 `/app/canvas`，其後瀏覽公開頁或驗證頁；此路徑無法證實是否完成創作。",
       };
     }
     return {
       id: "proceeded_into_studio",
-      label: "順利進入 `/app` 工作台並開始操作 (Active in Studio)",
-      description: "完成註冊或登入後進入 `/app` 並進行建立角色、套用腳本或產生影片。",
+      label: "已觀察到 Canvas 頁面瀏覽",
+      description: "觀察到 `/app/canvas` page_view，僅代表到達編輯器，不代表建立內容、產生輸出或啟用成功。",
     };
   }
 
@@ -812,8 +811,8 @@ export function buildWebsiteAnalyticsFromEvents(
   }> = [
     {
       stepId: "website_entry",
-      label: "1. 進站瀏覽官網 / 著陸頁 (Website Visitors)",
-      description: "進入首頁、功能著陸頁、定價頁或部落格文章的不重複訪客數。",
+      label: "1. 可觀察訪客 (Observed Visitors)",
+      description: "事件樣本內曾瀏覽公開頁、驗證頁或應用頁的不重複訪客；並非純官網新客同期群。",
       count: topVisitorBase,
     },
     {
@@ -824,14 +823,14 @@ export function buildWebsiteAnalyticsFromEvents(
     },
     {
       stepId: "auth_completed",
-      label: "3. 完成註冊或登入帳號 (Registered / Logged In)",
-      description: "成功透過 Google 或 Email 完成註冊 (`sign_up`) 或登入 (`login`)。",
+      label: "3. 驗證成功或已有登入狀態",
+      description: "包含 sign_up、login 事件及已有登入 Session 的訪客；新註冊與回訪登入請看下方拆解。",
       count: convertedAuthList.length,
     },
     {
       stepId: "entered_studio",
-      label: "4. 進入登入後工作台 (/app Studio Flow)",
-      description: "完成驗證並進入 `/app` 工作台，銜接至 `/scroadmin/analytics` 創作漏斗。",
+      label: "4. 到達 Canvas (/app/canvas)",
+      description: "僅計算觀察到 /app/canvas 頁面瀏覽的訪客，不含法律同意或其他 /app 頁面；不代表完成創作。",
       count: enteredStudioList.length,
     },
   ];
@@ -1010,6 +1009,11 @@ export function buildWebsiteAnalyticsFromEvents(
 
   return {
     generatedAtIso: new Date().toISOString(),
+    observation: {
+      eventCount: chronological.length,
+      firstEventIso: chronological[0]?.createdAt.toISOString() ?? null,
+      lastEventIso: chronological[chronological.length - 1]?.createdAt.toISOString() ?? null,
+    },
     kpis: {
       totalPublicPageViews,
       uniqueWebsiteVisitors: topVisitorBase,
