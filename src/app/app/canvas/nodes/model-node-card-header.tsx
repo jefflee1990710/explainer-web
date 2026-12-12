@@ -17,7 +17,7 @@ export function ModelNodeCardHeader(view: ModelNodeCardView) {
   const [nameInput, setNameInput] = useState(data.label || "");
   return (
     <>
-<div className="flex items-start justify-between gap-2 border-b border-white/7 px-3.5 py-2.5">
+<div className="group flex items-start justify-between gap-2 border-b border-white/7 px-3.5 py-2.5">
   <div className="min-w-0 flex-1">
     <div className="flex items-center gap-1.5">
       <CanvasModelLogo
