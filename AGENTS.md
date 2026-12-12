@@ -18,7 +18,7 @@ mediabunny (browser media decode) · Vercel AI SDK
 
 **Canvas text media inputs:** All 10 Google Gemini text models accept up to 8 images, one video and one audio input. The 9 Claude and 6 GPT-6 text models accept up to 8 images; unverified legacy GPT-5 entries remain text-only. Claude image requests use native ArgoLink Messages because converted Chat Completions drops image URLs; pure text keeps the original route. Google uses AI SDK image/file parts and media Content-Type. See `pipeline-models.md` for sources.
 
-**Legacy Mentalok video processing:** Requests with `videoUrl` and no explicit `durationSec` fetch live model details, prefer the selected preset's `durationSec`, and otherwise use `videoPricing.defaultDurationSec` (SAM 3.1 Video currently 5s). This is the API default, not an inferred input-video duration.
+**Legacy Mentalok video processing:** Requests with `videoUrl` fetch live model details. For `metered_output` (including SAM 3.1 Video), omit `durationSec` even if supplied: the server rejects custom duration and derives its own default. Preset-billed models preserve explicit duration or use the selected preset's `durationSec`, then `videoPricing.defaultDurationSec`.
 
 **Canvas media inputs:** HeyGen Video supports text and optional image, audio and video references. Google Nano Banana 2 Lite uses 1K. Google Omni accepts up to 15 seconds with one frame and up to 10 seconds with both start and end frames.
 

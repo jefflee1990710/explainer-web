@@ -384,13 +384,13 @@ export async function ensureMentalokUrl(
   return uploaded.url;
 }
 
-// Video processors still require a default duration for API validation/billing.
-// Resolve it from live metadata rather than guessing from the input video's length.
+// Metered-output video processors reject durationSec, even their default value.
+// Let the server derive it; only preset-billed models accept an explicit duration.
 async function withMentalokVideoDuration(
   payload: MentalokCreateJobPayload,
   options?: MentalokClientOptions,
 ): Promise<MentalokCreateJobPayload> {
-  if (!payload.videoUrl || payload.durationSec !== undefined) return payload;
+  if (!payload.videoUrl) return payload;
   const response = await (options?.fetch ?? fetch)(
     `${mentalokBaseUrl(options?.baseUrl)}/api/v1/models/${encodeURIComponent(payload.modelId)}`,
     { method: "GET", headers: { Authorization: `Bearer ${assertMentalokApiKey(options?.apiKey)}`, Accept: "application/json" } },
@@ -402,6 +402,13 @@ async function withMentalokVideoDuration(
   const root = asRecord(body);
   const model = asRecord(root.model ?? root);
   if (model.mediaType !== "video") return payload;
+  const pricing = asRecord(model.videoPricing);
+  if (!model.videoPricing || pricing.billingMode === "metered_output") {
+    const withoutDuration = { ...payload };
+    delete withoutDuration.durationSec;
+    return withoutDuration;
+  }
+  if (payload.durationSec !== undefined) return payload;
   const presets = Array.isArray(model.presets) ? model.presets.map(asRecord) : [];
   const preset = presets.find((item) => item.id === payload.presetId);
   const duration = finiteNonNegativeNumber(preset?.durationSec)

@@ -120,7 +120,7 @@ describe("mentalok client", () => {
     assert.equal(uploaded.expiresAt, "2026-11-21T00:00:00Z");
   });
 
-  it("fills SAM video duration from model pricing when the preset has no duration", async () => {
+  it("omits SAM metered-output duration even when model pricing has a default", async () => {
     const calls: string[] = [];
     const fakeFetch: typeof fetch = async (url, init) => {
       calls.push(String(url));
@@ -132,7 +132,7 @@ describe("mentalok client", () => {
         } });
       }
       const body = JSON.parse(String(init?.body));
-      assert.equal(body.durationSec, 5);
+      assert.equal(Object.hasOwn(body, "durationSec"), false);
       assert.equal(body.videoUrl, "https://example.com/input.mp4");
       return Response.json({ job: { id: "sam_job", status: "queued" } });
     };
@@ -160,14 +160,19 @@ describe("mentalok client", () => {
     }
   });
 
-  it("preserves explicit video duration without a model lookup", async () => {
-    await createMentalokJob({ modelId: "sam-3-1-video", durationSec: 5, videoUrl: "https://example.com/in.mp4" }, {
-      apiKey: "test", fetch: async (_url, init) => {
-        assert.equal(init?.method, "POST");
-        assert.equal(JSON.parse(String(init.body)).durationSec, 5);
-        return Response.json({ id: "job", status: "queued" });
-      },
-    });
+  it("strips stale explicit duration for metered output and preserves it for preset billing", async () => {
+    for (const billingMode of ["metered_output", "preset"]) {
+      await createMentalokJob({ modelId: "video-model", durationSec: 8, videoUrl: "https://example.com/in.mp4" }, {
+        apiKey: "test", fetch: async (_url, init) => {
+          if (init?.method === "GET") return Response.json({ model: {
+            mediaType: "video", videoPricing: { billingMode, defaultDurationSec: 5 },
+          } });
+          const body = JSON.parse(String(init?.body));
+          assert.equal(body.durationSec, billingMode === "metered_output" ? undefined : 8);
+          return Response.json({ id: "job", status: "queued" });
+        },
+      });
+    }
   });
 
   it("creates and polls a Mentalok generation job", async () => {
