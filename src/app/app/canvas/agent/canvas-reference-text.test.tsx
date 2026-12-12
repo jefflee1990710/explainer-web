@@ -27,6 +27,8 @@ test("compacts legacy context blocks without hiding the user's request", () => {
   assert.doesNotMatch(html, /The user pointed|old prompt|\[Context\]/);
   assert.match(html, /Update /);
   assert.match(html, / styling\./);
-  assert.equal((html.match(/>My image<\/span>/g) ?? []).length, 2);
+  assert.equal((html.match(/>My image<\/span>/g) ?? []).length, 1);
+  assert.match(html, /bg-\[#12161f\]/);
+  assert.match(html, /text-white/);
   assert.equal(renderToStaticMarkup(<CanvasReferenceText text="Plain text & <script>" />), "Plain text &amp; &lt;script&gt;");
 });

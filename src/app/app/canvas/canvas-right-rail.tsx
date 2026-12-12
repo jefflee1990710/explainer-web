@@ -1,10 +1,9 @@
-import { Bot, CodeXml, Download, MessagesSquare } from 'lucide-react';
+import { Bot, Download, MessagesSquare } from 'lucide-react';
 
-export type CanvasDrawer = 'assistant' | 'conversation' | 'scdl' | 'export';
+export type CanvasDrawer = 'assistant' | 'conversation' | 'export';
 const entries = [
   ['assistant', Bot, 'Scro 畫布助手', 'Scro Canvas Assistant'],
   ['conversation', MessagesSquare, '協作聊天室', 'Collab Chatroom'],
-  ['scdl', CodeXml, 'SCDL 編輯器', 'SCDL Editor'],
   ['export', Download, '匯出與匯出設定', 'Export and settings'],
 ] as const;
 

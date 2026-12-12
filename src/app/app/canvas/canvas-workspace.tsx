@@ -67,6 +67,7 @@ import { CanvasSidebar } from "@/app/app/canvas/canvas-sidebar";
 import { CanvasFitViewButton } from "@/app/app/canvas/canvas-fit-view-button";
 import { CanvasAutoLayoutButton } from "./canvas-auto-layout-button";
 import { autoLayoutCanvas } from "./workspace/canvas-auto-layout";
+import { useAnimatedAutoLayout } from "./workspace/use-animated-auto-layout";
 import { CanvasMultiSelectMenu } from "@/app/app/canvas/canvas-multi-select-menu";
 import { CanvasSelectionBox } from "@/app/app/canvas/canvas-selection-box";
 import { CANVAS_DEFAULT_EDGE_OPTIONS, CANVAS_EDGE_TYPES } from "@/app/app/canvas/canvas-edge-delete-button";
@@ -84,7 +85,6 @@ import { useCanvasAgentReplay } from "@/app/app/canvas/workspace/use-canvas-agen
 import { useCanvasDirectors } from "@/app/app/canvas/workspace/use-canvas-directors";
 import { CanvasRightRail, type CanvasDrawer } from './canvas-right-rail';
 import { CanvasExportPanel } from './canvas-export-panel';
-import { ScdlEditorPanel } from './scdl/scdl-editor-panel';
 import { useSharedCanvasRefresh } from "./workspace/use-shared-canvas-refresh";
 import { applyCanvasFlowRefresh } from './workspace/canvas-flow-refresh';
 import { usePersonalCanvasViewport } from "./workspace/use-personal-canvas-viewport";
@@ -413,7 +413,7 @@ function CanvasWorkspaceInner({
   });
 
   const {
-    withAgentSave, acceptGraph, acceptRefresh, readGraph, applyScdl, getAcknowledgedGraph,
+    withAgentSave, acceptGraph, acceptRefresh, readGraph, getAcknowledgedGraph,
     scheduleAutosave,
     applyPendingGroupLayout,
     pendingGroupLayoutRef,
@@ -462,6 +462,16 @@ function CanvasWorkspaceInner({
     splitNodeChanges,
     onNodesChange,
     onEdgesChange,
+  });
+
+  const onLayoutComplete = useCallback(() => {
+    scheduleAutosave();
+    void reactFlow.fitView({ padding: 0.2, duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 250 });
+  }, [scheduleAutosave, reactFlow]);
+  const { animateLayout, isAnimating: isLayoutAnimating } = useAnimatedAutoLayout({
+    canvasId: activeProjectId,
+    setNodes,
+    onComplete: onLayoutComplete,
   });
 
   useSwapDirectorGroupSync({
@@ -836,6 +846,7 @@ function CanvasWorkspaceInner({
                   nodes={flowNodes}
                   edges={flowEdges}
                   nodeTypes={NODE_TYPES}
+                  nodesDraggable={!isLayoutAnimating}
                   // Nodes stay selectable. A selected connection keeps its stroke and shows a delete button.
                   edgeTypes={CANVAS_EDGE_TYPES}
                   defaultEdgeOptions={CANVAS_DEFAULT_EDGE_OPTIONS}
@@ -887,15 +898,8 @@ function CanvasWorkspaceInner({
                   <Panel position="bottom-right" className="!m-3 flex gap-2">
                     <CanvasAutoLayoutButton
                       isZh={isZh}
-                      disabled={nodes.length === 0 || isFlowRunning || planLocks.nodeIds.size > 0}
-                      onLayout={() => {
-                        setNodes(autoLayoutCanvas(nodes, edges, groupsApi.groups));
-                        scheduleAutosave();
-                        // Wait for React Flow to paint the new positions before fitting the view.
-                        requestAnimationFrame(() => requestAnimationFrame(() => {
-                          void reactFlow.fitView({ padding: 0.2, duration: 250 });
-                        }));
-                      }}
+                      disabled={nodes.length === 0 || isFlowRunning || planLocks.nodeIds.size > 0 || isLayoutAnimating}
+                      onLayout={() => animateLayout(nodes, autoLayoutCanvas(nodes, edges, groupsApi.groups))}
                     />
                     <CanvasFitViewButton isZh={isZh} />
                   </Panel>
@@ -1019,9 +1023,8 @@ function CanvasWorkspaceInner({
             onUndo={undoAgentTurn}
             onSideChange={() => {}}
           />
-          <aside hidden={drawer!=='scdl' && drawer!=='export'} className="w-[min(22.5rem,60vw)] shrink-0 overflow-auto border-l border-white/10 bg-[#0e121a]">
-            <header className="flex h-10 items-center justify-between border-b border-white/10 px-3 text-sm font-bold">{drawer==='scdl'?'SCDL Editor':isZh?'匯出與匯出設定':'Export and settings'}<button type="button" aria-label={isZh?'收合':'Close'} onClick={()=>setDrawer(null)}>×</button></header>
-            <div hidden={drawer!=='scdl'}><ScdlEditorPanel drawerOpen={drawer==='scdl'} key={activeProjectId} graph={{nodes:domainNodes,edges:domainEdges,groups:groupsApi.groups}} read={readGraph} apply={applyScdl} models={models} isZh={isZh} busy={isUploading || isFlowRunning} /></div>
+          <aside hidden={drawer!=='export'} className="w-[min(22.5rem,60vw)] shrink-0 overflow-auto border-l border-white/10 bg-[#0e121a]">
+            <header className="flex h-10 items-center justify-between border-b border-white/10 px-3 text-sm font-bold">{isZh?'匯出與匯出設定':'Export and settings'}<button type="button" aria-label={isZh?'收合':'Close'} onClick={()=>setDrawer(null)}>×</button></header>
             <div hidden={drawer!=='export'}><CanvasExportPanel graph={{nodes:domainNodes,edges:domainEdges,groups:groupsApi.groups}} read={readGraph} title={activeTitle} isZh={isZh}/></div>
           </aside>
         </div>

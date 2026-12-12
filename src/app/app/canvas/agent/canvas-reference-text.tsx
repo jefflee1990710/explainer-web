@@ -9,15 +9,13 @@ export function CanvasReferenceText({ text, nodes = [], groups = [], compactCont
   groups?: readonly CanvasGroup[];
   compactContext?: boolean;
 }) {
-  const shown = compactContext ? text.replace(/^\[Context\]\r?\nThe user pointed at these\. Act on these ids\.\r?\n([\s\S]*?)(?:\r?\n\r?\n|$)/, (_block, lines: string) => {
-    const refs = [...lines.matchAll(/^- (node|group) ([^\s]+).*$/gm)].map((match) => `[${match[1]}:${match[2]}]`);
-    return refs.length ? `${refs.join(" ")}\n\n` : _block;
-  }) : text;
+  // Context metadata is sent to the assistant; only inline references appear in the bubble.
+  const shown = compactContext ? text.replace(/^\[Context\]\r?\nThe user pointed at these\. Act on these ids\.\r?\n[\s\S]*?(?:\r?\n\r?\n|$)/, "") : text;
   const parts = [];
   let offset = 0;
   for (const match of shown.matchAll(/\[(node|group):([^\]\r\n]+)\]/g)) {
     const label = contextChipLabel({ kind: match[1] as "node" | "group", id: match[2] }, nodes, groups);
-    parts.push(<Fragment key={match.index}>{shown.slice(offset, match.index)}<span title={match[0]} className={`mx-0.5 inline rounded-md px-1.5 py-0.5 text-[12px] font-semibold ring-1 ring-inset ${compactContext ? "bg-cyan-950/15 text-cyan-950 ring-cyan-950/25" : "bg-cyan-400/20 text-cyan-100 ring-cyan-300/25"}`}>{label}</span></Fragment>);
+    parts.push(<Fragment key={match.index}>{shown.slice(offset, match.index)}<span title={match[0]} className="mx-0.5 inline rounded-md bg-[#12161f] px-1.5 py-0.5 text-[12px] font-semibold text-white ring-1 ring-inset ring-white/15">{label}</span></Fragment>);
     offset = match.index + match[0].length;
   }
   return <>{parts}{shown.slice(offset)}</>;

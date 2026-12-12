@@ -14,7 +14,15 @@ export function SettingsNodeCard({ id, data, selected }: NodeProps & { data: Can
   const { locale, onUpdateNodeData } = useCanvasNodeActions();
   const isZh = locale === "zh-Hant" || locale === "zh-Hans";
   return (
-    <ToolSettingsShell isZh={isZh} title={isZh ? "設定" : "Setting"} color={SETTING_COLOR} selected={Boolean(selected)}>
+    <ToolSettingsShell 
+      nodeId={id}
+      nodeData={data}
+      onUpdateNodeData={onUpdateNodeData}
+      isZh={isZh} 
+      title={isZh ? "設定" : "Setting"} 
+      color={SETTING_COLOR} 
+      selected={Boolean(selected)}
+    >
       <SettingsVarsEditor
         isZh={isZh}
         vars={data.settings?.vars}
