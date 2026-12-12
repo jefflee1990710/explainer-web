@@ -4,6 +4,7 @@
 // `{{key}}` placeholders are filled from the Setting wired here.
 
 import { Handle, Position, type NodeProps } from "@xyflow/react";
+import { CopyNodeButton } from "./copy-node-button";
 import { Trash2, Type } from "lucide-react";
 import type { CanvasNodeData } from "@/model/canvas";
 import { wiredSettingsVars } from "@/service/canvas/core/graph";
@@ -46,14 +47,17 @@ export function PromptNodeCard({
             {isZh ? "共用提示詞 Prompt" : "Shared Prompt"}
           </span>
         </div>
-        <button
-          type="button"
-          onClick={() => onDeleteNode(id)}
-          title="Delete node"
-          className="nodrag cursor-pointer rounded-md p-1 text-white/40 transition hover:bg-white/8 hover:text-rose-400"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </button>
+        <div className="flex items-center gap-0.5">
+          <CopyNodeButton />
+          <button
+            type="button"
+            onClick={() => onDeleteNode(id)}
+            title="Delete node"
+            className="nodrag cursor-pointer rounded-md p-1 text-white/40 transition hover:bg-white/8 hover:text-rose-400"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
 
       <SettingsInputRow />

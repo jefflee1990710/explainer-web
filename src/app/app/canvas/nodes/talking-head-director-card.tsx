@@ -5,6 +5,7 @@
 // and per-clip script as text outputs.
 
 import { Handle, Position } from "@xyflow/react";
+import { CopyNodeButton } from "./copy-node-button";
 import { AlertCircle, Loader2, RefreshCw, Sparkles, Trash2, UserRound } from "lucide-react";
 import type { CanvasNodeData } from "@/model/canvas";
 import type { CanvasLibraryCharacterOption } from "@/model/canvas-dto";
@@ -79,14 +80,17 @@ export function TalkingHeadDirectorCard({
           </span>
           {isZh ? "口播導演" : "Talking Head Director"}
         </span>
-        <button
-          type="button"
-          onClick={onRemove}
-          title={isZh ? "移除" : "Remove"}
-          className="nodrag cursor-pointer rounded-md p-1 text-white/40 transition hover:text-rose-400"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </button>
+        <div className="flex items-center gap-0.5">
+          <CopyNodeButton />
+          <button
+            type="button"
+            onClick={onRemove}
+            title={isZh ? "移除" : "Remove"}
+            className="nodrag cursor-pointer rounded-md p-1 text-white/40 transition hover:text-rose-400"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
       <ScroDirectorPort
         id="prompt"

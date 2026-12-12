@@ -23,25 +23,45 @@ type ArgolinkChatDeps = {
 
 // Sends one user prompt. The key stays in the Authorization header and is never written into errors.
 export async function argolinkChatCompletion(
-  input: { model: string; prompt: string },
+  input: { model: string; prompt: string; images?: string[] },
   deps?: ArgolinkChatDeps,
 ): Promise<ArgolinkChatResult> {
   const apiKey = (deps?.apiKey ?? argolinkApiKey()).trim();
   if (!apiKey) throw new Error("尚未設定 ARGOLINK_API_KEY，無法使用 ArgoLink 模型");
   const fetchFn = deps?.fetch ?? fetch;
-  const response = await fetchFn(ARGOLINK_CHAT_COMPLETIONS_URL, {
+  const images = input.images ?? [];
+  // Claude's converted chat route drops image links; its native route accepts URLs.
+  const nativeClaude = images.length > 0 && input.model.startsWith("claude-");
+  const content = images.length === 0 ? input.prompt : [
+    { type: "text", text: input.prompt },
+    ...images.map((url) => nativeClaude
+      ? { type: "image", source: { type: "url", url } }
+      : { type: "image_url", image_url: { url } }),
+  ];
+  const response = await fetchFn(nativeClaude ? "https://argolink.io/v1/messages" : ARGOLINK_CHAT_COMPLETIONS_URL, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
+      ...(nativeClaude ? { "anthropic-version": "2023-06-01" } : {}),
     },
     body: JSON.stringify({
       model: input.model,
-      messages: [{ role: "user", content: input.prompt }],
+      messages: [{ role: "user", content }],
+      ...(nativeClaude ? { max_tokens: 8192 } : {}),
     }),
   });
   const raw = await response.text();
   if (!response.ok) throw new Error(argolinkChatError(response.status, raw, apiKey));
+  if (nativeClaude) {
+    const body = JSON.parse(raw) as { content?: unknown; usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } };
+    const text = readContent(body.content).trim();
+    const input = finiteCount(body.usage?.input_tokens);
+    const output = finiteCount(body.usage?.output_tokens);
+    if (!text) throw new Error("文字模型沒有回傳內容");
+    if (input === undefined || output === undefined) throw new Error("文字模型沒有回傳 token 用量");
+    return { text, usage: { inputTokens: input + (body.usage?.cache_read_input_tokens ?? 0) + (body.usage?.cache_creation_input_tokens ?? 0), outputTokens: output } };
+  }
   return parseArgolinkChat(raw);
 }
 

@@ -3,6 +3,7 @@
 // Autosave, graph edits, and placing nodes. Groups call scheduleAutosave through a ref.
 
 import { toast } from "sonner";
+import { copyCanvasNode } from "./copy-node";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { addEdge, EdgeChangeset, NodeChangeset, type Connection, type Edge } from "@xyflow/react";
 import type { CanvasEdge, CanvasNodeData } from "@/model/canvas";
@@ -555,6 +556,17 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
     [setNodes, scheduleAutosave, markStale, snapshotGroups],
   );
 
+  const onCopyNode = useCallback((nodeId: string) => {
+    const source = nodesRef.current.find((node) => node.id === nodeId);
+    if (!source || source.data.mediaUpload || planLockRef.current.nodeIds.has(nodeId)) return;
+    const domain = toDomainNodes([source])[0];
+    if (!domain) return;
+    const [copy] = toFlowNodes([copyCanvasNode(domain, crypto.randomUUID())]);
+    if (!copy) return;
+    setNodes((prev) => [...prev.map((node) => ({ ...node, selected: false })), { ...copy, selected: true }]);
+    scheduleAutosave();
+  }, [nodesRef, planLockRef, setNodes, scheduleAutosave]);
+
   const onDeleteNode = useCallback(
     (nodeId: string) => {
       if (planLockRef.current.nodeIds.has(nodeId)) return;
@@ -1016,6 +1028,7 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
     markStale,
     onUpdateNodeData,
     onDeleteNode,
+    onCopyNode,
     onSwapModel,
     onReorderTargetEdges,
     isValidConnection,

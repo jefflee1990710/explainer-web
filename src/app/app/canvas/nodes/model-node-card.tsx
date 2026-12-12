@@ -78,7 +78,7 @@ export function ModelNodeCard({
   if (recovering) data = { ...data, status: "idle", lastError: undefined };
   const isZh = locale === "zh-Hant" || locale === "zh-Hans";
   const withTextSettings = (child: ReactNode) => (
-    <CanvasTextSettings nodeId={id} nodes={nodes} edges={edges} isZh={isZh}>
+    <CanvasTextSettings nodeId={id} nodes={nodes} edges={edges} catalog={catalog} isZh={isZh}>
       {child}
     </CanvasTextSettings>
   );

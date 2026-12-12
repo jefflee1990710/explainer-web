@@ -4,6 +4,7 @@
 
 import type { ReactNode } from "react";
 import { Handle, Position } from "@xyflow/react";
+import { CopyNodeButton } from "./copy-node-button";
 import { SlidersHorizontal } from "lucide-react";
 
 export function ToolSettingsShell({
@@ -33,6 +34,9 @@ export function ToolSettingsShell({
           <SlidersHorizontal className="h-3 w-3" />
         </span>
         <span className="text-[11.5px] font-semibold text-white/90">{title}</span>
+        <div className="ml-auto">
+          <CopyNodeButton />
+        </div>
       </div>
       {/* min-w-0 lets variable rows shrink inside the fixed card width. */}
       <div className="flex min-w-0 flex-col gap-2.5 p-3">

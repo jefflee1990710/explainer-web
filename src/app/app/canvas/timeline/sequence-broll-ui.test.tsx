@@ -34,7 +34,7 @@ it("normal drawer entry generates two mocked images, selects both, and replaces 
     const actions = {
       nodes: value.nodes, edges: value.edges, catalog: GOOGLE_STATIC_MODELS, locale: "en", isFlowRunning: false,
       characterOptions: [], projectTitle: "Mock", outdatedNodes: new Map(),
-      onDeleteNode: () => {}, onRunNode: () => {}, onSwapModel: () => {}, onReorderTargetEdges: () => {}, onOpenLightbox: () => {}, onPlanExplainer: () => {}, onBuildScroDirector: () => {},
+      onDeleteNode: () => {}, onCopyNode: () => {}, onRunNode: () => {}, onSwapModel: () => {}, onReorderTargetEdges: () => {}, onOpenLightbox: () => {}, onPlanExplainer: () => {}, onBuildScroDirector: () => {},
       onUpdateNodeData: (id, patch) => commit({ ...graph, nodes: graph.nodes.map((node) => node.id === id ? { ...node, data: { ...node.data, ...patch } } : node) }),
       onGenerateBrollCandidates: (nodeId, request) => generateSequenceBroll({ nodeId, request, models: GOOGLE_STATIC_MODELS, readGraph: () => graph, commit,
         newId: () => String(++counter), runNode: async (id) => {

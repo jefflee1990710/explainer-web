@@ -3,6 +3,8 @@
 // One chat bubble in the canvas agent dock. Assistant replies show what changed on
 // the canvas, an optional multiple-choice question, and, for the latest turn, an Undo button.
 
+import type { CanvasGroup, CanvasNode } from "@/model/canvas";
+import { CanvasReferenceText } from "./canvas-reference-text";
 import { Bot, RotateCcw } from "lucide-react";
 import { Spinner } from "@/presentation/components/spinner";
 import type { CanvasAgentOp, CanvasAgentQuestion as CanvasAgentQuestionData } from "@/model/canvas-agent";
@@ -20,6 +22,8 @@ export function CanvasAgentMessage({
   role,
   text,
   imageUrls,
+  nodes,
+  groups,
   documents,
   ops,
   variant = "normal",
@@ -38,6 +42,8 @@ export function CanvasAgentMessage({
   role: "user" | "assistant";
   text?: string;
   imageUrls?: readonly string[];
+  nodes?: readonly CanvasNode[];
+  groups?: readonly CanvasGroup[];
   documents?: readonly { url: string; name: string }[];
   ops?: CanvasAgentOp[];
   question?: CanvasAgentQuestionData;
@@ -72,7 +78,7 @@ export function CanvasAgentMessage({
           ) : null}
           {documents?.length ? <CanvasAgentDocuments documents={documents} /> : null}
           {text?.trim() ? (
-            <p className="whitespace-pre-wrap text-[13px] leading-5 text-[#11141b]">{text}</p>
+            <p className="whitespace-pre-wrap break-words text-[13px] leading-5 text-[#11141b]"><CanvasReferenceText text={text} nodes={nodes} groups={groups} compactContext /></p>
           ) : null}
         </div>
       </div>

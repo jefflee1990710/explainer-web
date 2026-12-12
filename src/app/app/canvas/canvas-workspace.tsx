@@ -173,6 +173,7 @@ function CanvasWorkspaceInner({
   const [drawer,setDrawer]=useState<CanvasDrawer|null>(null);
   const [unread,setUnread]=useState(0);
   const [contextRefs, setContextRefs] = useState<CanvasAgentContextRef[]>([]);
+  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [shortcut,setShortcut] = useState<{target:NodeShortcutTarget; reference:string; seq:number}|null>(null);
   function pickShortcut(id:string,target:NodeShortcutTarget) {
     const groupId=groupIdFromFrameId(id);
@@ -406,6 +407,7 @@ function CanvasWorkspaceInner({
     markStale,
     onUpdateNodeData,
     onDeleteNode,
+    onCopyNode,
     onSwapModel,
     onReorderTargetEdges,
     isValidConnection,
@@ -717,6 +719,7 @@ function CanvasWorkspaceInner({
       isFlowRunning,
       onUpdateNodeData,
       onDeleteNode,
+    onCopyNode,
       onRunNode: requestRunNode,
       onSwapModel,
       onReorderTargetEdges,
@@ -741,6 +744,7 @@ function CanvasWorkspaceInner({
       isFlowRunning,
       onUpdateNodeData,
       onDeleteNode,
+    onCopyNode,
       requestRunNode,
       onSwapModel,
       onReorderTargetEdges,
@@ -826,6 +830,12 @@ function CanvasWorkspaceInner({
                     event.preventDefault();
                     setNodeMenu({ x: event.clientX, y: event.clientY, nodeId: flowNode.id });
                   }}
+                  onNodeMouseEnter={(_event, node) => setHoveredNodeId(node.id)}
+                  onNodeMouseLeave={(event, node) => {
+                    const next = event.relatedTarget;
+                    if (next instanceof Element && next.closest('[data-node-chat-toolbar]')?.getAttribute('data-node-chat-toolbar') === node.id) return;
+                    setHoveredNodeId((current) => current === node.id ? null : current);
+                  }}
                   onConnect={handleConnect}
                   isValidConnection={isValidConnection}
                   defaultViewport={initialProject.viewport}
@@ -851,7 +861,7 @@ function CanvasWorkspaceInner({
                   className="dark"
                   proOptions={{ hideAttribution: true }}
                 >
-                  {flowNodes.filter(n=>n.selected && !n.hidden).map(n=><CanvasNodeShortcuts key={n.id} id={n.id} isZh={isZh} onPick={pickShortcut} />)}
+                  {flowNodes.filter(n=>n.id === hoveredNodeId && !n.hidden).map(n=><CanvasNodeShortcuts key={n.id} id={n.id} isZh={isZh} onPick={pickShortcut} onLeave={() => setHoveredNodeId(null)} />)}
                   <Background
                     variant={BackgroundVariant.Dots}
                     gap={22}

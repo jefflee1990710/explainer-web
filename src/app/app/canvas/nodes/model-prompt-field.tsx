@@ -37,7 +37,7 @@ export function ModelPromptField({
   aside,
 }: Props) {
   const shown = promptWithTextStyle(text, vars);
-  const { vars: settingVars } = useCanvasTextSettings();
+  const { vars: settingVars, references } = useCanvasTextSettings();
   const field = (
     <WiredPromptField isZh={isZh} value={shown} wired={wired} onEdit={onEdit} onOpenEditor={onOpenEditor} />
   );
@@ -56,6 +56,7 @@ export function ModelPromptField({
           initial={shown}
           isZh={isZh}
           placeholders={settingVars}
+          references={references}
           onCancel={onCloseEditor}
           onSave={(prompt) => {
             onCloseEditor();

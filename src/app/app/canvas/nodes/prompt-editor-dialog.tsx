@@ -4,6 +4,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { PromptReferenceList } from "./prompt-reference-list";
+import type { PromptInputReference } from "./prompt-input-references";
 import type { SettingsVars } from "@/model/canvas-settings";
 import { ComposedTextarea } from "@/app/app/canvas/nodes/composed-text-field";
 import { SettingPlaceholderList } from "@/app/app/canvas/nodes/setting-placeholder-list";
@@ -14,11 +16,13 @@ type Props = {
   label?: string;
   // Set only when a Setting is connected. The list stays hidden otherwise.
   placeholders?: SettingsVars;
+  references?: readonly PromptInputReference[];
   onCancel: () => void;
   onSave: (prompt: string) => void;
 };
 
-export function PromptEditorDialog({ initial, isZh, label, placeholders, onCancel, onSave }: Props) {
+export function PromptEditorDialog({ initial, isZh, label, placeholders, references = [], onCancel, onSave }: Props) {
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const draftRef = useRef(initial);
   const [draft, setDraftState] = useState(initial);
   const setDraft = (next: string) => {
@@ -27,9 +31,16 @@ export function PromptEditorDialog({ initial, isZh, label, placeholders, onCance
   };
   const title = label ?? (isZh ? "編輯提示詞" : "Edit prompt");
   const insertPlaceholder = (token: string) => {
-    const current = draftRef.current;
-    const next = current.length === 0 || /\s$/.test(current) ? `${current}${token}` : `${current} ${token}`;
-    setDraft(next);
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    const before = textarea.value.slice(0, start);
+    const after = textarea.value.slice(end);
+    const insertion = `${before && !/\s$/.test(before) ? " " : ""}${token}${after && !/^\s/.test(after) ? " " : ""}`;
+    textarea.setRangeText(insertion, start, end, "end");
+    setDraft(textarea.value);
+    textarea.focus();
   };
 
   useEffect(() => {
@@ -56,9 +67,11 @@ export function PromptEditorDialog({ initial, isZh, label, placeholders, onCance
         <p className="mt-1 text-xs leading-relaxed text-white/60">
           {isZh ? "在較大的欄位修改這段文字。" : "Edit this text in a larger box."}
         </p>
+        <PromptReferenceList references={references} isZh={isZh} onInsert={insertPlaceholder} />
         <SettingPlaceholderList isZh={isZh} vars={placeholders} onInsert={insertPlaceholder} />
         <ComposedTextarea
           autoFocus
+          onFocus={(event) => { textareaRef.current = event.currentTarget; }}
           value={draft}
           onValue={setDraft}
           placeholder={isZh ? "描述你想生成的畫面或動作…" : "Describe what to generate…"}

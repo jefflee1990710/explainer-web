@@ -2,6 +2,7 @@
 
 // Scro Swap director. Build expands trim → render → grade and keeps this card.
 
+import { CopyNodeButton } from "./copy-node-button";
 import { Repeat2, Trash2 } from "lucide-react";
 import type { CanvasLibraryCharacterOption } from "@/model/canvas-dto";
 import type { CanvasNode, CanvasNodeData } from "@/model/canvas";
@@ -82,14 +83,17 @@ export function SwapDirectorCard({
           </span>
           {isZh ? "換角導演" : "Scro Swap Director"}
         </span>
-        <button
-          type="button"
-          onClick={onRemove}
-          title={isZh ? "移除" : "Remove"}
-          className="nodrag cursor-pointer rounded-md p-1 text-white/40 transition hover:text-rose-400"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </button>
+        <div className="flex items-center gap-0.5">
+          <CopyNodeButton />
+          <button
+            type="button"
+            onClick={onRemove}
+            title={isZh ? "移除" : "Remove"}
+            className="nodrag cursor-pointer rounded-md p-1 text-white/40 transition hover:text-rose-400"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
       <ScroDirectorPort
         id="video"

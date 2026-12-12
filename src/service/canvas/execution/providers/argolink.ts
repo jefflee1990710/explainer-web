@@ -23,7 +23,7 @@ export const argolinkProvider: CanvasProviderAdapter = {
     if (spec.category === "text") {
       const prompt = inputs.prompt?.trim();
       if (!prompt) throw new Error("請先輸入提示詞");
-      const result = await ctx.resolved.generateCanvasText({ model: spec.providerModelId, prompt });
+      const result = await ctx.resolved.generateCanvasText({ model: spec.providerModelId, prompt, refImages: inputs.refImages, video: inputs.video, refAudio: inputs.refAudio });
       return completeCanvasTextJob(ctx, result);
     }
     const response = await ctx.resolved.submitArgolinkCanvasVideo({

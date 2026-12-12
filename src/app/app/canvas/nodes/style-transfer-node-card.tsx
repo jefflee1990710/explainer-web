@@ -4,6 +4,7 @@
 
 import { useState, type MouseEvent } from "react";
 import { Handle, Position } from "@xyflow/react";
+import { CopyNodeButton } from "./copy-node-button";
 import { Download, Loader2, Maximize2, Play, RotateCcw, Trash2 } from "lucide-react";
 import type { CanvasNodeData } from "@/model/canvas";
 import type { CanvasModelSpec } from "@/service/canvas/catalog/model-catalog";
@@ -149,15 +150,18 @@ export function StyleTransferNodeCard({
             ) : null}
           </div>
         </div>
-        <button
-          type="button"
-          disabled={isBusy}
-          onClick={() => onDeleteNode(id)}
-          title={isBusy ? (isZh ? "執行中無法刪除" : "Cannot delete while running") : "Delete node"}
-          className="nodrag cursor-pointer rounded-md p-1 text-white/40 transition hover:bg-white/8 hover:text-rose-400 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </button>
+        <div className="flex items-center gap-0.5">
+          <CopyNodeButton />
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() => onDeleteNode(id)}
+            title={isBusy ? (isZh ? "執行中無法刪除" : "Cannot delete while running") : "Delete node"}
+            className="nodrag cursor-pointer rounded-md p-1 text-white/40 transition hover:bg-white/8 hover:text-rose-400 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
 
       <div className="border-b border-white/6 py-2">

@@ -417,6 +417,8 @@ export function CanvasAgentDock({
                 copy={copy}
                 isZh={isZh}
                 role={message.role}
+                nodes={contextNodes}
+                groups={contextGroups}
                 text={message.text}
                 imageUrls={message.imageUrls}
                 documents={message.documents}
@@ -440,6 +442,8 @@ export function CanvasAgentDock({
                   copy={copy}
                   isZh={isZh}
                   role="user"
+                  nodes={contextNodes}
+                  groups={contextGroups}
                   text={pending.text}
                   imageUrls={pending.imageUrls}
                   documents={pending.documents}

@@ -1,3 +1,4 @@
+import { CopyNodeButton } from "./copy-node-button";
 import {
   Pencil,
   Trash2,
@@ -50,6 +51,7 @@ export function ModelNodeCardHeader(view: ModelNodeCardView) {
     </div>
   </div>
   <div className="flex shrink-0 items-center gap-0.5">
+    <CopyNodeButton />
     {canSwapModel(spec) ? (
       <button
         type="button"

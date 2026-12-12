@@ -7,6 +7,7 @@ import type { CanvasEdge, CanvasNode } from "@/model/canvas";
 import { CanvasTextSettings, SettingsInputRow } from "@/app/app/canvas/nodes/canvas-text-dialog-field";
 import type { ModelNodeCardView } from "@/app/app/canvas/nodes/model-node-card-view";
 import { TextModelNodeCard } from "@/app/app/canvas/nodes/text-model-node-card";
+import { CanvasNodeActionsContext } from "./port-colors";
 import { TEXT_STATIC_MODELS } from "@/service/canvas/catalog/text-models";
 
 const spec = TEXT_STATIC_MODELS[0];
@@ -63,7 +64,9 @@ function card(isZh: boolean) {
     toolParams: {},
     updateToolParam: () => {},
   } as ModelNodeCardView;
-  return createElement(TextModelNodeCard, view);
+  return createElement(CanvasNodeActionsContext.Provider, {
+    value: { ...view, onCopyNode: () => {}, onReorderTargetEdges: () => {}, onPlanExplainer: () => {}, onBuildScroDirector: () => {}, outdatedNodes: new Map() },
+  }, createElement(TextModelNodeCard, view));
 }
 
 function variablePort(html: string): string {

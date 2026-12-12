@@ -7,7 +7,7 @@ storyboard, generate characters, produce clip videos, and assemble reels inside 
 Next.js web app backed by MongoDB.
 
 **Stack:** Next.js 16.3.5 (App Router, webpack mode) · React 19 · TypeScript 5
-strict · MongoDB (native driver, no ORM) · Tailwind CSS v4 · Zustand · Zod ·
+strict · MongoDB (native driver, no ORM) · Tailwind CSS v4 · React Flow (`@xyflow/react`) · Zustand · Zod ·
 Vercel Blob · Firebase (auth) · Stripe (billing) · FFmpeg · opencut-wasm ·
 Ably (canvas real-time) · Yjs (CRDT collaborative text) · Fabric.js (annotation canvas) ·
 mediabunny (browser media decode) · Vercel AI SDK
@@ -15,6 +15,8 @@ mediabunny (browser media decode) · Vercel AI SDK
 **Sequence B-roll:** After confirmation, the timeline submits two 1K Google image nodes, preferring Nano Banana 2.1 and falling back to an available Google image model from the catalog. A 4:5 sequence requests 3:4 candidates and a 21:9 sequence requests 16:9 candidates; the selected overlay is cropped to cover the output frame.
 
 **Talking Head Canvas:** The Seedream opening still uses the first 8 distinct reference images in input order.
+
+**Canvas text media inputs:** All 10 Google Gemini text models accept up to 8 images, one video and one audio input. The 9 Claude and 6 GPT-6 text models accept up to 8 images; unverified legacy GPT-5 entries remain text-only. Claude image requests use native ArgoLink Messages because converted Chat Completions drops image URLs; pure text keeps the original route. Google uses AI SDK image/file parts and media Content-Type. See `pipeline-models.md` for sources.
 
 **Canvas media inputs:** HeyGen Video supports text and optional image, audio and video references. Google Nano Banana 2 Lite uses 1K. Google Omni accepts up to 15 seconds with one frame and up to 10 seconds with both start and end frames.
 
@@ -77,6 +79,9 @@ npm run dev
 
 # Production build (webpack)
 npm run build
+
+# Serve the production build
+npm start
 
 # Lint
 npm run lint
@@ -202,7 +207,7 @@ and omits the current Firebase settings.
 | `OPENROUTER_API_KEY` / `OPENROUTER_WEBHOOK_SECRET` | Image + clip video generation |
 | `MINIMAX_API_KEY` | Talking-head clip generation (MiniMax H3) |
 | `FAL_KEY` | Scro Swap — fal.ai SAM 3 |
-| `ARGOLINK_API_KEY` / `ARGOLINK_WEBHOOK_SECRET` | Sand AI MAGI-2 canvas generation |
+| `ARGOLINK_API_KEY` / `ARGOLINK_WEBHOOK_SECRET` | API key: canvas assistant, text models, Seedream/Seedance and MAGI-2; webhook secret: generation callbacks |
 | `HF_API_KEY_ID` / `HF_API_KEY_SECRET` / `HF_CREDENTIALS` / `HF_WEBHOOK_SECRET` | Higgsfield |
 | `ALICLOUD_API_KEY` | DashScope image + clip (overrides Higgsfield when set) |
 | `ELEVENLABS_API_KEY` | Voice cloning |

@@ -6,6 +6,7 @@ import { CanvasTextDialogField } from "./canvas-text-dialog-field";
 
 import { useMemo, useState } from "react";
 import { Handle, Position } from "@xyflow/react";
+import { CopyNodeButton } from "./copy-node-button";
 import { Maximize2, Trash2, UserRound } from "lucide-react";
 import type { CanvasNodeData } from "@/model/canvas";
 import { resolveNodeInputs } from "@/service/canvas/core/graph";
@@ -127,14 +128,17 @@ export function CharacterBlueprintNodeCard({ id, data, selected }: Props) {
             className="nodrag nowheel min-w-0 flex-1 bg-transparent text-[11.5px] font-semibold text-white/90 placeholder:text-white/35 outline-none"
           />
         </div>
-        <button
-          type="button"
-          onClick={() => onDeleteNode(id)}
-          title={isZh ? "刪除節點" : "Delete node"}
-          className="nodrag cursor-pointer rounded-md p-1 text-white/40 transition hover:bg-white/8 hover:text-rose-400"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </button>
+        <div className="flex items-center gap-0.5">
+          <CopyNodeButton />
+          <button
+            type="button"
+            onClick={() => onDeleteNode(id)}
+            title={isZh ? "刪除節點" : "Delete node"}
+            className="nodrag cursor-pointer rounded-md p-1 text-white/40 transition hover:bg-white/8 hover:text-rose-400"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
 
       <div className="p-2.5 pb-2">

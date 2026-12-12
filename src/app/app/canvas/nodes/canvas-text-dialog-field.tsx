@@ -11,12 +11,15 @@ import { connectedSettingsVars } from "@/service/canvas/core/graph";
 import { SETTINGS_HANDLE } from "@/service/canvas/core/settings/types";
 import { SETTING_COLOR } from "@/app/app/canvas/nodes/settings-node-card";
 import { CanvasTextPreview } from "@/app/app/canvas/nodes/canvas-text-preview";
+import type { CanvasModelSpec } from "@/service/canvas/catalog/model-catalog";
+import { promptInputReferences, type PromptInputReference } from "./prompt-input-references";
 import { PromptEditorDialog } from "@/app/app/canvas/nodes/prompt-editor-dialog";
 
 type CanvasTextSettingsValue = {
   isZh: boolean;
   connected: boolean;
   vars?: SettingsVars;
+  references?: PromptInputReference[];
 };
 
 const CanvasTextSettingsContext = createContext<CanvasTextSettingsValue>({ isZh: false, connected: false });
@@ -26,17 +29,19 @@ export function CanvasTextSettings({
   nodeId,
   nodes,
   edges,
+  catalog,
   isZh,
   children,
 }: PropsWithChildren<{
   nodeId: string;
   nodes: readonly CanvasNode[];
   edges: readonly CanvasEdge[];
+  catalog?: readonly CanvasModelSpec[];
   isZh: boolean;
 }>) {
   const vars = connectedSettingsVars(nodeId, nodes, edges);
   return (
-    <CanvasTextSettingsContext.Provider value={{ isZh, connected: vars !== undefined, vars }}>
+    <CanvasTextSettingsContext.Provider value={{ isZh, connected: vars !== undefined, vars, references: promptInputReferences(nodeId, nodes, edges, catalog) }}>
       {children}
     </CanvasTextSettingsContext.Provider>
   );
@@ -108,7 +113,7 @@ export function CanvasTextDialogField({
   ariaLabel,
   dialogLabel,
 }: FieldProps) {
-  const { isZh: contextIsZh, vars } = useCanvasTextSettings();
+  const { isZh: contextIsZh, vars, references } = useCanvasTextSettings();
   const isZh = localeOverride ?? contextIsZh;
   const [open, setOpen] = useState(false);
   const field = (
@@ -151,6 +156,7 @@ export function CanvasTextDialogField({
           isZh={isZh}
           label={dialogLabel}
           placeholders={vars}
+          references={references}
           onCancel={() => setOpen(false)}
           onSave={(next) => {
             setOpen(false);

@@ -5,6 +5,7 @@
 // Topic is the text field, or a connected text or Prompt node until that field is edited.
 
 import { Handle, Position } from "@xyflow/react";
+import { CopyNodeButton } from "./copy-node-button";
 import { AlertCircle, Clapperboard, Loader2, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import type { CanvasNodeData } from "@/model/canvas";
 import type { CanvasLibraryCharacterOption } from "@/model/canvas-dto";
@@ -95,14 +96,17 @@ export function ExplainerDirectorCard({
           </span>
           {isZh ? "解說導演" : "Explainer Director"}
         </span>
-        <button
-          type="button"
-          onClick={onRemove}
-          title={isZh ? "移除" : "Remove"}
-          className="nodrag cursor-pointer rounded-md p-1 text-white/40 transition hover:text-rose-400"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </button>
+        <div className="flex items-center gap-0.5">
+          <CopyNodeButton />
+          <button
+            type="button"
+            onClick={onRemove}
+            title={isZh ? "移除" : "Remove"}
+            className="nodrag cursor-pointer rounded-md p-1 text-white/40 transition hover:text-rose-400"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
       <ExplainerDirectorTopicHandle wired={topicWired} isZh={isZh} />
       <ExplainerDirectorReferenceHandle wired={referenceWired} isZh={isZh} />

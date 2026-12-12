@@ -327,6 +327,63 @@ function edge(source: string, target: string, targetHandle: string, sourceHandle
   return { id: `${source}-${target}`, source, sourceHandle, target, targetHandle };
 }
 
+describe("canvas text media inputs", () => {
+  it("declares only verified media ports for all 28 models", () => {
+    for (const spec of TEXT_STATIC_MODELS) {
+      const types = spec.inputs.map((port) => port.type);
+      assert.deepEqual(types, spec.provider === "google" ? ["text", "image", "video", "audio"]
+        : /^(claude-|gpt-6)/.test(spec.providerModelId) ? ["text", "image"] : ["text"], spec.id);
+    }
+  });
+
+  it("sends Gemini image, video and audio parts in order with detected MIME types", async () => {
+    await generateCanvasText({ model: "gemini-3.8-flash", prompt: "Compare", refImages: ["https://example.test/a.png"], video: "https://example.test/clip", refAudio: "https://example.test/sound" }, {
+      modelFor: () => ({}) as never,
+      fetch: async (url) => new Response(null, { headers: { "content-type": String(url).endsWith("clip") ? "video/webm" : "audio/mpeg" } }),
+      generateText: async ({ messages, prompt }) => {
+        assert.equal(prompt, undefined);
+        const content = messages?.[0]?.content;
+        assert.ok(Array.isArray(content));
+        assert.deepEqual(content.map((part) => part.type), ["text", "image", "file", "file"]);
+        assert.equal(content[2]?.type === "file" && content[2].mediaType, "video/webm");
+        assert.equal(content[3]?.type === "file" && content[3].mediaType, "audio/mpeg");
+        return { text: "Compared", usage: { inputTokens: 15, outputTokens: 2 } };
+      },
+    });
+  });
+
+  it("uses native Claude image blocks and GPT image_url parts", async () => {
+    for (const model of ["claude-sonnet-5-5", "gpt-6.1-sol"]) {
+      const claude = model.startsWith("claude");
+      const out = await generateCanvasText({ model, prompt: "Describe", refImages: ["https://example.test/a.png"] }, {
+        apiKey: "mock-key",
+        fetch: async (url, init) => {
+          assert.equal(String(url), claude ? "https://argolink.io/v1/messages" : ARGOLINK_CHAT_COMPLETIONS_URL);
+          const body = JSON.parse(String(init?.body));
+          assert.deepEqual(body.messages[0].content[1], claude ? { type: "image", source: { type: "url", url: "https://example.test/a.png" } } : { type: "image_url", image_url: { url: "https://example.test/a.png" } });
+          return Response.json(claude ? { content: [{ type: "text", text: "Picture" }], usage: { input_tokens: 10, cache_read_input_tokens: 2, output_tokens: 3 } }
+            : { choices: [{ message: { content: "Picture" } }], usage: { prompt_tokens: 12, completion_tokens: 3 } });
+        },
+      });
+      assert.deepEqual(out, { text: "Picture", usage: { inputTokens: 12, outputTokens: 3 } });
+    }
+    await assert.rejects(generateCanvasText({ model: "claude-sonnet-5-5", prompt: "Describe", video: "https://example.test/a.mp4" }), /不支援/);
+    await assert.rejects(generateCanvasText({ model: "gpt-5.5", prompt: "Describe", refImages: ["https://example.test/a.png"] }), /不支援/);
+  });
+
+  it("resolves connected media and validates image/video/audio ports", () => {
+    const target = modelNode("target", CANVAS_TEXT_FLASH_ID, { prompt: "Describe" });
+    const sources: CanvasNode[] = ["image", "video", "audio"].map((kind) => ({ id: kind, type: "media", position: { x: 0, y: 0 }, data: { mediaKind: kind as "image" | "video" | "audio", mediaUrl: `https://example.test/${kind}` } }));
+    const edges = [edge("image", "target", "refImages"), edge("video", "target", "video"), edge("audio", "target", "refAudio")];
+    for (const wire of edges) assert.equal(validateEdgeConnection([target, ...sources], [], wire).valid, true);
+    const result = resolveNodeInputs("target", [target, ...sources], edges);
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.inputs.refImages, ["https://example.test/image"]);
+    assert.equal(result.inputs.video, "https://example.test/video");
+    assert.equal(result.inputs.refAudio, "https://example.test/audio");
+  });
+});
+
 describe("canvas text output wires", () => {
   it("connects a text model to a prompt port, a director topic, and another text input", () => {
     const text = modelNode("writer", CANVAS_TEXT_CLAUDE_ID, {

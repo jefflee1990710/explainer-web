@@ -4,7 +4,7 @@
 // because this catalog bills one input rate and one output rate.
 
 import type { CanvasModelSpec } from "@/model/canvas-model";
-import { generatedTextOutput, promptPort } from "@/service/canvas/catalog/ports";
+import { generatedTextOutput, promptPort, refImagesPort, videoPort, refAudioPort } from "@/service/canvas/catalog/ports";
 
 export const CANVAS_TEXT_FLASH_ID = "google:gemini-3.8-flash";
 export const CANVAS_TEXT_ARGON_ID = "google:gemini-4-argon";
@@ -12,7 +12,7 @@ export const CANVAS_TEXT_CLAUDE_ID = "argolink:claude-sonnet-5-5";
 export const CANVAS_TEXT_GPT_ID = "argolink:gpt-5.6-sol";
 
 const HINT =
-  "Writes text from the prompt and bills input and output tokens per million. Connect the output to any text input: a prompt port, a director topic or script, subtitles, or another text port.";
+  "Writes text from the prompt and optional media on its declared input ports; bills input and output tokens per million. Connect the output to any text input: a prompt port, a director topic or script, subtitles, or another text port.";
 
 function textSpec(spec: {
   id: string;
@@ -26,7 +26,11 @@ function textSpec(spec: {
     providerModelId: spec.providerModelId,
     name: spec.name,
     category: "text",
-    inputs: [promptPort(true)],
+    // Only expose modalities documented by the actual provider route.
+    inputs: [promptPort(true), ...(spec.provider === "google"
+      ? [refImagesPort(8), videoPort(false), refAudioPort(false)]
+      : spec.providerModelId.startsWith("claude-") || spec.providerModelId.startsWith("gpt-6")
+        ? [refImagesPort(8)] : [])],
     output: generatedTextOutput(),
     presets: ["chat"],
     defaultPresetId: "chat",

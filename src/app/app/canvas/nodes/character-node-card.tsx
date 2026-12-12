@@ -3,6 +3,7 @@
 // Character node: the person stays one card, and each outfit slot is an image input.
 
 import { Handle, Position, type NodeProps } from "@xyflow/react";
+import { CopyNodeButton } from "./copy-node-button";
 import { Maximize2, Shirt, Trash2 } from "lucide-react";
 import type { CanvasNodeData } from "@/model/canvas";
 import { CHARACTER_OUTFIT_PORTS } from "@/service/canvas/core/character-node";
@@ -46,14 +47,17 @@ export function CharacterNodeCard({
           </span>
           <span className="truncate text-[11.5px] font-semibold text-white/90">{name}</span>
         </div>
-        <button
-          type="button"
-          onClick={() => onDeleteNode(id)}
-          title={isZh ? "刪除節點" : "Delete node"}
-          className="nodrag cursor-pointer rounded-md p-1 text-white/40 transition hover:bg-white/8 hover:text-rose-400"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </button>
+        <div className="flex items-center gap-0.5">
+          <CopyNodeButton />
+          <button
+            type="button"
+            onClick={() => onDeleteNode(id)}
+            title={isZh ? "刪除節點" : "Delete node"}
+            className="nodrag cursor-pointer rounded-md p-1 text-white/40 transition hover:bg-white/8 hover:text-rose-400"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
 
       <div className="p-2.5 pb-2">

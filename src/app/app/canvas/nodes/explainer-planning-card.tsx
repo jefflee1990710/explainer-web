@@ -2,6 +2,7 @@
 
 // Temporary card while an Explainer or Talking Head plan runs; replaced by the expanded nodes.
 
+import { CopyNodeButton } from "./copy-node-button";
 import { AlertCircle, Loader2, RotateCcw, Sparkles, Trash2 } from "lucide-react";
 import type { CanvasNodeData } from "@/model/canvas";
 import {
@@ -69,6 +70,19 @@ export function ExplainerPlanningCard({ data, isZh, selected, disabled, onPlan, 
                 : "Storyboard planning failed"
               : idleTitle}
         </span>
+        <div className="ml-auto flex items-center gap-0.5">
+          <CopyNodeButton />
+          {!planning ? (
+            <button
+              type="button"
+              onClick={onRemove}
+              title={isZh ? "移除" : "Remove"}
+              className="nodrag cursor-pointer rounded-[10px] border border-white/10 px-2 text-white/55 transition hover:bg-white/8 hover:text-rose-300"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          ) : null}
+        </div>
       </div>
 
       <p className="mt-2 line-clamp-3 text-[11px] leading-relaxed text-white/60">
@@ -95,14 +109,6 @@ export function ExplainerPlanningCard({ data, isZh, selected, disabled, onPlan, 
           >
             {failed ? <RotateCcw className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
             {failed ? (isZh ? "重試（免費）" : "Retry (free)") : isZh ? "規劃分鏡（免費）" : "Plan (free)"}
-          </button>
-          <button
-            type="button"
-            onClick={onRemove}
-            title={isZh ? "移除" : "Remove"}
-            className="nodrag cursor-pointer rounded-[10px] border border-white/10 px-2 text-white/55 transition hover:bg-white/8 hover:text-rose-300"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
           </button>
         </div>
       ) : null}
