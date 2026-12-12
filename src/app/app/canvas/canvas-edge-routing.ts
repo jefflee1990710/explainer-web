@@ -67,7 +67,9 @@ export function routeCanvasEdge(edge: GetBezierPathParams, obstacles: readonly E
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1], b = points[i], distance = length([a, b]);
     if (remaining <= distance) {
-      return { path: points.map((p, j) => `${j ? "L" : "M"}${p.x},${p.y}`).join(" "), points,
+      // 使用 Bezier 曲線將折線轉換為平滑路徑
+      const smoothPath = smoothPolyline(points);
+      return { path: smoothPath, points,
         labelX: a.x + (b.x - a.x) * remaining / distance,
         labelY: a.y + (b.y - a.y) * remaining / distance };
     }
@@ -88,6 +90,45 @@ function curveHits(p: Point[], r: EdgeObstacle, depth: number): boolean {
   const a = mid(p[0], p[1]), b = mid(p[1], p[2]), c = mid(p[2], p[3]);
   const d = mid(a, b), e = mid(b, c), f = mid(d, e);
   return curveHits([p[0], a, d, f], r, depth + 1) || curveHits([f, e, c, p[3]], r, depth + 1);
+}
+
+function smoothPolyline(points: Point[]): string {
+  if (points.length < 2) return `M${points[0].x},${points[0].y}`;
+  if (points.length === 2) return `M${points[0].x},${points[0].y} L${points[1].x},${points[1].y}`;
+  
+  const radius = 12; // 圓角半徑
+  let path = `M${points[0].x},${points[0].y}`;
+  
+  for (let i = 1; i < points.length - 1; i++) {
+    const prev = points[i - 1];
+    const curr = points[i];
+    const next = points[i + 1];
+    
+    // 計算兩段線的方向向量
+    const dx1 = curr.x - prev.x;
+    const dy1 = curr.y - prev.y;
+    const len1 = Math.sqrt(dx1 * dx1 + dy1 * dy1);
+    
+    const dx2 = next.x - curr.x;
+    const dy2 = next.y - curr.y;
+    const len2 = Math.sqrt(dx2 * dx2 + dy2 * dy2);
+    
+    // 實際圓角半徑不能超過線段長度的一半
+    const r = Math.min(radius, len1 / 2, len2 / 2);
+    
+    // 計算圓角起點和終點
+    const startX = curr.x - (dx1 / len1) * r;
+    const startY = curr.y - (dy1 / len1) * r;
+    const endX = curr.x + (dx2 / len2) * r;
+    const endY = curr.y + (dy2 / len2) * r;
+    
+    // 畫直線到圓角起點，然後用二次 Bezier 曲線畫圓角
+    path += ` L${startX},${startY} Q${curr.x},${curr.y} ${endX},${endY}`;
+  }
+  
+  // 最後一段直線
+  path += ` L${points[points.length - 1].x},${points[points.length - 1].y}`;
+  return path;
 }
 
 function gridRoute(from: Point, to: Point, xs: number[], ys: number[], clear: (a: Point, b: Point) => boolean, limit: number): Point[] | undefined {

@@ -98,6 +98,7 @@ export function CanvasSelectableEdge(props: EdgeProps) {
   const control = connectionDeleteControl(props);
   const markerId = `canvas-arrow-${useId().replace(/:/g, "")}`;
   const geometryKey = useNodesStore(visibleGeometry);
+  const strokeColor = props.style?.stroke ?? "#c6f24b";
   const curvature = edgeCurvature(props.pathOptions);
   const { path, labelX, labelY } = useMemo(() => {
     const rectangles = JSON.parse(geometryKey) as EdgeObstacle[];
@@ -114,7 +115,7 @@ export function CanvasSelectableEdge(props: EdgeProps) {
     <>
       {!props.markerEnd && <defs>
         <marker id={markerId} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M 0 0 L 10 5 L 0 10 z" fill={props.style?.stroke ?? "#c6f24b"} />
+          <path d="M 0 0 L 10 5 L 0 10 z" fill={strokeColor} />
         </marker>
       </defs>}
       <BaseEdge
@@ -128,7 +129,7 @@ export function CanvasSelectableEdge(props: EdgeProps) {
         labelBgStyle={props.labelBgStyle}
         labelBgPadding={props.labelBgPadding}
         labelBgBorderRadius={props.labelBgBorderRadius}
-        style={props.style}
+        style={{ ...props.style, stroke: strokeColor }}
         markerEnd={props.markerEnd ?? `url(#${markerId})`}
         markerStart={props.markerStart}
         interactionWidth={props.interactionWidth}
