@@ -1515,6 +1515,30 @@ describe("canvas executor", () => {
     );
   });
 
+  for (const [modelId, outputKind] of [
+    ["mentalok:sam-3-1-video", "video"],
+    ["mentalok:sam31-vid", "video"],
+    ["mentalok:sam-3-1", "image"],
+    ["mentalok:birefnet", "image"],
+  ] as const) {
+    it(`gives segmentation job ${modelId} 60 minutes before timing out`, () => {
+      const createdAt = new Date("2026-11-26T00:00:00.000Z");
+      for (const status of ["queued", "running"] as const) {
+        const job = { status, modelId, outputKind, provider: "mentalok" as const, createdAt };
+        assert.equal(isCanvasJobTimedOut(job, createdAt.getTime() + 30 * 60 * 1000), false);
+        assert.equal(isCanvasJobTimedOut(job, createdAt.getTime() + 60 * 60 * 1000 - 1), false);
+        assert.equal(isCanvasJobTimedOut(job, createdAt.getTime() + 60 * 60 * 1000), true);
+      }
+      assert.equal(
+        isCanvasJobTimedOut(
+          { status: "completed", modelId, outputKind, provider: "mentalok", createdAt },
+          createdAt.getTime() + 60 * 60 * 1000,
+        ),
+        false,
+      );
+    });
+  }
+
   it("times out stuck async jobs past their provider window and ignores completed ones", () => {
     const start = new Date("2026-11-26T00:00:00.000Z");
     assert.equal(

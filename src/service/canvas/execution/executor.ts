@@ -17,6 +17,7 @@ export { dispatchQueuedCanvasJobById } from "@/service/canvas/execution/jobs/dis
 export {
   CANVAS_ASYNC_JOB_TIMEOUT_MS,
   CANVAS_IMAGE_JOB_TIMEOUT_MS,
+  CANVAS_SEGMENTATION_JOB_TIMEOUT_MS,
   isCanvasJobTimedOut,
   pollCanvasJobs,
   pollSingleCanvasJobById,

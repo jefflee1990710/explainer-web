@@ -5,6 +5,7 @@
 import { ObjectId } from "mongodb";
 import { canvasJobsCollection } from "@/dao";
 import type { CanvasJob } from "@/model/canvas";
+import { findCanvasModel } from "@/service/canvas/catalog/model-catalog";
 import { refundCanvasJobOnce } from "@/service/canvas/execution/job-ledger";
 import {
   resolveDeps,
@@ -18,13 +19,21 @@ import { pollAdapterFor } from "@/service/canvas/execution/providers";
 // Maximum wall-clock wait for an async Canvas job before failing & refunding.
 export const CANVAS_ASYNC_JOB_TIMEOUT_MS = 30 * 60 * 1000;
 export const CANVAS_IMAGE_JOB_TIMEOUT_MS = 15 * 60 * 1000;
+export const CANVAS_SEGMENTATION_JOB_TIMEOUT_MS = 60 * 60 * 1000;
 
-export function isCanvasJobTimedOut(job: Pick<CanvasJob, "status" | "outputKind" | "provider" | "createdAt">, nowMs: number): boolean {
+export function isCanvasJobTimedOut(
+  job: Pick<CanvasJob, "status" | "outputKind" | "provider" | "createdAt"> & Partial<Pick<CanvasJob, "modelId">>,
+  nowMs: number,
+): boolean {
   if (job.status !== "queued" && job.status !== "running") return false;
   const createdMs = job.createdAt instanceof Date ? job.createdAt.getTime() : Number.NaN;
   if (!Number.isFinite(createdMs)) return false;
-  const limit =
-    job.outputKind === "video" || job.provider === "scro" || job.provider === "ffmpeg"
+  // Accept the SAM Video identifier used outside the canonical catalog too.
+  const modelId = job.modelId === "mentalok:sam31-vid" ? "mentalok:sam-3-1-video" : job.modelId;
+  const isSegmentation = modelId ? findCanvasModel(modelId)?.category === "segmentation" : false;
+  const limit = isSegmentation
+    ? CANVAS_SEGMENTATION_JOB_TIMEOUT_MS
+    : job.outputKind === "video" || job.provider === "scro" || job.provider === "ffmpeg"
       ? CANVAS_ASYNC_JOB_TIMEOUT_MS
       : CANVAS_IMAGE_JOB_TIMEOUT_MS;
   return nowMs - createdMs >= limit;
