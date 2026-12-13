@@ -42,6 +42,7 @@ test("normal entry points preserve Seed ratios, resolutions and adaptive frame m
     model: "bytedance/seedance-2.5", aspectRatio: "21:9", resolution: "4k", durationSeconds: 30,
   });
   assert.equal(body.aspect_ratio, "21:9");
+  assert.ok(body.resolution);
   assert.equal(body.resolution.toLowerCase(), "4k");
   assert.equal(body.duration, 30);
   const { canvasNodeDataSchema } = await import("@/model/canvas");

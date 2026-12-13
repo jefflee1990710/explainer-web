@@ -12,6 +12,13 @@ import {
 } from "@/service/openrouter/account-media-models";
 
 describe("canvas model catalog", () => {
+  it("hides unsupported FLUX edit duration and geometry controls", () => {
+    const flux = findCanvasModel("openrouter:black-forest-labs/flux-video-edit")!;
+    assert.equal(flux.supportsDuration, false);
+    assert.equal(flux.supportsAspectRatio, false);
+    assert.equal(flux.supportsResolution, false);
+    assert.notEqual(findCanvasModel("openrouter:bytedance/seedance-2.0")!.supportsDuration, false);
+  });
   beforeEach(() => {
     clearMentalokCatalogCache();
   });
@@ -63,7 +70,7 @@ describe("canvas model catalog", () => {
     assert.equal(scro.length, 17);
     assert.deepEqual(
       scro.filter((m) => m.hiddenInSidebar).map((m) => m.id),
-      ["scro:explainer-frame", "scro:director-frame", "scro:swap-render", "scro:teleport-render"],
+      ["scro:explainer-frame", "scro:director-frame", "scro:swap", "scro:teleport", "scro:swap-render", "scro:teleport-render"],
     );
     assert.equal(ffmpeg.length, 26);
 

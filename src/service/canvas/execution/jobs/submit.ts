@@ -333,6 +333,17 @@ export async function submitCanvasNodeJob(
     resolvedDurationSeconds = planned.plan.durationSeconds;
   }
 
+  if (chargeSpec.provider === "openrouter" && chargeSpec.providerModelId === "black-forest-labs/flux-video-edit") {
+    const sourceSeconds = activeInputs.video
+      ? await resolved.probeVideoDurationSec?.(activeInputs.video).catch(() => null)
+      : null;
+    if (typeof sourceSeconds !== "number" || !Number.isFinite(sourceSeconds) || sourceSeconds <= 0) {
+      return { ok: false, code: "INVALID_INPUTS", error: "無法讀取來源影片長度，請重新上傳影片後重試" };
+    }
+    // FLUX preserves the full source clip; the slider is not a billing authority.
+    resolvedDurationSeconds = Math.ceil(sourceSeconds);
+  }
+
   const costUsd = estimateCanvasModelCostUsd(chargeSpec, {
     durationSeconds: resolvedDurationSeconds,
     resolution: node.data.resolution,

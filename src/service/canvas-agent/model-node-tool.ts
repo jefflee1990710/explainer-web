@@ -35,6 +35,9 @@ export function addModelNode(
   handlers: Pick<CanvasAgentLinkHandlers, "connect">,
   input: AddModelNodeInput,
 ): CanvasAgentToolResult {
+  if (input.modelId === "scro:swap" || input.modelId === "scro:teleport") {
+    return { error: `${input.modelId} is not available for new assistant nodes.` };
+  }
   if (findCanvasModel(input.modelId, g.catalog)?.hiddenInSidebar) {
     return { error: `${input.modelId} is created by Explainer planning; add scro:explainer instead.` };
   }

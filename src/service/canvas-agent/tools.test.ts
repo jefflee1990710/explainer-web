@@ -33,6 +33,25 @@ function fresh(nodes: CanvasNode[] = []) {
 }
 
 describe("canvas agent tools", () => {
+  it("hides Swap directors from sidebar discovery and assistant creation", () => {
+    const g = fresh();
+    const listed = T.list_models(g) as { models: string[] };
+    const schema = buildCanvasAgentTools(g).add_scro_group.inputSchema as { safeParse: (input: unknown) => { success: boolean } };
+    for (const [modelId, tool] of [["scro:swap", "swap"], ["scro:teleport", "teleport"]] as const) {
+      const spec = STATIC_CANVAS_MODELS.find((item) => item.id === modelId)!;
+      assert.equal(spec.hiddenInSidebar, true);
+      assert.equal(spec.available, true);
+      assert.ok(!listed.models.some((line) => line.startsWith(`${modelId} |`)));
+      assert.equal(schema.safeParse({ tool }).success, false);
+      assert.match(String(T.add_model_node(g, { modelId }).error), /not available/i);
+      assert.match(String(T.add_scro_group(g, { tool }).error), /not available/i);
+    }
+    assert.equal(schema.safeParse({ tool: "life" }).success, true);
+    assert.equal(STATIC_CANVAS_MODELS.find((item) => item.id === "scro:swap-render")?.hiddenInSidebar, true);
+    assert.equal(STATIC_CANVAS_MODELS.find((item) => item.id === "scro:life")?.hiddenInSidebar, undefined);
+    assert.equal(g.nodes.length, 0);
+    assert.equal(g.ops.length, 0);
+  });
   it("lists OpenRouter, Scro, and FFmpeg models (excluding legacy Mentalok)", () => {
     const res = T.list_models(fresh()) as { models: string[] };
     assert.ok(res.models.length >= 22);
@@ -185,9 +204,9 @@ describe("canvas agent tools", () => {
     assert.equal("error" in fromCharacter, false);
   });
 
-  it("sends the five Scro group tools to add_scro_group", () => {
+  it("sends the available Scro group tools to add_scro_group", () => {
     const g = fresh();
-    for (const modelId of ["scro:life", "scro:poster", "scro:swap", "scro:teleport", "scro:talking-head"]) {
+    for (const modelId of ["scro:life", "scro:poster", "scro:talking-head"]) {
       const res = T.add_model_node(g, { modelId, prompt: "x" }) as { error?: string };
       assert.match(res.error ?? "", /add_scro_group/);
     }
@@ -209,7 +228,7 @@ describe("canvas agent tools", () => {
     assert.equal(g.addedNodes, 3);
   });
 
-  it("add_scro_group wires a Swap director card from an existing canvas video", () => {
+  it("keeps saved Swap director wiring editable", () => {
     const g = fresh([
       {
         id: "clip",
@@ -218,13 +237,14 @@ describe("canvas agent tools", () => {
         data: { mediaKind: "video", mediaUrl: "https://blob.example/clip.mp4" },
       },
     ]);
-    const res = T.add_scro_group(g, {
-      tool: "swap",
-      videoNodeId: "clip",
-      characterId: "char-1",
-      sectionLength: 9,
-    }) as { ok: boolean; nodeId: string };
-    assert.equal(res.ok, true);
+    const res = { nodeId: "saved-swap" };
+    g.nodes.push(
+      { id: res.nodeId, type: "model", position: { x: 400, y: 0 }, data: { modelId: "scro:swap", toolParams: { directorMode: true, sectionLength: 9 } } },
+      { id: "saved-character", type: "character", position: { x: 0, y: 200 }, data: { characterId: "char-1" } },
+    );
+    g.groups.push({ id: "saved-group", kind: "swap", title: "Swap", color: "violet", memberIds: ["clip", res.nodeId, "saved-character"] });
+    assert.ok(!T.connect(g, { sourceId: "clip", targetId: res.nodeId, targetPort: "video" }).error);
+    assert.ok(!T.connect(g, { sourceId: "saved-character", targetId: res.nodeId, targetPort: "refImages" }).error);
     const card = g.nodes.find((n) => n.id === res.nodeId);
     assert.equal(card?.data.modelId, "scro:swap");
     assert.equal(card?.data.toolParams?.directorMode, true);
@@ -253,8 +273,6 @@ describe("canvas agent tools", () => {
   it("add_scro_group names the missing field", () => {
     const g = fresh();
     assert.match(String(T.add_scro_group(g, { tool: "life" }).error), /characterId/);
-    assert.match(String(T.add_scro_group(g, { tool: "swap", characterId: "char-1" }).error), /videoNodeId/);
-    assert.match(String(T.add_scro_group(g, { tool: "teleport", videoAssetId: "nope" }).error), /nope/);
     assert.match(String(T.add_scro_group(g, { tool: "talking-head", characterId: "char-1" }).error), /script/);
     assert.equal(g.ops.length, 0);
   });

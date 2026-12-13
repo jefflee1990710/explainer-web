@@ -42,6 +42,20 @@ test("selecting a connection keeps the existing bezier stroke", () => {
   assert.equal(CANVAS_EDGE_TYPES.default, CanvasSelectableEdge);
 });
 
+test("default arrows keep their normal size when selection or highlighting thickens the wire", () => {
+  for (const [selected, strokeWidth] of [[false, 2], [true, 2], [false, 4], [true, 4]] as const) {
+    const html = renderEdge({ selected, style: { stroke: "#a855f7", strokeWidth } });
+    const marker = html.match(/<marker [^>]*>/)?.[0];
+    assert.ok(marker, html);
+    assert.match(marker, /markerUnits="userSpaceOnUse"/);
+    assert.match(marker, /markerWidth="14"/);
+    assert.match(marker, /markerHeight="14"/);
+    assert.match(marker, /orient="auto-start-reverse"/);
+    assert.match(html, /fill="#a855f7"/);
+    assert.match(edgePathMarkup(html), new RegExp(`stroke-width:${strokeWidth}`));
+  }
+});
+
 test("connections retain their interaction hit area, labels and explicit markers", () => {
   const html = renderEdge({ label: "Image input", interactionWidth: 28, markerEnd: "url(#existing)" });
   assert.match(html, /Image input/);

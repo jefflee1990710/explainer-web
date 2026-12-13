@@ -311,7 +311,7 @@ export type OpenRouterClipVideoRequestBody = {
   prompt: string;
   aspect_ratio?: string;
   duration?: number;
-  resolution: string;
+  resolution?: string;
   generate_audio?: boolean;
   callback_url?: string;
   motion_prompt?: string;
@@ -885,6 +885,12 @@ export function openRouterCanvasVideoBody(
     ...(frameImages.length > 0 ? { frame_images: frameImages } : {}),
     ...(refs.length > 0 ? { input_references: refs } : {}),
   };
+  // FLUX edits preserve source geometry and length, including for legacy node settings.
+  if (model === "black-forest-labs/flux-video-edit") {
+    delete body.duration;
+    delete body.aspect_ratio;
+    delete body.resolution;
+  }
   // Validate Seed input modes before dispatch and expose the provider's adaptive frame ratio.
   return provider === "argolink" && argolinkSeedModel(model)
     ? argolinkSeedVideoBody(body as unknown as Record<string, unknown>) as unknown as OpenRouterClipVideoRequestBody

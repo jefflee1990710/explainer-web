@@ -81,6 +81,7 @@ export type CanvasModelSpec = {
   defaultDurationSeconds?: number;
   minDurationSeconds?: number;
   maxDurationSeconds?: number;
+  supportsDuration?: boolean;
   supportsAspectRatio?: boolean;
   supportsResolution?: boolean;
   runtimeStatus?: CanvasModelRuntimeStatus;

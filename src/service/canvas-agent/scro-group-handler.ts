@@ -1,9 +1,9 @@
-// add_scro_group: Talking Head, Swap, and Teleport land as director cards (wired to their sources);
+// add_scro_group: Talking Head lands as a director card;
 // Life and Poster land as a visible wired group with its frame.
 
 import type { CanvasGroup } from "@/model/canvas";
 import { defaultGroupColor, defaultGroupTitle, withGroup } from "@/service/canvas/core/groups";
-import { buildAgentScroGroup, type ScroGroupToolInput } from "@/service/canvas-agent/scro-group-tool";
+import { AVAILABLE_SCRO_GROUP_TOOLS, buildAgentScroGroup, type ScroGroupToolInput } from "@/service/canvas-agent/scro-group-tool";
 import {
   addNode,
   CANVAS_AGENT_MAX_ADDED_NODES,
@@ -20,6 +20,9 @@ export function addScroGroup(
   const aspect = input.aspectRatio ?? "9:16";
   const text = input.prompt?.trim() ?? "";
 
+  if (!AVAILABLE_SCRO_GROUP_TOOLS.some((tool) => tool === input.tool)) {
+    return { error: `Tool "${input.tool}" is not available for new assistant groups.` };
+  }
   if (input.tool === "talking-head") {
     if (!text) return { error: "talking-head needs the script in \"prompt\"." };
     if (!input.characterId) return { error: "talking-head needs characterId from list_assets().characters." };

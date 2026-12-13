@@ -60,7 +60,7 @@ export function VideoStyleTransferFields({
       ? "選擇影片模型"
       : "Choose video model";
   const durationModel =
-    videoModel && videoStyleTransferModelChoices(catalog).some((spec) => spec.id === videoModel.id)
+    videoModel && videoModel.supportsDuration !== false && videoStyleTransferModelChoices(catalog).some((spec) => spec.id === videoModel.id)
       ? videoModel
       : undefined;
   const durationSeconds = durationModel

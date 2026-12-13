@@ -134,13 +134,19 @@ export async function retargetVideoStyleTransferJob(
   if (!planned.ok) throw new Error(planned.reason);
 
   const plan = planned.plan;
+  const sourceSeconds = ctx.initialJob.inputSnapshot.durationSeconds;
+  // Preserve the source length measured and paid at submission through dispatch.
+  const durationSeconds = plan.model.providerModelId === "black-forest-labs/flux-video-edit" &&
+    typeof sourceSeconds === "number" && Number.isFinite(sourceSeconds) && sourceSeconds > 0
+    ? sourceSeconds
+    : plan.durationSeconds;
   const inputSnapshot: Record<string, unknown> = {
     ...ctx.initialJob.inputSnapshot,
     prompt: plan.prompt,
     video: plan.videoUrl,
     styleId: plan.styleId,
     videoModelId: plan.model.id,
-    durationSeconds: plan.durationSeconds,
+    durationSeconds,
     aspectRatio: plan.aspectRatio,
   };
   const nextJob: CanvasJob = {
@@ -168,7 +174,7 @@ export async function retargetVideoStyleTransferJob(
       ...ctx.node,
       data: {
         ...ctx.node.data,
-        durationSeconds: plan.durationSeconds,
+        durationSeconds,
         aspectRatio: canvasAspect(plan.aspectRatio) ?? ctx.node.data.aspectRatio,
         prompt: plan.prompt,
       },

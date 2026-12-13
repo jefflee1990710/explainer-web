@@ -9,6 +9,11 @@ import {
 } from "@/service/canvas/catalog/pricing";
 
 describe("canvas USD pricing", () => {
+  it("prices FLUX edits by source seconds outside generation slider bounds", () => {
+    const flux = findCanvasModel("openrouter:black-forest-labs/flux-video-edit")!;
+    assert.equal(estimateCanvasModelCostUsd(flux, { durationSeconds: 2 }), 0.09);
+    assert.equal(estimateCanvasModelCostUsd(flux, { durationSeconds: 28 }), 1.26);
+  });
   it("resolves Mentalok markup with 1.5 default and ignores invalid env values", () => {
     assert.equal(CANVAS_MIN_CHARGE_USD, 0.005);
     assert.equal(canvasMentalokMarkup(undefined), 1.5);

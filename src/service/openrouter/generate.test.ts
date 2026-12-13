@@ -825,6 +825,38 @@ test("submitOpenRouterCanvasVideo posts canvas video request and returns polling
   }
 });
 
+test("FLUX Video Edit serialized request preserves source geometry and duration despite legacy settings", async () => {
+  const previous = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = "sk-or-test";
+  try {
+    for (const durationSeconds of [undefined, 9, 28]) {
+      let posted: Record<string, unknown> = {};
+      await submitOpenRouterCanvasVideo({
+        model: "black-forest-labs/flux-video-edit",
+        prompt: "Restyle this clip",
+        videoUrl: "https://example.com/source.mp4",
+        aspectRatio: "9:16",
+        resolution: "4k",
+        durationSeconds,
+        callbackUrl: "https://example.com/hook",
+      }, { fetch: async (_url, init) => {
+        posted = JSON.parse(String(init?.body));
+        return Response.json({ id: "flux-edit", status: "pending" }, { status: 202 });
+      } });
+      for (const field of ["duration", "aspect_ratio", "resolution", "generate_audio"]) {
+        assert.equal(Object.hasOwn(posted, field), false, field);
+      }
+      assert.equal(posted.model, "black-forest-labs/flux-video-edit");
+      assert.equal(posted.prompt, "Restyle this clip");
+      assert.equal(posted.callback_url, "https://example.com/hook");
+      assert.deepEqual(posted.input_references, [{ type: "video_url", video_url: { url: "https://example.com/source.mp4" } }]);
+    }
+  } finally {
+    if (previous === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = previous;
+  }
+});
+
 test("fetchOpenRouterStatus keeps a failed HeyGen job failed and stores the nested provider message", async () => {
   const prevKey = process.env.OPENROUTER_API_KEY;
   process.env.OPENROUTER_API_KEY = "sk-or-test";

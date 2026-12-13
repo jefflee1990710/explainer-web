@@ -77,6 +77,9 @@ export type CanvasCostEstimateParams = {
 };
 
 function canvasVideoSeconds(spec: CanvasModelSpec, requested?: number): number {
+  if (spec.provider === "openrouter" && spec.providerModelId === "black-forest-labs/flux-video-edit" && requested !== undefined && Number.isFinite(requested) && requested > 0) {
+    return Math.ceil(requested);
+  }
   const min = spec.minDurationSeconds ?? MIN_VIDEO_SECONDS;
   const max = spec.maxDurationSeconds ?? MAX_VIDEO_SECONDS;
   const fallback = spec.defaultDurationSeconds ?? min;

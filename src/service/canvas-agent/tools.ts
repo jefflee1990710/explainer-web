@@ -59,7 +59,7 @@ import {
   updateGroupNodesSchema,
   updateGroupSchema,
 } from "@/service/canvas-agent/group-tools";
-import { SCRO_GROUP_TOOLS, type ScroGroupToolInput } from "@/service/canvas-agent/scro-group-tool";
+import { AVAILABLE_SCRO_GROUP_TOOLS, type ScroGroupToolInput } from "@/service/canvas-agent/scro-group-tool";
 import { addModelNode, type AddModelNodeInput } from "@/service/canvas-agent/model-node-tool";
 import { EDIT_TOOL_DESCRIPTIONS, EDIT_TOOL_HANDLERS, EDIT_TOOL_SCHEMAS } from "@/service/canvas-agent/edit-tools";
 import { SEQUENCE_TOOL_DESCRIPTIONS, SEQUENCE_TOOL_HANDLERS, SEQUENCE_TOOL_SCHEMAS } from "@/service/canvas-agent/sequence-tools";
@@ -528,28 +528,16 @@ export function buildCanvasAgentTools(g: CanvasAgentWorkingGraph): ToolSet {
     }),
     add_scro_group: tool({
       description:
-        "Build a Scro tool (life, poster, swap, teleport, talking-head). Life and Poster land as wired groups. Swap, Teleport, and Talking Head land as director cards; tell the user to press Build or Plan, then Run.",
+        "Build a Scro tool (life, poster, talking-head). Life and Poster land as wired groups. Talking Head lands as a director card; tell the user to press Plan, then Run.",
       inputSchema: z.object({
-        tool: z.enum(SCRO_GROUP_TOOLS),
+        tool: z.enum(AVAILABLE_SCRO_GROUP_TOOLS),
         characterId: z.string().optional().describe("From list_assets().characters."),
         productId: z.string().optional().describe("Product asset id from list_assets() (poster)."),
-        videoNodeId: z.string().optional().describe("Canvas node whose output is the source video (swap, teleport)."),
-        videoAssetId: z.string().optional().describe("Video asset id when the source is not on the canvas yet."),
-        sceneNodeId: z.string().optional().describe("Canvas image node for the teleport scene."),
-        sceneAssetId: z.string().optional().describe("Image asset id for the teleport scene."),
-        sceneText: z.string().max(1000).optional().describe("Teleport scene described in words when no photo."),
-        referenceAssetId: z.string().optional().describe("Swap reference image asset id (instead of characterId)."),
         prompt: z
           .string()
           .max(4000)
           .optional()
-          .describe("life: scene. poster: design prompt. swap: edit / change-to / light prompt. teleport: mood. talking-head: script."),
-        mode: z.enum(["character", "object", "relight", "colorfix"]).optional().describe("swap only. Default character."),
-        objectTarget: z.string().optional(),
-        objectEditMode: z.enum(["change", "add", "remove"]).optional(),
-        lightLookId: z.string().optional(),
-        sectionStart: z.number().optional().describe("Seconds into the source video (swap, teleport)."),
-        sectionLength: z.number().optional().describe("2–15 seconds rendered (swap, teleport). Default 6."),
+          .describe("life: scene. poster: design prompt. talking-head: script."),
         language: z.enum(["yue", "zh", "en"]).optional().describe("talking-head only."),
         framing: z.enum(["collarbone-close", "waist-up", "handheld-selfie", "full-body"]).optional(),
         aspectRatio: aspectRatio.optional(),

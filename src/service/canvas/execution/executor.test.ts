@@ -265,6 +265,53 @@ function createHarness(options: {
 }
 
 describe("canvas executor", () => {
+  for (const queued of [false, true]) {
+    for (const duration of [2, 27.2, null, NaN, Infinity, 0, -1, "error"] as const) {
+      it(`FLUX edit uses trusted source duration ${duration} (queued=${queued})`, async () => {
+        let submittedSeconds: number | undefined;
+        const harness = createHarness({
+          nodes: [
+            { id: "video", type: "media", position: { x: 0, y: 0 }, data: { mediaKind: "video", mediaUrl: "https://blob.example/source.mp4", durationSeconds: 1 } },
+            { id: "edit", type: "model", position: { x: 300, y: 0 }, data: { modelId: "openrouter:black-forest-labs/flux-video-edit", prompt: "Restyle", durationSeconds: 9 } },
+          ],
+          edges: [{ id: "wire", source: "video", sourceHandle: "output", target: "edit", targetHandle: "video" }],
+          overrides: {
+            probeVideoDurationSec: async (url: string) => {
+              assert.equal(url, "https://blob.example/source.mp4");
+              if (duration === "error") throw new Error("probe failed");
+              return duration;
+            },
+            submitOpenRouterCanvasVideo: async (input: { durationSeconds?: number }) => {
+              submittedSeconds = input.durationSeconds;
+              return { request_id: "flux-edit", status: "queued", status_url: "https://openrouter.ai/api/v1/videos/flux-edit" };
+            },
+          } as Partial<CanvasExecutorDeps>,
+        });
+        const result = await submitCanvasNodeJob({ clerkUserId: "user_1", canvasId: harness.project._id.toHexString(), nodeId: "edit", queueToWorker: queued, deferWorker: queued }, harness.deps);
+        if (typeof duration !== "number" || !Number.isFinite(duration) || duration <= 0) {
+          assert.equal(result.ok, false);
+          assert.equal(harness.consumeCalls.length, 0);
+          assert.equal(harness.jobs.size, 0);
+          assert.equal(submittedSeconds, undefined);
+          return;
+        }
+        assert.equal(result.ok, true);
+        if (!result.ok) return;
+        const seconds = Math.ceil(duration);
+        assert.equal(result.job.inputSnapshot.durationSeconds, seconds);
+        assert.equal(result.job.chargedUsd, seconds === 2 ? 0.09 : 1.26);
+        if (queued) {
+          harness.project.nodes[1].data.durationSeconds = 5;
+          await dispatchQueuedCanvasJobById(result.job._id, {
+            ...harness.deps,
+            findCanvasJobById: async (id) => harness.jobs.get(id.toHexString()) ?? null,
+            findTrustedJobProject: async () => harness.project,
+          });
+        }
+        assert.equal(submittedSeconds, seconds);
+      });
+    }
+  }
   it("returns INSUFFICIENT_CREDIT without calling provider when consumeCreditUsd throws insufficient balance", async () => {
     let providerCalled = false;
     const harness = createHarness({

@@ -126,7 +126,7 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
         </div>
       ) : null}
 
-      {spec.category === "video" ||
+      {(spec.category === "video" && spec.supportsDuration !== false) ||
       spec.id === "scro:talking-head" ||
       spec.id === "scro:swap" ||
       spec.id === "scro:teleport" ||

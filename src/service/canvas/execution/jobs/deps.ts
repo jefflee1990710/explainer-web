@@ -174,6 +174,7 @@ export type CanvasExecutorDeps = {
   findCanvasJobById?: (jobId: ObjectId) => Promise<CanvasJob | null>;
   enqueueCanvasNodeWorkerTask?: (jobId: ObjectId) => Promise<void> | void;
   probeAudioDurationSec?: (audioUrl: string) => Promise<number | null>;
+  probeVideoDurationSec?: (videoUrl: string) => Promise<number | null>;
   now: () => Date;
 };
 
@@ -334,6 +335,10 @@ function createDefaultDeps(): CanvasExecutorDeps {
       return col.findOne({ _id: jobId });
     },
     enqueueCanvasNodeWorkerTask: (jobId) => scheduleCanvasNodeWorkerTask(jobId),
+    probeVideoDurationSec: async (videoUrl) => {
+      const { probeRemoteDurationSec } = await import("@/service/canvas/execution/caption-transcribe");
+      return probeRemoteDurationSec(videoUrl);
+    },
     probeAudioDurationSec: async (audioUrl) => {
       try {
         const res = await fetch(audioUrl, { signal: AbortSignal.timeout(30_000) });

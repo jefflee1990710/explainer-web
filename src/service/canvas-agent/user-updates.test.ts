@@ -205,16 +205,10 @@ describe("user changes frame image models", () => {
 describe("user updates Swap and Teleport from the agent", () => {
   it("edits the swap director, and replace_group leaves it alone", () => {
     const g = studio();
-    const created = must(
-      T.add_scro_group(g, {
-        tool: "swap",
-        videoNodeId: "clip",
-        characterId: JIM,
-        prompt: "wear a blue jacket",
-        sectionLength: 6,
-        aspectRatio: "9:16",
-      }),
-    ) as { nodeId: string };
+    const created = { nodeId: "saved-swap" };
+    g.nodes.push(model(created.nodeId, "scro:swap", { prompt: "wear a blue jacket", aspectRatio: "9:16", toolParams: { directorMode: true, characterId: JIM, sectionLength: 6 } }));
+    g.edges.push({ id: "saved-video", source: "clip", target: created.nodeId, sourceHandle: "video", targetHandle: "video" });
+    g.groups.push({ id: "saved-swap-group", kind: "swap", title: "Swap", color: "violet", memberIds: [created.nodeId, "clip"] });
     must(
       T.update_node(g, {
         nodeId: created.nodeId,
@@ -239,15 +233,8 @@ describe("user updates Swap and Teleport from the agent", () => {
 
   it("keeps a teleport scene and mood on the director card", () => {
     const g = studio();
-    const created = must(
-      T.add_scro_group(g, {
-        tool: "teleport",
-        videoNodeId: "clip",
-        sceneText: "a rainy neon alley",
-        prompt: "colder light",
-        sectionLength: 6,
-      }),
-    ) as { nodeId: string };
+    const created = { nodeId: "saved-teleport" };
+    g.nodes.push(model(created.nodeId, "scro:teleport", { prompt: "colder light", toolParams: { directorMode: true, sceneText: "a rainy neon alley", sectionLength: 6 } }));
     const card = node(g, created.nodeId);
     assert.equal(card.data.modelId, "scro:teleport");
     assert.equal(card.data.toolParams?.directorMode, true);

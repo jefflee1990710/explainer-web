@@ -48,6 +48,8 @@ describe("canvas agent prompt", () => {
     assert.match(text, /imageModelId/);
     assert.match(text, /add_scro_group/);
     assert.match(text, /tool "talking-head"/);
+    assert.doesNotMatch(text, /tool "(?:swap|teleport)"/);
+    assert.doesNotMatch(text, /Swap, Teleport, and Talking Head land as director cards/);
     assert.doesNotMatch(text, /^scro:life \|/m);
     assert.match(text, /ffmpeg:concat/);
     assert.match(text, /ffmpeg:smooth-silence/);

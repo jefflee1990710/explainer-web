@@ -133,7 +133,8 @@ describe("video style transfer", () => {
     }
   });
 
-  it("charges the selected video model and submits that model with the style and input video", async () => {
+  for (const queued of [false, true]) {
+  it(`charges the selected model by source length and dispatches style transfer (queued=${queued})`, async () => {
     const now = new Date("2026-11-27T00:00:00.000Z");
     const project: CanvasProject = {
       _id: new ObjectId(),
@@ -168,6 +169,10 @@ describe("video style transfer", () => {
       throw new Error("unused canvas dep");
     };
     const deps: CanvasExecutorDeps = {
+      probeVideoDurationSec: async (url) => {
+        assert.equal(url, SOURCE_VIDEO);
+        return 27.2;
+      },
       ownsCanvasResource: unused,
       frameBelongsToCanvas: unused,
       persistCanvasSubmission: async (job) => {
@@ -240,32 +245,51 @@ describe("video style transfer", () => {
     };
 
     const target = findCanvasModel(EDIT_MODEL_ID)!;
-    const expectedUsd = estimateCanvasModelCostUsd(target, { durationSeconds: 8 });
+    const expectedUsd = 1.26;
+    assert.equal(estimateCanvasModelCostUsd(target, { durationSeconds: 28 }), expectedUsd);
     const result = await submitCanvasNodeJob(
       {
         clerkUserId: "user_1",
         canvasId: project._id.toHexString(),
         nodeId: "transfer",
+        queueToWorker: queued,
+        deferWorker: queued,
       },
       deps,
     );
 
     assert.equal(result.ok, true);
     if (!result.ok) return;
-    assert.equal(result.job.provider, "openrouter");
-    assert.equal(result.job.modelId, EDIT_MODEL_ID);
-    assert.equal(result.job.providerModelId, "black-forest-labs/flux-video-edit");
+    let executedJob = result.job;
+    if (queued) {
+      project.nodes.find((node) => node.id === "transfer")!.data.durationSeconds = 5;
+      const { dispatchQueuedCanvasJobById } = await import("@/service/canvas/execution/jobs/dispatch");
+      const dispatched = await dispatchQueuedCanvasJobById(result.job._id, {
+        ...deps,
+        findCanvasJobById: async (id) => jobs.get(id.toHexString()) ?? null,
+        findTrustedJobProject: async () => project,
+      });
+      assert.ok(dispatched);
+      executedJob = dispatched;
+    }
+    assert.equal(executedJob.provider, "openrouter");
+    assert.equal(executedJob.modelId, EDIT_MODEL_ID);
+    assert.equal(executedJob.providerModelId, "black-forest-labs/flux-video-edit");
     assert.equal(result.job.chargedUsd, expectedUsd);
     assert.ok(expectedUsd > 0);
     assert.equal(submitted?.model, "black-forest-labs/flux-video-edit");
     assert.equal(submitted?.videoUrl, SOURCE_VIDEO);
-    assert.equal(submitted?.durationSeconds, 8);
+    // Internal duration is the billed source length, not a supported wire field.
+    assert.equal(submitted?.durationSeconds, 28);
+    assert.equal(result.job.inputSnapshot.durationSeconds, 28);
     assert.match(submitted?.prompt ?? "", /Watercolour storybook/);
     assert.match(submitted?.prompt ?? "", /Restyle the input video/);
     const stored = jobs.get(result.job._id.toHexString());
     assert.equal(stored?.modelId, EDIT_MODEL_ID);
     assert.equal(stored?.inputSnapshot.video, SOURCE_VIDEO);
     assert.equal(stored?.inputSnapshot.styleId, "watercolor");
+    assert.equal(stored?.inputSnapshot.durationSeconds, 28);
     assert.equal(project.nodes.find((node) => node.id === "transfer")?.data.modelId, VIDEO_STYLE_TRANSFER_MODEL_ID);
   });
+  }
 });
