@@ -83,6 +83,7 @@ import { useCanvasJobs } from "@/app/app/canvas/workspace/use-canvas-jobs";
 import { useCanvasLibrary } from "@/app/app/canvas/workspace/use-canvas-library";
 import { useCanvasAgentReplay } from "@/app/app/canvas/workspace/use-canvas-agent-replay";
 import { useCanvasDirectors } from "@/app/app/canvas/workspace/use-canvas-directors";
+import { CanvasHistoryPanel } from './canvas-history-panel';
 import { CanvasRightRail, type CanvasDrawer } from './canvas-right-rail';
 import { CanvasExportPanel } from './canvas-export-panel';
 import { useSharedCanvasRefresh } from "./workspace/use-shared-canvas-refresh";
@@ -413,7 +414,7 @@ function CanvasWorkspaceInner({
   });
 
   const {
-    withAgentSave, acceptGraph, acceptRefresh, readGraph, getAcknowledgedGraph,
+    withAgentSave, acceptGraph, acceptRefresh, readGraph, getAcknowledgedGraph, historyRefreshKey,
     scheduleAutosave,
     applyPendingGroupLayout,
     pendingGroupLayoutRef,
@@ -1023,6 +1024,7 @@ function CanvasWorkspaceInner({
             onUndo={undoAgentTurn}
             onSideChange={() => {}}
           />
+          {drawer==='history' && <CanvasHistoryPanel key={activeProjectId} canvasId={activeProjectId} isZh={isZh} refreshKey={historyRefreshKey} onClose={()=>{setDrawer(null);requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('button[aria-label="'+(isZh?'版本紀錄':'History')+'"]')?.focus());}} />}
           <aside hidden={drawer!=='export'} className="w-[min(22.5rem,60vw)] shrink-0 overflow-auto border-l border-white/10 bg-[#0e121a]">
             <header className="flex h-10 items-center justify-between border-b border-white/10 px-3 text-sm font-bold">{isZh?'匯出與匯出設定':'Export and settings'}<button type="button" aria-label={isZh?'收合':'Close'} onClick={()=>setDrawer(null)}>×</button></header>
             <div hidden={drawer!=='export'}><CanvasExportPanel graph={{nodes:domainNodes,edges:domainEdges,groups:groupsApi.groups}} read={readGraph} title={activeTitle} isZh={isZh}/></div>

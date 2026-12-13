@@ -1,10 +1,11 @@
-import { Bot, Download, MessagesSquare } from 'lucide-react';
+import { Bot, Download, MessagesSquare, History } from 'lucide-react';
 
-export type CanvasDrawer = 'assistant' | 'conversation' | 'export';
+export type CanvasDrawer = 'assistant' | 'conversation' | 'export' | 'history';
 const entries = [
   ['assistant', Bot, 'Scro 畫布助手', 'Scro Canvas Assistant'],
   ['conversation', MessagesSquare, '協作聊天室', 'Collab Chatroom'],
   ['export', Download, '匯出與匯出設定', 'Export and settings'],
+  ['history', History, '版本紀錄', 'History'],
 ] as const;
 
 // Keep every drawer reachable even when the panel is closed.

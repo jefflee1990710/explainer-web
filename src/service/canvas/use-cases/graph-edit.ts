@@ -1,3 +1,4 @@
+import { recordCanvasRevision, withCanvasHistoryTransaction } from '@/dao/canvas-revisions';
 import { authorizeResourceEdits } from '@/service/canvas/sharing/resources';
 import { ownsCanvasResource } from '@/service/canvas/sharing/resource-records';
 import { canvasMemberFilter } from '@/service/canvas/sharing/access';
@@ -45,8 +46,11 @@ export async function commitGraphEdit(
   edit: Edit,
   session?: ClientSession,
   deps = { projects: canvasProjectsCollection },
-) {
+): Promise<{ project: import('@/model/canvas').CanvasProject; conflicts: number; applied: boolean } | null> {
   if (!ObjectId.isValid(id)) return null;
+  if (!session && deps.projects === canvasProjectsCollection) {
+    return withCanvasHistoryTransaction(s => commitGraphEdit(userId, id, edit, s, deps));
+  }
   const col = await deps.projects();
   // Membership remains in every CAS predicate so revocation wins a stale read.
   const owner = { _id: new ObjectId(id), ...canvasMemberFilter(userId) };
@@ -131,7 +135,10 @@ export async function commitGraphEdit(
       },
       { returnDocument: "after", session },
     );
-    if (result) return { project: result, conflicts, applied: true };
+    if (result) {
+      if (session) await recordCanvasRevision(doc, result, userId, 'turnId' in edit || 'undoId' in edit ? 'assistant' : 'manual', session);
+      return { project: result, conflicts, applied: true };
+    }
   }
   throw new Error("Canvas changed repeatedly. Please retry.");
 }

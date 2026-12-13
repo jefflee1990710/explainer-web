@@ -114,6 +114,7 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
     planLockRef, reactFlow, snapshotGroups, addGroup, splitNodeChanges, onNodesChange, onEdgesChange,
   } = deps;
 
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(deps.initialUpdatedAt ?? '');
   const acknowledged = useRef<CanvasAgentGraph>(deps.initialGraph);
   const latestRevision = useRef(Date.parse(deps.initialUpdatedAt ?? "") || 0);
   const queue = useRef(Promise.resolve());
@@ -175,6 +176,7 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
       }
       if (diff.groups.length) resetGroups(graph.groups);
       acknowledged.current = remote;
+      if ('updatedAt' in remote && typeof remote.updatedAt === 'string') setHistoryRefreshKey(remote.updatedAt);
       return conflicts;
     },
     [
@@ -1018,7 +1020,7 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
 
 
   return {
-    withAgentSave, acceptGraph, acceptRefresh, readGraph, applyScdl,
+    withAgentSave, acceptGraph, acceptRefresh, readGraph, applyScdl, historyRefreshKey,
     getAcknowledgedGraph: () => acknowledged.current,
     scheduleAutosave,
     applyPendingGroupLayout,

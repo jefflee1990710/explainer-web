@@ -1,3 +1,4 @@
+import { updateCanvasWithHistory } from '@/dao/canvas-revisions';
 import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { getDb, getClientPromise } from "@/dao/mongo";
@@ -38,10 +39,10 @@ export async function transactCanvasText(input: {
       const merged = mergeTextState(Buffer.from(record.state, "base64"), input.update.bytes);
       record = { ...record, state: Buffer.from(merged.state).toString("base64"), value: merged.value };
     }
-    await projects.updateOne(filter, { $set: {
+    await updateCanvasWithHistory(filter, { $set: {
       [`nodes.${index}.data.${input.field}`]: record.value,
       updatedAt: new Date(Math.max(Date.now(), project.updatedAt.getTime() + 1)),
-    } }, { session });
+    } }, input.userId, 'collaboration', session);
     await records.replaceOne({ _id: id }, record, { upsert: true, session });
     return { generation: record.generation, state: record.state, value: record.value };
   }));

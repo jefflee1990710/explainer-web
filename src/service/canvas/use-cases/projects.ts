@@ -1,6 +1,7 @@
 // Multi-project MongoDB CRUD and Scro library asset aggregation
 // for the Interactive Node Canvas Editor (/app/canvas).
 
+import { updateCanvasWithHistory } from '@/dao/canvas-revisions';
 import { authorizeResourceEdits } from '@/service/canvas/sharing/resources';
 import { ownsCanvasResource } from '@/service/canvas/sharing/resource-records';
 import { ObjectId } from "mongodb";
@@ -172,7 +173,7 @@ export async function healFinishedCanvasRuns(
   for (const nodeId of healed.restoredIds) {
     const node = healed.nodes.find((item) => item.id === nodeId);
     if (!node?.data.outputUrl || !node.data.lastJobId) continue;
-    const updated = await projects.updateOne(
+    const updated = await updateCanvasWithHistory(
       {
         _id: canvasId,
         ...canvasMemberFilter(clerkUserId),
@@ -200,8 +201,9 @@ export async function healFinishedCanvasRuns(
           ...(node.data.staleOutputUrl ? {} : { "nodes.$.data.staleOutputUrl": "" }),
         },
       },
+      clerkUserId, 'generation',
     );
-    if (updated.modifiedCount > 0) {
+    if (updated) {
       result = result.map((item) => (item.id === nodeId ? node : item));
     }
   }
@@ -220,6 +222,10 @@ export async function saveCanvasProject(
   }
 
   const projects = await deps.projects();
+  const save = (filter: import('mongodb').Filter<CanvasProject>, update: import('mongodb').UpdateFilter<CanvasProject>) =>
+    deps === projectDeps
+      ? updateCanvasWithHistory(filter, update, clerkUserId, 'manual')
+      : projects.findOneAndUpdate(filter, update, { returnDocument: 'after' });
   const canvasObjectId = new ObjectId(canvasId);
   const current = await projects.findOne({ _id: canvasObjectId, ...canvasMemberFilter(clerkUserId) });
   if (!current) return null;
@@ -247,13 +253,12 @@ export async function saveCanvasProject(
   }
 
   if (patch.nodes === undefined) {
-    const saved = await projects.findOneAndUpdate(
+    const saved = await save(
       { _id: canvasObjectId, ...canvasMemberFilter(clerkUserId),
         // A concurrent first acceptance must not turn a private snapshot write into a shared overwrite.
         ...((patch.edges !== undefined || patch.groups !== undefined || patch.viewport !== undefined)
           ? { editorUserIds: current.editorUserIds ?? { $exists: false } } : {}) },
       { $set: setFields },
-      { returnDocument: "after" },
     );
     if (!saved) return null;
     const nodes = await healFinishedCanvasRuns(clerkUserId, canvasObjectId, saved.nodes);
@@ -283,11 +288,7 @@ export async function saveCanvasProject(
     };
     const filter = { _id: canvasObjectId, ...canvasMemberFilter(clerkUserId), editorUserIds: current.editorUserIds ?? { $exists: false }, updatedAt: existing.updatedAt, nodes: existing.nodes };
 
-    saved = await projects.findOneAndUpdate(
-      filter,
-      { $set: attemptSet },
-      { returnDocument: "after" },
-    );
+    saved = await save(filter, { $set: attemptSet });
     if (saved) break;
   }
 

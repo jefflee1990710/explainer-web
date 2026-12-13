@@ -1,6 +1,7 @@
 // Single authoritative ledger for `canvas_jobs` state transitions, idempotent
 // USD credit refunds, and synchronized `canvas_projects.nodes.$.data` write-backs.
 
+import { updateCanvasWithHistory } from '@/dao/canvas-revisions';
 import { ObjectId } from "mongodb";
 import { canvasMemberFilter } from "@/service/canvas/sharing/access";
 import { canvasJobsCollection, canvasProjectsCollection, usersCollection } from "@/dao";
@@ -143,6 +144,13 @@ export function createDefaultCanvasJobLedgerDeps(): CanvasJobLedgerDeps {
         if (!ObjectId.isValid(expectedJobId)) return;
         const jobs = await canvasJobsCollection();
         if (!await jobs.findOne({ _id: new ObjectId(expectedJobId), canvasId, nodeId, clerkUserId })) return;
+      }
+      const filter = expectedJobId
+          ? { _id: canvasId, nodes: { $elemMatch: { id: nodeId, "data.lastJobId": expectedJobId } } }
+          : { _id: canvasId, ...canvasMemberFilter(clerkUserId), "nodes.id": nodeId };
+      if (patch.status === 'completed' || patch.outputUrl !== undefined) {
+        await updateCanvasWithHistory(filter, updateDoc, clerkUserId, 'generation');
+        return;
       }
       await projects.updateOne(
         expectedJobId
@@ -313,11 +321,7 @@ export async function markJobCompleted(
     updatedAt: completedAt,
   };
 
-  await resolved.updateCanvasJob(job._id, job.clerkUserId, {
-    $set: jobSet,
-    $unset: { error: "" },
-  });
-
+  // Keep the job retryable until the canvas and its revision have committed.
   const includeCost = completion.includeCostInPatch ?? true;
   await resolved.updateCanvasNodeState({
     canvasId: job.canvasId,
@@ -335,6 +339,10 @@ export async function markJobCompleted(
     },
     ...(completion.outputKind === "image" ? { thumbnailUrl: completion.outputUrl } : {}),
     updatedAt: completedAt,
+  });
+  await resolved.updateCanvasJob(job._id, job.clerkUserId, {
+    $set: jobSet,
+    $unset: { error: "" },
   });
 
   return {

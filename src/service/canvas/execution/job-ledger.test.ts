@@ -133,6 +133,12 @@ describe("service/canvas/job-ledger", () => {
     assert.equal(running.externalJobId, "ext-1");
     assert.equal(nodes.get("node-img")?.status, "running");
 
+    const saveNode = deps.updateCanvasNodeState;
+    deps.updateCanvasNodeState = async () => { throw new Error("revision write failed"); };
+    await assert.rejects(markJobCompleted(running, { outputUrl: "https://blob.example/new.png", outputKind: "image" }, deps), /revision write failed/);
+    assert.equal(jobs.get(jobId.toHexString())?.status, "running");
+    deps.updateCanvasNodeState = saveNode;
+
     const completed = await markJobCompleted(
       running,
       {
