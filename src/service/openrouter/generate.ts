@@ -11,6 +11,7 @@ import {
   ACCOUNT_IMAGE_SNAPSHOT,
   openRouterAccountVideoAspect,
   openRouterAccountVideoDuration,
+  openRouterAccountVideoListsDuration,
   openRouterAccountVideoResolution,
 } from "@/service/openrouter/account-media-models";
 import { openRouterVideoCallbackUrl } from "@/service/openrouter/callback-url";
@@ -830,9 +831,10 @@ export function openRouterCanvasVideoBody(
   const resolution =
     openRouterAccountVideoResolution(catalogModel, preferredResolution, provider) ?? preferredResolution;
   const requestedDuration = input.durationSeconds ?? 5;
-  const duration =
-    openRouterAccountVideoDuration(catalogModel, requestedDuration, provider) ??
-    clampVideoDurationSeconds(requestedDuration);
+  const duration = openRouterAccountVideoListsDuration(catalogModel, provider)
+    ? (openRouterAccountVideoDuration(catalogModel, requestedDuration, provider) ??
+      clampVideoDurationSeconds(requestedDuration))
+    : undefined;
 
   const frameImages: OpenRouterVideoFrameImage[] = [];
   if (input.startImageUrl?.trim()) {
@@ -868,12 +870,22 @@ export function openRouterCanvasVideoBody(
       video_url: { url: input.videoUrl.trim() },
     });
   }
+  // HeyGen Video 1 image-to-video rejects first_frame next to any input_references.
+  if (model === OPENROUTER_HEYGEN_VIDEO_1_MODEL && frameImages.length > 0 && refs.length > 0) {
+    refs.unshift(
+      ...frameImages.map((frame): OpenRouterVideoInputReference => ({
+        type: "image_url",
+        image_url: frame.image_url,
+      })),
+    );
+    frameImages.length = 0;
+  }
 
   const body: OpenRouterClipVideoRequestBody = {
     model,
     prompt: capOpenRouterVideoPrompt((input.prompt || "").trim()),
     aspect_ratio: openRouterAccountVideoAspect(catalogModel, input.aspectRatio, provider) ?? input.aspectRatio,
-    duration,
+    ...(duration !== undefined ? { duration } : {}),
     resolution,
     // Models whose snapshot sets generate_audio to false reject the flag.
     ...(/^(tbc\/mischief-1|black-forest-labs\/flux-video-(?:edit|upscale)|minimax\/hailuo-(?:3-max|2\.3)|runway\/(?:aleph-2|gen-4\.5))$/.test(

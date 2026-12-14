@@ -685,6 +685,26 @@ test("openRouterCanvasVideoBody supports text-only, first/last frames, reference
   assert.equal("generate_audio" in hailuo23, false);
 });
 
+test("canvas video models with an empty duration list omit duration", () => {
+  const upscale = openRouterCanvasVideoBody({
+    model: "black-forest-labs/flux-video-upscale",
+    prompt: "Sharpen this clip",
+    aspectRatio: "16:9",
+    durationSeconds: 8,
+    videoUrl: "https://blob/in.mp4",
+  });
+  assert.equal("duration" in upscale, false);
+  const aleph = openRouterCanvasVideoBody({
+    model: "runway/aleph-2",
+    prompt: "Restyle this clip",
+    aspectRatio: "16:9",
+    durationSeconds: 8,
+    videoUrl: "https://blob/in.mp4",
+  });
+  assert.equal("duration" in aleph, false);
+  assert.equal(aleph.aspect_ratio, "16:9");
+});
+
 test("openRouterCanvasVideoBody accepts HeyGen Video text-only and optional media", () => {
   const textOnly = openRouterCanvasVideoBody({
     model: OPENROUTER_HEYGEN_VIDEO_1_MODEL,
@@ -697,6 +717,17 @@ test("openRouterCanvasVideoBody accepts HeyGen Video text-only and optional medi
   assert.equal("input_references" in textOnly, false);
   assert.equal("motion_prompt" in textOnly, false);
 
+  const startOnly = openRouterCanvasVideoBody({
+    model: OPENROUTER_HEYGEN_VIDEO_1_MODEL,
+    prompt: "Walk forward",
+    aspectRatio: "16:9",
+    startImageUrl: "https://blob/store.png",
+  });
+  assert.deepEqual(startOnly.frame_images, [
+    { type: "image_url", image_url: { url: "https://blob/store.png" }, frame_type: "first_frame" },
+  ]);
+  assert.equal(startOnly.input_references, undefined);
+
   const withMedia = openRouterCanvasVideoBody({
     model: OPENROUTER_HEYGEN_VIDEO_1_MODEL,
     prompt: "Animate the storefront with the supplied narration",
@@ -707,10 +738,9 @@ test("openRouterCanvasVideoBody accepts HeyGen Video text-only and optional medi
     videoUrl: "https://blob/motion.mp4",
     referenceImageUrls: ["https://blob/product.png"],
   });
-  assert.deepEqual(withMedia.frame_images, [
-    { type: "image_url", image_url: { url: "https://blob/store.png" }, frame_type: "first_frame" },
-  ]);
+  assert.equal(withMedia.frame_images, undefined);
   assert.deepEqual(withMedia.input_references, [
+    { type: "image_url", image_url: { url: "https://blob/store.png" } },
     { type: "image_url", image_url: { url: "https://blob/product.png" } },
     { type: "audio_url", audio_url: { url: "https://blob/narration.mp3" } },
     { type: "video_url", video_url: { url: "https://blob/motion.mp4" } },

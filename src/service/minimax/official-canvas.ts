@@ -183,6 +183,10 @@ export function minimaxCanvasVideoBody(input: MinimaxCanvasVideoInput): Record<s
   const content: MinimaxContentItem[] = [{ type: "text", text: videoPrompt(input.prompt) }];
   let ratio: string;
 
+  if ((start || end) && (refs.length > 0 || video || audio)) {
+    throw new Error("MiniMax 首尾幀不能與參考圖片、影片或音訊同時使用，請選擇其中一種輸入模式");
+  }
+
   if (start || end) {
     // A lone end still is sent as the first frame; V2 rejects last_frame without first_frame.
     if (start) content.push({ type: "image_url", image_url: { url: start }, role: "first_frame" });

@@ -18,6 +18,17 @@ describe("canvas model catalog", () => {
     assert.equal(flux.supportsAspectRatio, false);
     assert.equal(flux.supportsResolution, false);
     assert.notEqual(findCanvasModel("openrouter:bytedance/seedance-2.0")!.supportsDuration, false);
+    for (const id of [
+      "openrouter:black-forest-labs/flux-video-upscale",
+      "openrouter:runway/aleph-2",
+      "openrouter:heygen/avatar-iv",
+      "openrouter:heygen/heygen-avatar-6",
+      "openrouter:heygen/heygen-avatar-6-turbo",
+    ]) {
+      assert.equal(findCanvasModel(id)?.supportsDuration, false, id);
+    }
+    assert.equal(findCanvasModel("openrouter:runway/aleph-2")?.supportsAspectRatio, true);
+    assert.equal(findCanvasModel("openrouter:heygen/avatar-iv")?.maxDurationSeconds, 120);
   });
   beforeEach(() => {
     clearMentalokCatalogCache();

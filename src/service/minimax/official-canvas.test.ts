@@ -7,7 +7,20 @@ import {
   submitMinimaxCanvasVideo,
 } from "@/service/minimax/official-canvas";
 
-test("minimax canvas H3 uses the official v2 content array and drops refs when frames are set", () => {
+test("minimax canvas H3 uses the official v2 content array and rejects refs mixed with frames", () => {
+  assert.throws(
+    () =>
+      minimaxCanvasVideoBody({
+        model: "MiniMax-H3",
+        prompt: "paper boat",
+        aspectRatio: "9:16",
+        durationSeconds: 5,
+        startImageUrl: "https://cdn.example/start.jpg",
+        endImageUrl: "https://cdn.example/end.jpg",
+        referenceImageUrls: ["https://cdn.example/ref.jpg"],
+      }),
+    /不能與參考/,
+  );
   const framed = minimaxCanvasVideoBody({
     model: "MiniMax-H3",
     prompt: "paper boat",
@@ -15,7 +28,6 @@ test("minimax canvas H3 uses the official v2 content array and drops refs when f
     durationSeconds: 5,
     startImageUrl: "https://cdn.example/start.jpg",
     endImageUrl: "https://cdn.example/end.jpg",
-    referenceImageUrls: ["https://cdn.example/ref.jpg"],
   });
   assert.equal(framed.model, "MiniMax-H3");
   assert.equal(framed.resolution, "2K");

@@ -38,6 +38,21 @@ test("Omni request is a background Interactions call at 720p", () => {
   );
 });
 
+test("Omni rejects more than six images in total", () => {
+  const image = { mimeType: "image/png", data: "frame" };
+  assert.throws(
+    () =>
+      googleStudioVideoRequest({
+        model: "gemini-omni-1.2-flash",
+        prompt: "too many stills",
+        startImage: image,
+        endImage: image,
+        referenceImages: [image, image, image, image, image],
+      }),
+    /最多 6 張圖/,
+  );
+});
+
 test("Omni keeps 15 seconds for a lone end image and caps paired frames at 10", () => {
   const image = { mimeType: "image/png", data: "frame" };
   for (const startImage of [undefined, image]) {

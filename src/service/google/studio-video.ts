@@ -58,6 +58,12 @@ function aspectRatio(value?: string): "16:9" | "9:16" {
   return value === "9:16" ? "9:16" : "16:9";
 }
 
+function assertOmniImageCount(count: number): void {
+  if (count > MAX_IMAGES) {
+    throw new Error(`Google Omni 最多 ${MAX_IMAGES} 張圖（起始圖、結束圖與參考圖合計），目前 ${count} 張`);
+  }
+}
+
 // Interactions create body. Images are start, end, then references, six total.
 export function googleStudioVideoRequest(input: {
   model: string;
@@ -69,15 +75,15 @@ export function googleStudioVideoRequest(input: {
   referenceImages?: InlineImage[];
 }) {
   const model = googleStudioVideoModel(input.model) || GOOGLE_STUDIO_VIDEO_MODELS[0].id;
+  const references = input.referenceImages || [];
+  const frameCount = (input.startImage ? 1 : 0) + (input.endImage ? 1 : 0);
+  assertOmniImageCount(frameCount + references.length);
   const images: InlineImage[] = [];
   if (input.startImage) images.push(input.startImage);
   if (input.endImage) images.push(input.endImage);
-  for (const image of input.referenceImages || []) {
-    if (images.length >= MAX_IMAGES) break;
-    images.push(image);
-  }
+  images.push(...references);
   const content: VideoInput[] = [
-    ...images.slice(0, MAX_IMAGES).map((image) => ({
+    ...images.map((image) => ({
       type: "image" as const,
       data: image.data,
       mime_type: image.mimeType,
@@ -198,6 +204,10 @@ export async function submitGoogleStudioVideo(
   const model = googleStudioVideoModel(input.model);
   if (!model) throw new Error(`Google AI Studio 沒有這個影片模型（${input.model}）`);
   const fetchFn = options?.fetch ?? fetch;
+  const referenceUrls = (input.referenceImageUrls || []).filter((item): item is string => Boolean(item?.trim()));
+  assertOmniImageCount(
+    (input.startImageUrl?.trim() ? 1 : 0) + (input.endImageUrl?.trim() ? 1 : 0) + referenceUrls.length,
+  );
   const startImage = input.startImageUrl
     ? await googleStudioInlineImageFromUrl(input.startImageUrl, fetchFn)
     : undefined;
@@ -205,8 +215,7 @@ export async function submitGoogleStudioVideo(
     ? await googleStudioInlineImageFromUrl(input.endImageUrl, fetchFn)
     : undefined;
   const referenceImages = [];
-  for (const url of (input.referenceImageUrls || []).filter((item): item is string => Boolean(item))) {
-    if (referenceImages.length >= MAX_IMAGES) break;
+  for (const url of referenceUrls) {
     referenceImages.push(await googleStudioInlineImageFromUrl(url, fetchFn));
   }
   const response = await fetchFn(INTERACTIONS_URL, {

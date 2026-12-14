@@ -149,9 +149,8 @@ function buildOpenRouterAccountModels(): CanvasModelSpec[] {
       minDurationSeconds,
       maxDurationSeconds,
       ...(seed ? { supportsResolution: true } : {}),
-      ...(model.id === "black-forest-labs/flux-video-edit"
-        ? { supportsDuration: false, supportsResolution: false }
-        : {}),
+      ...(durations.length === 0 ? { supportsDuration: false } : {}),
+      ...(model.id === "black-forest-labs/flux-video-edit" ? { supportsResolution: false } : {}),
       supportsAspectRatio: model.aspects.length > 0,
       available: true,
     };

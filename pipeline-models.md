@@ -1,6 +1,6 @@
 # Scro Pipeline 與全導演模型對照表
 
-最後更新日期：2026-12-02
+最後更新日期：2026-12-14
 
 **Sequence 補鏡**使用者確認後提交兩個獨立的 Google 圖片節點，各以模型目錄既有單價計費。優先使用 Nano Banana 2.1（`google:gemini-nano-banana-2.1`），若無法選用則採用目錄中可用的 Google 圖片模型。每個候選請求 1K，4:5 成片使用 3:4 候選素材。套用後由 FFmpeg 在指定時段裁切填滿畫面，保留主片長度及原有音軌。
 
@@ -8,7 +8,7 @@
 >
 > **2026-12-02 Seed 路由更新**：所有 Seedream 圖片及 Seedance 影片改走 ArgoLink（`ARGOLINK_API_KEY`）。既有 `bytedance-seed/seedream-*`／`bytedance/seedance-*` 模型 ID 保留以相容已儲存畫布；提交時轉成 ArgoLink ID（如 `seedream-5.0-pro`、`seedance-2.0-fast`）。Seedream 5.0 Pro 使用 `/v1/images/generations`，有參考圖則用 `/v1/images/edits`，最多 8 張參考圖，1K／2K 供應商價均 `$0.03/張`；目前用戶價格維持既有設定。Seedance 使用 `/v1/videos/generations`，保留首尾幀與圖片／影片／音訊參考，並經 `/v1/videos/{request_id}` 輪詢；不把 OpenRouter webhook 送到 ArgoLink，也不再因 Seedance 審核拒絕而自動切換其他模型。既有已提交 OpenRouter 任務仍依原 status URL 查詢。其他模型路由與價格維持不變。
 
-> **Canvas 媒體輸入規格**：HeyGen Video 支援純文字及選用的圖片、音訊、影片參考。Google Nano Banana 2 Lite 使用 1K。Google Omni 單圖最長 15 秒，首尾雙幀最長 10 秒。
+> **Canvas 媒體輸入規格**：HeyGen Video 支援純文字；只有起始圖時走 image-to-video（`first_frame`）。起始圖若與音訊、影片或其他參考同時連接，圖片改放 `input_references`，不與 `first_frame` 並送。HeyGen Avatar 長度跟隨音訊，不提供秒數。時長清單為空的模型（FLUX Video Upscale、Aleph 2）不提供秒數，請求不帶 `duration`。Google Nano Banana 2 Lite 使用 1K。Google Omni 單圖最長 15 秒，首尾雙幀最長 10 秒；起始圖、結束圖與參考圖合計超過 6 張會拒絕。MiniMax H3 的首尾幀與參考素材不能同時使用。
 
 > **畫布文字多模態輸入（2026-12-12）**：10 個 Google Gemini 文字節點支援最多 8 張參考圖片、1 段影片及 1 段音訊；這是 Canvas 的連線上限。9 個 Claude 與 6 個 GPT-6 系列節點支援最多 8 張圖片。舊 `gpt-5.6-sol`、`gpt-5.6-terra`、`gpt-5.5` 的現行 ArgoLink 型號頁與公開清單未能確認多模態支援，暫保留文字輸入。Google 使用 AI SDK 的 image/file message parts，影片及音訊由媒體 Content-Type 指定格式。Claude 帶圖請求走原生 `POST /v1/messages`（URL image blocks；相容 Chat Completions 會丟棄圖片網址），純文字維持 Chat Completions。GPT-6 使用 Chat Completions `image_url`。未確認的影片或音訊能力不開放；不抽幀、不轉錄。來源：[Google 模型](https://ai.google.dev/gemini-api/docs/models)、[ArgoLink Chat](https://argolink.io/docs)、各 [Claude](https://argolink.io/models/claude-sonnet-5-5) 與 [GPT](https://argolink.io/models/gpt-6.1-sol) 型號頁。模型與 token 計價未變。
 

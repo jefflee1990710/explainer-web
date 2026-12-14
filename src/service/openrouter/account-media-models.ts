@@ -2200,6 +2200,16 @@ export function openRouterAccountVideoResolution(
   );
 }
 
+// False only when the snapshot lists the model and gives it no durations.
+export function openRouterAccountVideoListsDuration(
+  model: string,
+  provider: "argolink" | "openrouter" = "argolink",
+): boolean {
+  const row = videoModel(model, provider);
+  if (!row) return true;
+  return row.durations.some((value) => value > 0);
+}
+
 // Snaps a requested duration onto a value the model accepts.
 export function openRouterAccountVideoDuration(
   model: string,
