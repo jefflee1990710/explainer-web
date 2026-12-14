@@ -13,13 +13,16 @@ export async function POST(request: Request) {
   const signature = request.headers.get("stripe-signature");
   const secret = process.env.STRIPE_WEBHOOK_SECRET;
 
+  if (!secret) {
+    return NextResponse.json({ error: "Stripe webhook is not configured" }, { status: 503 });
+  }
+  if (!signature) {
+    return NextResponse.json({ error: "Missing Stripe signature" }, { status: 400 });
+  }
+
   let event: Stripe.Event;
   try {
-    if (secret && signature) {
-      event = stripe.webhooks.constructEvent(body, signature, secret);
-    } else {
-      event = JSON.parse(body) as Stripe.Event;
-    }
+    event = stripe.webhooks.constructEvent(body, signature, secret);
   } catch {
     return NextResponse.json({ error: "Invalid Stripe payload" }, { status: 400 });
   }
