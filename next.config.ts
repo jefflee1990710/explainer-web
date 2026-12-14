@@ -22,8 +22,16 @@ const PUBLIC_TRACE_EXCLUDES = [
 ];
 
 const nextConfig: NextConfig = {
-  // Server actions load the same SCDL skill that project agents discover locally.
-  outputFileTracingIncludes: { "/*": ["./.cursor/skills/scdl-authoring/SKILL.md", "./.cursor/skills/video-prompt-authoring/SKILL.md"] },
+  // Dynamic SDK requires and authoring prompts must be present in nested route functions.
+  outputFileTracingIncludes: {
+    "/*": [
+      "./.cursor/skills/scdl-authoring/SKILL.md",
+      "./.cursor/skills/video-prompt-authoring/SKILL.md",
+      "./node_modules/undici/package.json",
+      "./node_modules/undici/index.js",
+      "./node_modules/undici/lib/**/*",
+    ],
+  },
   outputFileTracingExcludes: {
     "*": PUBLIC_TRACE_EXCLUDES,
   },
