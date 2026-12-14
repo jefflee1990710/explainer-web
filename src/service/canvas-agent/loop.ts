@@ -3,11 +3,11 @@
 // cannot run yet get one repair pass plus deterministic wiring, and a no-tool summary
 // call makes sure the reply matches the final canvas.
 
-import { generateText, hasToolCall, stepCountIs, type ModelMessage, type ToolSet } from "ai";
+import type { ToolSet } from "ai";
+import { directGenerate } from './direct-api';
 import { creativeContext } from './creative-tools';
 import { checkWorkflow } from './workflow-tools';
 import type { CanvasAgentMessage, CanvasEdge, CanvasGroup, CanvasNode } from "@/model/canvas";
-import { canvasAgentModel } from "@/service/canvas-agent/model";
 import { normalizeCanvasGroups } from "@/service/canvas/core/groups";
 import type { CanvasModelSpec } from "@/service/canvas/catalog/model-catalog";
 import type {
@@ -56,16 +56,7 @@ export type CanvasAgentGenerate = (input: {
   maxSteps: number;
 }) => Promise<{ text: string; endedOnToolCalls: boolean }>;
 
-const defaultGenerate: CanvasAgentGenerate = async ({ system, messages, tools, maxSteps }) => {
-  const result = await generateText({
-    model: canvasAgentModel(),
-    system,
-    messages: messages as ModelMessage[],
-    // ask_user hands the turn back to the user, so the loop stops right after it.
-    ...(tools ? { tools, stopWhen: [stepCountIs(maxSteps), hasToolCall("ask_user"), hasToolCall("request_execution")] } : {}),
-  });
-  return { text: result.text.trim(), endedOnToolCalls: result.finishReason === "tool-calls" };
-};
+const defaultGenerate: CanvasAgentGenerate = directGenerate;
 
 type CreativeContext = Pick<CanvasAgentMessage, 'memory' | 'plan'>;
 export async function runCanvasAgentTurn(input: CreativeContext & {
