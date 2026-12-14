@@ -1,0 +1,95 @@
+import { ObjectId, type ClientSession, type Filter, type UpdateFilter } from 'mongodb';
+import type { CanvasProject } from '@/model/canvas';
+import type { CanvasHistorySource, CanvasRevisionFailure, CanvasRevisionView } from '@/model/canvas-history';
+import { canvasProjectsCollection } from '@/dao/canvas';
+import { canvasRevisionsCollection, updateCanvasWithHistory, withCanvasHistoryTransaction } from '@/dao/canvas-revisions';
+import { canvasMemberFilter } from '@/service/canvas/sharing/access';
+import { authorizeResourceEdits, type CanvasResourceGrant } from '@/service/canvas/sharing/resources';
+import { ownsCanvasResource } from '@/service/canvas/sharing/resource-records';
+import { planCanvasRevision, revisionViewFromGraph, type RestoredCanvasGraph, type RevisionStep } from '@/service/canvas/history/reconstruct';
+
+type VersionedProject = CanvasProject & { historyVersion?: number };
+type ProjectStore = {
+  findOne: (filter: object, options?: { session?: ClientSession }) => Promise<VersionedProject | null>;
+};
+type RevisionStore = {
+  find: (filter: object, options?: { session?: ClientSession }) => { toArray: () => Promise<RevisionStep[]> };
+};
+export type CanvasHistoryDeps = {
+  projects: () => Promise<ProjectStore>;
+  revisions: () => Promise<RevisionStore>;
+  write: (filter: Filter<CanvasProject>, update: UpdateFilter<CanvasProject>, actor: string, source: CanvasHistorySource, session: ClientSession) => Promise<CanvasProject | null>;
+  owns: (kind: CanvasResourceGrant['kind'], id: string, actor: string) => Promise<boolean>;
+  transact: <T>(work: (session: ClientSession) => Promise<T>) => Promise<T>;
+};
+type PlanResult = { ok: true; view: CanvasRevisionView; project: VersionedProject; graph: RestoredCanvasGraph } | { ok: false; reason: CanvasRevisionFailure };
+
+const defaults: CanvasHistoryDeps = {
+  projects: () => canvasProjectsCollection() as Promise<ProjectStore>,
+  revisions: () => canvasRevisionsCollection() as Promise<RevisionStore>,
+  write: updateCanvasWithHistory,
+  owns: ownsCanvasResource,
+  transact: (work) => withCanvasHistoryTransaction(work),
+};
+
+function isBusy(project: CanvasProject): boolean {
+  if (project.activeFlowRun?.status === 'running') return true;
+  return project.nodes.some((node) => node.data.status === 'queued' || node.data.status === 'running' || node.data.toolParams?.planStatus === 'planning');
+}
+
+async function loadPlan(userId: string, canvasId: string, version: number, deps: CanvasHistoryDeps, session?: ClientSession): Promise<PlanResult> {
+  if (!ObjectId.isValid(canvasId)) return { ok: false, reason: 'not_found' };
+  const projects = await deps.projects();
+  const filter = { _id: new ObjectId(canvasId), ...canvasMemberFilter(userId) };
+  const project = await projects.findOne(filter, session ? { session } : undefined);
+  if (!project) return { ok: false, reason: 'not_found' };
+  const currentVersion = project.historyVersion ?? 1;
+  const steps = version >= currentVersion ? [] : await (await deps.revisions()).find(
+    { canvasId: project._id, version: { $gt: version, $lte: currentVersion } },
+    session ? { session } : undefined,
+  ).toArray();
+  // Membership can be revoked while the revisions are read.
+  if (!await projects.findOne(filter, session ? { session } : undefined)) return { ok: false, reason: 'not_found' };
+  const plan = planCanvasRevision(project, currentVersion, version, steps);
+  if (!plan.ok) return plan;
+  return { ok: true, project, graph: plan.graph, view: revisionViewFromGraph(version, currentVersion, plan.graph) };
+}
+
+export async function previewCanvasRevision(userId: string, canvasId: string, version: number, deps: CanvasHistoryDeps = defaults): Promise<{ ok: true; view: CanvasRevisionView } | { ok: false; reason: CanvasRevisionFailure }> {
+  const plan = await loadPlan(userId, canvasId, version, deps);
+  return plan.ok ? { ok: true, view: plan.view } : plan;
+}
+
+// The live graph becomes that version's editable picture and is stored as a new revision.
+export async function restoreCanvasRevision(userId: string, canvasId: string, version: number, deps: CanvasHistoryDeps = defaults): Promise<{ ok: true; project: CanvasProject } | { ok: false; reason: CanvasRevisionFailure }> {
+  try {
+    return await deps.transact(async (session) => {
+      const plan = await loadPlan(userId, canvasId, version, deps, session);
+      if (!plan.ok) return plan;
+      if (isBusy(plan.project)) return { ok: false, reason: 'running' };
+      if (plan.view.current) return { ok: false, reason: 'current' };
+      let grants: CanvasResourceGrant[];
+      try {
+        grants = await authorizeResourceEdits(plan.project.nodes, plan.graph.nodes, plan.project.resourceGrants ?? [], userId, deps.owns);
+      } catch (error) {
+        if (error instanceof Error && error.message.includes('私人資源')) return { ok: false, reason: 'forbidden' };
+        throw error;
+      }
+      const updatedAt = new Date(Math.max(Date.now(), plan.project.updatedAt.getTime() + 1));
+      const saved = await deps.write({
+        _id: plan.project._id,
+        ...canvasMemberFilter(userId),
+        historyVersion: plan.project.historyVersion ?? { $exists: false },
+        updatedAt: plan.project.updatedAt,
+        nodes: plan.project.nodes,
+      }, {
+        $set: { title: plan.graph.title, nodes: plan.graph.nodes, edges: plan.graph.edges, groups: plan.graph.groups, resourceGrants: grants, updatedAt },
+        $unset: { agentUndo: '', activeFlowRun: '' },
+      }, userId, 'restore', session);
+      return saved ? { ok: true, project: saved } : { ok: false, reason: 'conflict' };
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('version conflict')) return { ok: false, reason: 'conflict' };
+    throw error;
+  }
+}

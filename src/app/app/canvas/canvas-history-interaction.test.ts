@@ -13,24 +13,37 @@ test('history drawer focuses close, pages, opens details, refreshes and closes b
  Object.assign(globalThis,{IS_REACT_ACT_ENVIRONMENT:true});
  const calls:(number|undefined)[]=[];
  const row=(version:number)=>({version,createdAt:'2026-12-14T00:00:00Z',actor:null,source:'manual',counts:{added:0,changed:1,removed:0}});
+ const restores:number[]=[];
  const actions=mock.module('@/presentation/actions/canvas-history',{namedExports:{
   listCanvasRevisionsAction:async(_id:string,before?:number)=>{calls.push(before);return {revisions:[row(before?1:2)],nextBefore:before?null:2,currentVersion:2};},
-  getCanvasRevisionAction:async(_id:string,version:number)=>({...row(version),detailsTruncated:version===1,changes:version===1?[]:[{path:'title',kind:'changed',before:'Previous title',after:'New title'}]}),
+  previewCanvasRevisionAction:async(_id:string,version:number)=>version===2
+    ? {ok:false,reason:'truncated'}
+    : {ok:true,view:{version,current:false,title:'Earlier',nodes:[{id:'n',type:'prompt',x:0,y:0,label:'Hook line',detail:'Spoken line'}],edges:[],groups:[]}},
+  restoreCanvasRevisionAction:async(_id:string,version:number)=>{restores.push(version);return {ok:true,project:{id:'isolated',title:'Earlier',updatedAt:'2026-12-14T01:00:00Z',nodes:[],edges:[],groups:[],viewport:{x:0,y:0,zoom:1},createdAt:'2026-12-14T00:00:00Z'}};},
  }});
  const {CanvasHistoryPanel}=await import('./canvas-history-panel');
  const root=createRoot(document.getElementById('root')!);let closed=0;
  const render=async(refreshKey:string)=>{await act(async()=>{root.render(React.createElement(CanvasHistoryPanel,{canvasId:'isolated',isZh:false,refreshKey,onClose:()=>{closed++;}}));});await act(async()=>{await new Promise(resolve=>setTimeout(resolve,15));});};
  const button=(text:string)=>Array.from(document.querySelectorAll('button')).find(el=>el.textContent?.includes(text))!;
- const click=async(el:HTMLElement)=>{assert.ok(el);await act(async()=>el.click());};
+ const click=async(el:Element)=>{assert.ok(el);await act(async()=>{(el as HTMLElement).click();});};
  try {
   await render('first');assert.equal(document.activeElement?.getAttribute('aria-label'),'Close history');assert.equal(calls.length,1);
   await click(button('Load more'));assert.deepEqual(calls,[undefined,2]);assert.ok(button('V1'));
-  await click(button('V2'));assert.equal(button('V2').getAttribute('aria-expanded'),'true');assert.match(document.body.textContent!,/Previous title/);
-  assert.match(document.body.textContent!,/Canvas title/);assert.match(document.body.textContent!,/Collaborator/);
-  await click(button('V1'));assert.match(document.body.textContent!,/Changes are too large/);assert.doesNotMatch(document.body.textContent!,/baseline when history began/);
+  assert.match(document.body.textContent!,/Collaborator/);
+  await click(button('V2'));await act(async()=>{await new Promise(resolve=>setTimeout(resolve,20));});
+  assert.match(document.body.textContent!,/incomplete/);assert.equal(document.querySelector('button[aria-label="Apply version"]'),null);
+  assert.doesNotMatch(document.body.textContent!,/Previous title/);
+  await click(document.querySelector('button[aria-label="Close version preview"]')!);
+  await click(button('V1'));await act(async()=>{await new Promise(resolve=>setTimeout(resolve,20));});
+  assert.match(document.body.textContent!,/Hook line/);assert.equal(restores.length,0);
+  await click(document.querySelector('button[aria-label="Apply version"]')!);assert.match(document.body.textContent!,/newer canvas content/i);assert.equal(restores.length,0);
+  await click(document.querySelector('button[aria-label="Continue"]')!);assert.match(document.body.textContent!,/Confirm again/);assert.equal(restores.length,0);
+  await click(document.querySelector('button[aria-label="Confirm apply"]')!);await act(async()=>{await new Promise(resolve=>setTimeout(resolve,20));});
+  assert.deepEqual(restores,[1]);
   await render('first');assert.equal(calls.length,2);
   await render('committed');assert.equal(calls.length,3);
-  await click(button('Refresh'));assert.equal(calls.length,4);
+  const refresh=document.querySelector('button[aria-label="Refresh"]')!;assert.equal(refresh.textContent?.trim(),'');
+  await click(refresh);assert.equal(calls.length,4);
   await act(async()=>document.querySelector('aside')!.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Escape',bubbles:true})));assert.equal(closed,1);
  } finally {await act(async()=>root.unmount());actions.restore();dom.window.close();}
 });

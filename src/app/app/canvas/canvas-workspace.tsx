@@ -414,7 +414,7 @@ function CanvasWorkspaceInner({
   });
 
   const {
-    withAgentSave, acceptGraph, acceptRefresh, readGraph, getAcknowledgedGraph, historyRefreshKey,
+    withAgentSave, acceptGraph, acceptRefresh, readGraph, getAcknowledgedGraph, historyRefreshKey, restoreHistoryVersion,
     scheduleAutosave,
     applyPendingGroupLayout,
     pendingGroupLayoutRef,
@@ -1024,7 +1024,14 @@ function CanvasWorkspaceInner({
             onUndo={undoAgentTurn}
             onSideChange={() => {}}
           />
-          {drawer==='history' && <CanvasHistoryPanel key={activeProjectId} canvasId={activeProjectId} isZh={isZh} refreshKey={historyRefreshKey} onClose={()=>{setDrawer(null);requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('button[aria-label="'+(isZh?'版本紀錄':'History')+'"]')?.focus());}} />}
+          {drawer==='history' && <CanvasHistoryPanel key={activeProjectId} canvasId={activeProjectId} isZh={isZh} refreshKey={historyRefreshKey} onClose={()=>{setDrawer(null);requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('button[aria-label="'+(isZh?'版本紀錄':'History')+'"]')?.focus());}} onRestore={async (version) => {
+            const result = await restoreHistoryVersion(version);
+            if (result.ok) {
+              setActiveTitle(result.project.title);
+              applyCanvasFlowRefresh(result.project.activeFlowRun, { setIsFlowRunning, setFlowWaveProgress, setFlowSettled, setRunFailureIds });
+            }
+            return result;
+          }} />}
           <aside hidden={drawer!=='export'} className="w-[min(22.5rem,60vw)] shrink-0 overflow-auto border-l border-white/10 bg-[#0e121a]">
             <header className="flex h-10 items-center justify-between border-b border-white/10 px-3 text-sm font-bold">{isZh?'匯出與匯出設定':'Export and settings'}<button type="button" aria-label={isZh?'收合':'Close'} onClick={()=>setDrawer(null)}>×</button></header>
             <div hidden={drawer!=='export'}><CanvasExportPanel graph={{nodes:domainNodes,edges:domainEdges,groups:groupsApi.groups}} read={readGraph} title={activeTitle} isZh={isZh}/></div>

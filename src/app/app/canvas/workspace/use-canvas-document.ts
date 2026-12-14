@@ -10,6 +10,7 @@ import type { CanvasEdge, CanvasNodeData } from "@/model/canvas";
 import { graphDelta, reconcileGraph } from '@/service/canvas-agent/reconcile';
 import type { CanvasAgentGraph } from '@/model/canvas-agent';
 import { saveCanvasEditorAction, uploadCanvasMediaAction } from "@/presentation/actions/canvas";
+import { restoreCanvasRevisionAction } from "@/presentation/actions/canvas-history";
 import { placeDroppedCanvasFiles } from "@/app/app/canvas/workspace/canvas-media-drop";
 import {
   adoptServerPreview,
@@ -1019,8 +1020,44 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
   );
 
 
+  // Wait out an in-flight save, then replace the open canvas with the restored revision.
+  const restoreHistoryVersion = useCallback(async (version: number) => {
+    if (planLockRef.current.nodeIds.size > 0) return { ok: false as const, reason: "running" as const };
+    return serialize(async () => {
+      const result = await restoreCanvasRevisionAction(activeProjectIdRef.current, version);
+      if (!result.ok || !mounted.current) return result;
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      dirtyEpoch.current += 1;
+      const graph = { nodes: result.project.nodes, edges: result.project.edges, groups: result.project.groups };
+      const nextNodes = toFlowNodes(graph.nodes);
+      nodesRef.current = nextNodes;
+      setNodes(nextNodes);
+      const nextEdges = toFlowEdges(graph.edges, graph.nodes, models);
+      edgesRef.current = nextEdges;
+      setEdges(nextEdges);
+      resetGroups(graph.groups);
+      acknowledged.current = graph;
+      const revision = Date.parse(result.project.updatedAt);
+      if (Number.isFinite(revision)) latestRevision.current = Math.max(latestRevision.current, revision);
+      setHistoryRefreshKey(result.project.updatedAt);
+      jobOutputRef.current.clear();
+      setSaveStatus("saved");
+      setProjects((prev) => prev.map((item) => item.id === result.project.id ? {
+        ...item,
+        title: result.project.title,
+        thumbnailUrl: result.project.thumbnailUrl,
+        nodeCount: result.project.nodes.length,
+        updatedAt: result.project.updatedAt,
+      } : item));
+      return result;
+    });
+  }, [serialize, planLockRef, activeProjectIdRef, saveTimerRef, nodesRef, edgesRef, jobOutputRef, setNodes, setEdges, setProjects, setSaveStatus, resetGroups, models]);
+
   return {
-    withAgentSave, acceptGraph, acceptRefresh, readGraph, applyScdl, historyRefreshKey,
+    withAgentSave, acceptGraph, acceptRefresh, readGraph, applyScdl, historyRefreshKey, restoreHistoryVersion,
     getAcknowledgedGraph: () => acknowledged.current,
     scheduleAutosave,
     applyPendingGroupLayout,

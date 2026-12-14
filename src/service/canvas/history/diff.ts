@@ -34,7 +34,12 @@ export function historySnapshot(value: unknown): Record<string, HistoryValue> {
   return { ...pick(node,['id','type']), position:pick(node.position,['x','y']), data:selected } as Record<string, HistoryValue>;
  });
  const edges=(Array.isArray(project.edges)?project.edges:[]).map(e=>pick(e,['id','source','sourceHandle','target','targetHandle']));
- const groups=(Array.isArray(project.groups)?project.groups:[]).map(g=>({...pick(g,['id','title','color']),nodeIds:Array.isArray(record(g).nodeIds)?(record(g).nodeIds as unknown[]).filter((id): id is string=>typeof id==='string'):[]}));
+ const groups=(Array.isArray(project.groups)?project.groups:[]).map(g=>{
+  // Canvas groups store memberIds. History keeps that membership as nodeIds.
+  const raw=record(g);
+  const ids=Array.isArray(raw.memberIds)?raw.memberIds:Array.isArray(raw.nodeIds)?raw.nodeIds:[];
+  return {...pick(g,['id','title','color']),nodeIds:ids.filter((id): id is string=>typeof id==='string')};
+ });
  return { title:clean(project.title) ?? '', nodes:Object.fromEntries(nodes.map(n=>[String(n.id),n])), edges:Object.fromEntries(edges.map(e=>[String(e.id),e])), edgeOrder:edges.map(e=>e.id), groups:Object.fromEntries(groups.map(g=>[String(record(g).id),g])) };
 }
 export function historyDiff(before: unknown, after: unknown): CanvasHistoryChange[] {
