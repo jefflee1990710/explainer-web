@@ -41,6 +41,7 @@ export type CanvasLightboxItem = {
 };
 
 export type CanvasNodeActionsContextValue = {
+  readOnly?: boolean;
   catalog: readonly CanvasModelSpec[];
   nodes: readonly CanvasNode[];
   edges: readonly CanvasEdge[];

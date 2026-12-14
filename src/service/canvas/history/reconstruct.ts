@@ -3,6 +3,7 @@ import {
   canvasAspectRatioSchema,
   canvasEdgeSchema,
   canvasGroupColorSchema,
+  canvasGroupKindSchema,
   canvasGroupSchema,
   canvasMediaKindSchema,
   canvasNodeSchema,
@@ -18,7 +19,19 @@ import { historySnapshot } from '@/service/canvas/history/diff';
 type Bag = { [key: string]: HistoryValue };
 export type HistorySnapshot = ReturnType<typeof historySnapshot>;
 export type RestoredCanvasGraph = { title: string; nodes: CanvasNode[]; edges: CanvasEdge[]; groups: CanvasGroup[] };
-export type RevisionStep = { version: number; changes?: CanvasHistoryChange[]; detailsTruncated?: boolean };
+export type RevisionStep = { version: number; changes?: CanvasHistoryChange[]; detailsTruncated?: boolean; projectionVersion?: number };
+type GraphPurpose = 'preview' | 'restore';
+
+function dropUnrecordedMetadata(snapshot: HistorySnapshot): void {
+  for (const value of Object.values(asBag(snapshot.groups) ?? {})) {
+    const group = asBag(value);
+    if (group) { delete group.kind; delete group.collapsed; delete group.params; }
+  }
+  for (const value of Object.values(asBag(snapshot.nodes) ?? {})) {
+    const params = asBag(asBag(asBag(value)?.data)?.toolParams);
+    if (params) delete params.plannerMode;
+  }
+}
 
 const TITLE_LIMIT = 120;
 const MEDIA_FILE = /\.(mp4|webm|mov|m4v|mp3|wav|m4a|aac|ogg)(?:$|\?)/i;
@@ -78,6 +91,8 @@ export function reconstructHistorySnapshot(current: unknown, currentVersion: num
     const next = rewindHistorySnapshot(snapshot, step.changes);
     if (!next) return { ok: false, reason: 'invalid' };
     snapshot = next;
+    // Old diffs cannot establish values of fields they never captured.
+    if (step.projectionVersion !== 2) dropUnrecordedMetadata(snapshot);
   }
   return { ok: true, snapshot };
 }
@@ -93,7 +108,7 @@ function strings(value: HistoryValue | undefined, keys: readonly string[]): Part
 }
 
 // History keeps the editable projection only. Job receipts are intentionally absent.
-export function graphFromHistorySnapshot(snapshot: HistorySnapshot, groups: readonly CanvasGroup[] | undefined): RestoredCanvasGraph | null {
+export function graphFromHistorySnapshot(snapshot: HistorySnapshot, groups: readonly CanvasGroup[] | undefined, purpose: GraphPurpose = 'restore'): RestoredCanvasGraph | null {
   const titleText = text(snapshot.title)?.trim().slice(0, TITLE_LIMIT);
   const title = titleText || 'Untitled Canvas';
   const nodeBag = bagOrEmpty(snapshot.nodes);
@@ -165,18 +180,21 @@ export function graphFromHistorySnapshot(snapshot: HistorySnapshot, groups: read
     const group = asBag(value);
     if (!group) return null;
     const id = text(group.id) || key;
-    const prior = previous.get(id);
+    const prior = purpose === 'restore' ? previous.get(id) : undefined;
     const color = canvasGroupColorSchema.safeParse(group.color);
     const recorded = Array.isArray(group.nodeIds) ? group.nodeIds.filter((id): id is string => typeof id === 'string') : [];
-    // Older revisions stored no members. Keep the group's current members instead of deleting the frame.
-    const nodeIds = recorded.length ? recorded : prior?.memberIds ?? [];
+    // Restore alone keeps legacy members; a recorded empty list is authoritative.
+    const nodeIds = Array.isArray(group.nodeIds) ? recorded : prior?.memberIds ?? [];
+    const kind = canvasGroupKindSchema.safeParse(group.kind);
+    const params = asBag(group.params);
     const parsed = canvasGroupSchema.safeParse({
       id,
       title: (text(group.title) ?? prior?.title ?? '').slice(0, 120),
       color: color.success ? color.data : prior?.color ?? 'slate',
-      kind: prior?.kind ?? 'custom',
+      kind: kind.success ? kind.data : prior?.kind ?? 'custom',
       memberIds: nodeIds,
-      ...(prior?.params ? { params: prior.params } : {}),
+      ...(typeof group.collapsed === 'boolean' ? { collapsed: group.collapsed } : {}),
+      ...(params ? { params } : prior?.params ? { params: prior.params } : {}),
     });
     if (!parsed.success) return null;
     restored.push(parsed.data);
@@ -185,10 +203,10 @@ export function graphFromHistorySnapshot(snapshot: HistorySnapshot, groups: read
   return { title, nodes, edges, groups: normalizeCanvasGroups(restored, nodes) };
 }
 
-export function planCanvasRevision(project: { groups?: readonly CanvasGroup[] }, currentVersion: number, version: number, steps: readonly RevisionStep[]): { ok: true; graph: RestoredCanvasGraph } | { ok: false; reason: CanvasRevisionFailure } {
+export function planCanvasRevision(project: { groups?: readonly CanvasGroup[] }, currentVersion: number, version: number, steps: readonly RevisionStep[], purpose: GraphPurpose = 'restore'): { ok: true; graph: RestoredCanvasGraph } | { ok: false; reason: CanvasRevisionFailure } {
   const reconstructed = reconstructHistorySnapshot(project, currentVersion, version, steps);
   if (!reconstructed.ok) return reconstructed;
-  const graph = graphFromHistorySnapshot(reconstructed.snapshot, project.groups);
+  const graph = graphFromHistorySnapshot(reconstructed.snapshot, project.groups, purpose);
   return graph ? { ok: true, graph } : { ok: false, reason: 'invalid' };
 }
 
@@ -210,6 +228,7 @@ export function revisionViewFromGraph(version: number, currentVersion: number, g
       return {
         id: node.id,
         type: node.type,
+        data: structuredClone(node.data),
         x: node.position.x,
         y: node.position.y,
         label: node.data.label?.trim() || node.data.fileName?.trim() || node.data.modelId?.trim() || node.type,
@@ -217,7 +236,7 @@ export function revisionViewFromGraph(version: number, currentVersion: number, g
         ...(imageUrl ? { imageUrl } : {}),
       };
     }),
-    edges: graph.edges.map((edge) => ({ id: edge.id, source: edge.source, target: edge.target })),
-    groups: graph.groups.map((group) => ({ id: group.id, title: group.title, color: group.color, nodeIds: group.memberIds })),
+    edges: graph.edges.map((edge) => ({ ...edge })),
+    groups: graph.groups.map((group) => ({ id: group.id, title: group.title, color: group.color, nodeIds: group.memberIds, kind: group.kind, ...(group.collapsed === undefined ? {} : { collapsed: group.collapsed }) })),
   };
 }

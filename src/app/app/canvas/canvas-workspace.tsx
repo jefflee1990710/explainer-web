@@ -40,10 +40,9 @@ import { withoutDirectorCharacterEdges } from "@/service/canvas/directors/explai
 import { isScroDirectorNode } from "@/service/canvas/directors/scro-director";
 import { ScroGroupDialogs } from "@/app/app/canvas/scro-group-dialogs";
 import { CanvasGroupActionsContext } from "@/app/app/canvas/groups/group-actions-context";
-import { GroupFrameNodeCard } from "@/app/app/canvas/groups/group-frame-node";
 import { type DisplayNode, GROUP_FRAME_TYPE, groupIdFromFrameId } from "@/app/app/canvas/groups/group-frames";
 import { GroupSelectionBar } from "@/app/app/canvas/groups/group-selection-bar";
-import { PlanLockProvider, withPlanLock } from "@/app/app/canvas/nodes/director-plan-lock";
+import { PlanLockProvider } from "@/app/app/canvas/nodes/director-plan-lock";
 import { directorPlanningLocks } from "@/service/canvas/directors/director-plan-lock";
 import { ReplanBeforeRunDialog, type ReplanBeforeRunItem } from "@/app/app/canvas/replan-before-run-dialog";
 import { CanvasNodeMenu } from "@/app/app/canvas/canvas-node-menu";
@@ -107,23 +106,11 @@ import {
 } from "@/app/app/canvas/workspace/canvas-graph-state";
 import { CanvasEmptyWelcome } from "@/app/app/canvas/canvas-empty-welcome";
 import { CanvasSwitchOverlay } from "@/app/app/canvas/canvas-switch-overlay";
-import { CharacterNodeCard } from "@/app/app/canvas/nodes/character-node-card";
-import { SettingsNodeCard } from "@/app/app/canvas/nodes/settings-node-card";
 import { withoutModelSettingsEdges } from "@/service/canvas/core/settings/registry";
 import { outdatedNodeReasons } from "@/service/canvas/core/stale-outputs";
-import { MediaNodeCard } from "@/app/app/canvas/nodes/media-node-card";
-import { ModelNodeCard } from "@/app/app/canvas/nodes/model-node-card";
 import { type CanvasLightboxItem, CanvasNodeActionsContext } from "@/app/app/canvas/nodes/port-colors";
-import { PromptNodeCard } from "@/app/app/canvas/nodes/prompt-node-card";
 
-const NODE_TYPES = {
-  media: withPlanLock(MediaNodeCard),
-  prompt: withPlanLock(PromptNodeCard),
-  model: withPlanLock(ModelNodeCard),
-  character: withPlanLock(CharacterNodeCard),
-  settings: withPlanLock(SettingsNodeCard),
-  [GROUP_FRAME_TYPE]: GroupFrameNodeCard,
-} as const;
+import { CANVAS_NODE_TYPES as NODE_TYPES } from './canvas-node-types';
 
 
 export function CanvasWorkspace(props: {

@@ -21,6 +21,8 @@ test('history drawer focuses close, pages, opens details, refreshes and closes b
     : {ok:true,view:{version,current:false,title:'Earlier',nodes:[{id:'n',type:'prompt',x:0,y:0,label:'Hook line',detail:'Spoken line'}],edges:[],groups:[]}},
   restoreCanvasRevisionAction:async(_id:string,version:number)=>{restores.push(version);return {ok:true,project:{id:'isolated',title:'Earlier',updatedAt:'2026-12-14T01:00:00Z',nodes:[],edges:[],groups:[],viewport:{x:0,y:0,zoom:1},createdAt:'2026-12-14T00:00:00Z'}};},
  }});
+ // Drawer interactions do not need React Flow's CSS or browser layout engine.
+ const preview=mock.module('./canvas-history-preview-canvas',{namedExports:{CanvasHistoryPreviewCanvas:({view}:{view:{nodes:{label:string}[]}})=>React.createElement('div',{'data-testid':'history-graph-preview'},view.nodes.map(node=>node.label).join(' '))}});
  const {CanvasHistoryPanel}=await import('./canvas-history-panel');
  const root=createRoot(document.getElementById('root')!);let closed=0;
  const render=async(refreshKey:string)=>{await act(async()=>{root.render(React.createElement(CanvasHistoryPanel,{canvasId:'isolated',isZh:false,refreshKey,onClose:()=>{closed++;}}));});await act(async()=>{await new Promise(resolve=>setTimeout(resolve,15));});};
@@ -45,5 +47,5 @@ test('history drawer focuses close, pages, opens details, refreshes and closes b
   const refresh=document.querySelector('button[aria-label="Refresh"]')!;assert.equal(refresh.textContent?.trim(),'');
   await click(refresh);assert.equal(calls.length,4);
   await act(async()=>document.querySelector('aside')!.dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'Escape',bubbles:true})));assert.equal(closed,1);
- } finally {await act(async()=>root.unmount());actions.restore();dom.window.close();}
+ } finally {await act(async()=>root.unmount());preview.restore();actions.restore();dom.window.close();}
 });

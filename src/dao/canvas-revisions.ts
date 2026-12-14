@@ -4,7 +4,7 @@ import type { CanvasProject } from '@/model/canvas';
 import type { CanvasHistorySource, CanvasRevisionDetail } from '@/model/canvas-history';
 import { historyDiff } from '@/service/canvas/history/diff';
 
-export type RevisionRecord = Omit<CanvasRevisionDetail, 'createdAt'> & { _id: string; canvasId: ObjectId; createdAt: Date };
+export type RevisionRecord = Omit<CanvasRevisionDetail, 'createdAt'> & { _id: string; canvasId: ObjectId; createdAt: Date; projectionVersion?: number };
 type VersionedProject = CanvasProject & { historyVersion?: number };
 let indexed: Promise<unknown> | undefined;
 export async function canvasRevisionsCollection() {
@@ -32,7 +32,7 @@ export async function recordCanvasRevision(before: CanvasProject, after: CanvasP
  const version=(previous || 1)+1;
  const stamp=after.updatedAt;
  if(!previous) await revisions.insertOne({ _id:`${before._id}:1`,canvasId:before._id,version:1,createdAt:before.updatedAt,actor:'',source:'baseline',counts:{added:0,changed:0,removed:0},changes:[] },{session});
- const revision: RevisionRecord = { _id:`${before._id}:${version}`,canvasId:before._id,version,createdAt:stamp,actor,source,counts:{added:changes.filter(c=>c.kind==='added').length,changed:changes.filter(c=>c.kind==='changed').length,removed:changes.filter(c=>c.kind==='removed').length},changes };
+ const revision: RevisionRecord = { projectionVersion: 2, _id:`${before._id}:${version}`,canvasId:before._id,version,createdAt:stamp,actor,source,counts:{added:changes.filter(c=>c.kind==='added').length,changed:changes.filter(c=>c.kind==='changed').length,removed:changes.filter(c=>c.kind==='removed').length},changes };
  // Leave BSON headroom; an oversized diff must not abort an otherwise valid canvas save.
  if(BSON.calculateObjectSize(revision)>8*1024*1024) {
   revision.changes=[];

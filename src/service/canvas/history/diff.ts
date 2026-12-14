@@ -4,6 +4,7 @@ import { SETTINGS_VAR_KEY } from '@/model/canvas-settings';
 
 type RecordValue = Record<string, unknown>;
 const record = (value: unknown): RecordValue => value && typeof value === 'object' && !Array.isArray(value) ? value as RecordValue : {};
+const groupParamKeys = ['characterId', 'language', 'skillSlug', 'durationPreset', 'aspectRatio', 'framing'];
 const dataKeys = ['label','mediaKind','mediaUrl','fileName','characterId','text','modelId','presetId','prompt','negativePrompt','aspectRatio','resolution','durationSeconds','seed','outputUrl','outputKind'];
 // Only editable data is projected; server receipts and unknown metadata never enter history.
 const privateKey = /secret|token|password|credential|api.?key|authorization|grant|cookie|session|planStatus|planError|planningWith|plannerVideoId|progress|messages|chatHistory|conversation/i;
@@ -26,6 +27,9 @@ export function historySnapshot(value: unknown): Record<string, HistoryValue> {
   const node=record(n), data=record(node.data), selected=pick(data,dataKeys);
   const specs=typeof data.modelId==='string' ? findCanvasModel(data.modelId)?.toolParams ?? [] : [];
   const params=pick(data.toolParams,specs.filter(s=>!privateKey.test(s.key)).map(s=>s.key));
+  // This flag selects the planner card; payloads and runtime state stay excluded.
+  const plannerMode = record(data.toolParams).plannerMode;
+  if (data.modelId === 'scro:talking-head' && typeof plannerMode === 'boolean') params.plannerMode = plannerMode;
   if(Object.keys(params).length) selected.toolParams=params;
   if(data.settings) {
    const vars=record(record(data.settings).vars);
@@ -38,7 +42,8 @@ export function historySnapshot(value: unknown): Record<string, HistoryValue> {
   // Canvas groups store memberIds. History keeps that membership as nodeIds.
   const raw=record(g);
   const ids=Array.isArray(raw.memberIds)?raw.memberIds:Array.isArray(raw.nodeIds)?raw.nodeIds:[];
-  return {...pick(g,['id','title','color']),nodeIds:ids.filter((id): id is string=>typeof id==='string')};
+  const params = pick(raw.params, groupParamKeys.filter(key => typeof record(raw.params)[key] === 'string' && (record(raw.params)[key] as string).length <= 200));
+  return {...pick(g,['id','title','color','kind','collapsed']), ...(Object.keys(params).length ? { params } : {}), nodeIds:ids.filter((id): id is string=>typeof id==='string')};
  });
  return { title:clean(project.title) ?? '', nodes:Object.fromEntries(nodes.map(n=>[String(n.id),n])), edges:Object.fromEntries(edges.map(e=>[String(e.id),e])), edgeOrder:edges.map(e=>e.id), groups:Object.fromEntries(groups.map(g=>[String(record(g).id),g])) };
 }

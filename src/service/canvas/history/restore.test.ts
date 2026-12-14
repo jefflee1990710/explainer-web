@@ -57,6 +57,16 @@ test('preview and restore rebuild the older canvas as a new revision', async () 
   assert.equal(writeSession, session);
 });
 
+test('preview does not consult live group metadata and never writes', async () => {
+  const steps = [{ version: 2, changes: [] }];
+  const original = harness(base, steps);
+  const changed = harness({ ...base, groups: [{ ...base.groups![0], kind: 'swap', collapsed: true, params: { characterId: 'live' } }] }, steps);
+  const before = await previewCanvasRevision('owner', base._id.toHexString(), 1, original.deps);
+  const after = await previewCanvasRevision('owner', base._id.toHexString(), 1, changed.deps);
+  assert.deepEqual(after, before);
+  assert.equal(original.writes.length + changed.writes.length, 0);
+});
+
 test('restore refuses the current version, a busy canvas, a gap, and an unauthorized resource', async () => {
   const steps = [{ version: 2, changes: historyDiff({ ...base, title: 'Then' }, base) }];
   const reason = async (deps: CanvasHistoryDeps, version: number) => {

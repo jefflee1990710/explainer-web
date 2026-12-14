@@ -81,7 +81,7 @@ export function CanvasHistoryPreviewDialog({ canvasId, revision, isZh, onClose, 
         <div className="min-h-0 flex-1 p-3">
           {loaded === null && <p role="status" className="grid h-full place-items-center text-sm text-white/60"><Loader2 className="mx-auto mb-2 animate-spin" aria-hidden="true" />{isZh ? '載入畫布…' : 'Loading canvas…'}</p>}
           {loaded && !loaded.ok && <p role="alert" className="grid h-full place-items-center px-6 text-center text-sm text-white/75">{historyRevisionError(loaded.reason, isZh)}</p>}
-          {view && <CanvasHistoryPreviewCanvas view={view} emptyLabel={isZh ? '此版本沒有節點' : 'This version has no nodes'} />}
+          {view && <CanvasHistoryPreviewCanvas key={view.version} view={view} locale={isZh ? 'zh-Hant' : 'en'} emptyLabel={isZh ? '此版本沒有節點' : 'This version has no nodes'} />}
         </div>
         <footer className="flex items-center justify-between gap-3 border-t border-white/10 px-4 py-3">
           {applyError ? <p role="alert" className="text-xs text-rose-300">{applyError}</p> : <p className="text-xs text-white/45">{isZh ? '只顯示這個版本的畫布。' : 'This view shows that version’s canvas only.'}</p>}

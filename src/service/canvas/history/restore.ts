@@ -37,7 +37,7 @@ function isBusy(project: CanvasProject): boolean {
   return project.nodes.some((node) => node.data.status === 'queued' || node.data.status === 'running' || node.data.toolParams?.planStatus === 'planning');
 }
 
-async function loadPlan(userId: string, canvasId: string, version: number, deps: CanvasHistoryDeps, session?: ClientSession): Promise<PlanResult> {
+async function loadPlan(userId: string, canvasId: string, version: number, deps: CanvasHistoryDeps, purpose: 'preview' | 'restore', session?: ClientSession): Promise<PlanResult> {
   if (!ObjectId.isValid(canvasId)) return { ok: false, reason: 'not_found' };
   const projects = await deps.projects();
   const filter = { _id: new ObjectId(canvasId), ...canvasMemberFilter(userId) };
@@ -50,13 +50,13 @@ async function loadPlan(userId: string, canvasId: string, version: number, deps:
   ).toArray();
   // Membership can be revoked while the revisions are read.
   if (!await projects.findOne(filter, session ? { session } : undefined)) return { ok: false, reason: 'not_found' };
-  const plan = planCanvasRevision(project, currentVersion, version, steps);
+  const plan = planCanvasRevision(project, currentVersion, version, steps, purpose);
   if (!plan.ok) return plan;
   return { ok: true, project, graph: plan.graph, view: revisionViewFromGraph(version, currentVersion, plan.graph) };
 }
 
 export async function previewCanvasRevision(userId: string, canvasId: string, version: number, deps: CanvasHistoryDeps = defaults): Promise<{ ok: true; view: CanvasRevisionView } | { ok: false; reason: CanvasRevisionFailure }> {
-  const plan = await loadPlan(userId, canvasId, version, deps);
+  const plan = await loadPlan(userId, canvasId, version, deps, 'preview');
   return plan.ok ? { ok: true, view: plan.view } : plan;
 }
 
@@ -64,7 +64,7 @@ export async function previewCanvasRevision(userId: string, canvasId: string, ve
 export async function restoreCanvasRevision(userId: string, canvasId: string, version: number, deps: CanvasHistoryDeps = defaults): Promise<{ ok: true; project: CanvasProject } | { ok: false; reason: CanvasRevisionFailure }> {
   try {
     return await deps.transact(async (session) => {
-      const plan = await loadPlan(userId, canvasId, version, deps, session);
+      const plan = await loadPlan(userId, canvasId, version, deps, 'restore', session);
       if (!plan.ok) return plan;
       if (isBusy(plan.project)) return { ok: false, reason: 'running' };
       if (plan.view.current) return { ok: false, reason: 'current' };

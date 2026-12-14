@@ -1297,6 +1297,12 @@ export type Messages = {
     next: string;
     page: string;
     usersNote: string;
+    remainingCredit: string;
+    totalTopupCredit: string;
+    creditDefinitions: string;
+    incompleteTopupHistory: string;
+    sortAscending: string;
+    sortDescending: string;
 
     title: string;
     subtitle: string;

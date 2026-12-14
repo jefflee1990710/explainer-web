@@ -24,16 +24,17 @@ export function MediaUploadPlaceholder({
   mediaKind: "image" | "video";
   upload: CanvasMediaUploadState;
 }) {
-  const { locale, onDeleteNode } = useCanvasNodeActions();
+  const { locale, onDeleteNode, readOnly } = useCanvasNodeActions();
   const isZh = locale === "zh-Hant" || locale === "zh-Hans";
   const failed = upload.phase === "failed";
   const color = PORT_COLOR_MAP[mediaKind];
   const progress = upload.progress;
   const hasProgress = typeof progress === "number";
-  const previewUrl = peekUploadPreviewUrl(id);
+  const previewUrl = readOnly ? undefined : peekUploadPreviewUrl(id);
 
   // Revoke the local preview only after the card is really gone (strict mode remounts first).
   useEffect(() => {
+    if (readOnly) return;
     liveUploadCards.add(id);
     return () => {
       liveUploadCards.delete(id);
@@ -41,7 +42,7 @@ export function MediaUploadPlaceholder({
         if (!liveUploadCards.has(id)) forgetUploadPreview(id);
       });
     };
-  }, [id]);
+  }, [id, readOnly]);
   const uploadingLabel = hasProgress
     ? isZh
       ? `上傳中 ${progress}%`
