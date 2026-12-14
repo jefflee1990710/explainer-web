@@ -1,13 +1,13 @@
 // CJK fonts libass draws for burned subtitles and the Text node (family + directory).
 
 import { existsSync } from "node:fs";
-import { dirname } from "node:path";
-import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
 
 export type SubtitleFont = { family: string; directory: string };
 
-// OFL font shipped with the worker. Vercel and Vast images do not include PingFang or Noto.
-const bundledFont = fileURLToPath(new URL("./fonts/NotoSansCJKtc-Regular.otf", import.meta.url));
+// Keep this a plain path. Webpack turns `new URL("./font.otf", import.meta.url)` into a non-file
+// asset URL, and that throws while the server module loads.
+const bundledFont = join(process.cwd(), "src/service/canvas/execution/fonts/NotoSansCJKtc-Regular.otf");
 const SUBTITLE_FONTS: Array<SubtitleFont & { file?: string }> = [
   { family: "PingFang HK", directory: "/System/Library/Fonts" },
   { family: "Noto Sans CJK TC", directory: "/usr/share/fonts/opentype/noto" },

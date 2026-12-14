@@ -30,6 +30,7 @@ const nextConfig: NextConfig = {
       "./node_modules/undici/package.json",
       "./node_modules/undici/index.js",
       "./node_modules/undici/lib/**/*",
+      "./src/service/canvas/execution/fonts/NotoSansCJKtc-Regular.otf",
     ],
   },
   outputFileTracingExcludes: {
