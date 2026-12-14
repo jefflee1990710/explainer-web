@@ -17,6 +17,24 @@ export function canvasAgentModel(deps?: CanvasAgentModelDeps) {
     name: "argolink",
     baseURL: `${ARGOLINK_API}/v1`,
     apiKey,
-    ...(deps?.fetch ? { fetch: deps.fetch } : {}),
+    fetch: async (input, init) => {
+      const response = await (deps?.fetch ?? fetch)(input, init);
+      // ArgoLink sometimes labels a terminal SSE failure as a successful JSON response.
+      if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
+        const text = await response.clone().text();
+        if (/^\s*event: response\.failed\s*\r?\n/.test(text)) {
+          const data = text.split('\n').find(line => line.startsWith('data: '));
+          if (data) {
+            try {
+              const event = JSON.parse(data.slice(6));
+              if (event.type === 'response.failed' && event.response?.error?.code === 'upstream_error' && Array.isArray(event.response.output) && event.response.output.length === 0) {
+                return Response.json({error: {message: 'Assistant provider temporarily unavailable', type: 'upstream_error'}}, {status: 503});
+              }
+            } catch { /* Preserve unrecognized responses for SDK validation. */ }
+          }
+        }
+      }
+      return response;
+    },
   }).responses(CANVAS_AGENT_MODEL_ID);
 }

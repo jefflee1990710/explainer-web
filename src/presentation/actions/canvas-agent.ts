@@ -1,5 +1,6 @@
 "use server";
 
+import { APICallError, RetryError } from 'ai';
 import { requireAppUser } from "@/service/auth";
 import {
   clearCanvasAgentMessages,
@@ -49,10 +50,16 @@ export async function sendCanvasAgentMessageAction(
   try {
     return await sendCanvasAgentMessage(user.clerkUserId, input);
   } catch (error) {
-    console.error("[canvas-agent] turn failed", error);
+    const cause = RetryError.isInstance(error) ? error.lastError : error;
+    // Keep model inputs and attached user documents out of production logs.
+    console.error('[canvas-agent] turn failed', APICallError.isInstance(cause)
+      ? {statusCode: cause.statusCode, message: cause.message}
+      : {message: cause instanceof Error ? cause.message : 'Unknown error'});
     return {
       ok: false,
-      error: "The assistant could not answer. Please try again.",
+      error: APICallError.isInstance(cause) && cause.statusCode === 503
+        ? 'The assistant provider is temporarily unavailable. Please try again shortly.'
+        : "The assistant could not answer. Please try again.",
     };
   }
 }

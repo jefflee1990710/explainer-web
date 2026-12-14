@@ -8,10 +8,14 @@ import { agentModels, CANVAS_AGENT_MAX_ADDED_NODES, canvasAgentModelLine, type C
 
 const skills = new Map<string, string>();
 // Read on use. A missing deploy trace must not crash Canvas actions that only import this module.
-function skill(name: string) {
+function skill(name: 'scdl-authoring' | 'video-prompt-authoring') {
   const cached = skills.get(name);
   if (cached !== undefined) return cached;
-  const text = readFileSync(join(process.cwd(), ".cursor/skills", name, "SKILL.md"), "utf8")
+  // Literal paths let Next.js trace both runtime prompt files into the deployment.
+  const source = name === 'scdl-authoring'
+    ? readFileSync(join(process.cwd(), '.cursor/skills/scdl-authoring/SKILL.md'), 'utf8')
+    : readFileSync(join(process.cwd(), '.cursor/skills/video-prompt-authoring/SKILL.md'), 'utf8');
+  const text = source
     .replace(/^---[\s\S]*?\n---\s*/, "");
   skills.set(name, text);
   return text;

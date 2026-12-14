@@ -41,6 +41,22 @@ test("canvas assistant sends Astra tools through ArgoLink Responses",  async () 
   assert.equal(system?.role, "developer");
 });
 
+test("explicit empty upstream SSE failure becomes retryable while Astra stays selected", async () => {
+  const model = canvasAgentModel({apiKey: 'test-key', fetch: async () =>
+    new Response(' \nevent: response.failed\ndata: ' + JSON.stringify({type: 'response.failed', response: {
+      output: [], error: {code: 'upstream_error', message: 'The service is temporarily unavailable. Retry later.'},
+    }}) + '\n\n', {headers: {'content-type': 'application/json; charset=utf-8'}}),
+  });
+  await assert.rejects(generateText({model, prompt: 'hi', maxRetries: 0}),
+    (error: unknown) => {
+      assert.ok(error && typeof error === 'object' && 'statusCode' in error && 'isRetryable' in error);
+      assert.equal(error.statusCode, 503);
+      assert.equal(error.isRetryable, true);
+      return true;
+    });
+  assert.equal(model.modelId, 'gpt-6.3-astra');
+});
+
 test("canvas assistant requires ARGOLINK_API_KEY", () => {
   const prev = process.env.ARGOLINK_API_KEY;
   delete process.env.ARGOLINK_API_KEY;
