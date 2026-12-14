@@ -4,6 +4,7 @@
 import type { CanvasGroup } from "@/model/canvas";
 import { defaultGroupColor, defaultGroupTitle, withGroup } from "@/service/canvas/core/groups";
 import { AVAILABLE_SCRO_GROUP_TOOLS, buildAgentScroGroup, type ScroGroupToolInput } from "@/service/canvas-agent/scro-group-tool";
+import { talkingHeadTranscriptError } from "@/service/canvas-agent/talking-head-transcript";
 import {
   addNode,
   CANVAS_AGENT_MAX_ADDED_NODES,
@@ -24,7 +25,9 @@ export function addScroGroup(
     return { error: `Tool "${input.tool}" is not available for new assistant groups.` };
   }
   if (input.tool === "talking-head") {
-    if (!text) return { error: "talking-head needs the script in \"prompt\"." };
+    if (!text) return { error: "talking-head needs the spoken transcript in \"prompt\"." };
+    const transcriptError = talkingHeadTranscriptError(text);
+    if (transcriptError) return { error: transcriptError };
     if (!input.characterId) return { error: "talking-head needs characterId from list_assets().characters." };
     if (!g.characters.some((c) => c.id === input.characterId)) {
       return { error: `Unknown characterId "${input.characterId}". Call list_assets() and use an exact id.` };

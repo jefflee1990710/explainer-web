@@ -16,6 +16,8 @@ import { canvasAspectRatioSchema } from "@/model/canvas";
 import { computeExecutionWaves, validateEdgeConnection } from "@/service/canvas/core/graph";
 import { characterOutfitPort, libraryAssetNodeDraft } from "@/service/canvas/core/character-node";
 import { isExplainerPlannerNode } from "@/service/canvas/directors/explainer-planner";
+import { isTalkingHeadDirectorNode } from "@/service/canvas/directors/talking-head-director";
+import { talkingHeadTranscriptError } from "@/service/canvas-agent/talking-head-transcript";
 import { findCanvasModel } from "@/service/canvas/catalog/model-catalog";
 import { isGenerationInputPatch } from "@/service/canvas/core/stale-outputs";
 import {
@@ -185,6 +187,10 @@ export const CANVAS_AGENT_TOOL_HANDLERS = {
     ) {
       if (node.type !== "model") return { error: "prompt, aspectRatio, durationSeconds and toolParams only apply to model nodes." };
       const spec = node.data.modelId ? findCanvasModel(node.data.modelId, g.catalog) : undefined;
+      if (input.prompt !== undefined && isTalkingHeadDirectorNode(node)) {
+        const transcriptError = talkingHeadTranscriptError(input.prompt);
+        if (transcriptError) return { error: transcriptError };
+      }
       if (input.prompt !== undefined) patch.prompt = input.prompt;
       if (input.aspectRatio !== undefined) {
         if (!spec?.supportsAspectRatio) return { error: "This model does not take an aspect ratio." };
@@ -537,7 +543,7 @@ export function buildCanvasAgentTools(g: CanvasAgentWorkingGraph): ToolSet {
           .string()
           .max(4000)
           .optional()
-          .describe("life: scene. poster: design prompt. talking-head: script."),
+          .describe("life: scene. poster: design prompt. talking-head: spoken transcript only, the exact words to say, in the spoken language. No camera, lighting, or performance notes."),
         language: z.enum(["yue", "zh", "en"]).optional().describe("talking-head only."),
         framing: z.enum(["collarbone-close", "waist-up", "handheld-selfie", "full-body"]).optional(),
         aspectRatio: aspectRatio.optional(),
@@ -588,7 +594,7 @@ export function buildCanvasAgentTools(g: CanvasAgentWorkingGraph): ToolSet {
     }),
     replace_group: tool({
       description:
-        "Replace an Explainer or Talking Head group (or a lone planning card) with a new topic or full script in ONE step. An Explainer Director or Talking Head Director takes the new content and replans in place, keeping its rows; an older group without a Director is removed and a new free planning card takes its place. Character (e.g. Jim), language, director style, framing, and frame shape are kept unless you override them.",
+        "Replace an Explainer or Talking Head group (or a lone planning card) in ONE step. Explainer prompt: the new topic. Talking Head prompt: the spoken transcript only, the exact words to say, with no visual direction. A Director takes that text and replans in place, keeping its rows; an older group without a Director is removed and a new free planning card takes its place. Character (e.g. Jim), language, director style, framing, and frame shape are kept unless you override them.",
       inputSchema: replaceGroupSchema,
       execute: async (input) => H.replace_group(g, input),
     }),

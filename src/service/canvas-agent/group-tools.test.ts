@@ -152,6 +152,12 @@ describe("replace_group", () => {
     assert.equal(g.nodes.length, before);
     const updated = g.nodes.find((n) => n.id === "th-dir")!;
     assert.equal(updated.data.prompt, "New script");
+    const directed = T.replace_group(g, {
+      prompt: "Spoken script (Cantonese, say exactly): 你好\n\nPerformance and visual direction (do not speak these instructions): look at the lens.",
+      groupId: "th-abc123",
+    });
+    assert.match(String(directed.error), /spoken transcript/i);
+    assert.equal(g.nodes.find((n) => n.id === "th-dir")!.data.prompt, "New script");
     assert.equal(updated.data.toolParams?.language, "en");
     assert.equal(updated.data.toolParams?.framing, "waist-up");
     assert.equal(updated.data.toolParams?.replanRequested, true);

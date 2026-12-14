@@ -19,6 +19,7 @@ import { EXPLAINER_SKILL_SLUGS, type ExplainerSkillSlug } from "@/model/explaine
 import { isExplainerDirectorNode } from "@/service/canvas/directors/explainer-director";
 import { EXPLAINER_CARD_LENGTH_DEFAULT, EXPLAINER_CARD_LENGTHS } from "@/service/canvas/directors/explainer-length";
 import { isTalkingHeadDirectorNode } from "@/service/canvas/directors/talking-head-director";
+import { talkingHeadTranscriptError } from "@/service/canvas-agent/talking-head-transcript";
 import { updateExplainerDirector } from "@/service/canvas-agent/explainer-director-tool";
 import { renderDurationForTrim } from "@/service/canvas/scro-groups/section-sync";
 import {
@@ -157,7 +158,7 @@ export function replaceGroup(
   maxAddedNodes: number,
 ): Result {
   const prompt = input.prompt.trim();
-  if (!prompt) return { error: "replace_group needs the new topic or full script in \"prompt\"." };
+  if (!prompt) return { error: "replace_group needs the new Explainer topic, or the Talking Head spoken transcript, in \"prompt\"." };
 
   const target = pickDirectorTarget(g, input);
   if ("error" in target) return target;
@@ -181,6 +182,10 @@ export function replaceGroup(
   }
   const aspectRatio = input.aspectRatio ?? old.aspectRatio ?? "9:16";
   const isTalking = target.kind === "talking-head";
+  if (isTalking) {
+    const transcriptError = talkingHeadTranscriptError(prompt);
+    if (transcriptError) return { error: transcriptError };
+  }
   if (isTalking && !characterId) {
     return { error: "A Talking Head needs a character. Pass characterId from list_assets().characters." };
   }
@@ -226,7 +231,7 @@ export function replaceGroup(
       ok: true,
       nodeId: talkingDirector.id,
       removedCount: 0,
-      note: "The Talking Head Director took the new script and replans for free. Its wired rows keep their place; rows whose text changed become old versions. Tell the user to press Run group afterwards. Do not add image or video nodes for it yourself.",
+      note: "The Talking Head Director took the new transcript and replans for free. Its wired rows keep their place; rows whose text changed become old versions. Tell the user to press Run group afterwards. Do not add image or video nodes for it yourself.",
     };
   }
 
@@ -427,7 +432,7 @@ export function describeGroups(g: CanvasAgentWorkingGraph) {
 const aspectRatio = canvasAspectRatioSchema.describe("Frame shape, e.g. 9:16 for vertical video.");
 
 export const replaceGroupSchema = z.object({
-  prompt: z.string().min(1).max(4000).describe("New topic or the user's full script, copied as given."),
+  prompt: z.string().min(1).max(4000).describe("Explainer: the new topic. Talking Head: the spoken transcript only, the exact words the character says, in the spoken language. No visual direction."),
   groupId: z.string().optional().describe("Group to replace (from get_canvas groups). Needed when there are several."),
   nodeId: z.string().optional().describe("Any node of the group, or a lone planning card, instead of groupId."),
   characterId: z.string().optional().describe("Only when the user asks for a different character."),

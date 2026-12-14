@@ -48,6 +48,8 @@ describe("canvas agent prompt", () => {
     assert.match(text, /imageModelId/);
     assert.match(text, /add_scro_group/);
     assert.match(text, /tool "talking-head"/);
+    assert.match(text, /spoken transcript only/);
+    assert.match(text, /A Talking Head Director is the exception/);
     assert.doesNotMatch(text, /tool "(?:swap|teleport)"/);
     assert.doesNotMatch(text, /Swap, Teleport, and Talking Head land as director cards/);
     assert.doesNotMatch(text, /^scro:life \|/m);

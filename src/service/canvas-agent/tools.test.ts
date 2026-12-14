@@ -296,6 +296,27 @@ describe("canvas agent tools", () => {
     assert.equal(g.edges.length, 0);
   });
 
+  it("refuses a Talking Head prompt that wraps the line in visual direction", () => {
+    const g = fresh();
+    const prompt = [
+      "Spoken script (Cantonese, say exactly): SaaS已死，原來全世界都用緊呢樣嘢",
+      "",
+      "Performance and visual direction (do not speak these instructions): Jim looks directly into the camera.",
+    ].join("\n");
+    const res = T.add_scro_group(g, { tool: "talking-head", characterId: "char-1", prompt });
+    assert.match(String(res.error), /spoken transcript/i);
+    assert.equal(g.nodes.length, 0);
+    const spoken = T.add_scro_group(g, {
+      tool: "talking-head",
+      characterId: "char-1",
+      prompt: "SaaS已死，原來全世界都用緊呢樣嘢",
+    }) as { nodeId: string };
+    assert.equal(g.nodes.find((n) => n.id === spoken.nodeId)?.data.prompt, "SaaS已死，原來全世界都用緊呢樣嘢");
+    const edited = T.update_node(g, { nodeId: spoken.nodeId, prompt });
+    assert.match(String(edited.error), /spoken transcript/i);
+    assert.equal(g.nodes.find((n) => n.id === spoken.nodeId)?.data.prompt, "SaaS已死，原來全世界都用緊呢樣嘢");
+  });
+
   it("keeps a Talking Head character on the dropdown and rejects a character wire", () => {
     const g = fresh();
     T.add_media_node(g, { assetId: "char-1" });
