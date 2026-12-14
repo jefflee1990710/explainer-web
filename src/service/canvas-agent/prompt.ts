@@ -6,12 +6,16 @@ import { canvasAgentEditNodeLines } from "@/service/canvas-agent/edit-catalog";
 import { CANVAS_AGENT_TOOL_HANDLERS as tools } from "@/service/canvas-agent/tools";
 import { agentModels, CANVAS_AGENT_MAX_ADDED_NODES, canvasAgentModelLine, type CanvasAgentWorkingGraph } from "@/service/canvas-agent/working-graph";
 
+const skills = new Map<string, string>();
+// Read on use. A missing deploy trace must not crash Canvas actions that only import this module.
 function skill(name: string) {
-  return readFileSync(join(process.cwd(), ".cursor/skills", name, "SKILL.md"), "utf8")
+  const cached = skills.get(name);
+  if (cached !== undefined) return cached;
+  const text = readFileSync(join(process.cwd(), ".cursor/skills", name, "SKILL.md"), "utf8")
     .replace(/^---[\s\S]*?\n---\s*/, "");
+  skills.set(name, text);
+  return text;
 }
-const scdlSkill = skill("scdl-authoring");
-const videoPromptSkill = skill("video-prompt-authoring");
 
 export function canvasAgentLanguageRule(language: CanvasAgentLanguage): string {
   switch (language) {
@@ -99,9 +103,9 @@ ${canvasAgentEditNodeLines(graph.catalog).join("\n")}
 - Only for explicit run requests call request_execution with nodeIds containing only the exact requested native model node IDs, never catalog IDs. run reuses completed outputs, rerun regenerates. Never expand scope silently. The confirmation card shows the actual quote. A chat reply cannot approve it. Never claim work started from a request alone.
 - Use get_execution_status for recorded progress or failure. For visual review call inspect_output with nodeId, focus and at most two comparison images total via referenceNodeIds and referenceAssetIds. Distinguish sampled frames from full playback or audio. If unavailable, stale or failed, report the evidence and targeted recovery. Never invent a visual result, cause or provider response. Propose the smallest correction and rerun scope.
 
-${scdlSkill}
+${skill("scdl-authoring")}
 
-${videoPromptSkill}
+${skill("video-prompt-authoring")}
 
 # Models you may use
 id | name | output | ports (* required, xN maximum) | default price or token rates | applicable ratios and duration limits
@@ -133,7 +137,7 @@ ${input.gapLines}
 - Use update_settings for known missing {{variables}}, update_sequence for a timeline and update_node for other toolParams, respecting source durationSec and hasAudio. Do not invent values or sound. For a blocking ambiguity call ask_user once with 2–6 short options in the chat language and stop.
 - Call validate_workflow on affected nodes after repairs. In 2 to 4 short sentences report actual fixes and remaining gaps. Only suggest Run if ready.
 
-${videoPromptSkill}
+${skill("video-prompt-authoring")}
 
 # Current canvas
 ${JSON.stringify(tools.get_canvas(input.graph))}

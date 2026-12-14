@@ -23,7 +23,7 @@ const PUBLIC_TRACE_EXCLUDES = [
 
 const nextConfig: NextConfig = {
   // Server actions load the same SCDL skill that project agents discover locally.
-  outputFileTracingIncludes: { "/*": ["./.cursor/skills/scdl-authoring/SKILL.md"] },
+  outputFileTracingIncludes: { "/*": ["./.cursor/skills/scdl-authoring/SKILL.md", "./.cursor/skills/video-prompt-authoring/SKILL.md"] },
   outputFileTracingExcludes: {
     "*": PUBLIC_TRACE_EXCLUDES,
   },
