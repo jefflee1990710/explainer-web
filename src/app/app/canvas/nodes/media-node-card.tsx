@@ -2,6 +2,8 @@
 
 // Media node card: displays uploaded or library Image / Video / Audio and exposes a typed output handle.
 
+import { NodeImagePreview } from './node-image-preview';
+import { NodeVideoPreview } from './node-video-preview';
 import { useState } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { CopyNodeButton } from "./copy-node-button";
@@ -139,7 +141,7 @@ export function MediaNodeCard({
         {data.mediaUrl ? (
           kind === "video" ? (
             <div className="relative overflow-hidden rounded-[10px] bg-black/50">
-              <video
+              <NodeVideoPreview
                 src={previewMediaUrl({ type: "media", data }) ?? data.mediaUrl}
                 controls
                 muted
@@ -160,6 +162,7 @@ export function MediaNodeCard({
           ) : kind === "audio" ? (
             <div className="rounded-[10px] border border-amber-400/20 bg-amber-500/8 p-2.5">
               <audio
+                preload="none"
                 src={data.mediaUrl}
                 controls
                 className="nodrag h-8 w-full"
@@ -167,8 +170,7 @@ export function MediaNodeCard({
             </div>
           ) : (
             <div className="relative overflow-hidden rounded-[10px] bg-black/40">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
+              <NodeImagePreview
                 src={data.mediaUrl}
                 alt={fileName}
                 className="max-h-[180px] w-full object-contain"

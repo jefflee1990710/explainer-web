@@ -14,6 +14,8 @@ import {
 } from "@/app/app/canvas/agent/canvas-agent-copy";
 import { CanvasAgentQuestion } from "@/app/app/canvas/agent/canvas-agent-question";
 import { CanvasAgentReadme } from "@/app/app/canvas/agent/canvas-agent-readme";
+import { CanvasAgentPlanPreview } from './canvas-agent-plan-preview';
+import { CanvasAgentChangeScope } from './canvas-agent-change-scope';
 import { CanvasAgentDocuments } from "./canvas-agent-documents";
 
 export function CanvasAgentMessage({
@@ -26,6 +28,7 @@ export function CanvasAgentMessage({
   groups,
   documents,
   ops,
+  planPreview,
   variant = "normal",
   note,
   canUndo = false,
@@ -46,6 +49,7 @@ export function CanvasAgentMessage({
   groups?: readonly CanvasGroup[];
   documents?: readonly { url: string; name: string }[];
   ops?: CanvasAgentOp[];
+  planPreview?: import('@/model/canvas-agent').CanvasAgentMessageDto['planPreview'];
   question?: CanvasAgentQuestionData;
   questionAnswered?: boolean;
   questionDisabled?: boolean;
@@ -122,6 +126,8 @@ export function CanvasAgentMessage({
           </div>
         )}
 
+        {planPreview && !undone && <CanvasAgentPlanPreview plan={planPreview} isZh={isZh} />}
+        {!!ops?.length && !undone && <CanvasAgentChangeScope ops={ops} isZh={isZh} />}
         {question && onAnswer ? (
           <CanvasAgentQuestion
             copy={copy}

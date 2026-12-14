@@ -77,6 +77,14 @@ export type CanvasAgentMessageDto = {
   role: "user" | "assistant";
   text: string;
   language: string;
+  proposal?: { groups: { changes: string[]; reorder: boolean }[]; executionRequested: boolean };
+  planPreview?: {
+    goal: import('./canvas-creative-plan').CreativePlan['goal'];
+    durationSec?: number;
+    aspectRatio?: string;
+    scenes: Pick<import('./canvas-creative-plan').CreativePlan['scenes'][number],
+      'visualDescription' | 'purpose' | 'spokenLine' | 'durationSec' | 'onScreenText' | 'transition'>[];
+  };
   ops?: CanvasAgentOp[];
   conflicts?: number;
   undone?: boolean;

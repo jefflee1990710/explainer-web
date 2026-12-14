@@ -24,7 +24,7 @@ import { CanvasTextSettings } from "@/app/app/canvas/nodes/canvas-text-dialog-fi
 import { useCanvasNodeActions } from "@/app/app/canvas/nodes/port-colors";
 import { BeatSyncButton } from "@/app/app/canvas/timeline/beat-sync-button";
 import { SequenceInspector } from "@/app/app/canvas/timeline/sequence-inspector";
-import { SequencePreview } from "@/app/app/canvas/timeline/sequence-preview";
+import { SAFE_AREAS, SequencePreview } from "@/app/app/canvas/timeline/sequence-preview";
 import { SequenceTracks } from "@/app/app/canvas/timeline/sequence-tracks";
 import {
   addTextLayer,
@@ -36,12 +36,19 @@ import { useSequenceSources } from "@/app/app/canvas/timeline/use-sequence-sourc
 
 const ZOOMS = [8, 15, 25, 40, 60, 90];
 
-export function SequenceTimelineDrawer(props: { nodeId: string; onClose: () => void }) {
+type DrawerProps = {
+  nodeId: string;
+  onClose: () => void;
+  onCopyFormat?: (id: string, aspect: CanvasSequence['aspectRatio']) => void;
+};
+
+export function SequenceTimelineDrawer(props: DrawerProps) {
   // Keyed editor state keeps histories and playback scoped to the selected Sequence.
   return <SequenceTimelineEditor key={props.nodeId} {...props} />;
 }
 
-function SequenceTimelineEditor({ nodeId, onClose }: { nodeId: string; onClose: () => void }) {
+function SequenceTimelineEditor({ nodeId, onClose, onCopyFormat }: DrawerProps) {
+  const [safeArea, setSafeArea] = useState('');
   const { nodes, edges, catalog, locale, isFlowRunning, onUpdateNodeData, onRunNode, onGenerateBrollCandidates } = useCanvasNodeActions();
   const isZh = locale === "zh-Hant" || locale === "zh-Hans";
   const t = (zh: string, en: string) => (isZh ? zh : en);
@@ -194,7 +201,10 @@ function SequenceTimelineEditor({ nodeId, onClose }: { nodeId: string; onClose: 
           <button
             type="button"
             disabled={running || isFlowRunning || placed.length === 0}
-            onClick={() => onRunNode(nodeId)}
+            onClick={() => {
+              const format = `${node.data.label || 'Sequence'} · ${seq.aspectRatio} · ${seq.resolution}`;
+              if (window.confirm(t(`確認輸出 ${format}？將執行一次 Run，可能扣除點數。`, `Render ${format}? This runs one job and may use credits.`))) onRunNode(nodeId);
+            }}
             className="flex cursor-pointer items-center gap-1.5 rounded-[10px] bg-[#c6f24b] px-3 py-1.5 text-[11px] font-bold text-[#11141b] hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
@@ -229,11 +239,29 @@ function SequenceTimelineEditor({ nodeId, onClose }: { nodeId: string; onClose: 
           <button key={label} type="button" aria-label={label} title={label} onClick={action} disabled={disabled}
             className="cursor-pointer rounded p-1.5 text-white/70 hover:bg-white/10 disabled:opacity-30"><Icon className="h-3.5 w-3.5" /></button>
         ))}
+        <label className="ml-2 flex shrink-0 items-center gap-1 text-[11px] text-white/65" title={t('概略範圍，僅供預覽', 'Approximate guides, preview only')}>
+          {t('安全區', 'Safe area')}
+          <select aria-label={t('安全區', 'Safe area')} value={safeArea} onChange={e => setSafeArea(e.target.value)} className="rounded bg-[#212631] p-1 text-white">
+            <option value="">{t('關閉', 'Off')}</option>
+            {Object.keys(SAFE_AREAS).map(name => <option key={name}>{name}</option>)}
+          </select>
+        </label>
+        {onCopyFormat && <div className="ml-2 flex shrink-0 items-center gap-1 text-[11px] text-white/65">
+          {t('建立獨立節點', 'Copy to new node')}
+          {[seq, ...(seq.versions ?? [])].map(edit => (
+            <button key={edit.aspectRatio} type="button" disabled={isFlowRunning}
+              onClick={() => onCopyFormat(nodeId, edit.aspectRatio)}
+              className="cursor-pointer rounded border border-white/15 px-2 py-1 text-white hover:bg-white/10 disabled:opacity-40">
+              + {edit.aspectRatio}
+            </button>
+          ))}
+        </div>}
       </div>
       {/* Body: preview · tracks · inspector */}
       <div className="flex min-h-0 flex-1">
         <div className="w-[170px] shrink-0 border-r border-white/8">
           <SequencePreview
+            safeArea={safeArea}
             seq={seq}
             captionsText={captionsText}
             placed={placed}
@@ -272,6 +300,9 @@ function SequenceTimelineEditor({ nodeId, onClose }: { nodeId: string; onClose: 
           {panel === "broll" && <SequenceBrollPanel seq={seq} sources={sources} time={time} totalSec={totalSec} isZh={isZh} onChange={save} onGenerateCandidates={onGenerateBrollCandidates ? (request) => onGenerateBrollCandidates(nodeId, request) : undefined} />}
           {panel === "inspector" && <CanvasTextSettings nodeId={nodeId} nodes={nodes} edges={edges} isZh={isZh}>
           <SequenceInspector
+            totalSec={totalSec}
+            time={time}
+            onSeek={onSeek}
             seq={seq}
             selection={selection}
             sources={sources}

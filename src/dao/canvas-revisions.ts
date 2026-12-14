@@ -2,6 +2,7 @@ import { BSON, ObjectId, type ClientSession, type Collection, type Filter, type 
 import { getClientPromise, getDb } from '@/dao/mongo';
 import type { CanvasProject } from '@/model/canvas';
 import type { CanvasHistorySource, CanvasRevisionDetail } from '@/model/canvas-history';
+import { assertLockedOutputs } from '@/service/canvas/review';
 import { historyDiff } from '@/service/canvas/history/diff';
 
 export type RevisionRecord = Omit<CanvasRevisionDetail, 'createdAt'> & { _id: string; canvasId: ObjectId; createdAt: Date; projectionVersion?: number };
@@ -23,6 +24,8 @@ export async function withCanvasHistoryTransaction<T>(work: (session: ClientSess
 // The deterministic _id enforces unique (canvas, version), including transaction retries.
 export async function recordCanvasRevision(before: CanvasProject, after: CanvasProject, actor: string, source: CanvasHistorySource, session: ClientSession, deps?: { projects: Collection<VersionedProject>; revisions: Collection<RevisionRecord> }) {
  if(!session.inTransaction()) throw new Error('Canvas history requires a transaction');
+ // A rejected write rolls back its transaction before any history is appended.
+ assertLockedOutputs(before,after.nodes);
  const changes=historyDiff(before,after);
  if(!changes.length) return;
  const db=deps ? null : await getDb();

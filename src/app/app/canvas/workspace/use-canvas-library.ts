@@ -28,6 +28,7 @@ import {
   talkingHeadDirectorNode,
   teleportDirectorNode,
 } from "@/app/app/canvas/workspace/canvas-director-nodes";
+import { starterGraph, type StarterTask } from './smart-connection';
 import { toDomainNodes, toFlowEdges, toFlowNodes, type FlowNode } from "@/app/app/canvas/workspace/canvas-graph-state";
 
 export type CanvasLibraryHookDeps = {
@@ -77,7 +78,7 @@ export function useCanvasLibrary(deps: CanvasLibraryHookDeps) {
       // Push directly so the address bar updates. A nested transition was delaying it.
       router.push(canvasPageHref(projectId, window.location.search));
     },
-    [router],
+    [router, activeProjectIdRef, setIsSwitchingProject],
   );
 
   const handleSelectProject = useCallback(
@@ -98,7 +99,7 @@ export function useCanvasLibrary(deps: CanvasLibraryHookDeps) {
     } finally {
       setIsCreatingProject(false);
     }
-  }, [isZh, openCanvas]);
+  }, [isZh, openCanvas, setIsCreatingProject]);
 
   const handleRenameProject = useCallback(async (projectId: string, nextTitle: string) => {
     if (projectId === activeProjectIdRef.current) setActiveTitle(nextTitle);
@@ -110,7 +111,7 @@ export function useCanvasLibrary(deps: CanvasLibraryHookDeps) {
     setProjects((prev) =>
       prev.map((p) => (p.id === res.project.id ? { ...p, title: res.project.title } : p)),
     );
-  }, []);
+  }, [activeProjectIdRef, setActiveTitle, setProjects]);
 
   useEffect(() => {
     let alive = true;
@@ -122,7 +123,7 @@ export function useCanvasLibrary(deps: CanvasLibraryHookDeps) {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [setFolders]);
 
   const handleCreateFolder = useCallback(async (name: string) => {
     const res = await createCanvasFolderAction(name);
@@ -131,7 +132,7 @@ export function useCanvasLibrary(deps: CanvasLibraryHookDeps) {
       return;
     }
     setFolders((prev) => [res.folder, ...prev]);
-  }, []);
+  }, [setFolders]);
 
   const handleRenameFolder = useCallback(async (folderId: string, name: string) => {
     const res = await renameCanvasFolderAction(folderId, name);
@@ -140,7 +141,7 @@ export function useCanvasLibrary(deps: CanvasLibraryHookDeps) {
       return;
     }
     setFolders((prev) => prev.map((folder) => (folder.id === res.folder.id ? res.folder : folder)));
-  }, []);
+  }, [setFolders]);
 
   const handleDeleteFolder = useCallback(async (folderId: string) => {
     const res = await deleteCanvasFolderAction(folderId);
@@ -154,7 +155,7 @@ export function useCanvasLibrary(deps: CanvasLibraryHookDeps) {
         return next;
       }),
     );
-  }, []);
+  }, [setFolders, setProjects]);
 
   const handleMoveProject = useCallback(async (projectId: string, folderId: string | null) => {
     if (projects.find((project) => project.id === projectId)?.role === "editor") return;
@@ -174,7 +175,7 @@ export function useCanvasLibrary(deps: CanvasLibraryHookDeps) {
         return { ...project, folderId };
       }),
     );
-  }, [isZh, projects]);
+  }, [isZh, projects, setProjects]);
 
   const handleDeleteProject = useCallback(
     async (projectId: string) => {
@@ -193,7 +194,7 @@ export function useCanvasLibrary(deps: CanvasLibraryHookDeps) {
         setProjects(remaining);
       }
     },
-    [projects, isZh, router, openCanvas],
+    [projects, isZh, router, openCanvas, activeProjectIdRef, setProjects],
   );
 
   const handleApplyTemplate = useCallback(
@@ -232,10 +233,23 @@ export function useCanvasLibrary(deps: CanvasLibraryHookDeps) {
         void reactFlow.fitView({ padding: 0.2, duration: 300 });
       }, 60);
     },
-    [models, setNodes, setEdges, scheduleAutosave, reactFlow, getCenterPosition],
+    [models, nodesRef, setNodes, setEdges, scheduleAutosave, reactFlow, getCenterPosition],
   );
 
+  const handleStartTask = useCallback((task: Exclude<StarterTask, 'poster' | 'edit'>) => {
+    const graph = starterGraph(task, models, isZh);
+    if (!graph) {
+      toast.error(isZh ? '目前沒有相容的模型' : 'No compatible model is available');
+      return;
+    }
+    setNodes(prev => [...prev, ...toFlowNodes(graph.nodes)]);
+    setEdges(prev => [...prev, ...toFlowEdges(graph.edges, graph.nodes, models)]);
+    scheduleAutosave();
+    void reactFlow.fitView({ nodes: graph.nodes, padding: 0.2, maxZoom: 1 });
+  }, [models, isZh, setNodes, setEdges, scheduleAutosave, reactFlow]);
+
   return {
+    handleStartTask,
     handleSelectProject,
     handleCreateProject,
     handleRenameProject,

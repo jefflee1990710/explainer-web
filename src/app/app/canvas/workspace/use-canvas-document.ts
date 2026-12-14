@@ -9,6 +9,8 @@ import { addEdge, EdgeChangeset, NodeChangeset, type Connection, type Edge } fro
 import type { CanvasEdge, CanvasNodeData } from "@/model/canvas";
 import { graphDelta, reconcileGraph } from '@/service/canvas-agent/reconcile';
 import type { CanvasAgentGraph } from '@/model/canvas-agent';
+import { canvasMetrics } from './local-metrics';
+import { savePair } from './save-pair';
 import { saveCanvasEditorAction, uploadCanvasMediaAction } from "@/presentation/actions/canvas";
 import { restoreCanvasRevisionAction } from "@/presentation/actions/canvas-history";
 import { placeDroppedCanvasFiles } from "@/app/app/canvas/workspace/canvas-media-drop";
@@ -220,8 +222,7 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
       const epoch = dirtyEpoch.current;
       const res = await saveCanvasEditorAction(
         activeProjectIdRef.current,
-        acknowledged.current,
-        sent,
+        ...savePair(acknowledged.current, sent),
         viewportRef.current,
       );
       if (!res.ok || !mounted.current) throw new Error("Canvas not saved");
@@ -658,6 +659,7 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
         { allowReplaceSingle: true },
       );
       if (!verdict.valid) {
+        canvasMetrics.event('rejected');
         toast.error(verdict.reason);
         return;
       }
@@ -699,6 +701,7 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
           cleaned,
         );
       });
+      canvasMetrics.event('connected');
       if (connection.target) markStale([connection.target]);
       scheduleAutosave();
     },

@@ -58,7 +58,7 @@ import {
   submitArgolinkCanvasVideo,
 } from "@/service/argolink/client";
 
-import { persistCanvasSubmission } from './submission';
+import { persistCanvasSubmission, settleCanvasTextCharge } from './submission';
 
 export type CanvasExecutorDeps = {
   ownsCanvasResource: typeof ownsCanvasResource;
@@ -111,6 +111,7 @@ export type CanvasExecutorDeps = {
   hasMinimaxKey: () => boolean;
   hasGoogleStudioKey: () => boolean;
   hasArgolinkKey: () => boolean;
+  settleCanvasTextCharge: typeof settleCanvasTextCharge;
   consumeCreditUsd: (clerkUserId: string, costUsd: number) => Promise<string>;
   refundCreditUsd: (
     clerkUserId: string,
@@ -233,6 +234,7 @@ function createDefaultDeps(): CanvasExecutorDeps {
   const defaultLedger = createDefaultCanvasJobLedgerDeps();
   return {
     persistCanvasSubmission,
+    settleCanvasTextCharge,
     ownsCanvasResource,
     frameBelongsToCanvas: async (videoId, canvasId) => Boolean(await (await videosCollection()).findOne({ _id: videoId, canvasId })),
     findCanvasProject: async (canvasId, clerkUserId) => {
@@ -247,6 +249,7 @@ function createDefaultDeps(): CanvasExecutorDeps {
       const projects = await canvasProjectsCollection();
       const result = await projects.updateOne({
         _id: canvasId, ...canvasMemberFilter(clerkUserId),
+        'outputLocks.nodeId': {$ne:nodeId},
         nodes: { $elemMatch: { id: nodeId, $or: [{ "data.status": { $nin: ["queued", "running"] } }, { "data.status": "queued", "data.lastJobId": { $exists: false } }] } },
         ...(flowRunId ? { "activeFlowRun.flowRunId": flowRunId, "activeFlowRun.status": "running", "activeFlowRun.aborted": { $ne: true },
           $and: [{ $or: [{ "activeFlowRun.runnerUserId": clerkUserId }, { "activeFlowRun.runnerUserId": { $exists: false }, clerkUserId }] }] } : {}),

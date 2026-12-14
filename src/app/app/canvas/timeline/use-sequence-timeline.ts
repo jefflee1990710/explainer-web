@@ -5,6 +5,8 @@
 import { useCallback, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { Edge } from "@xyflow/react";
 import { toast } from "sonner";
+import { copySequenceFormat } from './sequence-format-copy';
+import type { CanvasSequence } from '@/model/canvas-sequence';
 import type { CanvasGroup } from "@/model/canvas";
 import type { CanvasModelSpec } from "@/model/canvas-model";
 import { applyConcatToSequence, planConcatToSequence } from "@/service/canvas/core/sequence";
@@ -107,5 +109,21 @@ export function useSequenceTimeline({
     [edgesRef, isZh, models, nodesRef, scheduleAutosave, setEdges, setNodes, snapshotGroups, updateGroups],
   );
 
-  return { timelineNodeId, openTimeline, closeTimeline, convertConcat, setDirectorClipJoin };
+  const copyFormat = useCallback((sourceId: string, aspect: CanvasSequence['aspectRatio']) => {
+    const nodes = toDomainNodes(nodesRef.current);
+    const copy = copySequenceFormat(nodes, toDomainEdges(edgesRef.current), sourceId, aspect,
+      `model-${crypto.randomUUID().slice(0, 8)}`, () => `e-${crypto.randomUUID().slice(0, 8)}`);
+    if (!copy) {
+      toast.error(isZh ? '找不到已存版本' : 'Saved format no longer available');
+      return;
+    }
+    const inputs = toFlowEdges(copy.edges, [...nodes, copy.node], models);
+    setNodes(prev => [...prev, ...toFlowNodes([copy.node])]);
+    setEdges(prev => [...prev, ...inputs]);
+    scheduleAutosave();
+    setTimelineNodeId(copy.node.id);
+    toast.success(isZh ? `已開啟 ${aspect} 獨立副本` : `Opened independent ${aspect} copy`);
+  }, [nodesRef, edgesRef, isZh, models, setNodes, setEdges, scheduleAutosave]);
+
+  return { timelineNodeId, openTimeline, closeTimeline, copyFormat, convertConcat, setDirectorClipJoin };
 }

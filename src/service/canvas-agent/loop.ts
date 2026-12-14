@@ -69,6 +69,7 @@ const defaultGenerate: CanvasAgentGenerate = async ({ system, messages, tools, m
 
 type CreativeContext = Pick<CanvasAgentMessage, 'memory' | 'plan'>;
 export async function runCanvasAgentTurn(input: CreativeContext & {
+  planFirst?: boolean;
   language: CanvasAgentLanguage;
   message: string;
   history: readonly CanvasAgentHistoryMessage[];
@@ -106,7 +107,8 @@ export async function runCanvasAgentTurn(input: CreativeContext & {
   });
   graph.memory = input.memory;
   graph.plan = input.plan;
-  const system = buildCanvasAgentSystemPrompt({ language: input.language, graph }) + creativeContext(graph);
+  const system = buildCanvasAgentSystemPrompt({ language: input.language, graph }) + creativeContext(graph) +
+    (input.planFirst ? '\nPlan-first mode: use the same editing tools on the draft. Describe changes as proposals awaiting approval, never as saved or executed.' : '');
   // Match image history trimming so document parts attach to the same user message.
   const recent = input.history.slice(-CANVAS_AGENT_HISTORY_LIMIT);
   while (recent[0]?.role === "assistant") recent.shift();

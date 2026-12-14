@@ -5,6 +5,7 @@ import { CANVAS_CHAT_LIMIT, type CanvasChatMessage } from '@/model/canvas-conver
 import { listCanvasChatAction, sendCanvasChatAction } from '@/presentation/actions/canvas-conversation';
 import { CANVAS_CHAT_EVENT } from '@/service/canvas/core/realtime';
 
+import { CanvasReviewPanel } from '../canvas-review-panel';
 import { CanvasReferenceText } from './canvas-reference-text';
 import { CanvasReferenceInput } from './canvas-reference-input';
 import type { CanvasGroup, CanvasNode } from '@/model/canvas';
@@ -53,6 +54,7 @@ export function CanvasConversationPanel({ canvasId, active, isZh, insert, nodes,
     finally {lock.current=false;setSending(false);}
   }
   return <section hidden={!active} className={active?'flex min-h-0 flex-1 flex-col':'hidden'} aria-label={isZh?'協作對話':'Collab Conversation'}>
+    {active && <CanvasReviewPanel key={canvasId} canvasId={canvasId} isZh={isZh} />}
     <div ref={list} className="min-h-0 flex-1 space-y-3 overflow-auto p-3" onScroll={e=>{const el=e.currentTarget;bottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<40;}}>
       {older && rows.length>0 && <button className="text-xs text-[#c6f24b]" onClick={async()=>{try {const page=await listCanvasChatAction(canvasId,rows[0].id); bottom.current=false; merge(page);setOlder(page.length===50);}catch{setError(isZh?'無法載入較早訊息。':'Unable to load older messages.');}}}>{isZh?'載入較早訊息':'Load older messages'}</button>}
       {!rows.length && !error && <p className="text-sm text-white/55">{loading?(isZh?'載入中…':'Loading…'):(isZh?'和這張畫布的成員開始討論。':'Start a conversation with the members of this canvas.')}</p>}

@@ -1,6 +1,8 @@
 // Turns a canvas output URL into a local download. Blob hosts are cross-origin,
 // so an <a download> link opens the file instead of saving it.
 
+import { canvasMetrics } from './workspace/local-metrics';
+
 const KIND_EXTENSION = {
   video: "mp4",
   audio: "mp3",
@@ -47,6 +49,7 @@ export function canvasDownloadFilename(
 
 // Fetches the output and hands a same-origin blob to the browser download.
 export async function downloadCanvasFile(url: string, filename: string): Promise<void> {
+  const session = canvasMetrics.current();
   const response = await fetch(url);
   if (!response.ok) throw new Error("download failed");
   const href = URL.createObjectURL(await response.blob());
@@ -55,6 +58,7 @@ export async function downloadCanvasFile(url: string, filename: string): Promise
   link.download = filename;
   document.body.appendChild(link);
   link.click();
+  session?.event('export');
   link.remove();
   URL.revokeObjectURL(href);
 }

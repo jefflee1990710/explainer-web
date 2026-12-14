@@ -1,5 +1,7 @@
 "use client";
 
+import { NodeImagePreview } from './node-image-preview';
+
 // Character node: the person stays one card, and each outfit slot is an image input.
 
 import { useState } from "react";
@@ -122,8 +124,7 @@ export function CharacterNodeCard({
       <div className="p-2.5 pb-2">
         {data.mediaUrl ? (
           <div className="relative overflow-hidden rounded-[10px] bg-black/40">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={data.mediaUrl} alt={name} className="max-h-[140px] w-full object-contain" />
+            <NodeImagePreview src={data.mediaUrl} alt={name} className="max-h-[140px] w-full object-contain" />
             <button
               type="button"
               onClick={() => onOpenLightbox({ url: data.mediaUrl!, kind: "image", title: name })}
@@ -171,8 +172,7 @@ export function CharacterNodeCard({
         {resultUrl ? (
           <div className={`relative overflow-hidden rounded-[10px] bg-black/40 ${outdated ? "opacity-70" : ""}`}>
             {outdated ? <OutdatedPreviewTag isZh={isZh} /> : null}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={resultUrl} alt={isZh ? "新造型" : "New outfit"} className="max-h-[140px] w-full object-contain" />
+            <NodeImagePreview src={resultUrl} alt={isZh ? "新造型" : "New outfit"} className="max-h-[140px] w-full object-contain" />
           </div>
         ) : null}
         {data.status === "failed" && data.lastError ? (

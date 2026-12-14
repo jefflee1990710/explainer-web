@@ -14,22 +14,13 @@ export async function completeCanvasTextJob(
 ): Promise<SubmitCanvasNodeJobResult> {
   const rates = ctx.initialJob.approvedTokenRates ?? canvasTextUserRates(ctx.spec.id);
   const costUsd = textTokenCostUsd(rates, result.usage);
-  let spendEventKey: string | undefined;
-  if (costUsd > 0) {
-    spendEventKey = await ctx.resolved.consumeCreditUsd(ctx.clerkUserId, costUsd);
-  }
+  // Persist the charge and debit atomically before upload so failures remain refundable.
+  const spendEventKey = await ctx.resolved.settleCanvasTextCharge(ctx.initialJob, costUsd);
   const charged: CanvasJob = {
     ...ctx.initialJob,
     chargedUsd: costUsd,
     ...(spendEventKey ? { spendEventKey } : {}),
   };
-  // Persist the charge before the text upload so a later failure refunds this amount.
-  await ctx.resolved.updateCanvasJob(ctx.initialJob._id, ctx.clerkUserId, {
-    $set: {
-      chargedUsd: costUsd,
-      ...(spendEventKey ? { spendEventKey } : {}),
-    },
-  });
   const outputUrl = await ctx.resolved.persistText(
     result.text,
     `canvas/${ctx.clerkUserId}/${ctx.jobIdHex}.txt`,

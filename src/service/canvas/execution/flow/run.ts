@@ -2,6 +2,7 @@
 // Callers keep importing these from "@/service/canvas/execution/worker-runner".
 
 import { ObjectId } from "mongodb";
+import { lockedOutputMessage } from '@/service/canvas/review';
 import { canvasMemberFilter } from "@/service/canvas/sharing/access";
 import { canvasJobsCollection, canvasProjectsCollection } from "@/dao";
 import type { CanvasEdge, CanvasFlowRunState, CanvasJob, CanvasNode, CanvasProject } from "@/model/canvas";
@@ -24,7 +25,7 @@ export type CanvasFlowWorkerDeps = {
     canvasId: ObjectId,
     clerkUserId: string,
     activeFlowRun: CanvasFlowRunState,
-    options?: { onlyIfRunningFlowId?: string; queueNodeId?: string },
+    options?: { onlyIfRunningFlowId?: string; queueNodeId?: string; expectedLease?: Date },
   ) => Promise<boolean | void>;
   requestFlowNode: (canvasId: ObjectId, clerkUserId: string, flowRunId: string, nodeId: string, waitingOn: string[]) => Promise<boolean>;
   abortFlowRun: (canvasId: ObjectId, clerkUserId: string) => Promise<void>;
@@ -76,6 +77,11 @@ export type CanvasFlowWorkerDeps = {
 // Lease long enough to cover audio/video duration probes (30s) and batch job inserts.
 const FLOW_STEP_LOCK_MS = 90_000;
 
+// Server-only checkpoint for completed nodes beyond the earliest unfinished wave.
+// Older runs have only the wave cursor and active jobs.
+type FlowCheckpoint = CanvasFlowRunState & { settledNodeIds?: string[] };
+const SUBMIT_CONCURRENCY = 6;
+
 // Drop the step lease before saving, so the next poll can take the following wave.
 function flowRunWithoutLock(run: CanvasFlowRunState): CanvasFlowRunState {
   const next = { ...run };
@@ -106,12 +112,13 @@ function defaultFlowDeps(): CanvasFlowWorkerDeps {
             "activeFlowRun.status": "running" as const,
             "activeFlowRun.aborted": { $ne: true },
             "activeFlowRun.requestRevision": activeFlowRun.requestRevision ?? { $exists: false },
+            ...(options.expectedLease ? { "activeFlowRun.stepLockUntil": options.expectedLease } : {}),
           }
         : {
             _id: canvasId,
             ...canvasMemberFilter(clerkUserId),
             "activeFlowRun.status": { $ne: "running" as const },
-            ...(options?.queueNodeId ? { nodes: { $elemMatch: { id: options.queueNodeId, "data.status": { $nin: ["queued", "running"] } } } } : {}),
+            ...(options?.queueNodeId ? { 'outputLocks.nodeId': {$ne:options.queueNodeId}, nodes: { $elemMatch: { id: options.queueNodeId, "data.status": { $nin: ["queued", "running"] } } } } : {}),
           };
       const queuedNodeId = options?.queueNodeId;
       const res = await col.updateOne(filter, {
@@ -127,6 +134,7 @@ function defaultFlowDeps(): CanvasFlowWorkerDeps {
       const result = await col.updateOne(
         { _id: canvasId, ...canvasMemberFilter(clerkUserId), $and: [flowRunnerFilter(clerkUserId)], "activeFlowRun.flowRunId": flowRunId,
           "activeFlowRun.status": "running", "activeFlowRun.aborted": { $ne: true },
+          'outputLocks.nodeId': {$ne:nodeId},
           "activeFlowRun.requestedNodeIds": { $ne: nodeId },
           nodes: { $elemMatch: { id: nodeId, "data.status": { $nin: ["queued", "running"] } } } },
         { $addToSet: { "activeFlowRun.requestedNodeIds": nodeId, "activeFlowRun.waitForNodeIds": { $each: waitingOn } },
@@ -319,6 +327,7 @@ export async function startCanvasNodeAfterUpstream(
   if (!project) return null;
   const target = project.nodes.find((node) => node.id === params.nodeId);
   if (!target || target.type !== "model") return null;
+  if (project.outputLocks?.some(lock=>lock.nodeId===target.id)) return {ok:false,error:lockedOutputMessage};
   const waitingOn = busyUpstreamModelIds(project.nodes, project.edges, params.nodeId);
   const active = project.activeFlowRun;
   if (active?.status === 'running' && active.assistantApproval) return {ok:false,error:'Assistant-approved scope is locked. Wait for it to finish.'};
@@ -383,6 +392,7 @@ export function planWaveChains(
   waveIndex: number,
   heads: readonly string[],
   failed: ReadonlySet<string>,
+  pendingInputs?: ReadonlySet<string>,
 ): Map<string, string[]> {
   const byId = new Map(project.nodes.map((n) => [n.id, n]));
   const pending = new Set(
@@ -398,8 +408,9 @@ export function planWaveChains(
       nodes: project.nodes,
       edges: project.edges,
       headId,
-      willRun: (id) => pending.has(id),
-      canClaim: (id) => !claimed.has(id) && !heads.includes(id),
+      // A busy side input blocks fusion even though it cannot itself join the chain.
+      willRun: (id) => (pendingInputs?.has(id) ?? pending.has(id)) || failed.has(id),
+      canClaim: (id) => pending.has(id) && !run.waitForNodeIds?.includes(id) && !claimed.has(id) && !heads.includes(id),
     });
     if (chain.length < 2) continue;
     chain.forEach((id) => claimed.add(id));
@@ -487,6 +498,11 @@ export async function startCanvasFlowRun(
     updatedAt: now,
   };
 
+  // A locked, completed upstream can still be reused by downstream steps.
+  const planned = new Set(activeFlowRun.waves.flat());
+  if (project.outputLocks?.some(lock=>planned.has(lock.nodeId) && nodeWillRun(project.nodes.find(n=>n.id===lock.nodeId),activeFlowRun))) {
+    return {ok:false,error:lockedOutputMessage};
+  }
   const started = await resolved.setActiveFlowRun(canvasObjectId, params.clerkUserId, activeFlowRun,
     params.queueNodeId ? { queueNodeId: params.queueNodeId } : undefined);
   if (started === false) {
@@ -567,77 +583,60 @@ export async function executeCanvasFlowTask(
   const saveConflict = async (): Promise<WorkerTaskExecutionResult> => {
     const current = (await resolved.findCanvasProject(canvasObjectId, clerkUserId))?.activeFlowRun;
     if (current?.status === "running" && current.flowRunId === flowRunId &&
-        current.requestRevision !== ownedRun.requestRevision) {
+        (current.requestRevision !== ownedRun.requestRevision ||
+          current.stepLockUntil?.getTime() !== ownedRun.stepLockUntil?.getTime())) {
       return { outcome: "requeue", delayMs: 3_000, stage: "flow_changed" };
     }
     return { outcome: "completed", stage: "flow_aborted" };
   };
   const failedSet = new Set(ownedRun.failedNodeIds ?? []);
-  let waveIndex = ownedRun.waveIndex;
-  let activeWaveJobIds = [...(ownedRun.activeWaveJobIds ?? [])];
-
-  // 1. Poll any in-flight jobs from the current wave.
-  if (activeWaveJobIds.length > 0) {
-    const objIds = activeWaveJobIds
-      .filter((id) => ObjectId.isValid(id))
-      .map((id) => new ObjectId(id));
-    const jobs = await resolved.findCanvasJobsByIds(canvasObjectId, clerkUserId, objIds);
-
-    let stillRunning = false;
-    for (const job of jobs) {
-      if (job.status === "queued" || job.status === "running") {
-        stillRunning = true;
-      } else if (job.status === "failed") {
-        failedSet.add(job.nodeId);
-      }
+  const settled = new Set((ownedRun as FlowCheckpoint).settledNodeIds);
+  const pending = new Set(ownedRun.waves.slice(ownedRun.waveIndex).flat()
+    .filter(id => !settled.has(id) && !failedSet.has(id)));
+  const active = new Map<string, string>();
+  const record = (job: CanvasJob) => {
+    if (isBusyStatus(job.status)) active.set(job.nodeId, job._id.toHexString());
+    else {
+      pending.delete(job.nodeId);
+      if (job.status === "failed") failedSet.add(job.nodeId);
+      else settled.add(job.nodeId);
     }
-
-    if (stillRunning) {
-      const updatedRun: CanvasFlowRunState = {
-        ...flowRunWithoutLock(ownedRun),
-        failedNodeIds: [...failedSet],
-        updatedAt: resolved.now(),
-      };
-      const saved = await resolved.setActiveFlowRun(canvasObjectId, clerkUserId, updatedRun, {
-        onlyIfRunningFlowId: flowRunId,
-      });
-      if (saved === false) {
-        return saveConflict();
-      }
-      return {
-        outcome: "requeue",
-        delayMs: 3_000,
-        progress: Math.min(95, Math.round(((waveIndex + 0.5) / Math.max(1, ownedRun.waves.length)) * 100)),
-        stage: `wave_${waveIndex + 1}_running`,
-      };
-    }
-
-    // Current wave settled -> advance to next wave.
-    activeWaveJobIds = [];
-    waveIndex += 1;
+  };
+  // Poll the whole frontier, including jobs from deeper branches and fused followers.
+  const ids = ownedRun.activeWaveJobIds.filter(id => ObjectId.isValid(id)).map(id => new ObjectId(id));
+  if (ids.length) {
+    const jobs = await resolved.findCanvasJobsByIds(canvasObjectId, clerkUserId, ids);
+    jobs.forEach(record);
   }
 
-  // 2. Start the next runnable wave.
-  while (waveIndex < ownedRun.waves.length) {
+  // Re-evaluate after cached outputs, recovered jobs, or synchronous submissions settle.
+  while (pending.size > active.size) {
     const fresh = await resolved.findCanvasProject(canvasObjectId, clerkUserId);
     if (!fresh?.activeFlowRun || fresh.activeFlowRun.flowRunId !== flowRunId || (fresh.activeFlowRun.runnerUserId ?? fresh.clerkUserId) !== clerkUserId || fresh.activeFlowRun.aborted || fresh.activeFlowRun.status !== "running") {
       return { outcome: "completed", stage: "flow_aborted" };
     }
 
-    const wave = ownedRun.waves[waveIndex] ?? [];
+    const parents = new Map<string, string[]>();
+    for (const { source, target } of fresh.edges) {
+      const inputs = parents.get(target) ?? [];
+      inputs.push(source);
+      parents.set(target, inputs);
+    }
     const runnableIds: string[] = [];
-
-    for (const nodeId of wave) {
-      const upstreamFailed = fresh.edges.some(
-        (e) => e.target === nodeId && failedSet.has(e.source),
-      );
-      if (upstreamFailed) {
+    const before = pending.size;
+    for (const nodeId of pending) {
+      if (active.has(nodeId)) continue;
+      const inputs = parents.get(nodeId) ?? [];
+      if (inputs.some(id => failedSet.has(id))) {
+        pending.delete(nodeId);
         failedSet.add(nodeId);
         await resolved.markNodeFailed(canvasObjectId, clerkUserId, nodeId, UPSTREAM_FAILED_ERROR);
         continue;
       }
+      if (inputs.some(id => pending.has(id))) continue;
       const node = fresh.nodes.find((n) => n.id === nodeId);
       if (node?.data.status === "failed" && ownedRun.waitForNodeIds?.includes(nodeId)) {
+        pending.delete(nodeId);
         failedSet.add(nodeId);
         continue;
       }
@@ -645,9 +644,22 @@ export async function executeCanvasFlowTask(
         ownedRun.rerunAll || ownedRun.rerunNodeIds?.includes(nodeId) || isOutputStale(node?.data ?? {});
       // Completed nodes are reused unless this run regenerates every node, or that old preview.
       if (node?.data.status === "completed" && (ownedRun.waitForNodeIds?.includes(nodeId) || (node.data.outputUrl?.trim() && !mustRerun))) {
+        pending.delete(nodeId);
+        settled.add(nodeId);
         continue;
       }
       runnableIds.push(nodeId);
+    }
+
+    if (!runnableIds.length) {
+      if (pending.size < before) continue;
+      if (active.size) break;
+      // A graph edit introduced a cycle after planning.
+      for (const id of pending) {
+        failedSet.add(id);
+        await resolved.markNodeFailed(canvasObjectId, clerkUserId, id, UPSTREAM_FAILED_ERROR);
+      }
+      break;
     }
 
     // A node already running from its own Run is watched, not submitted (and charged) again.
@@ -675,25 +687,18 @@ export async function executeCanvasFlowTask(
         const existing = existingByNode.get(nodeId);
         if (!existing) {
           remaining.push(nodeId);
-        } else if (isBusyStatus(existing.status)) {
-          adoptedJobIds.set(nodeId, existing._id.toHexString());
-        } else if (existing.status === "failed") {
-          failedSet.add(nodeId);
-        }
-        // If `existing.status === "completed"`, skip re-submitting.
+        } else record(existing);
       }
       toSubmit = remaining;
     }
-
-    if (toSubmit.length === 0 && adoptedJobIds.size === 0) {
-      waveIndex += 1;
-      continue;
-    }
+    adoptedJobIds.forEach((id, nodeId) => active.set(nodeId, id));
+    for (const id of failedSet) pending.delete(id);
+    if (!toSubmit.length) continue;
 
     // Runs of FFmpeg nodes in later waves render inside this wave's head job.
     const fuseChain = deps ? deps.submitFusedChain : resolved.submitFusedChain;
     const chains: Map<string, string[]> = fuseChain && !ownedRun.assistantApproval
-      ? planWaveChains(fresh, ownedRun, waveIndex, toSubmit, failedSet)
+      ? planWaveChains(fresh, ownedRun, ownedRun.waveIndex, toSubmit, failedSet, pending)
       : new Map<string, string[]>();
 
     const submitOne = async (nodeId: string): Promise<FusedChainSubmitResult> => {
@@ -703,55 +708,53 @@ export async function executeCanvasFlowTask(
       return res.ok ? { ok: true as const, jobs: [res.job] } : res;
     };
     // Each approved submission CASes a fresh graph snapshot; avoid racing our own node claims.
-    const submitted: Awaited<ReturnType<typeof submitOne>>[] = [];
-    if (ownedRun.assistantApproval) {
-      for (const nodeId of toSubmit) submitted.push(await submitOne(nodeId));
-    } else submitted.push(...await Promise.all(toSubmit.map(submitOne)));
-
-    const newJobIds: string[] = [...adoptedJobIds.values()];
-    for (let i = 0; i < toSubmit.length; i += 1) {
-      const nodeId = toSubmit[i]!;
-      const res = submitted[i]!;
-      if (!res.ok) {
-        failedSet.add(nodeId);
-        await resolved.markNodeFailed(canvasObjectId, clerkUserId, nodeId, res.error);
-        continue;
+    const limit = ownedRun.assistantApproval ? 1 : SUBMIT_CONCURRENCY;
+    for (let offset = 0; offset < toSubmit.length; offset += limit) {
+      // Do not start another batch after cancellation or lease takeover.
+      const latest = (await resolved.findCanvasProject(canvasObjectId, clerkUserId))?.activeFlowRun;
+      if (latest?.flowRunId !== flowRunId || latest.status !== "running" || latest.aborted) {
+        return { outcome: "completed", stage: "flow_aborted" };
       }
-      for (const job of res.jobs) {
-        if (job.status === "queued" || job.status === "running") {
-          newJobIds.push(job._id.toHexString());
-        } else if (job.status === "failed") {
-          failedSet.add(job.nodeId);
+      if (latest.stepLockUntil?.getTime() !== ownedRun.stepLockUntil?.getTime() ||
+          (ownedRun.stepLockUntil && ownedRun.stepLockUntil <= resolved.now())) {
+        return { outcome: "requeue", delayMs: 3_000, stage: "flow_locked" };
+      }
+      const batch = toSubmit.slice(offset, offset + limit);
+      const submitted = await Promise.all(batch.map(submitOne));
+      for (const [index, res] of submitted.entries()) {
+        if (res.ok) res.jobs.forEach(record);
+        else {
+          const nodeId = batch[index]!;
+          pending.delete(nodeId);
+          failedSet.add(nodeId);
+          await resolved.markNodeFailed(canvasObjectId, clerkUserId, nodeId, res.error);
         }
       }
     }
+  }
 
-    if (newJobIds.length > 0) {
-      const nextRun: CanvasFlowRunState = {
-        ...flowRunWithoutLock(ownedRun),
-        status: "running",
-        currentWave: waveIndex + 1,
-        totalWaves: ownedRun.waves.length,
-        waveIndex,
-        activeWaveJobIds: newJobIds,
-        failedNodeIds: [...failedSet],
-        updatedAt: resolved.now(),
-      };
-      const saved = await resolved.setActiveFlowRun(canvasObjectId, clerkUserId, nextRun, {
-        onlyIfRunningFlowId: flowRunId,
-      });
-      if (saved === false) {
-        return saveConflict();
-      }
-      return {
-        outcome: "requeue",
-        delayMs: 3_000,
-        progress: Math.min(95, Math.round(((waveIndex + 0.2) / Math.max(1, ownedRun.waves.length)) * 100)),
-        stage: `wave_${waveIndex + 1}_queued`,
-      };
-    }
-
-    waveIndex += 1;
+  if (active.size) {
+    // Keep the legacy progress cursor at the earliest unfinished wave.
+    const waveIndex = ownedRun.waves.findIndex(wave => wave.some(id => pending.has(id)));
+    const nextRun: FlowCheckpoint = {
+      ...flowRunWithoutLock(ownedRun),
+      currentWave: waveIndex + 1,
+      waveIndex,
+      activeWaveJobIds: [...active.values()],
+      settledNodeIds: [...settled],
+      failedNodeIds: [...failedSet],
+      updatedAt: resolved.now(),
+    };
+    const saved = await resolved.setActiveFlowRun(canvasObjectId, clerkUserId, nextRun, {
+      onlyIfRunningFlowId: flowRunId, expectedLease: ownedRun.stepLockUntil,
+    });
+    if (saved === false) return saveConflict();
+    return {
+      outcome: "requeue",
+      delayMs: 3_000,
+      progress: Math.min(95, Math.round((1 - pending.size / ownedRun.waves.flat().length) * 100)),
+      stage: `wave_${waveIndex + 1}_running`,
+    };
   }
 
   const finalStatus = failedSet.size > 0 ? "failed" : "completed";
@@ -767,7 +770,7 @@ export async function executeCanvasFlowTask(
     updatedAt: resolved.now(),
   };
   const saved = await resolved.setActiveFlowRun(canvasObjectId, clerkUserId, finishedRun, {
-    onlyIfRunningFlowId: flowRunId,
+    onlyIfRunningFlowId: flowRunId, expectedLease: ownedRun.stepLockUntil,
   });
   if (saved === false) {
     return saveConflict();

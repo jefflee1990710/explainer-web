@@ -1,4 +1,6 @@
 "use client";
+import { SequenceKeyframes } from './sequence-keyframes';
+import { switchFormat } from '@/service/canvas/core/sequence/variants';
 import { AspectRatioSelect } from '@/presentation/components/aspect-ratio-select';
 
 // Right panel of the timeline drawer: fields for the selected clip, layer, or audio item, or
@@ -44,6 +46,9 @@ const COLOR_LABELS: Record<string, [string, string]> = {
 
 export function SequenceInspector({
   seq,
+  totalSec,
+  time,
+  onSeek,
   selection,
   sources,
   isZh,
@@ -54,6 +59,9 @@ export function SequenceInspector({
   onRemove,
 }: {
   seq: CanvasSequence;
+  totalSec: number;
+  time: number;
+  onSeek: (time: number) => void;
   selection: SequenceSelection;
   sources: Record<string, SequenceSource>;
   isZh: boolean;
@@ -155,6 +163,10 @@ export function SequenceInspector({
               ]}
               onChange={(position) => set({ position })}
             />
+            <SelectField label={t('文字動畫', 'Text animation')} value={layer.textAnimation ?? 'none'} options={[
+              { value: 'none', label: t('無', 'None') }, { value: 'fade', label: t('淡入淡出', 'Fade') },
+              { value: 'rise', label: t('上移淡入', 'Rise') },
+            ]} onChange={textAnimation => set({ textAnimation })} />
             <NumField label={t("字級 (% 高度)", "Size (% height)")} value={layer.sizePct} min={2} max={15} step={0.5} onChange={(v) => set({ sizePct: v ?? 5 })} />
             <SelectField
               label={t("顏色", "Color")}
@@ -168,10 +180,11 @@ export function SequenceInspector({
           </>
         ) : (
           <>
-            <NumField label={t("左 (%)", "Left (%)")} value={layer.x} min={0} max={100} step={1} onChange={(v) => set({ x: v ?? 0 })} />
-            <NumField label={t("上 (%)", "Top (%)")} value={layer.y} min={0} max={100} step={1} onChange={(v) => set({ y: v ?? 0 })} />
-            <NumField label={t("寬度 (%)", "Width (%)")} value={layer.scalePct} min={5} max={100} step={1} onChange={(v) => set({ scalePct: v ?? 25 })} />
-            <NumField label={t("不透明度", "Opacity")} value={layer.opacity} min={0.05} max={1} step={0.05} onChange={(v) => set({ opacity: v ?? 1 })} />
+            <NumField label={t("左 (%)", "Left (%)")} value={layer.x} min={-50} max={100} step={1} onChange={(v) => set({ x: v ?? 0 })} />
+            <NumField label={t("上 (%)", "Top (%)")} value={layer.y} min={-50} max={100} step={1} onChange={(v) => set({ y: v ?? 0 })} />
+            <NumField label={t("寬度 (%)", "Width (%)")} value={layer.scalePct} min={5} max={150} step={1} onChange={(v) => set({ scalePct: v ?? 25 })} />
+            <NumField label={t("不透明度", "Opacity")} value={layer.opacity} min={0} max={1} step={0.05} onChange={(v) => set({ opacity: v ?? 1 })} />
+            <SequenceKeyframes layer={layer} time={time} totalSec={totalSec} isZh={isZh} onSeek={onSeek} onPatch={set} />
           </>
         )}
         <div className="col-span-2">{removeButton}</div>
@@ -201,7 +214,12 @@ export function SequenceInspector({
   const captions = seq.tracks.captions;
   return (
     <div className="grid grid-cols-2 gap-2">
-      <div className="flex flex-col gap-1 text-[10px] text-white/60">{t('畫面比例','Aspect')}<AspectRatioSelect label={t('畫面比例','Aspect')} value={seq.aspectRatio} options={SEQUENCE_ASPECTS} onChange={v=>onChange({...seq,aspectRatio:v as typeof seq.aspectRatio})}/></div>
+      <div className="flex flex-col gap-1 text-[10px] text-white/60">{t('比例版本','Format version')}
+        <AspectRatioSelect label={t('畫面比例','Aspect')} value={seq.aspectRatio} options={SEQUENCE_ASPECTS} onChange={v => {
+          onSeek(0);
+          onChange(switchFormat(seq, v as typeof seq.aspectRatio));
+        }} />
+      </div>
       <SelectField
         label={t("解像度", "Resolution")}
         value={seq.resolution}
@@ -218,6 +236,10 @@ export function SequenceInspector({
         ]}
         onChange={(v) => onChange({ ...seq, fps: Number(v) as 24 | 30 | 60 })}
       />
+      <p className="col-span-2 text-[10px] text-white/50">
+        {t('新比例會複製目前版本。切回已存比例可繼續編輯，每次只輸出目前版本。', 'New formats copy this edit. Switch back to resume a saved edit. Render exports the active version.')}
+        {seq.versions?.length ? ` ${t('已存', 'Saved')}: ${seq.versions.map(v => v.aspectRatio).join(', ')}` : null}
+      </p>
       <SelectField
         label={t("字幕樣式", "Caption look")}
         value={(captions?.look ?? "clean") as SubtitleLook}

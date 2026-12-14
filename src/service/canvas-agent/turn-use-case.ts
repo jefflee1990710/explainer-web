@@ -1,3 +1,5 @@
+import { makeProposal, type ProposalMessage } from './proposal';
+import { resolveProposal } from './resolve-proposal';
 import { quoteCanvasAgentExecution } from './execution-confirmation';
 import { canvasAgentMessagesCollection } from "@/dao";
 import { getClientPromise } from "@/dao/mongo";
@@ -75,6 +77,8 @@ export type SendCanvasAgentMessageInput = {
   canvasId: string;
   text: string;
   language: CanvasAgentLanguage;
+  planFirst?: boolean;
+  decision?: {messageId:string; selected:number[] | null};
   imageUrls?: string[];
   documents?: { url: string; name: string }[];
 };
@@ -82,6 +86,7 @@ export async function sendCanvasAgentMessage(
   userId: string,
   input: SendCanvasAgentMessageInput,
 ) {
+  if (input.decision !== undefined) return resolveProposal(userId, input.canvasId, input.decision);
   const text = input.text.trim();
   const images = parseCanvasAgentImageUrls(input.imageUrls, userId);
   if (!images.ok) return images;
@@ -99,7 +104,7 @@ export async function sendCanvasAgentMessage(
     getCanvasModelCatalog(),
     listCanvasLibraryAssets(userId),
     listCanvasAgentMessages(userId, input.canvasId, CANVAS_AGENT_HISTORY_LIMIT),
-    fillMissingMediaMeta(userId, input.canvasId, project.nodes),
+    input.planFirst ? project.nodes : fillMissingMediaMeta(userId, input.canvasId, project.nodes),
     readCreativeContext(userId, project._id),
   ]);
   const base = {
@@ -110,15 +115,16 @@ export async function sendCanvasAgentMessage(
   const turn = await runCanvasAgentTurn({
     ...base,
     ...creative,
+    planFirst:input.planFirst,
     language: input.language,
     message: text,
     imageUrls: images.urls,
     documents: documents.documents,
     documentUserId: userId,
     catalog,
-    history: history.map((m) => ({
+    history: history.map((m: ProposalMessage) => ({
       role: m.role,
-      text: m.question
+      text: m.proposal ? `[Pending proposal; no changes applied] ${m.text}` : m.question
         ? `${m.text}\n[Asked the user: ${m.question.question} Options: ${m.question.options.map((o) => o.label).join(" / ")}]`
         : m.text,
       imageUrls: filterCanvasAgentImageUrls(m.imageUrls, userId),
@@ -151,7 +157,7 @@ export async function sendCanvasAgentMessage(
     ...(images.urls.length ? { imageUrls: images.urls } : {}),
     ...(documents.documents.length ? { documents: documents.documents } : {}),
   };
-  const reply: CanvasAgentMessage = {
+  const reply: ProposalMessage = {
     ...common,
     _id: new ObjectId(),
     role: "assistant",
@@ -162,6 +168,29 @@ export async function sendCanvasAgentMessage(
     ...(turn.ops.length ? { ops: turn.ops } : {}),
     ...(turn.question ? { question: turn.question } : {}),
   };
+  if (input.planFirst && turn.ops.length) {
+    const proposal = makeProposal(base, turn);
+    if (proposal.groups.length) {
+      reply.proposal = {...proposal, userMessageId:user._id,
+        ...(turn.memory ? {memory:turn.memory} : {}),
+        ...(turn.plan !== undefined ? {plan:turn.plan} : {}),
+        ...(turn.executionRequest ? {executionRequest:turn.executionRequest} : {})};
+      delete reply.ops;
+      delete reply.memory;
+      delete reply.plan;
+      if (turn.executionRequest) reply.text = input.language.startsWith('zh') || input.language==='yue'
+        ? '請先核准修改，再確認生成報價。' : 'Review edits before confirming a generation quote.';
+      const current = await readOwnedCanvas(userId,input.canvasId);
+      if (!current) return {ok:false as const,error:'Canvas not found'};
+      await (await getClientPromise()).withSession(session=>session.withTransaction(()=>appendCanvasAgentMessages([user,reply],session)));
+      return {ok:true as const,user:serializeCanvasAgentMessage(user),reply:serializeCanvasAgentMessage(reply),
+        appliedNodeIds:[] as string[],ops:[],conflicts:0,undoId:current.agentUndo?.messageId,fitViewNodeIds:undefined,
+        graph:{nodes:current.nodes,edges:current.edges,groups:canvasGroupsForProject(current.nodes,current.groups)}};
+    }
+    delete reply.ops;
+    turn.ops = [];
+    turn.fitViewNodeIds = undefined;
+  }
   // The graph and its inverse share one CAS; never save the model's stale full snapshot.
   const client = await getClientPromise();
   const delta = graphDelta(base, turn);

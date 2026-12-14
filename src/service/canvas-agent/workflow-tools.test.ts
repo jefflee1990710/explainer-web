@@ -57,6 +57,18 @@ test('rejects invalid preset and reports failed director state without exposing 
   assert.doesNotMatch(result, /private details/);
 });
 
+test('cost advisor separates reusable outputs from stale ones without changing estimates or execution', async () => {
+  const completed = {status:'completed',outputUrl:'existing'} as const;
+  const g = graph(model('keep','scro:tts',completed), model('old','scro:tts',{...completed, staleOutputUrl:'existing'}), voice);
+  const result = await workflowTools(g).estimate_workflow_cost.execute!({nodeIds:['keep','old','keep']},opts);
+  assert.ok('breakdown' in result);
+  assert.equal(result.totalUsd, 0.04);
+  assert.deepEqual(result.advice.reusableNodeIds,['keep']);
+  assert.equal(result.advice.runKnownSubtotalUsd,0.02);
+  assert.equal(result.advice.largestKnownRunNodeId,'old');
+  assert.equal(g.executionRequest,undefined);
+});
+
 test('deduplicates selected jobs, prices free edits and separates unknown prices from known subtotal', async () => {
   const text = STATIC_CANVAS_MODELS.find(s => s.category === 'text')!;
   const g = graph(voice, model('edit', 'ffmpeg:concat'), model('text', text.id), model('other', 'scro:tts'));

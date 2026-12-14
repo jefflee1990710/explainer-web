@@ -12,6 +12,8 @@ Vercel Blob · Firebase (auth) · Stripe (billing) · FFmpeg · opencut-wasm ·
 Ably (canvas real-time) · Yjs (CRDT collaborative text) · Fabric.js (annotation canvas) ·
 mediabunny (browser media decode) · Vercel AI SDK
 
+**Canvas runs:** Draft runs target text and image nodes only, preserving model settings. Optional canvas spending limits block unbounded charges. Assistant video inspection supports a selected interval up to 120 seconds within the 32 MiB input limit. Sequence overlays support position, scale, rotation and opacity keyframes with easing and Ken Burns presets in preview and FFmpeg render. Text overlays support ASS fade and rise presets. Assistant Plan first groups dependent edits for optional approval before graph changes, separate from paid execution.
+
 **Sequence B-roll:** After confirmation, the timeline submits two 1K Google image nodes, preferring Nano Banana 2.1 and falling back to an available Google image model from the catalog. A 4:5 sequence requests 3:4 candidates and a 21:9 sequence requests 16:9 candidates; the selected overlay is cropped to cover the output frame.
 
 **Talking Head Canvas:** The Seedream opening still uses the first 8 distinct reference images in input order.

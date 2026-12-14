@@ -12,7 +12,6 @@ import {
   loadCanvasWorkspaceData,
   openCanvasProject,
 } from "@/service/canvas/use-cases/workspace";
-import { serializeCanvasAgentMessage } from "@/service/canvas-agent/history";
 import { canvasPageHref } from "@/app/app/canvas/canvas-href";
 import { CanvasWorkspace } from "@/app/app/canvas/canvas-workspace";
 import { getRequestLocale } from "@/util/i18n/request-locale";
@@ -54,9 +53,9 @@ export default async function CanvasPage({
   // The address bar names the open canvas, including the first visit with no id.
   if (requestedId !== canvasId) redirect(canvasPageHref(canvasId, params));
 
-  const { catalog, assets, projects, agentMessages } = await loadCanvasWorkspaceData(
+  const { catalog, assets, projects, agentPage } = await loadCanvasWorkspaceData(
     user.clerkUserId,
-    canvasId,
+    activeProject,
   );
   const balance = resolveUserUsdBalance(user);
 
@@ -69,7 +68,8 @@ export default async function CanvasPage({
       initialAssets={assets}
       initialCreditUsd={balance.creditUsd}
       initialCreditLimitUsd={balance.creditLimitUsd}
-      initialAgentMessages={agentMessages.map(serializeCanvasAgentMessage)}
+      initialAgentMessages={agentPage.messages}
+      initialAgentHasMore={agentPage.hasMore}
     />
   );
 }

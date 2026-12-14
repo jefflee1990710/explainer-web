@@ -3,7 +3,8 @@
 // Chat dock for the Scro canvas agent. It sits under the canvas or along the right
 // edge. Graph edits come back as ops that the workspace replays onto the live canvas.
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { loadOlderAgentMessagesAction } from '@/presentation/actions/canvas-workspace';
 import type { CanvasGroup, CanvasNode } from "@/model/canvas";
 import {
   clearCanvasAgentMessagesAction,
@@ -32,6 +33,7 @@ import {
   CanvasAgentHeader,
   type CanvasAgentDockSide,
 } from "@/app/app/canvas/agent/canvas-agent-header";
+import { CanvasAgentProposal } from './canvas-agent-proposal';
 import { CanvasAgentExecutionConfirmation } from './canvas-agent-execution-confirmation';
 import { Fragment } from 'react';
 import { CanvasAgentMessage } from "@/app/app/canvas/agent/canvas-agent-message";
@@ -66,6 +68,7 @@ export function CanvasAgentDock({
   expandToken = 0,
   lockSide = false,
   initialMessages,
+  initialHasMore = false,
   initialUndoId,
   onSendTurn,
   onConfirmExecution,
@@ -91,6 +94,7 @@ export function CanvasAgentDock({
   // Agent layout stays on the right edge.
   lockSide?: boolean;
   initialMessages: CanvasAgentMessageDto[];
+  initialHasMore?: boolean;
   initialUndoId?: string;
   onSendTurn: (input:SendCanvasAgentMessageInput)=>Promise<SendCanvasAgentMessageResult>;
   onConfirmExecution: (messageId:string,quoteId:string)=>ReturnType<typeof import('@/presentation/actions/canvas-agent').confirmCanvasAgentExecutionAction>;
@@ -117,7 +121,6 @@ export function CanvasAgentDock({
   );
   const [localCollapsed, setCollapsed] = useState(false);
   const collapsed=drawerTab===undefined && localCollapsed;
-  useEffect(()=>{if(shortcut){setTab(shortcut.target);onDrawerChange?.(shortcut.target);setCollapsed(false);}},[shortcut,onDrawerChange]);
   const openRoom = useCallback(() => { setTab('conversation'); onDrawerChange?.('conversation'); setCollapsed(false); }, [onDrawerChange]);
   const notifications = useChatNotifications(canvasId, tab==='conversation' && !collapsed && !hidden, isZh, openRoom);
   useEffect(()=>{onUnreadChange?.(notifications.count);},[onUnreadChange,notifications.count]);
@@ -125,12 +128,13 @@ export function CanvasAgentDock({
   const [resizing, setResizing] = useState(false);
   const [height, setHeight] = useState(DEFAULT_HEIGHT);
   const [width, setWidth] = useState(DEFAULT_WIDTH);
+  const [planFirst, setPlanFirst] = useState(false);
   const [phase, setPhase] = useState<Phase | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [clearError, setClearError] = useState("");
   const [pending, setPending] = useState<{ text: string; imageUrls: string[]; documents: { url: string; name: string }[] } | null>(null);
-  const [failed, setFailed] = useState<{ text: string; imageUrls: string[]; documents: { url: string; name: string }[] } | null>(null);
+  const [failed, setFailed] = useState<{ planFirst: boolean; text: string; imageUrls: string[]; documents: { url: string; name: string }[] } | null>(null);
   const [undoableId, setUndoableId] = useState<string | null>(initialUndoId??null);
   const turnLock=useRef(false);
   const [undoneIds, setUndoneIds] = useState<ReadonlySet<string>>(new Set());
@@ -173,9 +177,42 @@ export function CanvasAgentDock({
     window.localStorage.setItem(COLLAPSED_KEY, "0");
   }, [expandToken]);
 
+  const [hasMore, setHasMore] = useState(initialHasMore);
+  const [historyStatus, setHistoryStatus] = useState<'idle' | 'loading' | 'error'>('idle');
+  const historyEpoch = useRef(0);
+  const distanceFromBottom = useRef<number | null>(null);
+  const newestId = messages.at(-1)?.id;
+
+  async function loadOlder() {
+    const oldest = messages[0];
+    if (!oldest || !hasMore || historyStatus === 'loading' || clearing) return;
+    const epoch = ++historyEpoch.current;
+    setHistoryStatus('loading');
+    try {
+      const page = await loadOlderAgentMessagesAction(canvasId, { id: oldest.id, createdAt: oldest.createdAt });
+      if (epoch !== historyEpoch.current) return;
+      const scroll = scrollRef.current;
+      if (scroll) distanceFromBottom.current = scroll.scrollHeight - scroll.scrollTop;
+      setMessages(current => [...page.messages, ...current]);
+      setHasMore(page.hasMore);
+      setHistoryStatus('idle');
+    } catch {
+      if (epoch === historyEpoch.current) setHistoryStatus('error');
+    }
+  }
+
+  // Prepending history should keep the current message at the same screen position.
+  useLayoutEffect(() => {
+    const scroll = scrollRef.current;
+    if (scroll && distanceFromBottom.current !== null) {
+      scroll.scrollTop = scroll.scrollHeight - distanceFromBottom.current;
+    }
+    distanceFromBottom.current = null;
+  }, [messages]);
+
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [messages, pending, failed, phase]);
+  }, [newestId, pending, failed, phase]);
 
   const changeLanguage = useCallback((next: CanvasAgentLanguage) => {
     writeCanvasAgentLanguage(next);
@@ -222,7 +259,7 @@ export function CanvasAgentDock({
   );
 
   const send = useCallback(
-    async (text: string, imageUrls: string[] = [], documents: { url: string; name: string }[] = []) => {
+    async (text: string, imageUrls: string[] = [], documents: { url: string; name: string }[] = [], retryPlan = false) => {
       if (busy || turnLock.current) return;
       const message = composeCanvasAgentMessage(
         text,
@@ -231,7 +268,7 @@ export function CanvasAgentDock({
       if (!message.trim() && imageUrls.length === 0 && documents.length === 0) return;
       turnLock.current = true;
       onContextConsumed();
-      const draft = { text: message, imageUrls, documents };
+      const draft = { text: message, imageUrls, documents, planFirst:planFirst || retryPlan };
       setFailed(null);
       setPending(draft);
       setPhase("thinking");
@@ -239,6 +276,7 @@ export function CanvasAgentDock({
         const res = await onSendTurn({
           canvasId,
           text: message,
+          planFirst:draft.planFirst,
           language,
           ...(imageUrls.length > 0 ? { imageUrls } : {}),
           ...(documents.length > 0 ? { documents } : {}),
@@ -269,10 +307,33 @@ export function CanvasAgentDock({
       contextRefs,
       copy,
       onSendTurn,
+      planFirst,
       language,
       onContextConsumed,
     ],
   );
+
+  // Reuse the workspace save barrier and graph reconciliation, including local edits.
+  async function decide(messageId:string, selected:number[]|null) {
+    if (turnLock.current || clearing) return;
+    turnLock.current = true;
+    setPhase('applying');
+    try {
+      const result = await onSendTurn({canvasId,language,text:'',decision:{messageId,selected}});
+      if (!result.ok) {
+        setNotes(prev=>new Map(prev).set(messageId,isZh?'無法套用。請檢查權限或重新要求提案。':result.error));
+        return;
+      }
+      setMessages(prev=>prev.map(m=>m.id===messageId ? result.reply : m));
+      setUndoableId(result.undoId ?? null);
+      setNotes(prev=>new Map(prev).set(messageId,result.conflicts ? copy.skipped(result.conflicts) : ''));
+    } catch {
+      setNotes(prev=>new Map(prev).set(messageId,copy.error));
+    } finally {
+      turnLock.current = false;
+      setPhase(null);
+    }
+  }
 
   const undo = useCallback(
     async (messageId: string) => {
@@ -312,6 +373,9 @@ export function CanvasAgentDock({
         setClearError(copy.clearError);
         return;
       }
+      historyEpoch.current++;
+      setHasMore(false);
+      setHistoryStatus('idle');
       setMessages([]);
       setUndoableId(null);
       setFailed(null);
@@ -407,6 +471,14 @@ export function CanvasAgentDock({
       ) : null}
 
       <div ref={scrollRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3">
+            {hasMore && (
+              <button type="button" onClick={() => void loadOlder()} disabled={clearing || historyStatus === 'loading'}
+                className="mx-auto block rounded-md px-3 py-1 text-xs opacity-75 hover:opacity-100 disabled:opacity-50">
+                {historyStatus === 'loading' ? (isZh ? '載入中…' : 'Loading…')
+                  : historyStatus === 'error' ? (isZh ? '載入失敗，重試' : 'Could not load. Retry')
+                  : (isZh ? '載入較早訊息' : 'Load earlier messages')}
+              </button>
+            )}
             {messages.length === 0 && !pending ? (
               <CanvasAgentEmpty copy={copy} disabled={busy} onPick={(text) => void send(text)} />
             ) : null}
@@ -422,6 +494,7 @@ export function CanvasAgentDock({
                 text={message.text}
                 imageUrls={message.imageUrls}
                 documents={message.documents}
+                planPreview={message.planPreview}
                 ops={message.ops}
                 question={message.question}
                 questionAnswered={index < messages.length - 1 || pending !== null}
@@ -432,6 +505,7 @@ export function CanvasAgentDock({
                 undone={Boolean(message.undone) || undoneIds.has(message.id)}
                 onUndo={() => void undo(message.id)}
               />
+              {message.proposal && <CanvasAgentProposal proposal={message.proposal} isZh={isZh} disabled={busy || clearing} onDecision={selected=>void decide(message.id,selected)} />}
               {message.executionQuote ? <CanvasAgentExecutionConfirmation onConfirm={onConfirmExecution} messageId={message.id} quote={message.executionQuote} confirmed={message.executionConfirmed} disabled={busy} isZh={isZh} /> : null}
               </Fragment>
             ))}
@@ -455,7 +529,7 @@ export function CanvasAgentDock({
                     role="assistant"
                     variant="error"
                     text={copy.error}
-                    onRetry={() => void send(failed.text, failed.imageUrls, failed.documents)}
+                    onRetry={() => void send(failed.text, failed.imageUrls, failed.documents, failed.planFirst)}
                   />
                 ) : null}
               </>
@@ -472,6 +546,10 @@ export function CanvasAgentDock({
             ) : null}
           </div>
 
+          <label className="mx-3 flex cursor-pointer items-center gap-2 text-xs text-white/75">
+            <input type="checkbox" className="accent-[#c6f24b]" checked={planFirst} disabled={busy || clearing} onChange={e=>setPlanFirst(e.target.checked)} />
+            {isZh?'先看提案再修改畫布':'Plan first · Review edits before applying'}
+          </label>
           <CanvasAgentContextChips
             refs={contextRefs}
             nodes={contextNodes}

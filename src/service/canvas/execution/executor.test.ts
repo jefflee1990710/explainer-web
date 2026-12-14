@@ -18,6 +18,27 @@ import { STYLE_TRANSFER_PROMPT } from "@/service/canvas/core/style-transfer";
 import type { MentalokCreateJobPayload, MentalokJobRecord } from "@/service/mentalok/client";
 import type { GenerationSubmitResult } from "@/service/alicloud/generate";
 
+it('approved output lock rejects submission before charging and refunds queued dispatch without provider calls', async () => {
+  const h = createHarness({nodes:[{id:'clip',type:'model',position:{x:0,y:0},data:{modelId:'openrouter:bytedance-seed/seedream-5-0-pro',prompt:'Tree',outputUrl:'old',outputKind:'image'}}],hasOpenRouterKey:true});
+  let calls = 0;
+  h.deps.submitOpenRouterImage = async () => { calls++; throw new Error('unexpected provider call'); };
+  const input = {canvasId:h.project._id.toHexString(),clerkUserId:'user_1',nodeId:'clip',queueToWorker:true,deferWorker:true};
+  h.project.outputLocks = [{nodeId:'clip',version:1}];
+  const denied = await submitCanvasNodeJob(input,h.deps);
+  assert.equal(denied.ok,false);
+  if (!denied.ok) assert.match(denied.error,/已鎖定/);
+  assert.equal(h.consumeCalls.length,0);
+  h.project.outputLocks = [{nodeId:'other',version:1}];
+  const queued = await submitCanvasNodeJob(input,h.deps);
+  assert.ok(queued.ok,JSON.stringify(queued));
+  h.project.outputLocks.push({nodeId:'clip',version:1});
+  const failed = await dispatchQueuedCanvasJobById(queued.job._id,{...h.deps,findCanvasJobById:async()=>queued.job});
+  assert.equal(failed?.status,'failed');
+  assert.equal(calls,0);
+  assert.equal(h.refundCalls.length,1);
+  assert.equal(h.project.nodes[0].data.outputUrl,'old');
+});
+
 type InMemoryHarness = {
   deps: CanvasExecutorDeps;
   project: CanvasProject;
@@ -60,6 +81,7 @@ function createHarness(options: {
   const baseDeps: CanvasExecutorDeps = {
     ownsCanvasResource: async () => false,
     frameBelongsToCanvas: async () => false,
+    settleCanvasTextCharge: async () => 'mock:text',
     persistCanvasSubmission: async (job) => {
       if (jobs.has(job._id.toHexString())) return true;
       if (job.chargedUsd > 0) await baseDeps.consumeCreditUsd(job.clerkUserId, job.chargedUsd);
@@ -500,6 +522,17 @@ describe("canvas executor", () => {
     assert.equal(calls.length, 1);
     assert.equal(calls[0]?.model, "gemini-nano-banana-2.1");
     assert.equal(calls[0]?.prompt, "Whiteboard still");
+    // An identical manual rerun records the same fingerprint but still dispatches.
+    assert.ok(result.ok);
+    const fingerprint = result.job.inputSnapshot.generationFingerprint;
+    assert.match(String(fingerprint), /^v1:[a-f0-9]{64}$/);
+    const rerun = await submitCanvasNodeJob(
+      { clerkUserId: "user_1", canvasId: harness.project._id.toHexString(), nodeId: "nb" },
+      harness.deps,
+    );
+    assert.ok(rerun.ok);
+    assert.equal(rerun.job.inputSnapshot.generationFingerprint, fingerprint);
+    assert.equal(calls.length, 2);
     assert.deepEqual(calls[0]?.referenceImageUrls, [
       "https://blob.vercel-storage.com/a.png",
       "https://blob.vercel-storage.com/b.png",

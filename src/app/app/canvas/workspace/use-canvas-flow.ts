@@ -12,7 +12,8 @@ import type { CanvasProjectDto } from "@/model/canvas-dto";
 import { computeExecutionWaves } from "@/service/canvas/core/graph";
 import type { CanvasModelSpec } from "@/service/canvas/catalog/model-catalog";
 import { isScroDirectorNode } from "@/service/canvas/directors/scro-director";
-import { mergeFlowPollNodeData, outdatedNodeReasons } from "@/service/canvas/core/stale-outputs";
+import { flowPatch } from './flow-patch';
+import { outdatedNodeReasons } from "@/service/canvas/core/stale-outputs";
 import { directorPlanningLocks } from "@/service/canvas/directors/director-plan-lock";
 import { deriveCanvasFlowHeaderStatus } from "@/app/app/canvas/flow-header-status";
 import type { SaveStatus } from "@/app/app/canvas/canvas-topbar";
@@ -142,25 +143,9 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
             });
           }
         }
-        setNodes((prev) =>
-          prev.map((flowNode) => {
-            const serverNode = res.nodes.find((n) => n.id === flowNode.id);
-            if (!serverNode) return flowNode;
-            return {
-              ...flowNode,
-              data: mergeFlowPollNodeData(flowNode.data, serverNode.data),
-            };
-          }),
-        );
-        setEdges((prev) =>
-          prev.map((e) => {
-            const targetNode = res.nodes.find((n) => n.id === e.target);
-            const busy =
-              targetNode?.type === "model" &&
-              (targetNode.data.status === "queued" || targetNode.data.status === "running");
-            return { ...e, animated: Boolean(busy) };
-          }),
-        );
+        const patch = flowPatch(res.nodes);
+        setNodes(prev => patch.nodes(prev));
+        setEdges(prev => patch.edges(prev));
 
         const run = res.activeFlowRun;
         if (!run || run.status !== "running") {
@@ -184,8 +169,10 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
             );
           }
         } else {
-          setFlowWaveProgress({ current: run.currentWave, total: run.totalWaves });
-          setRunFailureIds([...(run.failedNodeIds ?? [])]);
+          setFlowWaveProgress(prev => prev?.current === run.currentWave && prev.total === run.totalWaves
+            ? prev : { current: run.currentWave, total: run.totalWaves });
+          const failed = run.failedNodeIds ?? [];
+          setRunFailureIds(prev => prev.length === failed.length && prev.every((id, i) => id === failed[i]) ? prev : [...failed]);
         }
       } catch {
         // Keep polling silently on transient network hiccups.

@@ -3,6 +3,7 @@
 // Right-click menu on a canvas node: add that node, or its whole group, to the agent chat.
 
 import { useEffect } from "react";
+import { CanvasGenerationMatches, type GenerationMenuContext } from './canvas-generation-matches';
 import type { ContextMenuChoice } from "@/service/canvas-agent/context-block";
 
 export function CanvasNodeMenu({
@@ -12,7 +13,9 @@ export function CanvasNodeMenu({
   choices,
   onPick,
   onClose,
+  generation,
 }: {
+  generation?: GenerationMenuContext;
   x: number;
   y: number;
   isZh: boolean;
@@ -38,14 +41,14 @@ export function CanvasNodeMenu({
   }, [onClose]);
 
   const left = Math.max(8, Math.min(x, window.innerWidth - 228));
-  const top = Math.max(8, Math.min(y, window.innerHeight - 96));
+  const top = Math.max(8, Math.min(y, window.innerHeight - 240));
 
   return (
     <div
       data-canvas-node-menu
       role="menu"
       className="fixed z-50 w-52 overflow-hidden rounded-xl border border-white/10 bg-[#12161f]/95 p-1 shadow-2xl backdrop-blur-md"
-      style={{ left, top }}
+      style={{ left, top, maxHeight: window.innerHeight - top - 8, overflowY: 'auto' }}
     >
       {choices.map((choice) => (
         <button
@@ -64,6 +67,7 @@ export function CanvasNodeMenu({
               : "Add this group to chat"}
         </button>
       ))}
+      {generation && <CanvasGenerationMatches key={generation.node?.id} {...generation} isZh={isZh} onClose={onClose} />}
     </div>
   );
 }

@@ -26,6 +26,8 @@ test("a failed upload card hides the welcome even though it is left out of the s
       nodeCount: 1,
       isZh: false,
       onApplyTemplate: () => {},
+      onStart: () => {},
+      onUpload: () => {},
     }),
   );
   assert.equal(html, "");
@@ -37,9 +39,19 @@ test("an empty canvas still shows the welcome copy and try buttons", () => {
       nodeCount: 0,
       isZh: false,
       onApplyTemplate: () => {},
+      onStart: () => {},
+      onUpload: () => {},
     }),
   );
-  assert.match(html, /Build Your AI Visual Workflow/);
+  for (const task of [
+    "Create a poster",
+    "Edit existing media",
+    "Generate an image",
+    "Create a video",
+    "Create a character",
+    "Make an ad",
+  ])
+    assert.ok(html.includes(task), task);
   assert.match(html, /Drop local images\/videos onto the canvas/);
   assert.match(html, /Try: Talking Head Director/);
   assert.match(html, /Try: AI Explainer/);

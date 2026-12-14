@@ -1,12 +1,15 @@
 "use client";
 
 // Fit-all control sitting on the canvas, bottom-right. Scan is the frame icon, not fullscreen.
+import { CanvasMetricsButton } from './canvas-metrics-button';
 import { Scan } from "lucide-react";
 import { useReactFlow } from "@xyflow/react";
 
 export function CanvasFitViewButton({ isZh }: { isZh: boolean }) {
   const { fitView } = useReactFlow();
   return (
+    <>
+    <CanvasMetricsButton isZh={isZh} />
     <button
       type="button"
       title={isZh ? "縮放至全部節點" : "Fit view"}
@@ -15,5 +18,6 @@ export function CanvasFitViewButton({ isZh }: { isZh: boolean }) {
     >
       <Scan className="h-3.5 w-3.5" />
     </button>
+    </>
   );
 }

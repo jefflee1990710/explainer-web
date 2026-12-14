@@ -46,11 +46,23 @@ export const sequenceLayerSchema = z.object({
   // Unset = to the end of the timeline.
   endSec: z.number().min(0).optional(),
   // Image / video layers: top-left corner and width, % of the frame.
-  x: z.number().min(0).max(100).default(70),
-  y: z.number().min(0).max(100).default(5),
-  scalePct: z.number().min(5).max(100).default(25),
-  opacity: z.number().min(0.05).max(1).default(1),
+  // Overscan allows full-frame pans without exposing the underlying clip.
+  x: z.number().min(-50).max(100).default(70),
+  y: z.number().min(-50).max(100).default(5),
+  scalePct: z.number().min(5).max(150).default(25),
+  cover: z.boolean().optional(),
+  rotationDeg: z.number().min(-360).max(360).optional(),
+  opacity: z.number().min(0).max(1).default(1),
+  // Media motion uses local seconds, with the base transform at zero.
+  keyframes: z.array(z.object({
+    sec: z.number().positive().max(SEQUENCE_LIMITS.maxTotalSec),
+    x: z.number().min(-50).max(100), y: z.number().min(-50).max(100),
+    scalePct: z.number().min(5).max(150), opacity: z.number().min(0).max(1),
+    rotationDeg: z.number().min(-360).max(360).optional(),
+    easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out']).optional(),
+  })).max(16).refine(points => points.every((p, i) => !i || p.sec > points[i - 1]!.sec)).optional(),
   // Text layers.
+  textAnimation: z.enum(['none', 'fade', 'rise']).optional(),
   position: z.enum(["top", "center", "bottom"]).default("bottom"),
   sizePct: z.number().min(2).max(15).default(5),
   color: z.enum(SEQUENCE_TEXT_COLORS).default("white"),
@@ -73,7 +85,7 @@ export const sequenceAudioSchema = z.object({
   beats: z.array(z.number().min(0)).max(4000).optional(),
 });
 
-export const canvasSequenceSchema = z.object({
+const sequenceEditSchema = z.object({
   captionOverride: z.string().optional(),
   excludedVideoRefs: z.array(z.string()).optional(),
   version: z.literal(1).default(1),
@@ -95,6 +107,10 @@ export const canvasSequenceSchema = z.object({
         .optional(),
     })
     .default({ video: [], overlay: [], audio: [] }),
+});
+
+export const canvasSequenceSchema = sequenceEditSchema.extend({
+  versions: z.array(sequenceEditSchema).max(SEQUENCE_ASPECTS.length - 1).optional(),
 });
 
 export type CanvasSequence = z.infer<typeof canvasSequenceSchema>;

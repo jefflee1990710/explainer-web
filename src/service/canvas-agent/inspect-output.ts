@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { nodeMediaUrl } from '@/service/canvas/core/media-meta';
 import { isOutputStale } from '@/service/canvas/core/stale-outputs';
 import { isAllowedCanvasMediaUrl } from '@/service/canvas/execution/media-url-guard';
-import { inspectionSamples, type InspectionMedia } from './inspect-output-media';
+import { InspectionRangeError, inspectionSamples, type InspectionMedia } from './inspect-output-media';
 import { canvasAgentModel } from './model';
 import { runtimeDiagnosis } from './runtime-diagnosis';
 import type { CanvasAgentWorkingGraph } from './working-graph';
@@ -14,7 +14,19 @@ const schema = z.strictObject({
   referenceNodeIds: z.array(id).max(2).optional(),
   referenceAssetIds: z.array(id).max(2).optional(),
   focus: z.string().max(400).optional(),
+  startSec: z.number().nonnegative().optional(),
+  endSec: z.number().positive().optional(),
 });
+
+// Resolve explicit chips and inline mentions only, never IDs inside context snippets.
+function inspectionScope(g: CanvasAgentWorkingGraph) {
+  const context = g.userMessage.match(/^\[Context\]\r?\n[\s\S]*?(?:\r?\n\r?\n|$)/)?.[0] ?? '';
+  const refs = [...context.matchAll(/^- (node|group) (\S+)/gm),
+    ...g.userMessage.slice(context.length).matchAll(/\[(node|group):([^\]\r\n]+)\]/g)];
+  if (!refs.length) return;
+  return new Set(refs.flatMap(([, kind, id]) => kind === 'node' ? [id] :
+    g.groups.find(group => group.id === id)?.memberIds ?? []));
+}
 type Dependencies = { fetch?: typeof fetch; model?: typeof canvasAgentModel };
 // A continuation may rebuild the tool set with the same graph.
 const attempts = new WeakMap<CanvasAgentWorkingGraph, number>();
@@ -28,6 +40,15 @@ export function inspectOutputTools(g: CanvasAgentWorkingGraph, deps: Dependencie
         const parsed = schema.safeParse(raw);
         if (!parsed.success) return { error: 'Use a canvas node ID and up to two reference IDs.' };
         const { nodeId, referenceNodeIds = [], referenceAssetIds = [], focus } = parsed.data;
+        const scope = inspectionScope(g);
+        if (scope && [nodeId, ...referenceNodeIds].some(id => !scope.has(id))) {
+          return { inspected: false, error: 'Outside selected scope. Ask the user to include the target and comparison nodes.' };
+        }
+        const { startSec, endSec } = parsed.data;
+        const interval = startSec !== undefined && endSec !== undefined ? { startSec, endSec } : undefined;
+        if ((startSec !== undefined || endSec !== undefined) && (!interval || interval.endSec <= interval.startSec || interval.endSec - interval.startSec > 120)) {
+          return { inspected: false, error: 'Specify both startSec and endSec in increasing order, at most 120 seconds apart.' };
+        }
         if (referenceNodeIds.length + referenceAssetIds.length > 2) return { error: 'At most two references total.' };
         const media: InspectionMedia[] = [];
         for (const targetId of [nodeId, ...referenceNodeIds]) {
@@ -49,7 +70,8 @@ export function inspectOutputTools(g: CanvasAgentWorkingGraph, deps: Dependencie
           if (!url || (kind !== 'image' && !(kind === 'video' && !media.length))) {
             return { nodeId: targetId, error: 'Need an available image or video output and image-only references.' };
           }
-          media.push({ url, kind });
+          if (!media.length && interval && kind !== 'video') return { inspected: false, error: 'Time ranges require a video.' };
+          media.push({ url, kind, interval: kind === 'video' ? interval : undefined });
         }
         for (const assetId of referenceAssetIds) {
           const asset = g.assets.find(a => a.id === assetId);
@@ -77,8 +99,9 @@ export function inspectOutputTools(g: CanvasAgentWorkingGraph, deps: Dependencie
             }
             index++;
           }
-        } catch {
-          return { nodeId, inspected: false, error: `Cannot read ${index ? `reference ${index}` : 'output'}. Check format and limits (8 MiB/image, 32 MiB/video, 120 seconds).` };
+        } catch (error) {
+          if (error instanceof InspectionRangeError) return { nodeId, inspected: false, error: error.message };
+          return { nodeId, inspected: false, error: `Cannot read ${index ? `reference ${index}` : 'output'}. Check format and limits (8 MiB/image, 32 MiB/video, 120 seconds per interval).` };
         }
         if (focus) content.push({ type: 'text', text: `Review focus: ${focus}` });
         try {

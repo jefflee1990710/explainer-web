@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { createGraphRefresh } from "./canvas-job-refresh";
 import { useRouter } from "next/navigation";
 import type { TokenRequest, PubSubClient } from "@ably/pubsub-device";
 import type { CanvasProjectDto } from "@/model/canvas-dto";
@@ -13,22 +14,12 @@ export function useSharedCanvasRefresh(project: CanvasProjectDto, accept: (proje
     let alive = true;
     let client: PubSubClient | undefined;
     let ready = false;
-    let dirty = false;
-    let scheduled: ReturnType<typeof setTimeout> | undefined;
     const controller = new AbortController();
-    // Coalesce notices and catch up once when a hidden tab becomes visible.
-    const refresh = () => {
-      if (!alive) return;
-      dirty = true;
-      if (document.visibilityState !== "visible" || scheduled !== undefined) return;
-      scheduled = setTimeout(() => {
-        scheduled = undefined;
-        if (document.visibilityState !== "visible") return;
-        dirty = false;
-        router.refresh();
-      }, 50);
-    };
-    const visible = () => { if (document.visibilityState === "visible" || dirty) refresh(); };
+    // Reconnect, graph saves and fallback ticks all use the same refresh budget.
+    const { request: refresh, dispose } = createGraphRefresh(
+      () => router.refresh(), () => document.visibilityState === "visible",
+    );
+    const visible = () => { if (document.visibilityState === "visible") refresh(); };
     document.addEventListener("visibilitychange", visible);
     const fallback = window.setInterval(() => { if (!ready) refresh(); }, 8_000);
     // Worker and assistant writes do not all emit editor-save events yet.
@@ -64,7 +55,7 @@ export function useSharedCanvasRefresh(project: CanvasProjectDto, accept: (proje
       alive = false;
       controller.abort();
       client?.close();
-      clearTimeout(scheduled);
+      dispose();
       window.clearInterval(fallback);
       window.clearInterval(reconcile);
       document.removeEventListener("visibilitychange", visible);

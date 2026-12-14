@@ -10,6 +10,31 @@ import { inspectOutputTools } from './inspect-output';
 import { canvasAgentModel } from './model';
 
 const url = 'https://test.public.blob.vercel-storage.com/output';
+test('QA stays within the explicit node selection, including references', async () => {
+  const { graph, execute, calls } = fixture();
+  graph.userMessage = '[node:out] review';
+  for (const input of [{nodeId:'ref'}, {nodeId:'out', referenceNodeIds:['ref']}]) {
+    assert.match(JSON.stringify(await execute(input, options)), /scope/i);
+  }
+  assert.deepEqual(calls, []);
+  assert.match(JSON.stringify(await execute({nodeId:'out'}, options)), /Red differs/);
+});
+
+test('long media requires a bounded interval, sampled at absolute times within it', async () => {
+  const { stdout } = await promisify(execFile)(resolveFfmpegBinary(), ['-v','error','-f','lavfi','-i','testsrc2=size=64x48:rate=5:duration=160','-c:v','mpeg4','-movflags','frag_keyframe+empty_moov','-f','mp4','pipe:1'], {encoding:'buffer'});
+  const { execute, requests, calls } = fixture({outputKind:'video'}, async () => new Response(new Uint8Array(stdout)));
+  for (const range of [{startSec:7}, {startSec:8,endSec:7}, {startSec:0,endSec:150}]) {
+    await execute({nodeId:'out', ...range}, options);
+  }
+  assert.deepEqual(calls, []);
+  assert.match(JSON.stringify(await execute({nodeId:'out'}, options)), /startSec/);
+  assert.equal(requests.length, 0);
+  const result = await execute({nodeId:'out',startSec:130,endSec:140}, options);
+  assert.ok('sampledSeconds' in result);
+  assert.deepEqual(result.sampledSeconds, [130,135,139]);
+  assert.match(requests[0], /139s/);
+});
+
 const options = { toolCallId: 'test', messages: [], context: {} };
 function fixture(data: CanvasNodeData = {}, media?: typeof fetch) {
   const graph = createWorkingGraph({ nodes: [

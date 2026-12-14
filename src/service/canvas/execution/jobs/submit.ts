@@ -3,6 +3,8 @@
 
 import { nodeResources, resourceOwner } from '@/service/canvas/sharing/resources';
 import { ObjectId } from "mongodb";
+import { lockedOutputMessage } from '@/service/canvas/review';
+import { CanvasBudgetError } from './budget';
 import { executionSettings } from '@/service/canvas-agent/execution-approval';
 import { canvasTextUserRates } from '@/service/canvas/catalog/text-token-price';
 import type { CanvasJob, CanvasNode, CanvasProject } from "@/model/canvas";
@@ -12,6 +14,7 @@ import { renderPromptTemplate } from "@/service/canvas/core/settings/template";
 import { isExplainerPlannerNode } from "@/service/canvas/directors/explainer-planner";
 import { isScroDirectorNode } from "@/service/canvas/directors/scro-director";
 import { findCanvasModel } from "@/service/canvas/catalog/model-catalog";
+import { generationIdentity } from '@/service/canvas/history/generation';
 import { VIDEO_STYLE_TRANSFER_MODEL_ID } from "@/service/canvas/catalog/video-style-transfer";
 import { estimateCanvasModelCostUsd } from "@/service/canvas/catalog/pricing";
 import { planVideoStyleTransfer } from "@/service/canvas/execution/video-style-transfer";
@@ -97,6 +100,9 @@ export async function submitCanvasNodeJob(
     return { ok: false, code: "NOT_FOUND", error: "找不到畫布專案" };
   }
   const project = loadedProject;
+  if (project.outputLocks?.some(lock=>lock.nodeId===input.nodeId)) {
+    return {ok:false,code:'INVALID_INPUTS',error:lockedOutputMessage};
+  }
   if (input.flowRunId) {
     const run = project.activeFlowRun;
     if (!run || run.flowRunId !== input.flowRunId || run.status !== "running" || run.aborted ||
@@ -380,7 +386,10 @@ export async function submitCanvasNodeJob(
   const negativePrompt = node.data.negativePrompt?.trim()
     ? renderPromptTemplate(node.data.negativePrompt.trim(), settingVars).text.trim()
     : "";
+  // Record a lookup key only. Explicit runs always continue through normal submission.
+  const identity = generationIdentity(node, projectNodes, project.edges, catalog);
   const inputSnapshot: Record<string, unknown> = {
+    ...(identity ? { generationFingerprint: identity.fingerprint } : {}),
     // Freeze provider settings: collaborators may edit the node while a paid job waits.
     executionNodeData: structuredClone(node.data),
     ...(activeInputs.prompt ? { prompt: activeInputs.prompt } : {}),
@@ -464,6 +473,7 @@ export async function submitCanvasNodeJob(
       return { ok: false, code: 'INVALID_INPUTS', error: '節點正在執行或畫布權限已變更，請重新整理' };
     }
   } catch (error) {
+    if (error instanceof CanvasBudgetError) return { ok: false, code: 'INVALID_INPUTS', error: error.message };
     // Never compensate an ambiguous commit: a committed queued job is recovered by the worker.
     if (isInsufficientCreditError(error)) {
       const availableUsd = await resolved.getUserCreditUsd(input.clerkUserId);

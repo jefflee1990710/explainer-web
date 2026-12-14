@@ -1,3 +1,5 @@
+import { NodeImagePreview } from './node-image-preview';
+import { NodeVideoPreview } from './node-video-preview';
 import {
   Download,
   Maximize2,
@@ -24,7 +26,7 @@ export function ModelNodeCardPreview(view: ModelNodeCardView) {
       {outdated ? <OutdatedPreviewTag isZh={isZh} /> : null}
       {isBusy && data.outputUrl ? <PreviousResultTag isZh={isZh} /> : null}
       {(data.outputKind ?? spec.output.type) === "video" ? (
-        <video
+        <NodeVideoPreview
           key={data.outputUrl}
           src={previewMediaUrl({ type: "model", data }) ?? data.outputUrl}
           controls
@@ -33,11 +35,10 @@ export function ModelNodeCardPreview(view: ModelNodeCardView) {
         />
       ) : (data.outputKind ?? spec.output.type) === "audio" ? (
         <div className="bg-amber-500/8 p-2.5 pr-16">
-          <audio key={data.outputUrl} src={data.outputUrl} controls className="nodrag h-8 w-full" />
+          <audio preload="none" key={data.outputUrl} src={data.outputUrl} controls className="nodrag h-8 w-full" />
         </div>
       ) : (
-        /* eslint-disable-next-line @next/next/no-img-element */
-        <img
+        <NodeImagePreview
           src={data.outputUrl}
           alt={displayName}
           className="max-h-[200px] w-full object-cover"

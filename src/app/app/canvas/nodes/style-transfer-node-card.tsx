@@ -1,5 +1,7 @@
 "use client";
 
+import { NodeImagePreview } from './node-image-preview';
+
 // Style transfer card. Clicking it opens the image-model dialog; Run uses that choice.
 
 import { useState, type MouseEvent } from "react";
@@ -264,8 +266,7 @@ export function StyleTransferNodeCard({
           >
             {outdated ? <OutdatedPreviewTag isZh={isZh} /> : null}
             {isBusy ? <PreviousResultTag isZh={isZh} /> : null}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={data.outputUrl} alt={displayName} className="max-h-[200px] w-full object-cover" />
+            <NodeImagePreview src={data.outputUrl} alt={displayName} className="max-h-[200px] w-full object-cover" />
             <div className="absolute top-1.5 right-1.5 flex items-center gap-1">
               <button
                 type="button"

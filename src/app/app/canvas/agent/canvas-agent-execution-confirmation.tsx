@@ -28,10 +28,20 @@ export function CanvasAgentExecutionConfirmation({onConfirm,messageId,quote:init
       {quote.nodes.map(node => (
         <li key={node.id} className="break-all text-white/80">
           {node.label}{node.label !== node.id && <span className="text-white/40"> ({node.id})</span>}
-          {!node.willRun && (isZh ? ' — 沿用現有輸出' : ' — Reuse output')}
+          {!node.willRun ? (isZh ? ' — 沿用現有輸出' : ' — Reuse output') : <>
+            {' — '}{quote.request.mode === 'rerun' ? (isZh ? '重新執行' : 'Rerun') : (isZh ? '執行' : 'Run')}
+            {node.costUsd === null ? (isZh ? ' · 費用未知' : ' · Cost unknown') : ` · $${node.costUsd}`}
+            {node.tokenRates && <p className="text-white/60">
+              {isZh ? '每百萬 tokens 輸入／輸出' : 'Input/output per million tokens'} · ${node.tokenRates.inputUsdPerMillion} / ${node.tokenRates.outputUsdPerMillion}
+            </p>}
+          </>}
         </li>
       ))}
     </ul>
+    <p className="font-semibold text-white">
+      {quote.unknownPrice ? (isZh ? '已知小計' : 'Known subtotal') : (isZh ? '預估總額' : 'Estimated total')} · USD ${quote.totalUsd}
+    </p>
+    {quote.unknownPrice && <p className="text-amber-300">{isZh ? '另有未知費用，實際扣款可能更高。' : 'Unknown charges are additional. Actual cost may be higher.'}</p>}
     {quote.blockers.map((b,i)=><p key={i} className="text-amber-300">{b}</p>)}
     {error?<p role="alert" className="text-amber-300">{error}</p>:null}
     <button type="button" disabled={disabled||pending||done||quote.blockers.length>0} onClick={()=>void confirm()} className="rounded-lg bg-[#c6f24b] px-3 py-2 font-semibold text-black disabled:opacity-40">{done?(isZh?'已提交執行':'Submitted'):pending?(isZh?'重新驗證中…':'Revalidating…'):(isZh?'確認並執行（可能扣款）':'Confirm and run (may charge)')}</button>

@@ -3,6 +3,9 @@
 // Covers a node the Director is still building, so it cannot be edited or wired yet.
 
 import { createContext, useContext, type ComponentType, type ReactNode } from "react";
+import { useEffect } from 'react';
+import { useUpdateNodeInternals } from '@xyflow/react';
+import { NodeDisplayContext, useResolvedNodeDisplay } from './node-display';
 import { Loader2 } from "lucide-react";
 import { useCanvasNodeActions } from "@/app/app/canvas/nodes/port-colors";
 
@@ -35,14 +38,19 @@ function PlanLockOverlay() {
 export function withPlanLock<P extends { id: string }>(Card: ComponentType<P>): ComponentType<P> {
   function LockedCard(props: P) {
     const locked = useContext(PlanLockContext).has(props.id);
-    if (!locked) return <Card {...props} />;
+    const mode = useResolvedNodeDisplay();
+    const refresh = useUpdateNodeInternals();
+    // Ports beside fields can shift even when the outer height stays the same.
+    useEffect(() => { refresh(props.id); }, [mode, props.id, refresh]);
     return (
-      <div className="relative">
-        <div className="pointer-events-none select-none">
-          <Card {...props} />
-        </div>
-        <PlanLockOverlay />
-      </div>
+      <NodeDisplayContext.Provider value={mode}>
+        {locked ? (
+          <div className="relative">
+            <div className="pointer-events-none select-none"><Card {...props} /></div>
+            <PlanLockOverlay />
+          </div>
+        ) : <Card {...props} />}
+      </NodeDisplayContext.Provider>
     );
   }
   LockedCard.displayName = `PlanLock(${Card.displayName || Card.name || "Card"})`;

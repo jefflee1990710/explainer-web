@@ -3,6 +3,8 @@
 // Provider-specific requests live in execution/providers/.
 
 import { ObjectId } from "mongodb";
+import { lockedOutputMessage } from '@/service/canvas/review';
+import { rejectUnboundedCharge } from './budget';
 import { canvasJobsCollection } from "@/dao";
 import type { CanvasJob, CanvasNode } from "@/model/canvas";
 import { markJobFailed } from "@/service/canvas/execution/job-ledger";
@@ -76,6 +78,9 @@ export async function dispatchQueuedCanvasJobById(
   const project = resolved.findTrustedJobProject
     ? await resolved.findTrustedJobProject(job)
     : await resolved.findCanvasProject(job.canvasId, job.clerkUserId);
+  if (project?.outputLocks?.some(lock=>lock.nodeId===job.nodeId)) {
+    return settleFailedJob(job,lockedOutputMessage,resolved);
+  }
   const node = project?.nodes.find((n) => n.id === job.nodeId);
   const catalog = await resolved.getCatalog();
   const spec = findCanvasModel(job.modelId, catalog);
@@ -83,6 +88,11 @@ export async function dispatchQueuedCanvasJobById(
     return settleFailedJob(job, "找不到畫布節點或模型規格", resolved);
   }
 
+  // Limits may have changed since submission. Avoid sending a queued metered job.
+  if (spec.category === 'text') {
+    try { rejectUnboundedCharge('executionBudget' in project ? project.executionBudget : undefined); }
+    catch (error) { return settleFailedJob(job, toErrorMessage(error, '無法確認畫布預算'), resolved); }
+  }
   const snapshot = job.inputSnapshot ?? {};
   const snapshotDuration =
     typeof snapshot.durationSeconds === "number" && Number.isFinite(snapshot.durationSeconds)

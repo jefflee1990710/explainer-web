@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { canvasAspectRatioSchema } from '@/model/canvas';
 import { findCanvasModel } from '@/service/canvas/catalog/model-catalog';
 import { estimateCanvasModelCostUsd } from '@/service/canvas/catalog/pricing';
+import { isOutputStale } from '@/service/canvas/core/stale-outputs';
 import { wiredSourceMedia } from '@/service/canvas/core/edit-media';
 import { readStyleTransferModelId, styleTransferImageModels, STYLE_TRANSFER_MODEL_ID } from '@/service/canvas/core/style-transfer';
 import { isPlanDirectorNode, readDirectorPlan } from '@/service/canvas/directors/explainer-director';
@@ -71,7 +72,18 @@ export function workflowTools(g: CanvasAgentWorkingGraph) {
         const breakdown = [...ids].map(nodeId => price(g, nodeId));
         const unknowns = breakdown.filter(row => row.costUsd === null);
         const knownSubtotalUsd = breakdown.reduce((sum, row) => sum + Math.round((row.costUsd ?? 0) * 10000), 0) / 10000;
-        return { currency: 'USD', breakdown, unknowns, knownSubtotalUsd, totalUsd: unknowns.length ? null : knownSubtotalUsd };
+        // Compare Run with a full rerun, preserving every requested node in the base estimate.
+        const reusable = new Set(g.nodes.filter(n => ids.has(n.id) && n.type === 'model' &&
+          n.data.status === 'completed' && n.data.outputUrl?.trim() && !isOutputStale(n.data)).map(n => n.id));
+        const run = breakdown.filter(row => !reusable.has(row.nodeId));
+        const largest = run.filter(row => (row.costUsd ?? 0) > 0).sort((a,b) => b.costUsd! - a.costUsd!)[0];
+        const advice = {
+          reusableNodeIds: [...reusable],
+          runKnownSubtotalUsd: run.reduce((sum, row) => sum + Math.round((row.costUsd ?? 0) * 10000), 0) / 10000,
+          runUnknownNodeIds: run.filter(row => row.costUsd === null).map(row => row.nodeId),
+          largestKnownRunNodeId: largest?.nodeId,
+        };
+        return { currency: 'USD', breakdown, unknowns, knownSubtotalUsd, totalUsd: unknowns.length ? null : knownSubtotalUsd, advice };
       },
     }),
   };

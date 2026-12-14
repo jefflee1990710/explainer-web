@@ -2,6 +2,7 @@
 // USD credit refunds, and synchronized `canvas_projects.nodes.$.data` write-backs.
 
 import { updateCanvasWithHistory } from '@/dao/canvas-revisions';
+import { notifyCanvasJobChanged } from '@/service/canvas/use-cases/notify-graph-saved';
 import { ObjectId } from "mongodb";
 import { canvasMemberFilter } from "@/service/canvas/sharing/access";
 import { canvasJobsCollection, canvasProjectsCollection, usersCollection } from "@/dao";
@@ -36,6 +37,8 @@ export type UpdateCanvasNodeStateParams = {
   patch: Partial<CanvasNodeData>;
   // Only persisted jobs may bypass membership, and only while still owning this node.
   expectedJobId?: string;
+  // Completion commits the job after the revision. Defer its notice until both are durable.
+  afterCommit?: (notify: () => Promise<void>) => void;
   thumbnailUrl?: string;
   updatedAt: Date;
 };
@@ -134,6 +137,7 @@ export function createDefaultCanvasJobLedgerDeps(): CanvasJobLedgerDeps {
       nodeId,
       patch,
       expectedJobId,
+      afterCommit,
       thumbnailUrl,
       updatedAt,
     }) => {
@@ -148,16 +152,14 @@ export function createDefaultCanvasJobLedgerDeps(): CanvasJobLedgerDeps {
       const filter = expectedJobId
           ? { _id: canvasId, nodes: { $elemMatch: { id: nodeId, "data.lastJobId": expectedJobId } } }
           : { _id: canvasId, ...canvasMemberFilter(clerkUserId), "nodes.id": nodeId };
-      if (patch.status === 'completed' || patch.outputUrl !== undefined) {
-        await updateCanvasWithHistory(filter, updateDoc, clerkUserId, 'generation');
-        return;
+      // Stale jobs that lost ownership must not invalidate the whole shared graph.
+      const changed = patch.status === 'completed' || 'outputUrl' in patch || 'outputKind' in patch
+        ? Boolean(await updateCanvasWithHistory(filter, updateDoc, clerkUserId, 'generation'))
+        : (await projects.updateOne(filter, updateDoc)).modifiedCount > 0;
+      if (changed) {
+        if (afterCommit) afterCommit(() => notifyCanvasJobChanged(canvasId.toHexString()));
+        else await notifyCanvasJobChanged(canvasId.toHexString());
       }
-      await projects.updateOne(
-        expectedJobId
-          ? { _id: canvasId, nodes: { $elemMatch: { id: nodeId, "data.lastJobId": expectedJobId } } }
-          : { _id: canvasId, ...canvasMemberFilter(clerkUserId), "nodes.id": nodeId },
-        updateDoc,
-      );
     },
     claimCanvasJobRefund: async (jobId, clerkUserId, refundedAt) => {
       const jobs = await canvasJobsCollection();
@@ -323,7 +325,9 @@ export async function markJobCompleted(
 
   // Keep the job retryable until the canvas and its revision have committed.
   const includeCost = completion.includeCostInPatch ?? true;
+  let notify: (() => Promise<void>) | undefined;
   await resolved.updateCanvasNodeState({
+    afterCommit: callback => { notify = callback; },
     canvasId: job.canvasId,
     clerkUserId: job.clerkUserId,
     nodeId: job.nodeId,
@@ -344,6 +348,7 @@ export async function markJobCompleted(
     $set: jobSet,
     $unset: { error: "" },
   });
+  await notify?.();
 
   return {
     ...job,

@@ -1,5 +1,7 @@
 "use client";
 
+import { NodeImagePreview } from './node-image-preview';
+
 import { CanvasTextDialogField } from "./canvas-text-dialog-field";
 
 // Empty character node. Drop starts blank; photos and outfits wire in; Run asks Seedream for a blueprint.
@@ -144,8 +146,7 @@ export function CharacterBlueprintNodeCard({ id, data, selected }: Props) {
       <div className="p-2.5 pb-2">
         {outputUrl ? (
           <div className={`relative overflow-hidden rounded-[10px] bg-black/40 ${outdated ? "opacity-70" : ""}`}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={outputUrl} alt={isZh ? "角色藍圖" : "Character blueprint"} className="max-h-[140px] w-full object-contain" />
+            <NodeImagePreview src={outputUrl} alt={isZh ? "角色藍圖" : "Character blueprint"} className="max-h-[140px] w-full object-contain" />
             <button
               type="button"
               onClick={() => onOpenLightbox({ url: outputUrl, kind: "image", title: data.label || (isZh ? "角色" : "Character") })}

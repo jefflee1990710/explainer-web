@@ -13,8 +13,49 @@ export function editTranscriptCue(seq: CanvasSequence, cues: readonly CaptionCue
   return { ...seq, captionOverride: cuesToSrt(cues.map((cue, i) => i === index ? { ...cue, text: text.trim() } : cue)) };
 }
 
-export type TranscriptCutError = "timing" | "transition" | "captions" | "last-video" | "video-overlay" | "audio" | "limits";
+export type TranscriptCutError = "budget" | "motion" | "timing" | "transition" | "captions" | "last-video" | "video-overlay" | "audio" | "limits";
 export type TranscriptCutResult = { seq: CanvasSequence } | { error: TranscriptCutError };
+
+// Select complete cues locally, then ripple gaps backwards so source timestamps remain valid.
+export function generateTranscriptCut(seq: CanvasSequence, durations: SequenceDurations, cues: readonly CaptionCue[], mode: 'rough' | 'highlight', budget: number): TranscriptCutResult {
+  const total = sequenceTotalSec(seq, durations);
+  if (!sequenceLengthKnown(seq, durations) || cues.some(c => c.end > total)) return { error: 'timing' };
+  if (cues.some((c, i) => !Number.isFinite(c.start + c.end) || c.start < 0 || c.end <= c.start || (i && c.start < cues[i - 1]!.end))) return { error: 'captions' };
+  const score = (text: string) => Number(/[?!？！]/.test(text)) + Number(/\d/.test(text)) + Number(/why|how|secret|result|關鍵|結果|為什麼|如何/i.test(text));
+  const candidates = cues.filter(c => c.text.trim());
+  if (mode === 'highlight') candidates.sort((a, b) => score(b.text) - score(a.text));
+  const kept: CaptionCue[] = [];
+  let remaining = Math.round(budget * 1000);
+  for (const cue of candidates) {
+    const length = Math.round((cue.end - cue.start) * 1000);
+    if (length > remaining) continue;
+    kept.push(cue);
+    remaining -= length;
+  }
+  if (!kept.length || !Number.isFinite(budget)) return { error: 'budget' };
+  kept.sort((a, b) => a.start - b.start);
+  let cursor = 0;
+  const gaps: CaptionCue[] = [];
+  const captions = kept.map(cue => {
+    if (cue.start > cursor) gaps.push({ start: cursor, end: cue.start, text: '' });
+    cursor = cue.end;
+    return { ...cue };
+  });
+  if (cursor < total) gaps.push({ start: cursor, end: total, text: '' });
+  let next = seq;
+  for (const gap of gaps.reverse()) {
+    const result = deleteTranscriptCue(next, durations, [gap], 0);
+    if ('error' in result) return result;
+    next = result.seq;
+  }
+  cursor = 0;
+  for (const cue of captions) {
+    const length = cue.end - cue.start;
+    cue.start = cursor;
+    cue.end = cursor = Math.round((cursor + length) * 1000) / 1000;
+  }
+  return { seq: { ...next, captionOverride: cuesToSrt(captions) } };
+}
 
 // A source split needs fresh IDs, while stable refs/src retain wire ownership.
 export function deleteTranscriptCue(
@@ -37,6 +78,7 @@ export function deleteTranscriptCue(
   const ripple = (time: number) => time <= start ? time : Math.max(start, time - removed);
   const intersects = (a: number, b: number) => a < end && b > start;
 
+  if (seq.tracks.overlay.some(layer => layer.keyframes?.length && layer.startSec < end && (layer.endSec ?? total) > end)) return { error: 'motion' };
   // Video overlays have no source-in field, so moving their active window would restart playback.
   if (seq.tracks.overlay.some((layer) => layer.kind === "video" && layer.startSec < end
     && (layer.endSec ?? total) > start && (layer.endSec ?? total) > end)) return { error: "video-overlay" };

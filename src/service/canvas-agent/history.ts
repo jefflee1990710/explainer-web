@@ -3,6 +3,8 @@
 import { ObjectId, type ClientSession } from "mongodb";
 import { canvasAgentMessagesCollection } from "@/dao";
 import type { CanvasAgentMessage } from "@/model/canvas";
+import { describeChange } from './change-summary';
+import { proposalScope, type ProposalMessage } from './proposal';
 import type { CanvasAgentMessageDto } from "@/model/canvas-agent";
 import { readOwnedCanvas } from "@/service/canvas/use-cases/graph-edit";
 
@@ -11,12 +13,24 @@ const historyDeps: HistoryDeps = { canAccess: async (userId, canvasId) => Boolea
 
 export const CANVAS_AGENT_LIST_LIMIT = 100;
 
-export function serializeCanvasAgentMessage(message: CanvasAgentMessage): CanvasAgentMessageDto {
+export function serializeCanvasAgentMessage(message: ProposalMessage): CanvasAgentMessageDto {
+  const zh = message.language.startsWith('zh') || message.language === 'yue';
+  const plan = message.proposal?.plan ?? message.plan;
   return {
+    ...(message.proposal ? {proposal: {
+      executionRequested: Boolean(message.proposal.executionRequest),
+      groups: proposalScope(message.proposal).map(({ops,reorder}) => ({reorder, changes:ops.map(op=>describeChange(op,zh))})),
+    }} : {}),
     id: message._id.toHexString(),
     role: message.role,
     text: message.text,
     language: message.language,
+    // Only present the storyboard, keeping internal prompts and memory server-side.
+    ...(message.role === 'assistant' && plan && !message.undone ? { planPreview: {
+      goal: plan.goal, durationSec: plan.durationSec, aspectRatio: plan.aspectRatio,
+      scenes: plan.scenes.map(({ visualDescription, purpose, spokenLine, durationSec, onScreenText, transition }) =>
+        ({ visualDescription, purpose, spokenLine, durationSec, onScreenText, transition })),
+    } } : {}),
     ...(message.ops && message.ops.length > 0 ? { ops: message.ops } : {}),
     ...(message.question ? { question: message.question } : {}),
     ...(message.executionQuote ? {executionQuote:message.executionQuote} : {}),

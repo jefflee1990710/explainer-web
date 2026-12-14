@@ -1,6 +1,8 @@
 // Compiles an `ffmpeg:sequence` timeline into one FFmpeg command: every clip, transition,
 // overlay, text layer, caption track, and audio item in a single filter_complex.
 
+import { motionPoints, coversFrame, textMotion } from '@/service/canvas/core/sequence/variants';
+import type { SequenceLayer } from '@/model/canvas-sequence';
 import type { CanvasSequence, SequenceTransition } from "@/model/canvas-sequence";
 import { escapeFfmpegFilterPath } from "@/service/canvas/core/captions";
 import {
@@ -11,6 +13,17 @@ import {
   type SequenceDurations,
 } from "@/service/canvas/core/sequence/timeline";
 import { atempoChain } from "@/service/canvas/execution/ffmpeg-params";
+
+// Add trusted tags after the shared ASS writer has escaped the user's text.
+export function animateSequenceText(ass: string, layer: SequenceLayer, total: number, width: number, height: number) {
+  const { ms, rise } = textMotion(layer, total);
+  if (!ms) return ass;
+  const x = width / 2;
+  const margin = Math.max(24, Math.round(height * 0.08));
+  const y = layer.position === 'top' ? margin : layer.position === 'center' ? height / 2 : height - margin;
+  const move = rise ? `\\move(${x},${y + height * rise / 100},${x},${y},0,${ms})` : '';
+  return ass.replace(/^(Dialogue: (?:[^,\n]*,){9})/gm, prefix => `${prefix}{\\fad(${ms},${ms})${move}}`);
+}
 
 export type SequenceLocalSource = {
   file: string;
@@ -131,12 +144,46 @@ export function buildSequenceFfmpegArgs(seq: CanvasSequence, local: SequenceLoca
     if (end <= start) return;
     const k =
       source.kind === "image" ? addInput(source.file, ["-loop", "1", "-t", n(total)]) : addInput(source.file);
+    if (layer.keyframes?.length || layer.rotationDeg || (layer.cover && layer.scalePct !== 100)) {
+      // The secondary stream starts at local zero. Overlay itself uses the main timeline clock.
+      const points = motionPoints(layer);
+      const curve = (prop: 'x' | 'y' | 'scalePct' | 'opacity' | 'rotationDeg', clock: string) => {
+        const terms = [String(points[0]![prop])];
+        points.slice(1).forEach((point, i) => {
+          const prev = points[i]!;
+          const delta = point[prop] - prev[prop];
+          if (!delta) return;
+          const u = `clip((${clock}-${prev.sec})/${point.sec - prev.sec},0,1)`;
+          const eased = point.easing === 'ease-in' ? `${u}^2` : point.easing === 'ease-out' ? `(1-(1-${u})^2)`
+            : point.easing === 'ease-in-out' ? `${u}^2*(3-2*${u})` : u;
+          terms.push(`(${delta})*${eased}`);
+        });
+        return terms.join('+');
+      };
+      const cover = coversFrame(layer) ? `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,` : '';
+      const alpha = points.every(p => p.opacity === 1) ? '' : `,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*(${curve('opacity', 'T')})':interpolation=nearest`;
+      const clock = `t-${n(start)}`;
+      // Square padding of w+h keeps every corner visible. Undo the padding at composition.
+      const rotated = points.some(p => p.rotationDeg !== 0);
+      // Rotate before variable scaling: rotate fixes its output dimensions on the first frame.
+      // Carry the original width fraction through the square padding in SAR, then reset it.
+      const rotate = rotated ? `,setsar=sar='w/(w+h)':max=65535,rotate=a='(${curve('rotationDeg','t')})*PI/180':ow=iw+ih:oh=iw+ih:c=black@0` : '';
+      const halfWidth = `round(${W}*(${curve('scalePct',clock)})/200)`;
+      const dx = rotated ? `-overlay_w/2+${halfWidth}` : '';
+      const dy = rotated ? `-${halfWidth}` : '';
+      filters.push(
+        `[${k}:v]setpts=PTS-STARTPTS,fps=${seq.fps},trim=duration=${n(end - start)},${cover}format=gbrap${alpha}${rotate},scale=w='2*round(${W}*(${curve('scalePct','t')})/200${rotated ? '/sar' : ''})':h=-2:eval=frame,setsar=1,format=yuva420p,setpts=PTS+${n(start)}/TB[ov${j}]`,
+        `[${video}][ov${j}]overlay=x='${W}*(${curve('x', clock)})/100${dx}':y='${H}*(${curve('y', clock)})/100${dy}':enable='gte(t,${n(start)})*lt(t,${n(end)})':eof_action=pass[lv${j}]`,
+      );
+      video = `lv${j}`;
+      return;
+    }
     const shift = source.kind === "video" ? `,setpts=PTS-STARTPTS+${n(start)}/TB` : "";
     const alpha = layer.opacity < 1 ? `,colorchannelmixer=aa=${n(layer.opacity)}` : "";
     const x = Math.round((W * layer.x) / 100);
     const y = Math.round((H * layer.y) / 100);
     // B-roll fills the output even when its source aspect ratio differs from the timeline.
-    const scale = layer.id.startsWith("broll-") && layer.x === 0 && layer.y === 0 && layer.scalePct === 100
+    const scale = coversFrame(layer)
       ? `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1`
       : `scale=${even((W * layer.scalePct) / 100)}:-2`;
     filters.push(

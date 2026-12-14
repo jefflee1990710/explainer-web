@@ -175,6 +175,7 @@ describe("video style transfer", () => {
       },
       ownsCanvasResource: unused,
       frameBelongsToCanvas: unused,
+      settleCanvasTextCharge: unused,
       persistCanvasSubmission: async (job) => {
         await deps.consumeCreditUsd(job.clerkUserId,job.chargedUsd);
         await deps.insertCanvasJob(job);

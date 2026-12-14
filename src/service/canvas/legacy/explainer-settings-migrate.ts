@@ -2,6 +2,7 @@
 // (`migrateLegacySettings`), and Explainer groups with neither a Director nor a settings node
 // get an idle Director built from their backing video.
 
+import { assertLockedOutputs } from '@/service/canvas/review';
 import type { CanvasGroup, CanvasNode, CanvasProject } from "@/model/canvas";
 import type { Project } from "@/model/project";
 import { canvasProjectsCollection, videosCollection } from "@/dao";
@@ -95,9 +96,11 @@ async function persist(
   project: CanvasProject,
   patch: Partial<Pick<CanvasProject, "nodes" | "edges" | "groups">>,
 ): Promise<CanvasProject> {
+  if (patch.nodes) assertLockedOutputs(project,patch.nodes);
   const updatedAt = new Date();
   await (await canvasProjectsCollection()).updateOne(
     { _id: project._id, clerkUserId: project.clerkUserId, updatedAt: project.updatedAt,
+      outputLocks: project.outputLocks ?? { $exists: false },
       nodes: project.nodes, edges: project.edges, groups: project.groups ?? { $exists: false } },
     { $set: { ...patch, updatedAt } },
   );

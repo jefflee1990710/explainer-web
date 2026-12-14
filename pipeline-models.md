@@ -2,7 +2,9 @@
 
 最後更新日期：2026-12-15
 
-> **Canvas Assistant 原生場景**：ArgoLink `gpt-6.1-sol` 自行規劃，不建立或執行 Director。`create_scene` 的預設圖片／影片為 Seedream 5.5、Seedance 2.5，支援從目錄指定相容模型。影片的首圖與動態分別使用可見的文字模型節點（優先相容的 Gemini Flash，依 token 計費），單張圖片使用內嵌提示詞。旁白沿用 Scro TTS，可使用 FFmpeg audio mux 或交由 Sequence 編輯。模型價格及人工執行確認不變。`inspect_output` 可額外呼叫同一 Assistant 模型做視覺分析，每回合最多兩次，每次最多兩張參考圖。圖片上限 8 MiB，影片上限 32 MiB、120 秒，FFmpeg 在 0%、50%、90% 抽幀後以 JPEG 送出，不含音訊。
+> **Canvas Assistant 原生場景**：ArgoLink `gpt-6.1-sol` 自行規劃，不建立或執行 Director。`create_scene` 的預設圖片／影片為 Seedream 5.5、Seedance 2.5，支援從目錄指定相容模型。影片的首圖與動態分別使用可見的文字模型節點（優先相容的 Gemini Flash，依 token 計費），單張圖片使用內嵌提示詞。旁白沿用 Scro TTS，可使用 FFmpeg audio mux 或交由 Sequence 編輯。模型價格及人工執行確認不變。`inspect_output` 可額外呼叫同一 Assistant 模型做視覺分析，每回合最多兩次，每次最多兩張參考圖。圖片上限 8 MiB，影片上限 32 MiB。可指定 `startSec`、`endSec` 檢查長影片中的局部區段，單次檢查區段最多 120 秒。FFmpeg 在區段的 0%、50%、90% 抽幀後以 JPEG 送出，不含音訊。
+
+**Canvas 執行與後製**：Run Flow 可沿用有效的已完成輸出、只執行文字與圖片草稿、只重試失敗節點，或重新生成。草稿不改原模型或解析度。Sequence 圖片與影片疊層可使用位置、縮放、旋轉及透明度關鍵幀，支援線性、緩入、緩出、緩入緩出及 Ken Burns 預設，預覽與 FFmpeg 匯出共用時間點。文字疊層可使用 ASS 淡入淡出或上移淡入。Assistant 的 Plan first 可按相依群組審閱修改，套用後另行確認執行，部分套用需重新報價。若啟用專案、流程或節點預算，無固定收費上限的文字工作會被阻擋。
 
 **Sequence 補鏡**使用者確認後提交兩個獨立的 Google 圖片節點，各以模型目錄既有單價計費。優先使用 Nano Banana 2.1（`google:gemini-nano-banana-2.1`），若無法選用則採用目錄中可用的 Google 圖片模型。每個候選請求 1K，4:5 成片使用 3:4 候選素材。套用後由 FFmpeg 在指定時段裁切填滿畫面，保留主片長度及原有音軌。
 

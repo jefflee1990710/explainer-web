@@ -1,5 +1,8 @@
 "use client";
 
+import { NodeImagePreview } from './node-image-preview';
+import { NodeVideoPreview } from './node-video-preview';
+
 // Placeholder card for an image or video that is still uploading, or that failed and can be dismissed.
 
 import { useEffect } from "react";
@@ -88,15 +91,14 @@ export function MediaUploadPlaceholder({
         <div className="relative overflow-hidden rounded-[10px] bg-black/40">
           {previewUrl ? (
             mediaKind === "video" ? (
-              <video
+              <NodeVideoPreview
                 src={previewUrl}
                 muted
                 playsInline
                 className="pointer-events-none max-h-[168px] w-full object-contain"
               />
             ) : (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={previewUrl} alt={fileName} className="max-h-[180px] w-full object-contain" />
+              <NodeImagePreview src={previewUrl} alt={fileName} className="max-h-[180px] w-full object-contain" />
             )
           ) : (
             <div className="grid h-24 place-items-center text-white/30">

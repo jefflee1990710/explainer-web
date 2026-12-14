@@ -35,6 +35,8 @@ import type {
 } from "@/model/canvas-dto";
 import { canvasModelDisplayName } from "@/service/canvas/catalog/model-names";
 import { CATEGORY_LABELS } from "@/app/app/canvas/nodes/port-colors";
+import { CanvasModelGuide, costLabel } from './canvas-model-guide';
+import { sortByCost, unavailable, type CostOrder } from './model-recommendations';
 import { CanvasModelTile } from "@/app/app/canvas/canvas-model-tile";
 
 export { CANVAS_DRAG_MODEL_MIME } from "@/app/app/canvas/canvas-model-tile";
@@ -282,9 +284,10 @@ export function CanvasSidebar({
     return sections;
   }, [searching, availableModels, query, locale, isZh]);
 
+  const [costOrder, setCostOrder] = useState<CostOrder>('default');
   const filteredModels = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return listedModels.filter((spec) => {
+    const matching = listedModels.filter((spec) => {
       if (activeCategory && spec.category !== activeCategory) return false;
       if (!q) return true;
       return (
@@ -294,7 +297,8 @@ export function CanvasSidebar({
         spec.category.toLowerCase().includes(q)
       );
     });
-  }, [listedModels, query, activeCategory, locale]);
+    return tab === 'models' ? sortByCost(matching, costOrder) : matching;
+  }, [listedModels, query, activeCategory, locale, tab, costOrder]);
 
   const collapseLabel = isZh ? "只顯示圖示" : "Icons only";
   const hideNodesLabel = isZh ? "隱藏節點" : "Hide nodes";
@@ -486,6 +490,10 @@ export function CanvasSidebar({
         <div className="flex min-h-0 flex-1 flex-col">
           {/* Model list, grouped by kind when showing everything */}
           <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2.5">
+            {tab === 'models' && (
+              <CanvasModelGuide models={listedModels} category={activeCategory} locale={locale}
+                order={costOrder} onOrder={setCostOrder} onAdd={onAddModel} />
+            )}
             {tab === "tools" && (promptToolVisible || settingsToolVisible) ? (
               <div className={TILE_GRID}>
                 {promptToolVisible ? (
@@ -529,8 +537,8 @@ export function CanvasSidebar({
                 ) : null}
                 <div className={TILE_GRID}>
                   {section.models.map((spec) => (
+                    <div key={spec.id} className="min-w-0">
                     <CanvasModelTile
-                      key={spec.id}
                       spec={spec}
                       locale={locale}
                       selected={pickedKey === `model:${spec.id}`}
@@ -541,6 +549,10 @@ export function CanvasSidebar({
                         setPickedKey(null);
                       }}
                     />
+                    {tab === 'models' && (costOrder !== 'default' || unavailable(spec)) && (
+                      <p className="text-center text-[10px] text-white/60">{costLabel(spec, isZh)}</p>
+                    )}
+                    </div>
                   ))}
                 </div>
               </div>

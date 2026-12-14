@@ -1,3 +1,4 @@
+import { assertLockedOutputs } from '@/service/canvas/review';
 import { recordCanvasRevision, withCanvasHistoryTransaction } from '@/dao/canvas-revisions';
 import { authorizeResourceEdits } from '@/service/canvas/sharing/resources';
 import { ownsCanvasResource } from '@/service/canvas/sharing/resource-records';
@@ -100,6 +101,7 @@ export async function commitGraphEdit(
         if ((node.data.status === 'running' || node.data.status === 'queued') && !parsed.nodes.some((item) => item.id === node.id)) parsed.nodes.push(node);
       }
     }
+    assertLockedOutputs(doc,parsed.nodes);
     const resourceGrants = await authorizeResourceEdits(doc.nodes, parsed.nodes, doc.resourceGrants ?? [], userId, ownsCanvasResource);
     const actual = graphDelta(before, parsed);
     const changed =

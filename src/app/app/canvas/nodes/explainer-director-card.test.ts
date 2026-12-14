@@ -18,7 +18,7 @@ function shell(child: ReactNode) {
       initialLocale: "en",
       children: createElement(
         CanvasNodeActionsContext.Provider,
-        { value: {} as CanvasNodeActionsContextValue },
+        { value: { locale: 'en', nodes: [] } as unknown as CanvasNodeActionsContextValue },
         child,
       ),
     }),

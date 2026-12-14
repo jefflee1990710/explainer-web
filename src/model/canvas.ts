@@ -171,6 +171,8 @@ export type CanvasFolder = {
 
 // Persisted multi-project canvas document in the `canvas_projects` collection.
 export type CanvasProject = {
+  // Server-managed approval locks are independent of editable graph history.
+  outputLocks?: import('./canvas-review').OutputLock[];
   _id: ObjectId;
   clerkUserId: string;
   // Accepted collaborators only; pending invitations never grant access.

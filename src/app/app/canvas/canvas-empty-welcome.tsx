@@ -1,4 +1,16 @@
-// Welcome card for a canvas that has no nodes on it yet.
+"use client";
+
+import { useRef } from "react";
+import type { StarterTask } from "./workspace/smart-connection";
+
+const tasks = [
+  ["poster", "設計海報", "Create a poster"],
+  ["edit", "編輯現有素材", "Edit existing media"],
+  ["image", "生成圖片", "Generate an image"],
+  ["video", "製作影片", "Create a video"],
+  ["character", "建立角色", "Create a character"],
+  ["ad", "製作廣告", "Make an ad"],
+] as const;
 
 import type { CanvasStarterTemplateId } from "@/service/canvas/core/templates";
 
@@ -12,19 +24,48 @@ export function CanvasEmptyWelcome({
   nodeCount,
   isZh,
   onApplyTemplate,
+  onStart,
+  onUpload,
 }: {
   nodeCount: number;
   isZh: boolean;
   onApplyTemplate: (templateId: CanvasStarterTemplateId) => void;
+  onStart: (task: Exclude<StarterTask, "edit">) => void;
+  onUpload: (files: File[]) => void;
 }) {
+  const input = useRef<HTMLInputElement>(null);
   if (!showEmptyCanvasWelcome(nodeCount)) return null;
 
   return (
     <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
-      <div className="pointer-events-auto max-w-md rounded-2xl border border-white/10 bg-[#12161f]/90 p-6 text-center shadow-2xl backdrop-blur-md">
+      <div className="pointer-events-auto max-h-full w-full max-w-md overflow-auto rounded-2xl border border-white/10 bg-[#12161f]/90 p-6 text-center shadow-2xl backdrop-blur-md">
         <h2 className="text-base font-bold text-white">
-          {isZh ? "開始打造你的 AI 生成工作流" : "Build Your AI Visual Workflow"}
+          {isZh ? "想創作什麼？" : "What would you like to create?"}
         </h2>
+        <input
+          ref={input}
+          hidden
+          type="file"
+          accept="image/*,video/*,audio/*"
+          multiple
+          onChange={(e) => {
+            const files = Array.from(e.target.files ?? []);
+            if (files.length) onUpload(files);
+            e.target.value = "";
+          }}
+        />
+        <div className="my-4 grid grid-cols-2 gap-2">
+          {tasks.map(([id, zh, en]) => (
+            <button
+              type="button"
+              key={id}
+              onClick={() => (id === "edit" ? input.current?.click() : onStart(id))}
+              className="cursor-pointer rounded-xl border border-white/10 bg-white/5 px-2 py-3 text-xs font-semibold text-white transition hover:border-[#c6f24b]/60 hover:text-[#c6f24b]"
+            >
+              {isZh ? zh : en}
+            </button>
+          ))}
+        </div>
         <p className="mt-1.5 text-xs leading-relaxed text-white/60">
           {isZh
             ? "把電腦上的圖片／影片直接拖到畫布、從左側點擊或拖入模型，連線後即可單節點或一鍵 Run Flow 生成。"

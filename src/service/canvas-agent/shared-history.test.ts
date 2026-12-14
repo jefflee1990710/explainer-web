@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ObjectId } from 'mongodb';
+import { serializeCanvasAgentMessage } from './history';
+
+test('personal plan preview omits prompts, raw references and memory', () => {
+  const dto = serializeCanvasAgentMessage({_id:new ObjectId(), canvasId:new ObjectId(), clerkUserId:'me', createdAt:new Date(), text:'', language:'en', role:'assistant', memory:{voice:'private'}, plan:{goal:'video', scenes:[{id:'s',visualDescription:'Dawn',spokenLine:'Hi',imagePrompt:'private',referenceIds:['private']}]}});
+  assert.equal(dto.planPreview?.scenes[0].spokenLine,'Hi');
+  assert.doesNotMatch(JSON.stringify(dto), /private/);
+});
 import { listCanvasAgentMessages, clearCanvasAgentMessages, readCreativeContext } from './history';
 
 test('memory and plan lookups both exclude other canvases, collaborators and undone turns',async()=>{

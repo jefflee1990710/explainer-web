@@ -11,6 +11,7 @@ import { subtitleAlignment, subtitleAssStyle } from "@/service/canvas/core/subti
 import { MISSING_CJK_FONT, resolveSubtitleFont } from "@/service/canvas/execution/edit-fonts";
 import { textOverlayAss } from "@/service/canvas/execution/ffmpeg-edit-more";
 import {
+  animateSequenceText,
   buildSequenceFfmpegArgs,
   sequenceDurations,
   type SequenceLocalInputs,
@@ -94,7 +95,7 @@ export async function prepareSequenceRender(
         },
         { videoFiles: [], hasAudioByVideo: [], durationsSec: [total], targetWidth: width, targetHeight: height },
       );
-      await writeFile(join(dir, file), ass, "utf8");
+      await writeFile(join(dir, file), animateSequenceText(ass, layer, total, width, height), "utf8");
       local.textFiles[layer.id] = file;
     }
     if (captions) {

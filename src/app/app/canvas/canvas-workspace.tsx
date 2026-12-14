@@ -5,6 +5,9 @@
 // MongoDB auto-save, 3s active-job polling, live USD balance updates, and multi-wave Run Flow.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredCanvasAssets } from './workspace/use-deferred-canvas-assets';
+import { CanvasRunPreview } from './canvas-run-preview';
+import { sameInputs } from './workspace/save-pair';
 import { useRouter } from "next/navigation";
 import {
   Background,
@@ -85,6 +88,14 @@ import { useCanvasDirectors } from "@/app/app/canvas/workspace/use-canvas-direct
 import { CanvasHistoryPanel } from './canvas-history-panel';
 import { CanvasRightRail, type CanvasDrawer } from './canvas-right-rail';
 import { CanvasExportPanel } from './canvas-export-panel';
+import { Activity, memo } from 'react';
+import dynamic from 'next/dynamic';
+
+const ScdlEditorPanel = memo(
+  dynamic(() => import('./scdl/scdl-editor-panel').then(m => m.ScdlEditorPanel)),
+  // Activity retains the editor. Skip graph updates until the drawer reopens.
+  (_, next) => next.drawerOpen === false,
+);
 import { useSharedCanvasRefresh } from "./workspace/use-shared-canvas-refresh";
 import { applyCanvasFlowRefresh } from './workspace/canvas-flow-refresh';
 import { usePersonalCanvasViewport } from "./workspace/use-personal-canvas-viewport";
@@ -104,6 +115,8 @@ import {
   type FlowNode,
   type RememberedJobOutput,
 } from "@/app/app/canvas/workspace/canvas-graph-state";
+import { CanvasConnectionPicker } from './canvas-connection-picker';
+import { smartChoices, type SmartAnchor, type SmartChoice } from './workspace/smart-connection';
 import { CanvasEmptyWelcome } from "@/app/app/canvas/canvas-empty-welcome";
 import { CanvasSwitchOverlay } from "@/app/app/canvas/canvas-switch-overlay";
 import { withoutModelSettingsEdges } from "@/service/canvas/core/settings/registry";
@@ -121,6 +134,7 @@ export function CanvasWorkspace(props: {
   initialCreditUsd: number;
   initialCreditLimitUsd: number;
   initialAgentMessages: CanvasAgentMessageDto[];
+  initialAgentHasMore?: boolean;
 }) {
   return (
     <ReactFlowProvider>
@@ -137,6 +151,7 @@ function CanvasWorkspaceInner({
   initialCreditUsd,
   initialCreditLimitUsd,
   initialAgentMessages,
+  initialAgentHasMore,
 }: {
   initialProject: CanvasProjectDto;
   initialProjects: CanvasProjectSummaryDto[];
@@ -145,6 +160,7 @@ function CanvasWorkspaceInner({
   initialCreditUsd: number;
   initialCreditLimitUsd: number;
   initialAgentMessages: CanvasAgentMessageDto[];
+  initialAgentHasMore?: boolean;
 }) {
   const { locale } = useI18n();
   const router = useRouter();
@@ -158,7 +174,7 @@ function CanvasWorkspaceInner({
   const [activeTitle, setActiveTitle] = useState(initialProject.title);
   const [models, setModels] = useState<CanvasModelSpec[]>(initialModels);
   const modelsRef = useRef(models);
-  const [assets, setAssets] = useState<CanvasLibraryAssetsResult>(initialAssets);
+  const [assets, setAssets] = useDeferredCanvasAssets(initialAssets);
   const [creditUsd, setCreditUsd] = useState(initialCreditUsd);
   const [drawer,setDrawer]=useState<CanvasDrawer|null>(null);
   const [unread,setUnread]=useState(0);
@@ -168,13 +184,15 @@ function CanvasWorkspaceInner({
   function pickShortcut(id:string,target:NodeShortcutTarget) {
     const groupId=groupIdFromFrameId(id);
     const group=groupId ? groupsApi.groups.find(g=>g.id===groupId) : undefined;
-    const node=domainNodes.find(n=>n.id===id);
-    if(!node && !group)return;
+    const node=nodesRef.current.find(n=>n.id===id);
+    if((!node || node.data.mediaUpload) && !group)return;
+    setDrawer(target);
     if(target==='assistant')setContextRefs(prev=>addContextRef(prev,group?{kind:'group',id:group.id}:{kind:'node',id}));
     setShortcut(prev=>({target,reference:`[${group?'group':'node'}:${group?.id??id}]`,seq:(prev?.seq??0)+1}));
   }
   const [nodeMenu, setNodeMenu] = useState<{ x: number; y: number; nodeId: string } | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
+  const [previewRun, setPreviewRun] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [isRefreshingModels, setIsRefreshingModels] = useState(false);
   // True while another canvas is opening, until this workspace unmounts.
@@ -243,7 +261,10 @@ function CanvasWorkspaceInner({
     );
   }, [nodes, edges]);
   // Nodes whose preview is an old version, shown with a "needs regenerating" badge.
-  const outdatedNodes = useMemo(() => outdatedNodeReasons(domainNodes, domainEdges), [domainNodes, domainEdges]);
+  // Card inputs ignore coordinates. Saving, export and layout still use live positions.
+  const [cardInputs, setCardInputs] = useState(domainNodes);
+  if (!sameInputs(cardInputs, domainNodes)) setCardInputs(domainNodes);
+  const outdatedNodes = useMemo(() => outdatedNodeReasons(cardInputs, domainEdges), [cardInputs, domainEdges]);
   // Rows a Director is still building cannot be edited, moved, run, or rewired.
   const planLocks = useMemo(
     () => directorPlanningLocks(nodes, groupsApi.groups),
@@ -335,7 +356,7 @@ function CanvasWorkspaceInner({
         ],
       };
     });
-  }, []);
+  }, [setAssets]);
 
   // A character created from the Assets icons joins the sidebar list immediately.
   const onCharacterCreated = useCallback(
@@ -375,7 +396,7 @@ function CanvasWorkspaceInner({
     setFlowSettled,
     setRunFailureIds,
     flowStatus,
-    handleRunFlow,
+    startFlowRun,
     handleRunGroup,
     handleStopFlow,
   } = useCanvasFlow({
@@ -401,7 +422,7 @@ function CanvasWorkspaceInner({
   });
 
   const {
-    withAgentSave, acceptGraph, acceptRefresh, readGraph, getAcknowledgedGraph, historyRefreshKey, restoreHistoryVersion,
+    withAgentSave, acceptGraph, acceptRefresh, readGraph, applyScdl, getAcknowledgedGraph, historyRefreshKey, restoreHistoryVersion,
     scheduleAutosave,
     applyPendingGroupLayout,
     pendingGroupLayoutRef,
@@ -571,6 +592,7 @@ function CanvasWorkspaceInner({
     handleMoveProject,
     handleDeleteProject,
     handleApplyTemplate,
+    handleStartTask,
   } = useCanvasLibrary({
     isZh,
     router,
@@ -612,7 +634,7 @@ function CanvasWorkspaceInner({
     } finally {
       setIsRefreshingModels(false);
     }
-  }, [isZh]);
+  }, [isZh, setModels, setIsRefreshingModels]);
 
   // Runnable model nodes. Planner and Swap / Teleport director cards never run in a flow.
   const flowModelCount = useMemo(() => {
@@ -636,7 +658,7 @@ function CanvasWorkspaceInner({
     uploadAndPlaceFiles,
   });
 
-  const { timelineNodeId, openTimeline, closeTimeline, convertConcat, setDirectorClipJoin } = useSequenceTimeline({
+  const { timelineNodeId, openTimeline, closeTimeline, copyFormat, convertConcat, setDirectorClipJoin } = useSequenceTimeline({
     models,
     isZh,
     setNodes,
@@ -650,6 +672,32 @@ function CanvasWorkspaceInner({
 
   const [avatarSlot, setAvatarSlot] = useState<HTMLDivElement | null>(null);
   const paneRootRef = useRef<HTMLDivElement>(null);
+  const [connectionMenu, setConnectionMenu] = useState<{
+    x: number; y: number; anchor: SmartAnchor; choices: SmartChoice[];
+  } | null>(null);
+  const closeConnectionMenu = useCallback(() => setConnectionMenu(null), []);
+
+  function pickConnection(key: string) {
+    closeConnectionMenu();
+    if (!connectionMenu || isFlowRunning || isLayoutAnimating) return;
+    const { anchor, choices } = connectionMenu;
+    const previous = choices.find(c => c.key === key);
+    if (!previous || planLockRef.current.nodeIds.has(anchor.nodeId)) return;
+    // A collaborator can change the port or its capacity while the picker is open.
+    const liveNodes = toDomainNodes(nodesRef.current);
+    const liveEdges = toDomainEdges(edgesRef.current);
+    const choice = smartChoices(anchor, previous.node.position, liveNodes, liveEdges, models, isZh).find(c => c.key === key);
+    if (!choice) {
+      toast.error(isZh ? '連接埠已變更，請重新連線' : 'Port changed. Please connect again.');
+      return;
+    }
+    const { node, edge } = choice;
+    const addedEdges = toFlowEdges([edge], [...liveNodes, node], models);
+    setNodes(prev => [...prev, ...toFlowNodes([node])]);
+    setEdges(prev => [...prev, ...addedEdges]);
+    if (anchor.type === 'target') markStale([anchor.nodeId]);
+    scheduleAutosave();
+  }
   useEffect(() => {
     if (paneRootRef.current) return guardCanvasHistorySwipe(paneRootRef.current);
   }, []);
@@ -693,8 +741,12 @@ function CanvasWorkspaceInner({
   // Runs the node a confirmed Replan was waiting for, after the new plan and unlocked rows render.
   useEffect(() => {
     if (!replannedRunId) return;
-    setReplannedRunId(null);
-    if (nodesRef.current.some((n) => n.id === replannedRunId)) void onRunNode(replannedRunId);
+    // Cancel a pending continuation if a newer plan replaces it or the project closes.
+    const timer = window.setTimeout(() => {
+      setReplannedRunId(null);
+      if (nodesRef.current.some((n) => n.id === replannedRunId)) void onRunNode(replannedRunId);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [replannedRunId, onRunNode]);
 
   const onGenerateBrollCandidates = useCallback(async (nodeId: string, request: BrollGenerationRequest) => {
@@ -724,7 +776,7 @@ function CanvasWorkspaceInner({
   const nodeContextValue = useMemo(
     () => ({
       catalog: models,
-      nodes: domainNodes,
+      nodes: cardInputs,
       edges: domainEdges,
       characterOptions: assets.characterOptions ?? [],
       locale,
@@ -749,7 +801,7 @@ function CanvasWorkspaceInner({
     }),
     [
       models,
-      domainNodes,
+      cardInputs,
       domainEdges,
       assets.characterOptions,
       locale,
@@ -759,6 +811,7 @@ function CanvasWorkspaceInner({
       onDeleteNode,
     onCopyNode,
       requestRunNode,
+      setLightbox,
       onSwapModel,
       onReorderTargetEdges,
       onGenerateOutfit,
@@ -797,9 +850,14 @@ function CanvasWorkspaceInner({
         onCreateFolder={handleCreateFolder}
         onRenameFolder={handleRenameFolder}
         onDeleteFolder={handleDeleteFolder}
-        onRunFlow={handleRunFlow}
+        onRunFlow={() => setPreviewRun(true)}
         onStopFlow={handleStopFlow}
       />
+      {previewRun && !isFlowRunning && <CanvasRunPreview
+        nodes={domainNodes} edges={domainEdges} models={models} locked={planLocks.nodeIds} isZh={isZh}
+        onClose={() => setPreviewRun(false)}
+        onRun={(ids, all) => { setPreviewRun(false); void startFlowRun(ids, all); }}
+      />}
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <CanvasSidebar
@@ -851,6 +909,26 @@ function CanvasWorkspaceInner({
                     setHoveredNodeId((current) => current === node.id ? null : current);
                   }}
                   onConnect={handleConnect}
+                  onConnectEnd={(event, state) => {
+                    const handle = state.fromHandle;
+                    if (!handle?.id || state.isValid || state.toHandle || isFlowRunning || isLayoutAnimating) return;
+                    if (planLockRef.current.nodeIds.has(handle.nodeId) || event.type.endsWith('cancel')) return;
+                    const pointer = 'changedTouches' in event ? event.changedTouches[0] : event;
+                    if (!pointer) return;
+                    const x = pointer.clientX, y = pointer.clientY;
+                    // Touch end retains the original event target. Hit-test the actual release.
+                    const hit = document.elementFromPoint(x, y);
+                    if (!hit?.classList.contains('react-flow__pane') || !paneRootRef.current?.contains(hit)) return;
+                    const anchor = { nodeId: handle.nodeId, type: handle.type, id: handle.id };
+                    const position = reactFlow.screenToFlowPosition({ x, y });
+                    if (anchor.type === 'target') position.x -= 360;
+                    const choices = smartChoices(anchor, position, domainNodes, domainEdges, models, isZh);
+                    if (!choices.length) {
+                      toast.info(isZh ? '此連接埠沒有可用的動作' : 'No available actions for this port');
+                      return;
+                    }
+                    setConnectionMenu({ x, y, anchor, choices });
+                  }}
                   isValidConnection={isValidConnection}
                   defaultViewport={initialProject.viewport}
                   onInit={(instance) => {
@@ -906,13 +984,14 @@ function CanvasWorkspaceInner({
                   />
                 </ReactFlow>
                 <CanvasCollaborators canvasId={activeProjectId} pane={paneRootRef} avatars={avatarSlot} isZh={isZh} />
-                {timelineNodeId ? <SequenceTimelineDrawer nodeId={timelineNodeId} onClose={closeTimeline} /> : null}
+                {timelineNodeId ? <SequenceTimelineDrawer nodeId={timelineNodeId} onClose={closeTimeline} onCopyFormat={copyFormat} /> : null}
               </CanvasGroupActionsContext.Provider>
               </PlanLockProvider>
             </CanvasNodeActionsContext.Provider>
 
             {nodeMenu ? (
               <CanvasNodeMenu
+                generation={{ canvasId: activeProjectId, node: domainNodes.find(n => n.id === nodeMenu.nodeId), withAgentSave, acceptGraph }}
                 x={nodeMenu.x}
                 y={nodeMenu.y}
                 isZh={isZh}
@@ -939,6 +1018,15 @@ function CanvasWorkspaceInner({
             {multiSelect.selectionBox ? <CanvasSelectionBox box={multiSelect.selectionBox} /> : null}
             {groupsApi.selectedIds.length >= 2 ? (
               <CanvasMultiSelectMenu
+                nodes={domainNodes}
+                models={models}
+                selectedIds={groupsApi.selectedIds}
+                onCompareAdd={addition => {
+                  const wires = toFlowEdges(addition.edges, [...domainNodes, ...addition.nodes], models);
+                  setNodes(prev => [...prev, ...toFlowNodes(addition.nodes)]);
+                  if (wires.length) setEdges(prev => [...prev, ...wires]);
+                  scheduleAutosave();
+                }}
                 isZh={isZh}
                 count={groupsApi.selectedIds.length}
                 moveArmed={multiSelect.moveArmed}
@@ -966,7 +1054,13 @@ function CanvasWorkspaceInner({
               nodeCount={nodes.length}
               isZh={isZh}
               onApplyTemplate={handleApplyTemplate}
+              onStart={task => task === 'poster' ? addModelNodeAt('scro:poster') : handleStartTask(task)}
+              onUpload={files => void uploadAndPlaceFiles(files)}
             />
+            {connectionMenu && <CanvasConnectionPicker
+              x={connectionMenu.x} y={connectionMenu.y} downstream={connectionMenu.anchor.type === 'source'}
+              choices={connectionMenu.choices} isZh={isZh} onPick={pickConnection} onClose={closeConnectionMenu}
+            />}
 
             <ScroGroupDialogs
               state={scroDialog}
@@ -977,7 +1071,7 @@ function CanvasWorkspaceInner({
               onGroup={insertScroGroup}
             />
 
-            <CanvasRightRail active={drawer} select={setDrawer} unread={unread} isZh={isZh}/>
+            <CanvasRightRail canvasId={activeProjectId} active={drawer} select={setDrawer} unread={unread} isZh={isZh}/>
 
             {/* Local file drop overlay */}
             {isDraggingFile ? (
@@ -1001,6 +1095,7 @@ function CanvasWorkspaceInner({
             lockSide
             side="right"
             initialMessages={initialAgentMessages}
+            initialHasMore={initialAgentHasMore}
             initialUndoId={initialProject.agentUndoId}
             onSendTurn={sendAgentTurn}
             contextRefs={contextRefs}
@@ -1019,6 +1114,19 @@ function CanvasWorkspaceInner({
             }
             return result;
           }} />}
+          {/* Preserve drafts across drawer switches and stop pending edits while hidden. */}
+          <Activity key={`workflows-${activeProjectId}`} mode={drawer==='workflows'?'visible':'hidden'}>
+            <aside className="w-[min(32rem,60vw)] shrink-0 overflow-auto border-l border-white/10 bg-[#0e121a]">
+              <header className="flex h-10 items-center justify-between px-3 text-sm font-bold">
+                {isZh?'工作流程':'Workflows'} · SCDL
+                <button type="button" aria-label={isZh?'收合':'Close'} onClick={()=>setDrawer(null)}>×</button>
+              </header>
+              <ScdlEditorPanel drawerOpen={drawer==='workflows'} isZh={isZh} models={models}
+                graph={{nodes:domainNodes,edges:domainEdges,groups:groupsApi.groups}}
+                read={readGraph} apply={applyScdl}
+                busy={isUploading || isFlowRunning || isLayoutAnimating || planLocks.nodeIds.size>0 || domainNodes.some(n=>n.data.status==='running'||n.data.status==='queued')}/>
+            </aside>
+          </Activity>
           <aside hidden={drawer!=='export'} className="w-[min(22.5rem,60vw)] shrink-0 overflow-auto border-l border-white/10 bg-[#0e121a]">
             <header className="flex h-10 items-center justify-between border-b border-white/10 px-3 text-sm font-bold">{isZh?'匯出與匯出設定':'Export and settings'}<button type="button" aria-label={isZh?'收合':'Close'} onClick={()=>setDrawer(null)}>×</button></header>
             <div hidden={drawer!=='export'}><CanvasExportPanel graph={{nodes:domainNodes,edges:domainEdges,groups:groupsApi.groups}} read={readGraph} title={activeTitle} isZh={isZh}/></div>
@@ -1028,6 +1136,13 @@ function CanvasWorkspaceInner({
 
       <CanvasLightbox
         item={lightbox}
+        projectId={activeProjectId}
+        onUploadFiles={uploadAndPlaceFiles}
+        onExportBrand={(build) => {
+          const additions = build(getCenterPosition());
+          setNodes((prev) => [...prev, ...additions]);
+          scheduleAutosave();
+        }}
         projectTitle={activeTitle}
         onClose={() => setLightbox(null)}
       />

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Loader2, X } from "lucide-react";
 import { toast } from "sonner";
+import { CanvasReviewPanel } from './canvas-review-panel';
 import { CanvasInviteForm } from "./canvas-invite-form";
 import type { CanvasSharingDto, CanvasSharingErrorCode } from "@/model/canvas-sharing";
 import { getCanvasSharingAction, inviteCanvasEditorAction, removeCanvasEditorAction, revokeCanvasInvitationAction } from "@/presentation/actions/canvas-sharing";
@@ -38,7 +39,7 @@ export function CanvasShareDialog({ canvasId, isZh, onClose }: { canvasId: strin
     const key = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
       if (event.key !== "Tab") return;
-      const items = panel.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), [tabindex="0"]');
+      const items = panel.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), summary, select:not(:disabled), video[controls], [tabindex="0"]');
       if (!items?.length) return;
       const first = items[0], last = items[items.length - 1];
       if (event.shiftKey && (document.activeElement === first || document.activeElement === panel.current)) { event.preventDefault(); last.focus(); }
@@ -75,6 +76,7 @@ export function CanvasShareDialog({ canvasId, isZh, onClose }: { canvasId: strin
         {error ? <p role="alert" className="mt-3 text-xs text-rose-300">{error}</p> : null}
         {!sharing && !error ? <Loader2 className="mx-auto my-6 animate-spin" aria-label="Loading" /> : null}
         {sharing?.role === "owner" ? <>
+          <CanvasReviewPanel key={canvasId} canvasId={canvasId} isZh={isZh} sharing />
           <CanvasInviteForm isZh={isZh} busy={busy} email={email} onEmail={setEmail} onSubmit={() => { void mutate(() => inviteCanvasEditorAction(canvasId, email.trim()), true); }} />
           <h3 className="mt-5 text-xs font-semibold text-white/60">{isZh ? "成員" : "Members"}</h3>
           <p className="mt-2 text-sm">{isZh ? "你 · 擁有者" : "You · Owner"}</p>

@@ -1,6 +1,7 @@
 "use client";
 
-// Single-node run and the 3s job poll. A node waiting on a busy upstream becomes a flow.
+// Single-node runs and fallback polling. Flow runs own their own polling loop.
+import { dueCanvasJobs } from './canvas-job-refresh';
 
 import { useCallback, useEffect, useMemo, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { Edge } from "@xyflow/react";
@@ -47,6 +48,7 @@ export type CanvasJobsHookDeps = {
 
 export function useCanvasJobs(deps: CanvasJobsHookDeps) {
   const {
+    getBeforeGraph,
     nodes,
     isFlowRunning,
     isZh,
@@ -110,55 +112,54 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
     [jobOutputRef, setNodes, setEdges],
   );
 
-  // Active-job 3-second polling loop (completely idle when no node is queued/running).
-  const activeJobIds = useMemo(() => {
-    const ids: string[] = [];
-    for (const node of nodes) {
-      if (
-        node.type === "model" &&
-        (node.data.status === "queued" || node.data.status === "running") &&
-        node.data.lastJobId
-      ) {
-        ids.push(node.data.lastJobId);
-      }
-    }
-    return ids;
-  }, [nodes]);
+  const pendingRuns = useRef(new Set<string>());
+  const polling = useRef(false);
+  const hasActiveJobs = useMemo(() => nodes.some(node => node.type === 'model' &&
+    node.data.lastJobId && (node.data.status === 'queued' || node.data.status === 'running')), [nodes]);
 
-  const activeJobIdsKey = activeJobIds.join(",");
-
+  // One timer survives changes to the active job set. Read live nodes on every tick.
   useEffect(() => {
-    if (!activeJobIdsKey || isFlowRunning) return;
+    if (!hasActiveJobs || isFlowRunning) return;
     const canvasId = activeProjectIdRef.current;
-    const jobIds = activeJobIdsKey.split(",");
+    const last = new Map<string, number>();
     let alive = true;
-    let inFlight = false;
-
-    const timer = window.setInterval(async () => {
-      if (inFlight) return;
-      inFlight = true;
+    const poll = async () => {
+      if (polling.current || activeProjectIdRef.current !== canvasId) return;
+      const now = Date.now();
+      const candidates = nodesRef.current.filter(node => !pendingRuns.current.has(`${canvasId}:${node.id}`));
+      const jobIds = dueCanvasJobs(candidates, viewportRef.current, window.innerWidth, window.innerHeight,
+        document.visibilityState !== 'visible', last, now);
+      if (!jobIds.length) return;
+      polling.current = true;
+      for (const id of jobIds) last.set(id, now);
       try {
-        const res = await pollCanvasJobsAction({
-          canvasId,
-          jobIds,
-        });
+        const res = await pollCanvasJobsAction({ canvasId, jobIds });
         if (!alive || activeProjectIdRef.current !== canvasId) return;
-        applyJobUpdates(res.jobs);
+        // A shared refresh can settle or replace a job while a poll is in flight.
+        const current = new Map(nodesRef.current.map(node => [node.id, node.data]));
+        applyJobUpdates(res.jobs.filter(job => {
+          const data = current.get(job.nodeId);
+          return data?.lastJobId === job.id && !pendingRuns.current.has(`${canvasId}:${job.nodeId}`) &&
+            (data.status === 'queued' || data.status === 'running') &&
+            !(data.status === 'running' && job.status === 'queued') && data.status !== job.status;
+        }));
         syncWallet(res.creditUsd);
       } catch {
         // Keep polling silently on transient network hiccups.
       } finally {
-        inFlight = false;
+        polling.current = false;
       }
-    }, JOB_POLL_INTERVAL_MS);
-
+    };
+    const visible = () => { if (document.visibilityState === 'visible') void poll(); };
+    document.addEventListener('visibilitychange', visible);
+    const timer = window.setInterval(poll, JOB_POLL_INTERVAL_MS);
     return () => {
       alive = false;
+      document.removeEventListener('visibilitychange', visible);
       window.clearInterval(timer);
     };
-  }, [activeJobIdsKey, activeProjectIdRef, isFlowRunning, applyJobUpdates, syncWallet]);
+  }, [hasActiveJobs, activeProjectIdRef, isFlowRunning, applyJobUpdates, syncWallet, nodesRef, viewportRef]);
 
-  const pendingRuns = useRef(new Set<string>());
   const onRunNode = useCallback(
     async (nodeId: string) => {
       const canvasId = activeProjectIdRef.current;
@@ -180,7 +181,7 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
       try {
         const res = await runCanvasNodeAction({
           // Intent is relative to the last acknowledged server graph, not a stale full replacement.
-          ...{ before: deps.getBeforeGraph() },
+          before: getBeforeGraph(),
           canvasId,
           nodeId,
           nodes: toDomainNodes(
@@ -262,7 +263,7 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
       }
     },
     [activeProjectIdRef, applyJobUpdates, edgesRef, isZh, jobOutputRef, nodesRef,
-      planLockRef, saveTimerRef, scheduleAutosave, setFlowSettled, setFlowWaveProgress,
+      getBeforeGraph, planLockRef, saveTimerRef, scheduleAutosave, setFlowSettled, setFlowWaveProgress,
       setIsFlowRunning, setNodes, setRunFailureIds, setSaveStatus, syncWallet, viewportRef],
   );
 

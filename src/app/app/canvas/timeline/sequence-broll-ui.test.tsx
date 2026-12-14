@@ -21,6 +21,8 @@ it("normal drawer entry generates two mocked images, selects both, and replaces 
     requestAnimationFrame: () => 1, cancelAnimationFrame: () => {},
     ResizeObserver: class { observe() {} disconnect() {} },
   });
+  // jsdom has no canvas backend for the unrelated track thumbnails.
+  dom.window.HTMLCanvasElement.prototype.getContext = () => null;
   const sequence = canvasSequenceSchema.parse({ tracks: { video: [{ id: "clip", ref: "video", outSec: 12 }], audio: [] } });
   let graph: { nodes: CanvasNode[]; edges: CanvasEdge[] } = {
     nodes: [{ id: "seq", type: "model", position: { x: 0, y: 0 }, data: { modelId: "ffmpeg:sequence", toolParams: { sequence } } }],
@@ -34,7 +36,7 @@ it("normal drawer entry generates two mocked images, selects both, and replaces 
     const actions = {
       nodes: value.nodes, edges: value.edges, catalog: GOOGLE_STATIC_MODELS, locale: "en", isFlowRunning: false,
       characterOptions: [], projectTitle: "Mock", outdatedNodes: new Map(),
-      onDeleteNode: () => {}, onCopyNode: () => {}, onRunNode: () => {}, onSwapModel: () => {}, onReorderTargetEdges: () => {}, onOpenLightbox: () => {}, onPlanExplainer: () => {}, onBuildScroDirector: () => {},
+      onDeleteNode: () => {}, onCopyNode: () => {}, onRunNode: (id) => { runs.push(id); }, onSwapModel: () => {}, onReorderTargetEdges: () => {}, onOpenLightbox: () => {}, onPlanExplainer: () => {}, onBuildScroDirector: () => {},
       onUpdateNodeData: (id, patch) => commit({ ...graph, nodes: graph.nodes.map((node) => node.id === id ? { ...node, data: { ...node.data, ...patch } } : node) }),
       onGenerateBrollCandidates: (nodeId, request) => generateSequenceBroll({ nodeId, request, models: GOOGLE_STATIC_MODELS, readGraph: () => graph, commit,
         newId: () => String(++counter), runNode: async (id) => {
@@ -51,13 +53,25 @@ it("normal drawer entry generates two mocked images, selects both, and replaces 
   const button = (label: string) => [...host.querySelectorAll("button")].find((item) => item.textContent?.trim() === label)!;
   try {
     await act(async () => root.render(<WorkspaceMock />));
+    const guide = host.querySelector<HTMLSelectElement>('select[aria-label="Safe area"]')!;
+    await act(async () => { guide.value = 'TikTok'; guide.dispatchEvent(new dom.window.Event('change', { bubbles: true })); });
+    assert.ok(host.querySelector('[data-safe-area="TikTok"]'));
+    dom.window.confirm = () => false;
+    await act(async () => button('Render').click());
+    assert.deepEqual(runs, []);
+    dom.window.confirm = () => true;
+    await act(async () => button('Render').click());
+    assert.deepEqual(runs.splice(0), ['seq']);
     await act(async () => button("B-roll").click());
-    const prompt = host.querySelector("textarea")!;
+    // The shared text field opens its editor in a portal.
+    await act(async () => host.querySelector<HTMLElement>('[aria-haspopup="dialog"]')!.click());
+    const prompt = document.querySelector("textarea")!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, "value")!.set!.call(prompt, "City streets");
       prompt.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
       prompt.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
     });
+    await act(async () => [...document.querySelectorAll('button')].find(b => b.textContent === 'Done')!.click());
     await act(async () => (host.querySelector('input[type="checkbox"]') as HTMLInputElement).click());
     const generate = button("Confirm and create two candidates");
     assert.equal(generate.disabled, false);

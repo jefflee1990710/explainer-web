@@ -194,8 +194,10 @@ describe("canvas text models", () => {
         sent = `${input.model}:${input.prompt}`;
         return { text: "A short explainer topic", usage: { inputTokens: 1_000_000, outputTokens: 0 } };
       },
-      consumeCreditUsd: async (_user: string, costUsd: number) => {
+      settleCanvasTextCharge: async (job: CanvasJob, costUsd: number) => {
+        assert.equal(job, initialJob);
         charges.push(costUsd);
+        jobSets.push({chargedUsd:costUsd,spendEventKey:'spend:text'});
         return "spend:text";
       },
       persistText: async (_text: string, pathname: string) => {
@@ -264,7 +266,7 @@ describe("canvas text models", () => {
         model = input.model;
         return { text: "Three bullets", usage: { inputTokens: 2_000_000, outputTokens: 500_000 } };
       },
-      consumeCreditUsd: async (_user: string, costUsd: number) => {
+      settleCanvasTextCharge: async (_job: CanvasJob, costUsd: number) => {
         charges.push(costUsd);
         return "spend:claude";
       },
