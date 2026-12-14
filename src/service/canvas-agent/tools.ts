@@ -3,6 +3,7 @@
 // Execution tools record requests only; the authenticated UI must confirm before any spending.
 
 import { tool, type ToolSet } from "ai";
+import { updateDirectorClips, updateDirectorClipsSchema } from "./clip-tools";
 import { GROUP_ESTIMATED_SIZE, layoutGroupByDepth } from '@/service/canvas/core/group-layout';
 import { executionRequestSchema, requestExecution, executionStatus } from './execution-request';
 import { z } from "zod";
@@ -53,7 +54,6 @@ import {
   groupNodesSchema,
   type ReplaceGroupInput,
   replaceGroup,
-  replaceGroupSchema,
   type UpdateGroupNodesInput,
   ungroup,
   updateGroup,
@@ -91,6 +91,7 @@ import {
 } from "@/service/canvas-agent/working-graph";
 
 export const CANVAS_AGENT_TOOL_HANDLERS = {
+  update_director_clips: updateDirectorClips,
   request_execution: requestExecution,
   get_execution_status: executionStatus,
   get_canvas(g: CanvasAgentWorkingGraph): CanvasAgentToolResult {
@@ -592,16 +593,15 @@ export function buildCanvasAgentTools(g: CanvasAgentWorkingGraph): ToolSet {
       inputSchema: z.object({ nodeId: z.string() }),
       execute: async (input) => H.delete_node(g, input),
     }),
-    replace_group: tool({
-      description:
-        "Replace an Explainer or Talking Head group (or a lone planning card) in ONE step. Explainer prompt: the new topic. Talking Head prompt: the spoken transcript only, the exact words to say, with no visual direction. A Director takes that text and replans in place, keeping its rows; an older group without a Director is removed and a new free planning card takes its place. Character (e.g. Jim), language, director style, framing, and frame shape are kept unless you override them.",
-      inputSchema: replaceGroupSchema,
-      execute: async (input) => H.replace_group(g, input),
+    update_director_clips: tool({
+      description: "Edit existing Explainer or Talking Head clip text directly, without calling the director or replanning. Read get_node_detail for full plannedClips first; submit all changed framePrompt, videoPrompt and spokenLine fields in one call. Keep other clips and wiring intact.",
+      inputSchema: updateDirectorClipsSchema,
+      execute: async (input) => H.update_director_clips(g, input),
     }),
     update_explainer_settings: tool({
       description:
-        "Change an Explainer Director's topic, art style, background, on-screen text language, presenter position, or on-screen text style. Text style alone applies without a replan; anything else replans for free after your reply, keeping the voiceover word for word unless the topic changes. Never edit frame prompts for these.",
-      inputSchema: updateExplainerSettingsSchema,
+        "Change on-screen text style without replanning. For topic, art style, background, text language or presenter changes, edit the existing clip text yourself with update_director_clips.",
+      inputSchema: updateExplainerSettingsSchema.pick({ groupId: true, textStyle: true }),
       execute: async (input) => H.update_explainer_settings(g, input),
     }),
     update_settings: tool({

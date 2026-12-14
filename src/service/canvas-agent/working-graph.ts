@@ -327,7 +327,7 @@ export function describeNode(g: CanvasAgentWorkingGraph, node: CanvasNode, full 
           ...(isOutputStale(node.data) ? { outdated: true } : {}),
         }
       : {}),
-    // Explainer Director: change these only through update_explainer_settings.
+    // Stored clip text is editable directly through update_director_clips.
     ...(isExplainerDirectorNode(node)
       ? {
           director: {
@@ -340,7 +340,7 @@ export function describeNode(g: CanvasAgentWorkingGraph, node: CanvasNode, full 
           },
         }
       : {}),
-    // Talking Head Director: change its script or settings only through replace_group.
+    // Talking Head transcript edits also update stored clips without replanning.
     ...(isTalkingHeadDirectorNode(node)
       ? {
           director: {

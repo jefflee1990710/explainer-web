@@ -718,8 +718,10 @@ describe("canvas agent tools", () => {
     assert.equal(g.edges.filter((e) => e.target === concatId && e.targetHandle === "videos").length, 2);
   });
 
-  it("exposes every handler as an AI SDK tool", () => {
+  it("exposes direct editing tools and keeps director replanning out of the assistant", () => {
     const tools = buildCanvasAgentTools(fresh());
-    assert.deepEqual(Object.keys(tools).sort(), [...Object.keys(T), ...Object.keys(EDIT_TOOL_HANDLERS), ...Object.keys(SEQUENCE_TOOL_HANDLERS), ...Object.keys(SMART_EDIT_TOOL_HANDLERS)].sort());
+    assert.equal(tools.replace_group, undefined);
+    assert.ok(tools.update_director_clips);
+    assert.deepEqual(Object.keys(tools).sort(), [...Object.keys(T).filter(key => key !== "replace_group"), ...Object.keys(EDIT_TOOL_HANDLERS), ...Object.keys(SEQUENCE_TOOL_HANDLERS), ...Object.keys(SMART_EDIT_TOOL_HANDLERS)].sort());
   });
 });

@@ -71,7 +71,7 @@ export function useCanvasAgentReplay({
             (added.has(n.id) &&
               isExplainerPlannerNode(n) &&
               !readPlannerParams(n).plannerVideoId) ||
-            (isPlanDirectorNode(n) &&
+            (added.has(n.id) && isPlanDirectorNode(n) &&
               n.data.toolParams?.replanRequested === true)
           ) {
             const latest = readGraph();

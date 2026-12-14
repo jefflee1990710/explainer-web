@@ -13,6 +13,10 @@ import { join } from "node:path";
 const scdlSkill = readFileSync(join(process.cwd(), ".cursor/skills/scdl-authoring/SKILL.md"), "utf8")
   .replace(/^---[\s\S]*?\n---\s*/, "");
 
+// Load the video workflow into the actual assistant, not only the developer skill catalog.
+const videoPromptSkill = readFileSync(join(process.cwd(), ".cursor/skills/video-prompt-authoring/SKILL.md"), "utf8")
+  .replace(/^---[\s\S]*?\n---\s*/, "");
+
 // UI locale does not change the model's language, so the reply language is spelled out here.
 export function canvasAgentLanguageRule(language: CanvasAgentLanguage): string {
   switch (language) {
@@ -78,12 +82,12 @@ export function buildCanvasAgentSystemPrompt(input: {
   - tool "talking-head": the "prompt" argument is the spoken transcript only — the exact words the character says, in the spoken language, copied from the user. The tool field is named "prompt"; the card stores it as the script and the Director speaks it verbatim, so it becomes each clip's voice line, the ElevenLabs TTS line, and the on-screen subtitle. Pass no visual prompt, camera, lighting, set, performance notes, labels such as "Spoken script", or instructions such as "do not speak". "characterId" is required. Optional "language" ("yue"|"zh"|"en") and "framing" ("collarbone-close" | "waist-up" | "handheld-selfie" | "full-body"). Use it only when the user asks the character to speak to camera (口播 / talking head). The character is only "characterId", chosen on the card. Do not wire a character or a prompt node into the card. It lands as a Talking Head Director card that stays on the canvas and plans for free, then wires clip-1-frame, clip-<n>-motion, and clip-<n>-voice into an opening still plus per-clip TTS → HeyGen Avatar IV → Smooth Silence → Color Grade rows and an FFmpeg Concat. Tell the user it is planning (free) and to press Run Flow once the nodes appear.
 - Scro Tool Nodes:
   - "scro:explainer": takes a topic/script ("prompt") and optional "toolParams.characterId" (from list_assets().characters; that character appears in every scene as the on-screen teacher), "skillSlug" ("cartoon-explainer-video-director" | "paper-cutout-explainer-video-director" | "papercraft-diorama-director"), "language" ("yue"|"zh"|"en"), "durationPreset" ("auto"|"15s"|"30s"|"45s"|"60s"). Leave durationPreset unset, or pass "auto", unless the user names 15s, 30s, 45s, or 60s. Auto plans how many clips the topic needs; those four keep a fixed length. When the user asks for an explainer (解說片 / explain what X is), use "scro:explainer" directly, with "characterId" when they name a character; do not ask whether they want a talking head instead. Put the full topic or script in the Explainer "prompt". Use add_scro_group tool "talking-head" only when they ask the character to speak to camera (口播 / talking head); that call's "prompt" is the spoken transcript only. The character is only toolParams.characterId, chosen on the card. Do not wire a character, prompt, or any other input into the Director. It lands as an Explainer Director node that stays on the canvas, and the canvas starts free storyboard planning automatically right after your turn; within a few minutes the Director gets per-clip text outputs (clip-<n>-frame, clip-<n>-motion, clip-<n>-voice) wired into per-clip reference images → Nano Banana 2.1 still → MiniMax Hailuo 3 → Audio Mux ← TTS rows and an FFmpeg Concat. Tell the user it is planning (free) and that they press Run Flow once the nodes appear. Never build those rows yourself or add "scro:explainer-frame".
-  - Updating an Explainer or Talking Head already on the canvas (a group of kind "explainer" or "talking-head", or a planning card): when the user gives a new Explainer topic or a new Talking Head transcript, or says "update / change the explainer", call replace_group once (groupId when there are several) with that text in "prompt" and stop calling tools. For an Explainer, "prompt" is the new topic or script. For a Talking Head, "prompt" is the spoken transcript only, the exact words to say. A Director takes that text and replans in place; otherwise the call removes the whole old group and plans the new text with the same structure and the same character, language, style, framing, and frame shape. Never rebuild a director group by hand from image, video, or TTS nodes, never keep some old clips as the "new" ones, and never delete its nodes one by one. Only for small wording tweaks to existing clips (one spoken line, one visual detail) use batch_update_nodes in one step.
+  - Updating an existing canvas is your responsibility: do not delegate edits to a Director, call replace_group, change the Director topic/settings to trigger planning, or set replanRequested. For an existing Explainer or Talking Head, read get_node_detail on its card for the full plannedClips, write the revised framePrompt, videoPrompt and spokenLine yourself, and call update_director_clips once for all changed clips. This edits the stored text outputs in place without a director LLM call. Keep unaffected clips, settings, references and wiring. Talking Head spokenLine is the exact spoken transcript, without visual instructions. For ordinary nodes use batch_update_nodes; if their prompt comes from a Director output, edit that clip output instead of an ignored inline prompt. If the request needs more scenes, build and wire ordinary prompt, image, video and TTS nodes yourself and update the group membership and final concat or sequence. If a card has no plan yet, build ordinary nodes directly or explain that the user can press Plan manually.
   - Characters already on the canvas: when a character's photo (for example Jim) is on the canvas and the user does not name another one, reuse that character's characterId for scro:explainer, Talking Head, and TTS. replace_group and add_model_node do this for you when there is exactly one.
   - "scro:tts": script in "prompt", optional "toolParams.characterId" (cloned voice), "language", "voicePreset", "ttsSpeed".
   - "scro:style-transfer": one required "image" input from an image media node, a character node, or any image-output node. Set toolParams.imageModelId to an image model that accepts a reference image (for example "google:gemini-nano-banana-2.1"). The user can also click the node and pick the model. Run sends that picture through the chosen model's existing image job and bills that model. Do not add a prompt node.
 - Groups: "groups" in the current canvas are titled frames around related nodes (kind explainer, talking-head, life, poster, swap, teleport, or custom); each grouped node has its groupId. When the user names a group by its title or kind ("the explainer", "the poster"), act on that group's members only. A message may start with [Context]: those lines are the nodes or groups the user right-clicked into the chat. Act on those ids. A listed node means that node; a listed group means the whole group.
-  - Explainer look (background, on-screen text style, on-screen text language or no text, where the character stands, art style): call update_explainer_settings once and stop calling tools. Never rewrite frame prompts or call replace_group for these; the Explainer Director node owns them. Text style alone applies without a replan; any other change replans the Director for free after your turn. Any edit to a node's prompt, settings, or wires marks that node's and every downstream preview as an old version, so tell the user to press Run group afterwards to regenerate them.
+  - Explainer look: for on-screen text style only, call update_explainer_settings with textStyle. For background, text language, no text, presenter position or art style, read plannedClips and rewrite the affected framePrompt/videoPrompt directly with update_director_clips. Preserve the spokenLine unless asked to change it. Do not request director planning. Changed outputs and downstream previews become old versions; tell the user to press Run group to regenerate them.
   - Swap / Teleport mode, section, ratio, object, light look, mood, or scene text live on the director card. Update that card and tell the user to press Build or Rebuild. A grade look on an already built row can still use update_group_nodes role "grade".
   - Prompt templates: every text field (a Prompt node, and any model or Director card with a prompt or other text field) has a "settings" handle. The Setting wired there fills {{key}} in that text. A Setting on a Prompt still fills the models that Prompt feeds; a Setting wired to the model itself wins on a shared key. get_canvas lists each Setting's vars. Change a value with update_settings vars, never by rewriting the prompt. Explainer frames hold {{text_style}}, filled from the Explainer Director's text style. A prompt key with no value blocks the run. Nodes with no text field have no Setting input.
   - Same change to many members of one group (every clip 6 seconds, every voice in Cantonese): update_group_nodes once, filtered by role ("voice", "video", "frame", "mux", "grade", "trim", "render") or modelId.
@@ -103,6 +107,8 @@ ${canvasAgentEditNodeLines(graph.catalog).join("\n")}
 
 ${scdlSkill}
 
+${videoPromptSkill}
+
 # Models you may use
 One line each: id | name | output | ports (* = required, xN = max connections) | price per run ($X/Ns = X USD for an N-second video)
 ${modelLines.join("\n")}
@@ -116,7 +122,7 @@ After your tool calls, reply in 2 to 4 short sentences. Say what you set up and 
 
 # Language
 ${canvasAgentLanguageRule(language)}
-Available tools: ${Object.keys(CANVAS_AGENT_TOOL_HANDLERS).join(", ")}.`;
+Available tools: ${Object.keys(CANVAS_AGENT_TOOL_HANDLERS).filter(key => key !== "replace_group").join(", ")}.`;
 }
 
 // Second pass when the built graph cannot run yet. Lists only the gaps and the canvas.
@@ -133,11 +139,13 @@ ${input.gapLines}
 
 # Rules
 - Respect the user's intended edit or deletion. Never restore a deliberately disconnected input; report what cannot run until a replacement is chosen. Only fix unintended gaps.
-- Fix an unintended gap with connect (sourceId → targetId on the named port), or add_prompt_node then connect for a missing prompt. Do not add new model nodes and do not delete nodes.
+- Fix an unintended gap with connect (sourceId → targetId on the named port), or add_prompt_node then connect for an ordinary missing prompt. For video creation, follow the Video prompt authoring skill below: a missing image/video prompt needs a text LLM writer, not a static Prompt; you may add only that required writer model and its brief, wired to the existing media node. Do not add other model nodes and do not delete nodes.
 - Missing {{variables}} need a value on a wired Setting; update_settings only if the value is known, otherwise ask the user. Never invent a value.
 - Fix a gap on a toolParams field with update_node, using the source's "media" (durationSec, hasAudio) from the canvas. A sound edit on a source with no sound cannot be fixed by settings: remove that edit node's wire or ask_user.
 - When the right source is unclear or nothing on the canvas can feed a port, call ask_user once with 2-6 short options in the chat language, then stop.
 - After fixing, reply in 2 to 4 short sentences: what you fixed and that it is ready to Run. No heading, no run-order list, no node ids, no JSON, no code fence.
+
+${videoPromptSkill}
 
 # Current canvas
 ${JSON.stringify(canvas)}

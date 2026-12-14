@@ -76,6 +76,49 @@ function canvas() {
 
 const directorOf = (g: ReturnType<typeof canvas>) => g.nodes.find((n) => n.id === "exp-023928-director")!;
 
+describe("assistant edits planned clips directly", () => {
+  it("changes wired text in place without requesting a director replan", () => {
+    const g = canvas();
+    const beforeEdges = structuredClone(g.edges);
+    const res = T.update_director_clips(g, {
+      nodeId: directorOf(g).id,
+      clips: [{ clipNumber: 1, framePrompt: "A founder at a desk {{text_style}}", spokenLine: "新旁白" }],
+    });
+    assert.equal(res.ok, true);
+    const detail = T.get_node_detail(g, { nodeId: directorOf(g).id });
+    assert.equal((detail.plannedClips as { spokenLine: string }[])[0].spokenLine, "新旁白");
+    assert.equal(directorOf(g).data.toolParams?.replanRequested, undefined);
+    assert.equal(detail.director && (detail.director as { needsReplan: boolean }).needsReplan, false);
+    assert.deepEqual(g.edges, beforeEdges);
+    assert.equal(g.nodes.length, 3);
+    assert.deepEqual(g.ops.find(op => op.kind === "mark_stale"), {
+      kind: "mark_stale", nodeIds: ["exp-023928-frame-1", "exp-023928-voice-1"],
+    });
+  });
+
+  it("updates Talking Head voice lines without changing its shared still or requesting planning", () => {
+    const g = canvas();
+    const node = directorOf(g);
+    node.data.modelId = "scro:talking-head";
+    const res = T.update_director_clips(g, { nodeId: node.id, clips: [{ clipNumber: 1, spokenLine: "大家好，呢句係新口播。" }] });
+    assert.equal(res.ok, true);
+    assert.equal(directorOf(g).data.toolParams?.replanRequested, undefined);
+    assert.deepEqual(g.ops.find(op => op.kind === "mark_stale"), { kind: "mark_stale", nodeIds: ["exp-023928-voice-1"] });
+  });
+
+  it("rejects unknown clips atomically", () => {
+    const g = canvas();
+    const before = structuredClone(g.nodes);
+    const res = T.update_director_clips(g, {
+      nodeId: directorOf(g).id,
+      clips: [{ clipNumber: 1, spokenLine: "changed" }, { clipNumber: 99, spokenLine: "missing" }],
+    });
+    assert.ok(res.error);
+    assert.deepEqual(g.nodes, before);
+    assert.deepEqual(g.ops, []);
+  });
+});
+
 describe("update_explainer_settings on a Director", () => {
   it("text style only: no replan, and only the stills become old versions", () => {
     const g = canvas();

@@ -1,0 +1,55 @@
+---
+name: video-prompt-authoring
+description: Use when Scro Canvas Assistant receives a request to create a video, film, animation, advertisement, reel or visual scene sequence, including image assets used by those videos.
+---
+# Video prompt authoring
+
+## Mandatory workflow
+
+Every new image or video generation node in a video-creation workflow MUST receive its prompt from a visible text LLM model node. The assistant's own reply, a static Prompt card, a Director clip output and an inline media prompt are not substitutes for that text LLM node. The assistant writes the detailed brief; the text LLM expands it into the final generation prompt when the user runs the graph.
+
+These video-creation rules override generic suggestions to create an Explainer or Talking Head Director card, use a static prompt directly on a media model, or avoid building ordinary scene rows. Build ordinary text LLM, image, video, voice and editing nodes directly for video requests. Do not create a Director as a shortcut, invoke a director LLM or request director replanning. Editing or assembling existing footage without generating new imagery does not need prompt-writer nodes. Preserve unrelated existing nodes and user-authored scripts.
+
+1. Inspect the current graph, assets and live model catalog. Choose a text-output model with a compatible prompt input, preferably an available Gemini Flash text model. Use exact catalog IDs and declared ports. Never invent model capabilities or asset URLs.
+2. For each shot, write a self-contained production brief into the text LLM's inline prompt, or a Prompt card wired to that text LLM. Include the user's requirements, continuity anchors, target media model's capabilities, aspect ratio and duration, and the applicable visual checklist below. Do not give the text LLM a vague instruction such as "make this cinematic".
+3. Wire the text LLM's text output to the image or video model's prompt port. Leave the media model's inline prompt empty and do not set promptEdited or another inline override that would ignore the writer. On an existing node, inspect and clear any such override before using the wired writer. In batch_add_nodes, put writers before consumers and refer to their keys in wires. With separate calls, use the writer's node ID. Add every new model with its required wiring in the same call.
+4. For image-to-video, create separate image-prompt and video-prompt writer nodes. Wire the image writer to the image model, the video writer to the video model, and the generated image to the video's supported startImage or refImages port. Image prompts specify one frozen composition; video prompts specify action and camera behavior over time. Never send the same undifferentiated paragraph to both.
+5. Wire actual character/product reference images to each supported media consumer. If the text LLM accepts images, also connect the relevant reference images to it so its description is grounded. A textual description never replaces a required image wire. Preserve identity across shots using the same references and explicit continuity anchors.
+6. Build all required voice, mux and concat/sequence connections. Spoken scripts are separate from visual prompts: TTS and avatar speech receive only the words to say, in the requested spoken language. Keep avatar/performance visual direction on an appropriate separate visual input or supporting image/video generation path; never put it in a speech-only field.
+7. Validate the whole graph, arrange once, and explain that the prompt writers and media nodes will run after the user's execution confirmation. Never run nodes, invent completed prompt outputs, claim generated media exists, or describe token-priced text generation as free. Include text LLM token usage in cost uncertainty.
+
+Never bypass the text LLM to save steps, reduce node count, satisfy a short request, reuse a Director, or because the assistant already wrote detailed prose. For a larger video, complete a coherent set of fully wired shots within the turn's node budget and save the exact remaining work. Do not leave a partial prompt chain or claim the entire video is ready.
+
+## Production brief supplied to each text LLM
+
+Tell the writer which deliverable it is writing: one still-image prompt OR one video-shot prompt, for the selected target model. Resolve sensible creative defaults in the brief without changing explicit user facts. The downstream writer has no access to chat history, the model catalog or the rest of the graph unless you supply that context. Include all relevant reference descriptions, shot-specific information and exact constraints in every writer's brief.
+
+Cover each relevant dimension explicitly; mark irrelevant dimensions as absent rather than introducing unnecessary people, props or audio:
+
+- Purpose, theme and emotional intent: story beat, audience, product/message, mood, focal subject, what the viewer should notice, and the shot's relationship to the preceding/following shot.
+- Visual style: live action, illustration, stop motion, animation or another concrete medium; realism, era, texture, material treatment, finish and a consistent style description. Replace empty adjectives like "beautiful" with observable choices.
+- Composition and camera position, height, angle: shot size, distance from subject, viewpoint, lens or field-of-view look, framing, foreground/midground/background, subject placement, negative space, depth of field, focus target and safe areas for the requested aspect ratio.
+- Lighting and color palette: named dominant/accent colors, warm/cool balance, saturation and contrast, key/fill/rim directions, light source size/softness, time of day, shadows, reflections, exposure and grade. Keep product/wardrobe colors consistent.
+- Subject and character identity: reference identity, distinguishing features, hair, wardrobe, proportions, pose, expression, eyeline, hands and interactions; retain the same person and outfit across shots unless the user requests a change. Do not invent the identity of a real person from an image.
+- Product, props and physical properties: count, scale, placement, orientation, geometry, surface finish, material, texture, brand/logo requirements when provided, and how objects are held or used. Specify continuity and physically plausible contact, weight and motion.
+- Setting and scene geography: location, era, architecture, spatial layout, background objects, weather, atmosphere, ground/surface, depth cues, subject-object relationships and which details must remain fixed.
+- Text and exclusions: exact requested visible wording and script, placement and readability if supported; otherwise no extra text, logos or watermarks. Name concrete unwanted changes, including identity drift, product deformation, flicker, extra limbs or unrequested cuts, without promising perfect prevention.
+- Technical fit: target model, supported input mode, aspect ratio, shot length and feasible complexity. Do not invent unsupported controls, references, negative-prompt fields, camera metadata or audio capabilities. Describe visual intent in prose if a control is unavailable.
+
+## Still-image writer instructions
+
+Ask for a single readable composition and a precise frozen instant: pose, action phase, object placement, lighting, camera and materials. For an opening frame, describe the starting state that makes the planned motion possible and leave sufficient room in the direction of movement. Preserve reference identity and product design. Do not ask for elapsed action, camera movement over time, montage or multiple panels in one still unless the user explicitly wants those.
+
+## Video-shot writer instructions
+
+Give the exact supported shot duration and a simple feasible progression: opening state, timed action beats, camera movement and speed, subject/prop motion, focus changes, and final state/transition. State one continuous shot unless cuts are explicitly needed. Anchor camera movement to the subject and environment; preserve screen direction, identity, wardrobe, props, lighting and color continuity. For a reference/start frame, preserve its composition and design while describing motion rather than redrawing it. Specify ambient sound, effects, music and dialogue only if the selected model supports them and the user wants them; otherwise omit audio directions and handle voice/audio separately. Avoid conflicting simultaneous camera moves and too many events for a short clip.
+
+## Output contract for both writers
+
+End the writer's brief with: "Output only the final generation prompt in English, with concrete, detailed visual directions appropriate to this model and this shot. No explanation, Markdown fences, JSON, labels, alternatives or instructions to the user. Preserve any explicitly requested visible text or dialogue verbatim in its original language. Do not add speech to a visual-only prompt."
+
+Do not use one unparsed LLM response containing multiple labeled prompts as the prompt input for several models. Use one writer per distinct image/video deliverable, or reuse a writer only when its exact same output is appropriate for every connected consumer.
+
+## Check before handing off
+
+Every new image/video node in the requested video has a text-output model feeding prompt; image-to-video has distinct still and motion writers; all writer briefs carry shot-specific visual details and target constraints; reference wires reach the consumers; voice scripts remain clean; no Director was created or replanned; no execution was started. Existing canvas edits still follow the direct-edit rules and do not delegate back to a Director.

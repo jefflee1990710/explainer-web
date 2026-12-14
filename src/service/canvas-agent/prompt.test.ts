@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { STATIC_CANVAS_MODELS } from "@/service/canvas/catalog/model-catalog";
 import {
   buildCanvasAgentSystemPrompt,
+  buildCanvasAgentRepairPrompt,
   canvasAgentLanguageRule,
 } from "@/service/canvas-agent/prompt";
 import { createWorkingGraph } from "@/service/canvas-agent/working-graph";
@@ -29,6 +30,28 @@ describe("canvas agent prompt", () => {
     const candidate = decodeScdl(xml);
     validateScdlGraph(candidate, STATIC_CANVAS_MODELS);
     assert.equal(candidate.nodes[0].data.text, "Sunrise over Victoria Harbour");
+  });
+
+  it("loads the mandatory text LLM video prompt workflow with detailed visual guidelines", () => {
+    const text = buildCanvasAgentSystemPrompt({ language: "en", graph: graph() });
+    assert.match(text, /# Video prompt authoring/);
+    assert.match(text, /Every new image or video generation node in a video-creation workflow MUST receive its prompt from a visible text LLM model node/);
+    assert.match(text, /camera position, height, angle/);
+    assert.match(text, /color palette/);
+    assert.match(text, /theme and emotional intent/);
+    assert.match(text, /character identity/);
+    assert.match(text, /props and physical properties/);
+    assert.match(text, /scene geography/);
+    assert.match(text, /Output only the final generation prompt/);
+    assert.match(text, /These video-creation rules override/);
+    assert.match(text, /Never bypass the text LLM/);
+  });
+
+  it("keeps video prompt writers mandatory during repair", () => {
+    const text = buildCanvasAgentRepairPrompt({ language: "en", graph: graph(), gapLines: "Video prompt is missing" });
+    assert.match(text, /# Video prompt authoring/);
+    assert.match(text, /you may add only that required writer model/);
+    assert.match(text, /Leave the media model's inline prompt empty/);
   });
 
   it("gives every language its own reply rule", () => {
@@ -70,7 +93,9 @@ describe("canvas agent prompt", () => {
     assert.match(text, /batch_delete_nodes/);
     assert.match(text, /batch_update_nodes/);
     assert.match(text, /batch_add_nodes/);
-    assert.match(text, /call replace_group once/);
+    assert.match(text, /call update_director_clips once/);
+    assert.match(text, /do not delegate edits to a Director/);
+    assert.doesNotMatch(text, /call replace_group once/);
     assert.match(text, /\[Context\]/);
     assert.match(text, /update_group with that group's memberIds/);
     assert.match(text, /replace_group does not re-plan Swap or Teleport/);
