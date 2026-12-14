@@ -2,12 +2,14 @@
 import { z } from 'zod';
 import type { CanvasAgentWorkingGraph } from './working-graph';
 import { describeNode } from './working-graph';
+import { DIRECTOR_ERROR, hasDirectorIntent } from './director-policy';
 export const executionRequestSchema = z.object({ nodeIds: z.array(z.string().min(1)).min(1).max(200), mode: z.enum(['run', 'rerun']) });
 export function requestExecution(g: CanvasAgentWorkingGraph, input: z.infer<typeof executionRequestSchema>) {
   const nodeIds = [...new Set(input.nodeIds)];
   for (const id of nodeIds) {
     const node = g.nodes.find(n => n.id === id);
     if (!node || node.type !== 'model') return { error: `Not an executable node: ${id}` };
+    if (hasDirectorIntent(node.data)) return { error: DIRECTOR_ERROR };
     if (node.data.status === 'queued' || node.data.status === 'running') return { error: `Node is busy: ${id}` };
   }
   if (g.executionRequest) return { error: 'One execution request per turn. Wait for UI confirmation.' };

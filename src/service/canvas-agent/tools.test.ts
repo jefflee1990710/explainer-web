@@ -65,33 +65,22 @@ describe("canvas agent tools", () => {
     assert.ok(res.models.every((line) => !line.startsWith("scro:explainer-frame |")));
   });
 
-  it("adds Explainer as a self-contained planning card with no wires in or out", () => {
+  it("does not create a prompt or recommend planning for hidden models", () => {
     const g = fresh();
-    assert.ok("error" in T.add_model_node(g, { modelId: "scro:explainer" }));
-    const exp = T.add_model_node(g, {
-      modelId: "scro:explainer",
-      promptText: "Explain inflation",
-      toolParams: { language: "en" },
-    }) as { nodeId: string };
-    const node = g.nodes.find((n) => n.id === exp.nodeId)!;
-    assert.deepEqual(node.data.toolParams, { durationPreset: "auto", language: "en", plannerMode: true });
-    assert.equal(node.data.prompt, "Explain inflation");
-    assert.equal(g.nodes.filter((n) => n.type === "prompt").length, 0);
-    assert.ok("error" in T.add_model_node(g, { modelId: "scro:explainer-frame" }));
-    const concat = T.add_model_node(g, { modelId: "ffmpeg:concat" }) as { nodeId: string };
-    assert.ok("error" in T.connect(g, { sourceId: exp.nodeId, targetId: concat.nodeId, targetPort: "videos" }));
-    const topic = T.add_prompt_node(g, { text: "x" }) as { nodeId: string };
-    assert.ok("error" in T.connect(g, { sourceId: topic.nodeId, targetId: exp.nodeId, targetPort: "prompt" }));
+    for (const modelId of ["scro:explainer", "scro:explainer-frame", "scro:director-frame"]) {
+      const result = T.add_model_node(g, { modelId, promptText: "Explain inflation" });
+      assert.ok(result.error);
+      assert.doesNotMatch(String(result.error), /add scro:explainer/i);
+    }
+    assert.deepEqual(g.nodes, []);
   });
 
-  it("keeps an Explainer character on the dropdown and rejects a character wire", () => {
-    const g = fresh();
+  it("keeps a saved Explainer character on the dropdown and rejects a character wire", () => {
+    const exp = { nodeId: 'saved' };
+    const g = fresh([{ id: exp.nodeId, type: 'model', position: { x: 0, y: 0 }, data: {
+      modelId: 'scro:explainer', toolParams: { plannerMode: true, characterId: 'char-1' },
+    } }]);
     T.add_media_node(g, { assetId: "char-1" });
-    const exp = T.add_model_node(g, {
-      modelId: "scro:explainer",
-      prompt: "Explain inflation",
-      toolParams: { characterId: "char-1" },
-    }) as { nodeId: string };
     const card = g.nodes.find((n) => n.id === exp.nodeId)!;
     assert.equal(card.data.toolParams?.characterId, "char-1");
     assert.equal(g.edges.some((edge) => edge.target === exp.nodeId), false);
@@ -206,7 +195,7 @@ describe("canvas agent tools", () => {
 
   it("sends the available Scro group tools to add_scro_group", () => {
     const g = fresh();
-    for (const modelId of ["scro:life", "scro:poster", "scro:talking-head"]) {
+    for (const modelId of ["scro:life", "scro:poster"]) {
       const res = T.add_model_node(g, { modelId, prompt: "x" }) as { error?: string };
       assert.match(res.error ?? "", /add_scro_group/);
     }
@@ -273,58 +262,16 @@ describe("canvas agent tools", () => {
   it("add_scro_group names the missing field", () => {
     const g = fresh();
     assert.match(String(T.add_scro_group(g, { tool: "life" }).error), /characterId/);
-    assert.match(String(T.add_scro_group(g, { tool: "talking-head", characterId: "char-1" }).error), /script/);
     assert.equal(g.ops.length, 0);
   });
 
-  it("add_scro_group adds a Talking Head planning card with no wires", () => {
-    const g = fresh();
-    const res = T.add_scro_group(g, {
-      tool: "talking-head",
-      characterId: "char-1",
-      prompt: "Hi everyone",
-      framing: "waist-up",
-    }) as { nodeId: string };
-    const card = g.nodes.find((n) => n.id === res.nodeId)!;
-    assert.equal(card.data.modelId, "scro:talking-head");
-    assert.deepEqual(card.data.toolParams, {
-      plannerMode: true,
-      characterId: "char-1",
-      language: "yue",
-      framing: "waist-up",
-    });
-    assert.equal(g.edges.length, 0);
-  });
-
-  it("refuses a Talking Head prompt that wraps the line in visual direction", () => {
-    const g = fresh();
-    const prompt = [
-      "Spoken script (Cantonese, say exactly): SaaS已死，原來全世界都用緊呢樣嘢",
-      "",
-      "Performance and visual direction (do not speak these instructions): Jim looks directly into the camera.",
-    ].join("\n");
-    const res = T.add_scro_group(g, { tool: "talking-head", characterId: "char-1", prompt });
-    assert.match(String(res.error), /spoken transcript/i);
-    assert.equal(g.nodes.length, 0);
-    const spoken = T.add_scro_group(g, {
-      tool: "talking-head",
-      characterId: "char-1",
-      prompt: "SaaS已死，原來全世界都用緊呢樣嘢",
-    }) as { nodeId: string };
-    assert.equal(g.nodes.find((n) => n.id === spoken.nodeId)?.data.prompt, "SaaS已死，原來全世界都用緊呢樣嘢");
-    const edited = T.update_node(g, { nodeId: spoken.nodeId, prompt });
-    assert.match(String(edited.error), /spoken transcript/i);
-    assert.equal(g.nodes.find((n) => n.id === spoken.nodeId)?.data.prompt, "SaaS已死，原來全世界都用緊呢樣嘢");
-  });
-
-  it("keeps a Talking Head character on the dropdown and rejects a character wire", () => {
-    const g = fresh();
+  it("keeps a saved Talking Head character and rejects prompt changes and character wires", () => {
+    const res = { nodeId: 'saved' };
+    const g = fresh([{ id: res.nodeId, type: 'model', position: { x: 0, y: 0 }, data: {
+      modelId: 'scro:talking-head', toolParams: { plannerMode: true, characterId: 'char-1' },
+    } }]);
+    assert.ok(T.update_node(g, { nodeId: res.nodeId, prompt: 'Hi everyone' }).error);
     T.add_media_node(g, { assetId: "char-1" });
-    const res = T.add_scro_group(g, {
-      tool: "talking-head",
-      characterId: "char-1",
-      prompt: "Hi everyone",
-    }) as { nodeId: string };
     const card = g.nodes.find((n) => n.id === res.nodeId)!;
     assert.equal(card.data.toolParams?.characterId, "char-1");
     assert.equal(
@@ -722,6 +669,9 @@ describe("canvas agent tools", () => {
     const tools = buildCanvasAgentTools(fresh());
     assert.equal(tools.replace_group, undefined);
     assert.ok(tools.update_director_clips);
-    assert.deepEqual(Object.keys(tools).sort(), [...Object.keys(T).filter(key => key !== "replace_group"), ...Object.keys(EDIT_TOOL_HANDLERS), ...Object.keys(SEQUENCE_TOOL_HANDLERS), ...Object.keys(SMART_EDIT_TOOL_HANDLERS)].sort());
+    assert.deepEqual(Object.keys(tools).sort(), [...Object.keys(T).filter(key => key !== "replace_group"), ...Object.keys(EDIT_TOOL_HANDLERS), ...Object.keys(SEQUENCE_TOOL_HANDLERS), ...Object.keys(SMART_EDIT_TOOL_HANDLERS),
+      'create_scene', 'duplicate_scene', 'estimate_workflow_cost', 'inspect_output',
+      'save_creative_plan', 'update_project_memory', 'validate_workflow',
+    ].sort());
   });
 });

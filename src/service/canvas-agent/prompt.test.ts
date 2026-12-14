@@ -4,6 +4,7 @@ import { STATIC_CANVAS_MODELS } from "@/service/canvas/catalog/model-catalog";
 import {
   buildCanvasAgentSystemPrompt,
   buildCanvasAgentRepairPrompt,
+  buildCanvasAgentSummaryPrompt,
   canvasAgentLanguageRule,
 } from "@/service/canvas-agent/prompt";
 import { createWorkingGraph } from "@/service/canvas-agent/working-graph";
@@ -47,6 +48,15 @@ describe("canvas agent prompt", () => {
     assert.match(text, /Never bypass the text LLM/);
   });
 
+  it("explains create_scene writer wiring, editing and standalone stills", () => {
+    const text = buildCanvasAgentSystemPrompt({ language: "en", graph: graph() });
+    const guidance = text.split("\n").find(line => line.startsWith("- create_scene"))!;
+    assert.match(guidance, /videoPrompt.*visible text LLM writer/);
+    assert.match(guidance, /imageWriterNodeId.*videoWriterNodeId/);
+    assert.match(guidance, /standalone stills.*inline/i);
+    assert.doesNotMatch(guidance, /uses inline visual prompts/);
+  });
+
   it("keeps video prompt writers mandatory during repair", () => {
     const text = buildCanvasAgentRepairPrompt({ language: "en", graph: graph(), gapLines: "Video prompt is missing" });
     assert.match(text, /# Video prompt authoring/);
@@ -70,9 +80,10 @@ describe("canvas agent prompt", () => {
     assert.match(text, /scro:style-transfer/);
     assert.match(text, /imageModelId/);
     assert.match(text, /add_scro_group/);
-    assert.match(text, /tool "talking-head"/);
-    assert.match(text, /spoken transcript only/);
-    assert.match(text, /A Talking Head Director is the exception/);
+    assert.ok(/openrouter:heygen\/avatar-iv .*startImage\*:image,refAudio\*:audio,prompt:text/.test(text));
+    assert.ok(/talking head.*startImage.*refAudio.*durationSeconds/i.test(text));
+    assert.ok(/scro:tts.*spoken transcript only/.test(text));
+    assert.ok(!/tool "talking-head"|scro:explainer|scro:talking-head|set_director_finish|planning for free|free planning card/.test(text));
     assert.doesNotMatch(text, /tool "(?:swap|teleport)"/);
     assert.doesNotMatch(text, /Swap, Teleport, and Talking Head land as director cards/);
     assert.doesNotMatch(text, /^scro:life \|/m);
@@ -98,6 +109,26 @@ describe("canvas agent prompt", () => {
     assert.doesNotMatch(text, /call replace_group once/);
     assert.match(text, /\[Context\]/);
     assert.match(text, /update_group with that group's memberIds/);
-    assert.match(text, /replace_group does not re-plan Swap or Teleport/);
+    assert.ok(text.includes("detach_director({nodeId})"));
+  });
+
+  it("keeps creation and repair native and avoids promising background planning in summaries", () => {
+    const input = { language: "en" as const, graph: graph() };
+    for (const text of [buildCanvasAgentSystemPrompt(input), buildCanvasAgentRepairPrompt({ ...input, gapLines: "Missing prompt" })]) {
+      assert.ok(/never create, replan or execute.*Director/i.test(text));
+      assert.ok(text.includes("validate_workflow"));
+    }
+    const summary = buildCanvasAgentSummaryPrompt(input);
+    assert.ok(!/planning for free|new nodes are wired and ready/i.test(summary));
+  });
+
+  it("connects scene checkpoints to timed editable titles, validation and visual review", () => {
+    const text = buildCanvasAgentSystemPrompt({ language: "en", graph: graph() });
+    for (const tool of ["save_creative_plan", "update_project_memory", "create_scene", "duplicate_scene", "estimate_workflow_cost", "get_execution_status", "inspect_output"]) {
+      assert.ok(text.includes(tool), tool);
+    }
+    assert.ok(/update_sequence.*layers.*startSec.*endSec/.test(text));
+    assert.ok(/validate_workflow.*finalNodeId.*title/.test(text));
+    assert.ok(/inspect_output.*referenceNodeIds.*referenceAssetIds/.test(text));
   });
 });

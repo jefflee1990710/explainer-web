@@ -4,6 +4,11 @@
 
 import { tool, type ToolSet } from "ai";
 import { updateDirectorClips, updateDirectorClipsSchema } from "./clip-tools";
+import { creativeTools } from './creative-tools';
+import { inspectOutputTools } from './inspect-output';
+import { sceneTools } from './scene-tools';
+import { workflowTools } from './workflow-tools';
+import { detachDirector, directorDeletionError } from "./detach-director";
 import { GROUP_ESTIMATED_SIZE, layoutGroupByDepth } from '@/service/canvas/core/group-layout';
 import { executionRequestSchema, requestExecution, executionStatus } from './execution-request';
 import { z } from "zod";
@@ -17,8 +22,7 @@ import { canvasAspectRatioSchema } from "@/model/canvas";
 import { computeExecutionWaves, validateEdgeConnection } from "@/service/canvas/core/graph";
 import { characterOutfitPort, libraryAssetNodeDraft } from "@/service/canvas/core/character-node";
 import { isExplainerPlannerNode } from "@/service/canvas/directors/explainer-planner";
-import { isTalkingHeadDirectorNode } from "@/service/canvas/directors/talking-head-director";
-import { talkingHeadTranscriptError } from "@/service/canvas-agent/talking-head-transcript";
+import { DIRECTOR_ERROR, isPlanningModel } from './director-policy';
 import { findCanvasModel } from "@/service/canvas/catalog/model-catalog";
 import { isGenerationInputPatch } from "@/service/canvas/core/stale-outputs";
 import {
@@ -91,6 +95,7 @@ import {
 } from "@/service/canvas-agent/working-graph";
 
 export const CANVAS_AGENT_TOOL_HANDLERS = {
+  detach_director: detachDirector,
   update_director_clips: updateDirectorClips,
   request_execution: requestExecution,
   get_execution_status: executionStatus,
@@ -158,7 +163,7 @@ export const CANVAS_AGENT_TOOL_HANDLERS = {
   },
 
   add_scro_group(g: CanvasAgentWorkingGraph, input: ScroGroupToolInput): CanvasAgentToolResult {
-    return addScroGroup(g, CANVAS_AGENT_TOOL_HANDLERS, input);
+    return addScroGroup(g, input);
   },
 
   update_node(
@@ -188,10 +193,8 @@ export const CANVAS_AGENT_TOOL_HANDLERS = {
     ) {
       if (node.type !== "model") return { error: "prompt, aspectRatio, durationSeconds and toolParams only apply to model nodes." };
       const spec = node.data.modelId ? findCanvasModel(node.data.modelId, g.catalog) : undefined;
-      if (input.prompt !== undefined && isTalkingHeadDirectorNode(node)) {
-        const transcriptError = talkingHeadTranscriptError(input.prompt);
-        if (transcriptError) return { error: transcriptError };
-      }
+      // Generic updates must not change planning inputs, including through a batch.
+      if (isPlanningModel(node.data.modelId)) return { error: DIRECTOR_ERROR };
       if (input.prompt !== undefined) patch.prompt = input.prompt;
       if (input.aspectRatio !== undefined) {
         if (!spec?.supportsAspectRatio) return { error: "This model does not take an aspect ratio." };
@@ -199,6 +202,7 @@ export const CANVAS_AGENT_TOOL_HANDLERS = {
       }
       if (input.durationSeconds !== undefined) {
         if (!spec || spec.output.type !== "video") return { error: "Only video models have a duration." };
+        if (spec.supportsDuration === false) return { error: 'This model follows its source duration.' };
         patch.durationSeconds = clampDuration(spec, input.durationSeconds);
       }
       if (input.toolParams !== undefined) {
@@ -293,9 +297,13 @@ export const CANVAS_AGENT_TOOL_HANDLERS = {
     return { ok: true };
   },
 
-  delete_node(g: CanvasAgentWorkingGraph, input: { nodeId: string }): CanvasAgentToolResult {
+  delete_node(g: CanvasAgentWorkingGraph, input: { nodeId: string }, deleting?: ReadonlySet<string>): CanvasAgentToolResult {
     const node = g.nodes.find((n) => n.id === input.nodeId);
     if (!node) return { error: `Node "${input.nodeId}" does not exist.` };
+    if (isPlanDirectorNode(node)) {
+      const error = directorDeletionError(g, node, deleting);
+      if (error) return { error };
+    }
     if (node.data.status === "queued" || node.data.status === "running") {
       return { error: "This node is generating right now and cannot be deleted." };
     }
@@ -384,7 +392,7 @@ export const CANVAS_AGENT_TOOL_HANDLERS = {
     );
     if (!question) return { error: "question is empty." };
     if (labels.length < 2) return { error: "Give at least 2 different options." };
-    // An explainer request already picks the tool; scro:explainer can feature the named character.
+    // An explainer request already specifies the format.
     if (
       EXPLAINER_REQUEST.test(g.userMessage) &&
       !TALKING_HEAD_WORDS.test(g.userMessage) &&
@@ -392,7 +400,7 @@ export const CANVAS_AGENT_TOOL_HANDLERS = {
     ) {
       return {
         error:
-          'Do not ask: the user asked for an explainer. Add "scro:explainer" with the topic in "prompt" and, if they named a character, "toolParams.characterId" from list_assets().characters, then reply.',
+          'The user asked for an explainer. Build and wire ordinary prompt, image, video and voice nodes directly.',
       };
     }
     g.question = {
@@ -473,6 +481,10 @@ export function buildCanvasAgentTools(g: CanvasAgentWorkingGraph): ToolSet {
   const H = CANVAS_AGENT_TOOL_HANDLERS;
   return {
     ...buildEditTools(g),
+    ...creativeTools(g),
+    ...sceneTools(g),
+    ...workflowTools(g),
+    ...inspectOutputTools(g),
     request_execution: tool({ description: 'Request running or rerunning ONLY the listed model nodes (no implicit upstream/downstream). Never executes. The UI shows a server-authoritative quote and requires a human confirmation. Use rerun to regenerate completed nodes.', inputSchema: executionRequestSchema, execute: async input => requestExecution(g, input) }),
     get_execution_status: tool({ description: 'Inspect actual recorded queued/running/completed/failed state and sanitized diagnosis. Never polls providers or starts work.', inputSchema: z.object({nodeIds: z.array(z.string()).optional()}), execute: async input => executionStatus(g, input) }),
     get_canvas: tool({
@@ -529,13 +541,13 @@ export function buildCanvasAgentTools(g: CanvasAgentWorkingGraph): ToolSet {
         toolParams: z
           .record(z.string(), z.unknown())
           .optional()
-          .describe("Tool-specific parameters such as characterId, language, skillSlug, swapMode, ffmpegTransition, ffmpegMixMode."),
+          .describe("Tool-specific parameters such as characterId, language, ffmpegTransition, ffmpegMixMode."),
       }),
       execute: async (input) => H.add_model_node(g, input),
     }),
     add_scro_group: tool({
       description:
-        "Build a Scro tool (life, poster, talking-head). Life and Poster land as wired groups. Talking Head lands as a director card; tell the user to press Plan, then Run.",
+        "Build a wired Life or Poster group.",
       inputSchema: z.object({
         tool: z.enum(AVAILABLE_SCRO_GROUP_TOOLS),
         characterId: z.string().optional().describe("From list_assets().characters."),
@@ -544,9 +556,7 @@ export function buildCanvasAgentTools(g: CanvasAgentWorkingGraph): ToolSet {
           .string()
           .max(4000)
           .optional()
-          .describe("life: scene. poster: design prompt. talking-head: spoken transcript only, the exact words to say, in the spoken language. No camera, lighting, or performance notes."),
-        language: z.enum(["yue", "zh", "en"]).optional().describe("talking-head only."),
-        framing: z.enum(["collarbone-close", "waist-up", "handheld-selfie", "full-body"]).optional(),
+          .describe("life: scene. poster: design prompt."),
         aspectRatio: aspectRatio.optional(),
       }),
       execute: async (input) => H.add_scro_group(g, input),
@@ -592,6 +602,11 @@ export function buildCanvasAgentTools(g: CanvasAgentWorkingGraph): ToolSet {
       description: "Delete one node and its edges. Prefer batch_delete_nodes when removing 2+ nodes.",
       inputSchema: z.object({ nodeId: z.string() }),
       execute: async (input) => H.delete_node(g, input),
+    }),
+    detach_director: tool({
+      description: "Convert an existing Explainer or Talking Head Director to editable Prompt and Setting nodes. Preserve clip wiring and generated media without planning or running models. Use instead of deleting a Director whose work should stay.",
+      inputSchema: z.object({ nodeId: z.string().min(1) }),
+      execute: async (input) => H.detach_director(g, input),
     }),
     update_director_clips: tool({
       description: "Edit existing Explainer or Talking Head clip text directly, without calling the director or replanning. Read get_node_detail for full plannedClips first; submit all changed framePrompt, videoPrompt and spokenLine fields in one call. Keep other clips and wiring intact.",

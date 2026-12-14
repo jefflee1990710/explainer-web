@@ -40,6 +40,8 @@ import {
   styleTransferImageModels,
 } from "@/service/canvas/core/style-transfer";
 
+import { DIRECTOR_ERROR, hasDirectorIntent, isDirectorModel } from './director-policy';
+
 export const CANVAS_AGENT_MAX_ADDED_NODES = 20;
 export const CANVAS_AGENT_MAX_QUESTION_OPTIONS = 6;
 
@@ -58,6 +60,10 @@ const TEXT_PREVIEW = 240;
 export type CanvasAgentWorkingGraph = {
   initialEdges: readonly CanvasEdge[];
   remainingWork?: string[];
+  memory?: import('@/model/canvas-creative-plan').ProjectMemory;
+  plan?: import('@/model/canvas-creative-plan').CreativePlan | null;
+  memoryChanged?: boolean;
+  planChanged?: boolean;
   executionRequest?: import('@/model/canvas-agent').CanvasAgentExecutionRequest;
   fitViewNodeIds?: string[];
   nodes: CanvasNode[];
@@ -221,6 +227,7 @@ export function agentModels(g: CanvasAgentWorkingGraph): CanvasModelSpec[] {
       spec.provider !== "mentalok" &&
       spec.available !== false &&
       !spec.hiddenInSidebar &&
+      !isDirectorModel(spec.id) &&
       !SCRO_GROUP_MODEL_IDS.includes(spec.id),
   );
 }
@@ -250,7 +257,8 @@ function clip(text: string | undefined): string | undefined {
 }
 
 export function clampDuration(spec: CanvasModelSpec, seconds?: number): number | undefined {
-  if (spec.output.type !== "video") return undefined;
+  // Audio-driven avatars and source-length edits must not receive a default duration.
+  if (spec.output.type !== "video" || spec.supportsDuration === false) return undefined;
   const fallback = spec.defaultDurationSeconds ?? spec.minDurationSeconds;
   if (seconds === undefined || !Number.isFinite(seconds)) return fallback;
   const min = spec.minDurationSeconds ?? 1;
@@ -271,6 +279,7 @@ export function addNode(
   type: CanvasNode["type"],
   data: CanvasNodeData,
 ): CanvasAgentToolResult {
+  if (hasDirectorIntent(data)) return { error: DIRECTOR_ERROR };
   if (g.addedNodes >= CANVAS_AGENT_MAX_ADDED_NODES) {
     return { error: `Node limit reached: at most ${CANVAS_AGENT_MAX_ADDED_NODES} new nodes per message.` };
   }

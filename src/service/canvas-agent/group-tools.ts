@@ -1,6 +1,4 @@
-// Canvas agent tools that act on whole groups: replace a director group with a new
-// planning card, edit many members at once, and create, rename, ungroup, or delete groups.
-
+// Canvas agent tools for editing members and managing group frames.
 import { z } from "zod";
 import {
   type CanvasAspectRatio,
@@ -10,23 +8,11 @@ import {
   canvasAspectRatioSchema,
   canvasGroupColorSchema,
 } from "@/model/canvas";
-import {
-  EXPLAINER_PLANNER_MODEL_ID,
-  isDirectorPlannerNode,
-  TALKING_HEAD_PLANNER_MODEL_ID,
-} from "@/service/canvas/directors/explainer-planner";
-import { EXPLAINER_SKILL_SLUGS, type ExplainerSkillSlug } from "@/model/explainer-settings";
-import { isExplainerDirectorNode } from "@/service/canvas/directors/explainer-director";
-import { EXPLAINER_CARD_LENGTH_DEFAULT, EXPLAINER_CARD_LENGTHS } from "@/service/canvas/directors/explainer-length";
-import { isTalkingHeadDirectorNode } from "@/service/canvas/directors/talking-head-director";
-import { talkingHeadTranscriptError } from "@/service/canvas-agent/talking-head-transcript";
-import { updateExplainerDirector } from "@/service/canvas-agent/explainer-director-tool";
+import { DIRECTOR_ERROR, isPlanningModel } from './director-policy';
 import { renderDurationForTrim } from "@/service/canvas/scro-groups/section-sync";
 import {
   defaultGroupColor,
   defaultGroupTitle,
-  isDirectorGroupKind,
-  readGroupParams,
   withGroup,
 } from "@/service/canvas/core/groups";
 import {
@@ -35,7 +21,6 @@ import {
   runBatchDeleteNodes,
   runBatchUpdateNodes,
 } from "@/service/canvas-agent/batch-tools";
-import { soleCanvasCharacterId } from "@/service/canvas-agent/canvas-characters";
 import type { CanvasAgentWorkingGraph } from "@/service/canvas-agent/working-graph";
 
 type Result = Record<string, unknown>;
@@ -43,247 +28,19 @@ type Handlers = Pick<BatchSingleNodeHandlers<CanvasAgentWorkingGraph>, "delete_n
 
 const MAX_GROUP_MEMBERS = 120;
 
-function isExplainerSkillSlug(value: string): value is ExplainerSkillSlug {
-  return (EXPLAINER_SKILL_SLUGS as readonly string[]).includes(value);
-}
-
-export type ReplaceGroupInput = {
-  prompt: string;
-  groupId?: string;
-  // Any node of the group (or a lone planning card); used when groupId is not given.
-  nodeId?: string;
-  characterId?: string;
-  language?: "yue" | "zh" | "en";
-  skillSlug?: string;
-  durationPreset?: string;
-  aspectRatio?: CanvasAspectRatio;
-  framing?: "collarbone-close" | "waist-up" | "handheld-selfie" | "full-body";
-};
-
-type DirectorTarget = {
-  kind: "explainer" | "talking-head";
-  nodes: CanvasNode[];
-  group?: CanvasGroup;
-};
-
-function plannerKind(node: CanvasNode): DirectorTarget["kind"] | undefined {
-  if (!isDirectorPlannerNode(node)) return undefined;
-  if (node.data.modelId === EXPLAINER_PLANNER_MODEL_ID) return "explainer";
-  if (node.data.modelId === TALKING_HEAD_PLANNER_MODEL_ID) return "talking-head";
-  return undefined;
-}
+// Keep the unregistered legacy handler fail-closed for older callers.
+export type ReplaceGroupInput = { prompt: string } & Record<string, unknown>;
+export const replaceGroup: (g: CanvasAgentWorkingGraph, input: ReplaceGroupInput, maxAddedNodes: number) => Result =
+  () => ({ error: DIRECTOR_ERROR });
 
 function membersOf(g: CanvasAgentWorkingGraph, group: CanvasGroup): CanvasNode[] {
   const ids = new Set(group.memberIds);
   return g.nodes.filter((n) => ids.has(n.id));
 }
 
-function groupTarget(g: CanvasAgentWorkingGraph, group: CanvasGroup): DirectorTarget | { error: string } {
-  if (!isDirectorGroupKind(group.kind)) {
-    return {
-      error: `Group "${group.id}" is a ${group.kind} group. replace_group only re-plans Explainer and Talking Head groups; use update_group_nodes or delete_group for others.`,
-    };
-  }
-  return { kind: group.kind, nodes: membersOf(g, group), group };
-}
-
-// Director groups plus planning cards that are not in any group.
-function directorTargets(g: CanvasAgentWorkingGraph): DirectorTarget[] {
-  const grouped = new Set(g.groups.flatMap((gr) => gr.memberIds));
-  const out: DirectorTarget[] = [];
-  for (const group of g.groups) {
-    if (isDirectorGroupKind(group.kind)) out.push({ kind: group.kind, nodes: membersOf(g, group), group });
-  }
-  for (const node of g.nodes) {
-    const kind = plannerKind(node);
-    if (kind && !grouped.has(node.id)) out.push({ kind, nodes: [node] });
-  }
-  return out;
-}
-
-function pickDirectorTarget(
-  g: CanvasAgentWorkingGraph,
-  input: Pick<ReplaceGroupInput, "groupId" | "nodeId">,
-): DirectorTarget | { error: string } {
-  if (input.groupId) {
-    const group = g.groups.find((gr) => gr.id === input.groupId);
-    if (!group) return { error: `Group "${input.groupId}" does not exist. Read groups from get_canvas.` };
-    return groupTarget(g, group);
-  }
-  if (input.nodeId) {
-    const node = g.nodes.find((n) => n.id === input.nodeId);
-    if (!node) return { error: `Node "${input.nodeId}" does not exist.` };
-    const group = g.groups.find((gr) => gr.memberIds.includes(node.id));
-    if (group) return groupTarget(g, group);
-    const kind = plannerKind(node);
-    if (kind) return { kind, nodes: [node] };
-    return { error: `Node "${input.nodeId}" is not in an Explainer or Talking Head group.` };
-  }
-  const targets = directorTargets(g);
-  if (targets.length === 0) {
-    return {
-      error:
-        "No Explainer or Talking Head on the canvas. Add scro:explainer with add_model_node or add_scro_group tool \"talking-head\" instead.",
-    };
-  }
-  if (targets.length > 1) {
-    const names = targets.map((t) => (t.group ? `${t.group.id} "${t.group.title}"` : t.nodes[0]!.id));
-    return { error: `Several director groups are on the canvas (${names.join(", ")}). Pass groupId of the one to replace.` };
-  }
-  return targets[0]!;
-}
-
-function str(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim() ? value.trim() : undefined;
-}
-
-function removeNodes(g: CanvasAgentWorkingGraph, ids: ReadonlySet<string>) {
-  g.nodes = g.nodes.filter((n) => !ids.has(n.id));
-  g.edges = g.edges.filter((e) => !ids.has(e.source) && !ids.has(e.target));
-  for (const id of ids) g.ops.push({ kind: "remove_node", nodeId: id });
-}
-
 function removeGroup(g: CanvasAgentWorkingGraph, groupId: string) {
   g.groups = g.groups.filter((gr) => gr.id !== groupId);
   g.ops.push({ kind: "remove_group", groupId });
-}
-
-function busyIds(nodes: readonly CanvasNode[]): string[] {
-  return nodes.filter((n) => n.data.status === "queued" || n.data.status === "running").map((n) => n.id);
-}
-
-export function replaceGroup(
-  g: CanvasAgentWorkingGraph,
-  input: ReplaceGroupInput,
-  maxAddedNodes: number,
-): Result {
-  const prompt = input.prompt.trim();
-  if (!prompt) return { error: "replace_group needs the new Explainer topic, or the Talking Head spoken transcript, in \"prompt\"." };
-
-  const target = pickDirectorTarget(g, input);
-  if ("error" in target) return target;
-  const busy = busyIds(target.nodes);
-  if (busy.length > 0) {
-    return { error: `Node(s) ${busy.join(", ")} are generating right now; wait until they finish.` };
-  }
-  if (g.addedNodes >= maxAddedNodes) {
-    return { error: `Node limit reached: at most ${maxAddedNodes} new nodes per message.` };
-  }
-
-  // Settings the old group used, unless the user asked for something else.
-  const old = { ...readGroupParams(target.nodes), ...(target.group?.params ?? {}) };
-  const characterId =
-    str(input.characterId) ??
-    str(old.characterId) ??
-    soleCanvasCharacterId(g, target.nodes) ??
-    soleCanvasCharacterId(g, g.nodes);
-  if (characterId && !g.characters.some((c) => c.id === characterId)) {
-    return { error: `Unknown characterId "${characterId}". Use an exact id from list_assets().characters.` };
-  }
-  const aspectRatio = input.aspectRatio ?? old.aspectRatio ?? "9:16";
-  const isTalking = target.kind === "talking-head";
-  if (isTalking) {
-    const transcriptError = talkingHeadTranscriptError(prompt);
-    if (transcriptError) return { error: transcriptError };
-  }
-  if (isTalking && !characterId) {
-    return { error: "A Talking Head needs a character. Pass characterId from list_assets().characters." };
-  }
-  const language = input.language ?? str(old.language) ?? (isTalking ? "yue" : undefined);
-  const skillSlug = str(input.skillSlug) ?? str(old.skillSlug);
-  const durationPreset = str(input.durationPreset) ?? str(old.durationPreset);
-
-  // An Explainer with a Director keeps its nodes: the Director takes the new topic and replans.
-  const director = isTalking ? undefined : target.nodes.find(isExplainerDirectorNode);
-  if (director) {
-    const res = updateExplainerDirector(
-      g,
-      { topic: prompt, ...(input.skillSlug && isExplainerSkillSlug(input.skillSlug) ? { artStyle: input.skillSlug } : {}) },
-      {
-        directorId: director.id,
-        characterId,
-        language: input.language,
-        durationPreset: str(input.durationPreset),
-        aspectRatio: input.aspectRatio,
-        forceReplan: true,
-      },
-    );
-    return "error" in res ? res : { ...res, nodeId: director.id, removedCount: 0 };
-  }
-
-  // A Talking Head Director keeps its rows too: it takes the new script and replans (free).
-  const talkingDirector = isTalking ? target.nodes.find(isTalkingHeadDirectorNode) : undefined;
-  if (talkingDirector) {
-    const patch = {
-      prompt,
-      ...(input.aspectRatio ? { aspectRatio: input.aspectRatio } : {}),
-      toolParams: {
-        ...talkingDirector.data.toolParams,
-        characterId,
-        language,
-        framing: input.framing ?? str(talkingDirector.data.toolParams?.framing) ?? str(old.framing) ?? "collarbone-close",
-        replanRequested: true,
-      },
-    };
-    talkingDirector.data = { ...talkingDirector.data, ...patch };
-    g.ops.push({ kind: "update_node", nodeId: talkingDirector.id, patch });
-    return {
-      ok: true,
-      nodeId: talkingDirector.id,
-      removedCount: 0,
-      note: "The Talking Head Director took the new transcript and replans for free. Its wired rows keep their place; rows whose text changed become old versions. Tell the user to press Run group afterwards. Do not add image or video nodes for it yourself.",
-    };
-  }
-
-  const toolParams: Record<string, unknown> = isTalking
-    ? {
-        plannerMode: true,
-        characterId,
-        language,
-        framing: input.framing ?? str(old.framing) ?? "collarbone-close",
-      }
-    : {
-        ...(characterId ? { characterId } : {}),
-        ...(language ? { language } : {}),
-        ...(skillSlug ? { skillSlug } : {}),
-        // A rebuilt card with no saved length starts on Auto.
-        durationPreset: durationPreset ?? EXPLAINER_CARD_LENGTH_DEFAULT,
-        plannerMode: true,
-      };
-
-  const position = target.nodes.length
-    ? {
-        x: Math.min(...target.nodes.map((n) => n.position.x)),
-        y: Math.min(...target.nodes.map((n) => n.position.y)),
-      }
-    : { x: 0, y: 0 };
-  removeNodes(g, new Set(target.nodes.map((n) => n.id)));
-  if (target.group) removeGroup(g, target.group.id);
-
-  const card: CanvasNode = {
-    id: `model-${g.nextId()}`,
-    type: "model",
-    position,
-    data: {
-      modelId: isTalking ? TALKING_HEAD_PLANNER_MODEL_ID : EXPLAINER_PLANNER_MODEL_ID,
-      aspectRatio,
-      prompt,
-      toolParams,
-      status: "idle",
-    },
-  };
-  g.nodes.push(card);
-  g.addedNodes += 1;
-  g.ops.push({ kind: "add_node", node: card });
-
-  const characterName = g.characters.find((c) => c.id === characterId)?.name;
-  return {
-    ok: true,
-    nodeId: card.id,
-    removedCount: target.nodes.length,
-    ...(characterId ? { characterId, characterName } : {}),
-    note: `The old ${isTalking ? "Talking Head Director" : "Explainer"} is gone and a new planning card plans the new script for free; it becomes a new framed group when the rows appear. Tell the user to press Run group or Run Flow then. Do not add image or video nodes for it yourself.`,
-  };
 }
 
 export type UpdateGroupNodesInput = {
@@ -311,7 +68,7 @@ export function updateGroupNodes(
       (!input.modelId || n.data.modelId === input.modelId) &&
       // Planning cards and media have nothing these fields change.
       n.type === "model" &&
-      !isDirectorPlannerNode(n),
+      !isPlanningModel(n.data.modelId),
   );
   if (members.length === 0) {
     return { error: `No model node in group "${group.id}" matches${role ? ` role "${role}"` : ""}${input.modelId ? ` model "${input.modelId}"` : ""}.` };
@@ -430,31 +187,6 @@ export function describeGroups(g: CanvasAgentWorkingGraph) {
 }
 
 const aspectRatio = canvasAspectRatioSchema.describe("Frame shape, e.g. 9:16 for vertical video.");
-
-export const replaceGroupSchema = z.object({
-  prompt: z.string().min(1).max(4000).describe("Explainer: the new topic. Talking Head: the spoken transcript only, the exact words the character says, in the spoken language. No visual direction."),
-  groupId: z.string().optional().describe("Group to replace (from get_canvas groups). Needed when there are several."),
-  nodeId: z.string().optional().describe("Any node of the group, or a lone planning card, instead of groupId."),
-  characterId: z.string().optional().describe("Only when the user asks for a different character."),
-  language: z.enum(["yue", "zh", "en"]).optional(),
-  skillSlug: z
-    .enum([
-      "cartoon-explainer-video-director",
-      "paper-cutout-explainer-video-director",
-      "papercraft-diorama-director",
-    ])
-    .optional()
-    .describe("Explainer only."),
-  durationPreset: z
-    .enum(EXPLAINER_CARD_LENGTHS)
-    .optional()
-    .describe('Explainer only. "auto" plans clip count from the content. 15s, 30s, 45s, and 60s keep a fixed length.'),
-  aspectRatio: aspectRatio.optional(),
-  framing: z
-    .enum(["collarbone-close", "waist-up", "handheld-selfie", "full-body"])
-    .optional()
-    .describe("Talking Head only."),
-});
 
 export const updateGroupNodesSchema = z.object({
   groupId: z.string(),

@@ -130,12 +130,10 @@ describe("update_explainer_settings on a Director", () => {
     assert.deepEqual(g.ops.find((op) => op.kind === "mark_stale"), { kind: "mark_stale", nodeIds: ["exp-023928-frame-1"] });
   });
 
-  it("other changes request a replan", () => {
+  it("rejects planning parameters even alongside a valid text style", () => {
     const g = canvas();
-    const res = updateExplainerDirector(g, { presenter: "lower-left" }) as { replan: boolean };
-    assert.equal(res.replan, true);
-    assert.equal(directorOf(g).data.toolParams?.replanRequested, true);
-    assert.equal(directorOf(g).data.toolParams?.presenterPosition, "lower-left");
+    assert.ok(updateExplainerDirector(g, { presenter: "lower-left", textStyle: "chalk" }).error);
+    assert.deepEqual(g.ops, []);
   });
 
   it("rejects backgrounds the art style does not offer, and no-op edits", () => {
@@ -144,16 +142,11 @@ describe("update_explainer_settings on a Director", () => {
     assert.ok("error" in updateExplainerDirector(g, { textStyle: "neon" }));
   });
 
-  it("replace_group on an Explainer with a Director edits the Director instead of removing nodes", () => {
+  it("rejects legacy replacement without changing an existing plan", () => {
     const g = canvas();
-    const res = T.replace_group(g, { groupId: "exp-023928", prompt: "New topic", durationPreset: "60s" }) as {
-      ok: boolean;
-      directorId: string;
-    };
-    assert.equal(res.ok, true);
-    assert.equal(g.nodes.length, 3);
-    assert.equal(directorOf(g).data.prompt, "New topic");
-    assert.equal(directorOf(g).data.toolParams?.durationPreset, "60s");
-    assert.equal(directorOf(g).data.toolParams?.replanRequested, true);
+    const before = structuredClone(g.nodes);
+    assert.ok(T.replace_group(g, { groupId: "exp-023928", prompt: "New topic", durationPreset: "60s" }).error);
+    assert.deepEqual(g.nodes, before);
+    assert.deepEqual(g.ops, []);
   });
 });

@@ -1,6 +1,8 @@
 # Scro Pipeline 與全導演模型對照表
 
-最後更新日期：2026-12-14
+最後更新日期：2026-12-15
+
+> **Canvas Assistant 原生場景**：ArgoLink `gpt-6.1-sol` 自行規劃，不建立或執行 Director。`create_scene` 的預設圖片／影片為 Seedream 5.5、Seedance 2.5，支援從目錄指定相容模型。影片的首圖與動態分別使用可見的文字模型節點（優先相容的 Gemini Flash，依 token 計費），單張圖片使用內嵌提示詞。旁白沿用 Scro TTS，可使用 FFmpeg audio mux 或交由 Sequence 編輯。模型價格及人工執行確認不變。`inspect_output` 可額外呼叫同一 Assistant 模型做視覺分析，每回合最多兩次，每次最多兩張參考圖。圖片上限 8 MiB，影片上限 32 MiB、120 秒，FFmpeg 在 0%、50%、90% 抽幀後以 JPEG 送出，不含音訊。
 
 **Sequence 補鏡**使用者確認後提交兩個獨立的 Google 圖片節點，各以模型目錄既有單價計費。優先使用 Nano Banana 2.1（`google:gemini-nano-banana-2.1`），若無法選用則採用目錄中可用的 Google 圖片模型。每個候選請求 1K，4:5 成片使用 3:4 候選素材。套用後由 FFmpeg 在指定時段裁切填滿畫面，保留主片長度及原有音軌。
 

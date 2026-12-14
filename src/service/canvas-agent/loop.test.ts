@@ -28,6 +28,25 @@ const base = {
 };
 
 describe("runCanvasAgentTurn", () => {
+  it('registers native production tools and resumes personal checkpoints outside chat history', async () => {
+    const first = await runCanvasAgentTurn({ ...base, message: 'Remember Jim and plan a reel', history: [], generate: async ({tools}) => {
+      for (const key of ['detach_director','create_scene','duplicate_scene','validate_workflow','estimate_workflow_cost','inspect_output']) assert.ok(tools?.[key], key);
+      await call(tools,'update_project_memory',{character:'Jim',language:'yue'});
+      await call(tools,'save_creative_plan',{goal:'reel',scenes:[{id:'intro',visualDescription:'Paper cutout',durationSec:8}]});
+      return {text:'Planned',endedOnToolCalls:false};
+    }});
+    assert.deepEqual(first.ops, []);
+    assert.equal(first.memory?.character,'Jim');
+    const next = await runCanvasAgentTurn({...base,message:'forget Jim',history:[],memory:first.memory,plan:first.plan,generate:async ({tools,system})=>{
+      assert.match(system,/Paper cutout/);
+      assert.match(system,/"character":"Jim"/);
+      await call(tools,'update_project_memory',{character:null});
+      return {text:'Updated',endedOnToolCalls:false};
+    }});
+    assert.deepEqual(next.memory,{language:'yue'});
+    assert.equal(first.memory?.character,'Jim');
+    assert.equal(next.plan,undefined);
+  });
   it('returns a confirmation request without running or editing the graph', async () => {
     const res=await runCanvasAgentTurn({...base,nodes:[{id:'image',type:'model',position:{x:0,y:0},data:{modelId:'openrouter:bytedance-seed/seedream-5-0-pro',prompt:'A fox'}}],message:'run image',history:[],generate:async({tools})=>{
       await call(tools,'request_execution',{nodeIds:['image'],mode:'run'});
@@ -205,6 +224,16 @@ describe("runCanvasAgentTurn", () => {
     assert.equal(calls.length, 3);
     assert.match(calls[2]!.system, /Still missing/);
     assert.match(calls[2]!.system, /No node on the canvas can feed it/);
+  });
+
+  it('reports unfinished wiring even when the summary wrongly claims completion', async () => {
+    let step = 0;
+    const result = await runCanvasAgentTurn({...base,message:'edit',history:[],generate:async ({tools})=>{
+      if (!step++) await call(tools,'add_model_node',{modelId:'openrouter:krea/k3-edit',promptText:'red'});
+      return {text:'Generated!',endedOnToolCalls:false};
+    }});
+    assert.match(result.reply,/refImages/);
+    assert.doesNotMatch(result.reply,/Generated!/);
   });
 
   it("skips the grace call when the first call answered", async () => {

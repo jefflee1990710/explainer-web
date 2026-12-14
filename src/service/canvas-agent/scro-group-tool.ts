@@ -10,7 +10,7 @@ import { buildTeleportGroup } from "@/service/canvas/scro-groups/teleport";
 import type { CanvasAgentWorkingGraph } from "@/service/canvas-agent/working-graph";
 
 export const SCRO_GROUP_TOOLS = ["life", "poster", "swap", "teleport", "talking-head"] as const;
-export const AVAILABLE_SCRO_GROUP_TOOLS = ["life", "poster", "talking-head"] as const;
+export const AVAILABLE_SCRO_GROUP_TOOLS = ["life", "poster"] as const;
 
 // Legacy one-node Scro tools; the assistant builds them as visible groups instead.
 export const SCRO_GROUP_MODEL_IDS: readonly string[] = [
@@ -95,6 +95,9 @@ export function buildAgentScroGroup(
   aspectRatio: CanvasAspectRatio,
   text: string,
 ): Resolved<{ group: ScroGroup }> {
+  if (!AVAILABLE_SCRO_GROUP_TOOLS.some(tool => tool === input.tool)) {
+    return { error: `Tool "${input.tool}" is not available for new assistant groups.` };
+  }
   const ctx = { idPrefix: `grp-${g.nextId()}`, origin: nextGroupOrigin(g) };
   const character = input.characterId
     ? assetRef(g, input.characterId, "image", "character")

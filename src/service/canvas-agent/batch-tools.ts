@@ -44,7 +44,7 @@ export type BatchSingleNodeHandlers<G extends BatchGraphSlice> = {
       toolParams?: Record<string, unknown>;
     },
   ) => BatchToolResult;
-  delete_node: (g: G, input: { nodeId: string }) => BatchToolResult;
+  delete_node: (g: G, input: { nodeId: string }, deleting?: ReadonlySet<string>) => BatchToolResult;
 };
 
 export type BatchUpdateNodeItem = {
@@ -118,8 +118,10 @@ export function runBatchDeleteNodes<G extends BatchGraphSlice>(
   }
 
   return withAtomicBatch(g, () => {
+    // A director may be removed together with its entire expansion, in any order.
+    const deleting = new Set(ids);
     for (const nodeId of ids) {
-      const res = handlers.delete_node(g, { nodeId });
+      const res = handlers.delete_node(g, { nodeId }, deleting);
       if (typeof res.error === "string") {
         return { error: `Batch rolled back deleting "${nodeId}": ${res.error}` };
       }
@@ -297,7 +299,7 @@ export function createBatchAddNodesSchema(maxNodes: number) {
             .string()
             .max(4000)
             .optional()
-            .describe("Inline prompt on a model/tool node, or full topic/script for scro:explainer."),
+            .describe("Inline prompt on a model/tool node."),
           promptText: z
             .string()
             .max(4000)

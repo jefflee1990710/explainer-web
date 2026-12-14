@@ -229,6 +229,9 @@ export type CanvasJob = {
 
 // One chat message with the canvas agent, stored per canvas in `canvas_agent_messages`.
 export type CanvasAgentMessage = {
+  // Server-only checkpoints, scoped to the personal conversation.
+  memory?: import('./canvas-creative-plan').ProjectMemory;
+  plan?: import('./canvas-creative-plan').CreativePlan | null;
   _id: ObjectId;
   canvasId: ObjectId;
   clerkUserId: string;

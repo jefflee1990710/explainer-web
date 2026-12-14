@@ -1,5 +1,5 @@
 // add_model_node: one model card, plus its prompt node and reference wires in the same call.
-// Explainer lands as a planning card instead.
+import { DIRECTOR_ERROR, isDirectorModel } from './director-policy';
 
 import type { CanvasAspectRatio } from "@/model/canvas";
 import { findCanvasModel } from "@/service/canvas/catalog/model-catalog";
@@ -7,8 +7,6 @@ import {
   CHARACTER_BLUEPRINT_MODEL_ID,
   emptyCharacterBlueprintData,
 } from "@/service/canvas/core/character-blueprint";
-import { EXPLAINER_CARD_LENGTH_DEFAULT } from "@/service/canvas/directors/explainer-length";
-import { soleCanvasCharacterId } from "@/service/canvas-agent/canvas-characters";
 import { SCRO_GROUP_MODEL_IDS } from "@/service/canvas-agent/scro-group-tool";
 import {
   addNode,
@@ -35,11 +33,9 @@ export function addModelNode(
   handlers: Pick<CanvasAgentLinkHandlers, "connect">,
   input: AddModelNodeInput,
 ): CanvasAgentToolResult {
-  if (input.modelId === "scro:swap" || input.modelId === "scro:teleport") {
-    return { error: `${input.modelId} is not available for new assistant nodes.` };
-  }
+  if (isDirectorModel(input.modelId)) return { error: DIRECTOR_ERROR };
   if (findCanvasModel(input.modelId, g.catalog)?.hiddenInSidebar) {
-    return { error: `${input.modelId} is created by Explainer planning; add scro:explainer instead.` };
+    return { error: `${input.modelId} is not available for new assistant nodes. Use list_models.` };
   }
   if (SCRO_GROUP_MODEL_IDS.includes(input.modelId)) {
     return {
@@ -52,30 +48,6 @@ export function addModelNode(
   }
   const paramError = validateToolParamsForModel(g, spec.id, input.toolParams);
   if (paramError) return { error: paramError };
-  // Explainer lands as a self-contained planning card that the canvas plans right after the turn.
-  if (spec.id === "scro:explainer") {
-    const topic = (input.prompt ?? input.promptText ?? "").trim();
-    if (!topic) return { error: "scro:explainer needs the topic or script in \"prompt\"." };
-    const named =
-      typeof input.toolParams?.characterId === "string" ? input.toolParams.characterId.trim() : "";
-    // With no character named, reuse the one character already on the canvas.
-    const reused = named ? undefined : soleCanvasCharacterId(g, g.nodes);
-    const created = addNode(g, "model", {
-      modelId: spec.id,
-      aspectRatio: input.aspectRatio ?? "9:16",
-      prompt: topic,
-      toolParams: {
-        // Auto until the user names 15s, 30s, 45s, or 60s.
-        durationPreset: EXPLAINER_CARD_LENGTH_DEFAULT,
-        ...(reused ? { characterId: reused } : {}),
-        ...(input.toolParams ?? {}),
-        plannerMode: true,
-      },
-      status: "idle",
-    });
-    if (created.error || typeof created.nodeId !== "string") return created;
-    return created;
-  }
   const created = addNode(
     g,
     "model",

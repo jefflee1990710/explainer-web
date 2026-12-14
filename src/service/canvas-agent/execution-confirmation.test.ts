@@ -35,6 +35,12 @@ test('date-dependent token prices refresh confirmation even when quantity and ho
  assert.deepEqual(fresh.nodes[0].tokenRates,{inputUsdPerMillion:2.25,outputUsdPerMillion:11.25});
 });
 
+test('rechecks Director policy against the live graph when preparing a quote',async()=>{
+ const p=project();p.nodes[0].data.modelId='scro:explainer';
+ const quote=await quoteCanvasAgentExecution('editor','x',{nodeIds:['n'],mode:'run'},{...executionQuoteDeps,readProject:async()=>p,getCatalog:async()=>[...STATIC_CANVAS_MODELS],submit:async()=>assert.fail('must not reach executor')});
+ assert.match(quote.blockers.join(' '),/Director/);
+});
+
 test('missing permission fails before preflight',async()=>{
  await assert.rejects(quoteCanvasAgentExecution('stranger','x',{nodeIds:['n'],mode:'run'},{...executionQuoteDeps,readProject:async()=>null}),/not found/);
 });

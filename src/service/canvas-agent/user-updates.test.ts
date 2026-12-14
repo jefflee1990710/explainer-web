@@ -121,67 +121,38 @@ function replaceMemberModel(g: CanvasAgentWorkingGraph, nodeId: string, modelId:
 }
 
 describe("user updates an Explainer from the agent", () => {
-  it("replaces the script and keeps Jim, the language, and the frame shape", () => {
+  it("keeps the original rows when asked to replace the group with a new character", () => {
     const g = explainer();
-    const res = must(
-      T.replace_group(g, { prompt: "1. As a parent, I am scared.\n2. Here is what helps." }),
-    ) as { nodeId: string; characterName: string };
-    const card = node(g, res.nodeId);
-    assert.equal(res.characterName, "Jim");
-    assert.equal(card.data.modelId, "scro:explainer");
-    assert.match(card.data.prompt ?? "", /As a parent/);
-    assert.equal(card.data.aspectRatio, "9:16");
-    assert.equal(card.data.toolParams?.characterId, JIM);
-    assert.equal(card.data.toolParams?.language, "yue");
-    assert.equal(g.groups.length, 0);
-    assert.equal(g.nodes.some((n) => n.id.startsWith("exp-020dc4")), false);
+    const before = structuredClone([g.nodes, g.edges, g.groups]);
+    assert.ok(T.replace_group(g, { prompt: "Cathy explains tax.", characterId: CATHY }).error);
+    assert.deepEqual([g.nodes, g.edges, g.groups], before);
+    assert.deepEqual(g.ops, []);
   });
 
-  it("switches the on-screen character to Cathy", () => {
-    const g = explainer();
-    const res = must(T.replace_group(g, { prompt: "Cathy explains tax.", characterId: CATHY })) as {
-      nodeId: string;
-      characterName: string;
-    };
-    assert.equal(res.characterName, "Cathy");
-    assert.equal(node(g, res.nodeId).data.toolParams?.characterId, CATHY);
-  });
-
-  it("adds a character onto an explainer that had none", () => {
-    const g = graph([
-      model("exp-aabbcc-frame-1", NANO_BANANA_CANVAS_MODEL_ID, { aspectRatio: "9:16", prompt: "A scale" }),
-      model("exp-aabbcc-video-1", HAILUO, { aspectRatio: "9:16", durationSeconds: 6 }),
-    ]);
-    const res = must(T.replace_group(g, { prompt: "What is a balance scale?", characterId: CATHY })) as {
-      nodeId: string;
-    };
-    assert.equal(node(g, res.nodeId).data.toolParams?.characterId, CATHY);
-  });
-
-  it("changes the planned length and the existing clip length", () => {
+  it("changes existing clip lengths directly", () => {
     const g = explainer();
     const groupId = g.groups.find((gr) => gr.kind === "explainer")!.id;
     must(T.update_group_nodes(g, { groupId, role: "video", durationSeconds: 8 }));
     for (const video of g.nodes.filter((n) => n.data.modelId === HAILUO)) {
       assert.equal(video.data.durationSeconds, 8);
     }
-    const res = must(T.replace_group(g, { prompt: "A longer cut.", durationPreset: "60s" })) as { nodeId: string };
-    assert.equal(node(g, res.nodeId).data.toolParams?.durationPreset, "60s");
-    assert.equal(node(g, res.nodeId).data.toolParams?.characterId, JIM);
+    assert.ok(T.replace_group(g, { prompt: "A longer cut.", durationPreset: "60s" }).error);
   });
 });
 
 describe("user changes frame image models", () => {
-  it("swaps both Explainer stills to Seedream Lite and keeps the wires and the group", () => {
+  it("swaps both Explainer stills to Seedream Pro and keeps the wires and the group", () => {
     const g = explainer();
     const before = findCanvasModel(NANO_BANANA_CANVAS_MODEL_ID)!;
     const after = findCanvasModel(LITE)!;
     assert.equal(estimateCanvasModelCostUsd(before), 0.0504);
     assert.equal(estimateCanvasModelCostUsd(after), 0.0525);
 
-    const first = replaceMemberModel(g, "exp-020dc4-frame-1", LITE);
-    const second = replaceMemberModel(g, "exp-020dc4-frame-2", LITE);
-    assert.equal(node(g, first).data.modelId, LITE);
+    // Lite remains readable for pricing but is unavailable for new nodes.
+    assert.ok(T.add_model_node(g, { modelId: LITE }).error);
+    const first = replaceMemberModel(g, "exp-020dc4-frame-1", SEEDREAM_MODEL_ID);
+    const second = replaceMemberModel(g, "exp-020dc4-frame-2", SEEDREAM_MODEL_ID);
+    assert.equal(node(g, first).data.modelId, SEEDREAM_MODEL_ID);
     assert.equal(node(g, first).data.prompt, "Hook still of Jim");
     assert.equal(node(g, second).data.prompt, "Second still of Jim");
     assert.equal(g.nodes.some((n) => n.data.modelId === NANO_BANANA_CANVAS_MODEL_ID), false);
@@ -226,7 +197,7 @@ describe("user updates Swap and Teleport from the agent", () => {
 
     const nodeIds = g.nodes.map((item) => item.id);
     const refused = T.replace_group(g, { prompt: "new", nodeId: created.nodeId }) as { error?: string };
-    assert.match(refused.error ?? "", /swap group/);
+    assert.match(refused.error ?? "", /director/i);
     assert.equal(node(g, created.nodeId).data.prompt, "wear a red jacket");
     assert.deepEqual(g.nodes.map((item) => item.id), nodeIds);
   });

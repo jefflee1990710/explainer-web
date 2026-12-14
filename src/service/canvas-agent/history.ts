@@ -47,6 +47,17 @@ export async function listCanvasAgentMessages(
   return newest.reverse();
 }
 
+// Read independently so an updated plan cannot evict older defaults or revive an undone edit.
+export async function readCreativeContext(clerkUserId: string, canvasId: ObjectId, messages = canvasAgentMessagesCollection) {
+  const collection = await messages();
+  const latest = (field: 'memory' | 'plan') => collection.findOne(
+    { canvasId, clerkUserId, role: 'assistant', undone: { $ne: true }, [field]: { $exists: true } },
+    { sort: { createdAt: -1, _id: -1 }, projection: { [field]: 1 } },
+  );
+  const [preferences, checkpoint] = await Promise.all([latest('memory'), latest('plan')]);
+  return { memory: preferences?.memory, plan: checkpoint?.plan };
+}
+
 export async function appendCanvasAgentMessages(docs: CanvasAgentMessage[], session?:ClientSession): Promise<void> {
   if (docs.length === 0) return;
   const collection = await canvasAgentMessagesCollection();

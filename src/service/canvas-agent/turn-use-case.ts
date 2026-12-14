@@ -15,8 +15,11 @@ import {
   readOwnedCanvas,
 } from "@/service/canvas/use-cases/graph-edit";
 import { canvasGroupsForProject } from "@/service/canvas/core/groups";
+import { IncompleteCanvasEdit, matchesCommittedEdit, retryEdit } from './commit-check';
+import { assertNoNewDirectors } from './director-policy';
 import { graphDelta } from "./reconcile";
 import {
+  readCreativeContext,
   appendCanvasAgentMessages,
   listCanvasAgentMessages,
   serializeCanvasAgentMessage,
@@ -92,11 +95,12 @@ export async function sendCanvasAgentMessage(
     return { ok: false as const, error: "Invalid message" };
   const project = await readOwnedCanvas(userId, input.canvasId);
   if (!project) return { ok: false as const, error: "Canvas not found" };
-  const [catalog, library, history, nodes] = await Promise.all([
+  const [catalog, library, history, nodes, creative] = await Promise.all([
     getCanvasModelCatalog(),
     listCanvasLibraryAssets(userId),
     listCanvasAgentMessages(userId, input.canvasId, CANVAS_AGENT_HISTORY_LIMIT),
     fillMissingMediaMeta(userId, input.canvasId, project.nodes),
+    readCreativeContext(userId, project._id),
   ]);
   const base = {
     nodes,
@@ -105,6 +109,7 @@ export async function sendCanvasAgentMessage(
   };
   const turn = await runCanvasAgentTurn({
     ...base,
+    ...creative,
     language: input.language,
     message: text,
     imageUrls: images.urls,
@@ -130,6 +135,7 @@ export async function sendCanvasAgentMessage(
     ],
     characters: library.characterOptions,
   });
+  assertNoNewDirectors(base.nodes, turn.nodes);
   const common = {
     canvasId: project._id,
     clerkUserId: userId,
@@ -151,27 +157,38 @@ export async function sendCanvasAgentMessage(
     role: "assistant",
     createdAt: new Date(now + 1),
     text: turn.reply,
+    ...(turn.memory ? { memory: turn.memory } : {}),
+    ...(turn.plan !== undefined ? { plan: turn.plan } : {}),
     ...(turn.ops.length ? { ops: turn.ops } : {}),
     ...(turn.question ? { question: turn.question } : {}),
   };
   // The graph and its inverse share one CAS; never save the model's stale full snapshot.
   const client = await getClientPromise();
+  const delta = graphDelta(base, turn);
   const result = await client.withSession((session) =>
     session.withTransaction(async () => {
       const committed = turn.ops.length
         ? await commitGraphEdit(
             userId,
             input.canvasId,
-            { delta: graphDelta(base, turn), turnId: reply._id.toHexString() },
+            { delta, turnId: reply._id.toHexString() },
             session,
           )
         : null;
       if (turn.ops.length && !committed) throw new Error("Canvas not found");
+      // Never persist a partial scene, a misleading success message or an invalid checkpoint.
+      if (committed && (committed.conflicts || !matchesCommittedEdit(committed.project, delta))) {
+        throw new IncompleteCanvasEdit();
+      }
       reply.conflicts = committed?.conflicts ?? 0;
       await appendCanvasAgentMessages([user, reply], session);
       return committed;
     }),
-  );
+  ).catch(error => {
+    if (error instanceof IncompleteCanvasEdit) return error;
+    throw error;
+  });
+  if (result instanceof IncompleteCanvasEdit) return { ok: false as const, error: retryEdit[input.language] };
   const current =
     result?.project ?? (await readOwnedCanvas(userId, input.canvasId));
   if (!current) return { ok: false as const, error: "Canvas not found" };

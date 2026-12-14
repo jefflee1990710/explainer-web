@@ -4,7 +4,9 @@
 // call makes sure the reply matches the final canvas.
 
 import { generateText, hasToolCall, stepCountIs, type ModelMessage, type ToolSet } from "ai";
-import type { CanvasEdge, CanvasGroup, CanvasNode } from "@/model/canvas";
+import { creativeContext } from './creative-tools';
+import { checkWorkflow } from './workflow-tools';
+import type { CanvasAgentMessage, CanvasEdge, CanvasGroup, CanvasNode } from "@/model/canvas";
 import { canvasAgentModel } from "@/service/canvas-agent/model";
 import { normalizeCanvasGroups } from "@/service/canvas/core/groups";
 import type { CanvasModelSpec } from "@/service/canvas/catalog/model-catalog";
@@ -65,7 +67,8 @@ const defaultGenerate: CanvasAgentGenerate = async ({ system, messages, tools, m
   return { text: result.text.trim(), endedOnToolCalls: result.finishReason === "tool-calls" };
 };
 
-export async function runCanvasAgentTurn(input: {
+type CreativeContext = Pick<CanvasAgentMessage, 'memory' | 'plan'>;
+export async function runCanvasAgentTurn(input: CreativeContext & {
   language: CanvasAgentLanguage;
   message: string;
   history: readonly CanvasAgentHistoryMessage[];
@@ -80,7 +83,7 @@ export async function runCanvasAgentTurn(input: {
   documentUserId?: string;
   documentFetch?: typeof fetch;
   generate?: CanvasAgentGenerate;
-}): Promise<{
+}): Promise<CreativeContext & {
   reply: string;
   ops: CanvasAgentOp[];
   nodes: CanvasNode[];
@@ -101,7 +104,9 @@ export async function runCanvasAgentTurn(input: {
     ...input,
     assets: [...chatImageAssets(built.imageUrls), ...input.assets],
   });
-  const system = buildCanvasAgentSystemPrompt({ language: input.language, graph });
+  graph.memory = input.memory;
+  graph.plan = input.plan;
+  const system = buildCanvasAgentSystemPrompt({ language: input.language, graph }) + creativeContext(graph);
   // Match image history trimming so document parts attach to the same user message.
   const recent = input.history.slice(-CANVAS_AGENT_HISTORY_LIMIT);
   while (recent[0]?.role === "assistant") recent.shift();
@@ -127,13 +132,14 @@ export async function runCanvasAgentTurn(input: {
   // The graph must run as-is: one repair pass for new nodes with empty inputs,
   // then wire whatever has a single obvious answer.
   let gaps = graph.question || graph.executionRequest ? [] : findCanvasAgentGaps(graph);
-  if (gaps.length > 0) {
+  const workflowIssues = graph.question || graph.executionRequest ? [] : checkWorkflow(graph);
+  if (gaps.length > 0 || workflowIssues.length) {
     const repair = await generate({
       system: buildCanvasAgentRepairPrompt({
         language: input.language,
         graph,
-        gapLines: describeCanvasAgentGaps(graph, gaps),
-      }),
+        gapLines: [describeCanvasAgentGaps(graph, gaps), ...workflowIssues].filter(Boolean).join('\n'),
+      }) + creativeContext(graph),
       messages,
       tools: buildCanvasAgentTools(graph),
       maxSteps: CANVAS_AGENT_REPAIR_STEPS,
@@ -159,7 +165,7 @@ export async function runCanvasAgentTurn(input: {
       system: buildCanvasAgentSummaryPrompt({
         language: input.language,
         graph,
-        gapLines: gaps.length > 0 ? describeCanvasAgentGaps(graph, gaps) : undefined,
+        gapLines: [describeCanvasAgentGaps(graph, gaps), ...checkWorkflow(graph)].filter(Boolean).join('\n') || undefined,
         hitStepLimit,
       }),
       messages,
@@ -168,13 +174,27 @@ export async function runCanvasAgentTurn(input: {
     reply = summary.text;
   }
 
-  // The persisted assistant message is the checkpoint; no extra model call or hidden state on resume.
+  // A tool request never means execution. Unresolved inputs take priority over optimistic prose.
+  if (graph.executionRequest) {
+    reply = { en:'Nothing has run. Review the quote and any blockers before confirming.', 'zh-Hant':'尚未執行。請先檢查報價和待解決的問題，再確認生成。', 'zh-Hans':'尚未执行。请先检查报价和待解决的问题，再确认生成。', yue:'未開始生成。請先睇報價同要處理嘅問題，再確認。', ja:'未実行です。見積もりと問題点を確認してください。', ko:'아직 실행되지 않았습니다. 견적과 문제를 먼저 확인하세요.' }[input.language];
+  } else if (!graph.question) {
+    const issues = checkWorkflow(graph);
+    if (issues.length || gaps.length) {
+      const warning = {en:'Draft only. Resolve these issues before running', 'zh-Hant':'草稿尚未完成，執行前請先處理以下問題', 'zh-Hans':'草稿尚未完成，执行前请先处理以下问题', yue:'草稿未完成，請先處理以下問題', ja:'下書きです。実行前に次の問題を解決してください', ko:'초안입니다. 실행 전에 다음 문제를 해결하세요'}[input.language];
+      const details = [...new Set([...gaps.map(gap => `${gap.modelName} — ${gap.port}`), ...issues])];
+      reply = `${warning}\n${details.slice(0,8).map(line => `- ${line}`).join('\n')}`;
+    }
+  }
+
+  // Keep the user-visible continuation cue even when the reply was corrected.
   if (graph.remainingWork?.length) {
     const cue = { en: 'Remaining (reply “continue”):', 'zh-Hant': '剩餘工作（回覆「繼續」）：', 'zh-Hans': '剩余工作（回复「继续」）：', yue: '仲有以下工作（覆「繼續」）：', ja: '残りの作業（「続けて」と返信）：', ko: '남은 작업 (“계속”이라고 답하세요):' }[input.language];
     reply = `${reply}\n\n${cue}\n${graph.remainingWork.map(item => `- ${item}`).join('\n')}`.trim();
   }
   return {
     reply,
+    ...(graph.memoryChanged ? {memory: graph.memory} : {}),
+    ...(graph.planChanged ? {plan: graph.plan} : {}),
     ops: graph.ops,
     nodes: graph.nodes,
     edges: graph.edges,
