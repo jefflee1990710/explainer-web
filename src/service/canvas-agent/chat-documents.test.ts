@@ -115,11 +115,11 @@ test("loop sends document bytes across first and summary calls without refetchin
   assert.equal(downloads, 1);
 });
 
-test("OpenAI chat SDK serializes verified PDF bytes as base64 file data", async () => {
+test("OpenAI Responses SDK serializes verified PDF bytes as base64 file data", async () => {
   let request = "";
   const model = canvasAgentModel({ apiKey: "mock", fetch: async (_, init) => {
     request = String(init?.body);
-    return Response.json({ choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1 } });
+    return Response.json({ id: "resp_test", created_at: 0, model: "gpt-6.3-astra", output: [{ id: "msg_test", type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: "ok", annotations: [] }] }], usage: { input_tokens: 1, output_tokens: 1 } });
   } });
   await generateText({ model, messages: [{ role: "user", content: [{ type: "file", data: pdf, mediaType: "application/pdf", filename: document.name }] }] });
   assert.match(request, /data:application\/pdf;base64,/);

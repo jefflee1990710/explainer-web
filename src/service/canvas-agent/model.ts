@@ -1,10 +1,9 @@
-// Canvas assistant only. Chat completions on ArgoLink, not the OpenAI Responses API.
-// gpt-6.1-sol is a reasoning model, so the SDK sends the system prompt as role "developer".
+// Astra requires Responses API for the assistant's function tools.
 
 import { createOpenAI } from "@ai-sdk/openai";
 import { ARGOLINK_API, argolinkApiKey } from "@/service/argolink/client";
 
-export const CANVAS_AGENT_MODEL_ID = "gpt-6.1-sol";
+export const CANVAS_AGENT_MODEL_ID = "gpt-6.3-astra";
 
 type CanvasAgentModelDeps = {
   fetch?: typeof fetch;
@@ -19,5 +18,5 @@ export function canvasAgentModel(deps?: CanvasAgentModelDeps) {
     baseURL: `${ARGOLINK_API}/v1`,
     apiKey,
     ...(deps?.fetch ? { fetch: deps.fetch } : {}),
-  }).chat(CANVAS_AGENT_MODEL_ID);
+  }).responses(CANVAS_AGENT_MODEL_ID);
 }

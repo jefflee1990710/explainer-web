@@ -45,7 +45,7 @@ function fixture(data: CanvasNodeData = {}, media?: typeof fetch) {
   const calls: string[] = [];
   const model = canvasAgentModel({ apiKey: 'fake', fetch: async (_, init) => {
     requests.push(String(init?.body));
-    return Response.json({ choices: [{ index: 0, message: { role: 'assistant', content: 'Red differs from blue.' }, finish_reason: 'stop' }] });
+    return Response.json({ id: 'resp_test', created_at: 0, model: 'gpt-6.3-astra', output: [{ id: 'msg_test', type: 'message', role: 'assistant', status: 'completed', content: [{type: 'output_text', text: 'Red differs from blue.', annotations: []}] }] });
   } });
   const tools = inspectOutputTools(graph, { model: () => model, fetch: async (input, init) => {
     calls.push(String(input));
@@ -58,7 +58,7 @@ function fixture(data: CanvasNodeData = {}, media?: typeof fetch) {
   return { graph, requests, calls, execute: tools.inspect_output.execute! };
 }
 
-test('ArgoLink chat receives distinct output and reference pixels as user image parts', async () => {
+test('ArgoLink Responses receives distinct output and reference pixels as user image parts', async () => {
   const { execute, calls, requests, graph } = fixture();
   const result = await execute({ nodeId: 'out', referenceNodeIds: ['ref'] }, options);
   assert.match(JSON.stringify(result), /Red differs/);
@@ -67,7 +67,7 @@ test('ArgoLink chat receives distinct output and reference pixels as user image 
   const images = [...requests[0].matchAll(/data:image\/jpeg;base64,([A-Za-z0-9+/=]+)/g)];
   assert.equal(images.length, 2);
   assert.notEqual(images[0][1], images[1][1]);
-  assert.equal(JSON.parse(requests[0]).messages.at(-1).content.filter((p: {type: string}) => p.type === 'image_url').length, 2);
+  assert.equal(JSON.parse(requests[0]).input.at(-1).content.filter((p: {type: string}) => p.type === 'input_image').length, 2);
   assert.deepEqual(graph.ops, []);
 });
 
