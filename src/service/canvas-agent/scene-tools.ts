@@ -88,7 +88,7 @@ function check(result: Record<string, unknown>) {
 }
 
 // All handlers append to a draft. Publish nodes, wires and the group together only after validation.
-function atomic(g: Graph, build: (draft: Graph) => string): Record<string, unknown> {
+function atomic(g: Graph, build: (draft: Graph) => string, copying = false): Record<string, unknown> {
   const draft: Graph = { ...g, nodes: [...g.nodes], edges: [...g.edges], groups: [...g.groups], ops: [] };
   try {
     const name = build(draft);
@@ -128,14 +128,17 @@ function atomic(g: Graph, build: (draft: Graph) => string): Record<string, unkno
     const outputNodeId = ids.mux ?? ids.video ?? ids.image ?? ids.voice;
     if (!outputNodeId) throw new Error('Provide imagePrompt, videoPrompt or narration.');
     const nodeIds = nodes.map(n => n.id);
-    const group = H.group_nodes(draft, { title: name, nodeIds });
-    check(group);
+    // A copied frame stays a frame even when it has just one member.
+    const group = copying || nodeIds.length > 1
+      ? H.group_nodes(draft, { title: name, nodeIds, color: ids.video || ids.image ? 'violet' : 'amber' })
+      : undefined;
+    if (group) check(group);
     g.nodes = draft.nodes;
     g.edges = draft.edges;
     g.groups = draft.groups;
     g.addedNodes = draft.addedNodes;
     g.ops.push(...draft.ops);
-    return { ok: true, groupId: group.groupId, nodeIds, outputNodeId,
+    return { ok: true, groupId: group?.groupId, nodeIds, outputNodeId,
       characterNodeId: ids.character, imageNodeId: ids.image, videoNodeId: ids.video,
       imageWriterNodeId: ids.imageWriter, videoWriterNodeId: ids.videoWriter,
       voiceNodeId: ids.voice, muxNodeId: ids.mux };
@@ -243,14 +246,14 @@ function duplicate(g: Graph, input: z.infer<typeof duplicateSchema>) {
 export function sceneTools(g: Graph) {
   return {
     create_scene: tool({
-      description: 'Create one editable scene without running it. With videoPrompt, provide motion details and optionally imagePrompt for the opening composition. Each gets a separate visible text LLM writer. Edit imageWriterNodeId or videoWriterNodeId to revise briefs. Standalone stills use inline prompts. Keep spoken words in narration. For a reel pass each video scene outputNodeId as clips[].source to build_sequence.',
+      description: 'Create one editable scene without running it. Multiple nodes are grouped automatically. For a single node, use group_nodes only if requested or part of a multi-scene layout. With videoPrompt, provide motion details and optionally imagePrompt for the opening composition. Each gets a separate visible text LLM writer. Edit imageWriterNodeId or videoWriterNodeId to revise briefs. Standalone stills use inline prompts. Keep spoken words in narration. For a reel pass each video scene outputNodeId as clips[].source to build_sequence.',
       inputSchema: createSchema,
       execute: async input => atomic(g, draft => create(draft, createSchema.parse(input))),
     }),
     duplicate_scene: tool({
       description: 'Copy a scene group with fresh IDs and no results. Edit returned node IDs with update_node. Use outputNodeId for the next sequence clip.',
       inputSchema: duplicateSchema,
-      execute: async input => atomic(g, draft => duplicate(draft, duplicateSchema.parse(input))),
+      execute: async input => atomic(g, draft => duplicate(draft, duplicateSchema.parse(input)), true),
     }),
   };
 }

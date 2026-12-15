@@ -57,6 +57,13 @@ describe("canvas agent prompt", () => {
     assert.doesNotMatch(guidance, /uses inline visual prompts/);
   });
 
+  it("groups by independent run scope and protects existing frames", () => {
+    const text = buildCanvasAgentSystemPrompt({ language: "yue", graph: graph() });
+    for (const rule of ["Run group", "batch_add_nodes", "shared inputs outside", "Final Edit", "single node", "01 ·", "update_group", "collapsed state"]) {
+      assert.ok(text.split("# Grouping")[1]?.includes(rule), rule);
+    }
+  });
+
   it("keeps video prompt writers mandatory during repair", () => {
     const text = buildCanvasAgentRepairPrompt({ language: "en", graph: graph(), gapLines: "Video prompt is missing" });
     assert.match(text, /# Video prompt authoring/);

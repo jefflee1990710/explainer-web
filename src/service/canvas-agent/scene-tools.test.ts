@@ -55,6 +55,7 @@ it('wires Jim, a starting frame, Cantonese narration and a final mux without a d
   const r = await create(jim);
   assert.equal(r.error, undefined);
   assert.equal(g.groups[0].kind, 'custom');
+  assert.equal(g.groups[0].color, 'violet');
   assert.deepEqual(g.groups[0].memberIds, g.nodes.map(n => n.id));
   const data = (id: unknown) => g.nodes.find(n => n.id === id)!.data;
   assert.equal(g.nodes.length, 7);
@@ -112,6 +113,9 @@ it('creates a standalone editable image, voice, or unmuxed video', async () => {
   assert.equal(image.outputNodeId, g.nodes[0].id);
   const voice = await create({ narration: 'Hello', language: 'en' });
   assert.equal(voice.outputNodeId, g.nodes[1].id);
+  assert.equal(g.groups.length, 0);
+  assert.equal(image.groupId, undefined);
+  assert.equal(voice.groupId, undefined);
   const video = await create({ ...jim, mux: false });
   assert.ok(video.voiceNodeId);
   assert.equal(video.outputNodeId, video.videoNodeId);
