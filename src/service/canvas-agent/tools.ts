@@ -19,6 +19,7 @@ import type {
   CanvasNodeData,
 } from "@/model/canvas";
 import { canvasAspectRatioSchema } from "@/model/canvas";
+import { nodeRestrictionIssues } from '@/service/canvas/core/model-restrictions';
 import { computeExecutionWaves, validateEdgeConnection } from "@/service/canvas/core/graph";
 import { characterOutfitPort, libraryAssetNodeDraft } from "@/service/canvas/core/character-node";
 import { isExplainerPlannerNode } from "@/service/canvas/directors/explainer-planner";
@@ -217,8 +218,14 @@ export const CANVAS_AGENT_TOOL_HANDLERS = {
     }
     if (Object.keys(patch).length === 0) return { error: "Nothing to update." };
 
+    const candidate = { ...node, data: { ...node.data, ...patch } };
+    const spec = findCanvasModel(candidate.data.modelId ?? '', g.catalog);
+    if (spec) {
+      const restrictions = nodeRestrictionIssues(candidate, g.edges, spec, g.catalog, false);
+      if (restrictions.length) return { error: restrictions.join(' | ') };
+    }
     const changed = isGenerationInputPatch(node.data, patch);
-    node.data = { ...node.data, ...patch };
+    node.data = candidate.data;
     g.ops.push({ kind: "update_node", nodeId: node.id, patch });
     if (changed) markStale(g, [node.id]);
     return { ok: true, nodeId: node.id };

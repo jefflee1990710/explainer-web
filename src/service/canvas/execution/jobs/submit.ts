@@ -1,6 +1,7 @@
 // Validates one model card, charges USD Credit, and either queues a worker or dispatches now.
 // Callers keep importing submitCanvasNodeJob from "@/service/canvas/execution/executor".
 
+import { nodeRestrictionIssues } from '@/service/canvas/core/model-restrictions';
 import { nodeResources, resourceOwner } from '@/service/canvas/sharing/resources';
 import { ObjectId } from "mongodb";
 import { lockedOutputMessage } from '@/service/canvas/review';
@@ -141,6 +142,9 @@ export async function submitCanvasNodeJob(
         : "解說分鏡規劃完成後會展開成節點，請執行展開後的節點",
     };
   }
+
+  const restrictions = nodeRestrictionIssues(node, project.edges, spec, catalog);
+  if (restrictions.length) return { ok: false, code: 'INVALID_INPUTS', error: restrictions.join(' | ') };
 
   // Verify provider credentials before charging any USD credit.
   const adapter = canvasProviderAdapter(spec.provider);

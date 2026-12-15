@@ -33,6 +33,21 @@ function fresh(nodes: CanvasNode[] = []) {
 }
 
 describe("canvas agent tools", () => {
+  it('creates Seedance with supported defaults and reports end-frame dependency before Run', () => {
+    const g = fresh([{ id: 'photo', type: 'media', position: { x: 0, y: 0 }, data: { mediaKind: 'image', mediaUrl: asset.url } }]);
+    const created = T.add_model_node(g, { modelId: 'openrouter:bytedance/seedance-2.0-mini', wires: [{ sourceId: 'photo', targetPort: 'endImage' }] });
+    const n = g.nodes.find(n => n.id === created.nodeId)!;
+    assert.equal(n.data.resolution, '720p');
+    assert.match(String(created.error), /endImage requires startImage/);
+  });
+
+  it('rejects an Omni duration update beyond the two-frame limit without mutating the node', () => {
+    const spec = STATIC_CANVAS_MODELS.find(s => s.provider === 'google' && s.category === 'video')!;
+    const g = fresh([{ id: 'clip', type: 'model', position: { x: 0, y: 0 }, data: { modelId: spec.id, durationSeconds: 10 } }]);
+    g.edges = ['startImage', 'endImage'].map(targetHandle => ({ id: targetHandle, source: 'photo', sourceHandle: 'output', target: 'clip', targetHandle }));
+    assert.match(String(T.update_node(g, { nodeId: 'clip', durationSeconds: 15 }).error), /10s/);
+    assert.equal(g.nodes[0].data.durationSeconds, 10);
+  });
   it("hides Swap directors from sidebar discovery and assistant creation", () => {
     const g = fresh();
     const listed = T.list_models(g) as { models: string[] };

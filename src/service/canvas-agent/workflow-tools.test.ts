@@ -15,6 +15,17 @@ const opts = { toolCallId: 'test', messages: [], context: {} };
 const voice = model('voice', 'scro:tts', { prompt: 'one two three four five six seven eight nine ten' });
 const clip = model('clip', 'minimax:MiniMax-H3', { prompt: 'city', aspectRatio: '16:9', durationSeconds: 5 });
 
+test('workflow validation explains Seedance mixed-mode wiring before execution', async () => {
+  const g = graph(model('clip', 'openrouter:bytedance/seedance-2.5', { prompt: 'walk' }),
+    { id: 'photo', type: 'media', position: { x: 0, y: 0 }, data: { mediaKind: 'image', mediaUrl: 'https://example.com/photo.png' } });
+  g.edges.push(...['startImage', 'refImages'].map(targetHandle => ({
+    id: targetHandle, source: 'photo', sourceHandle: 'output', target: 'clip', targetHandle,
+  })));
+  const result = await workflowTools(g).validate_workflow.execute!({ finalNodeId: 'clip', nodeIds: ['clip'] }, opts);
+  assert.match(JSON.stringify(result), /Seedance input modes are mutually exclusive/);
+  assert.match(JSON.stringify(result), /Remove the conflicting connections/);
+});
+
 test('postflight checks affected models only, including targets of deleted edges', () => {
   const g = graph(model('old', 'missing'), model('mux', 'ffmpeg:audio-mux'));
   assert.deepEqual(checkWorkflow(g), []);

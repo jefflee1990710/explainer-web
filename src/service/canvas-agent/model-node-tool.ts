@@ -1,4 +1,5 @@
 // add_model_node: one model card, plus its prompt node and reference wires in the same call.
+import { modelRestrictions, nodeRestrictionIssues } from '@/service/canvas/core/model-restrictions';
 import { DIRECTOR_ERROR, isDirectorModel } from './director-policy';
 
 import type { CanvasAspectRatio } from "@/model/canvas";
@@ -57,7 +58,7 @@ export function addModelNode(
           modelId: spec.id,
           presetId: spec.defaultPresetId,
           aspectRatio: spec.supportsAspectRatio ? (input.aspectRatio ?? "9:16") : undefined,
-          resolution: spec.supportsResolution ? "2k" : undefined,
+          resolution: spec.supportsResolution ? (modelRestrictions(spec).defaultResolution ?? "2k") : undefined,
           durationSeconds: clampDuration(spec, input.durationSeconds),
           prompt: input.prompt ?? "",
           ...(input.toolParams ? { toolParams: input.toolParams } : {}),
@@ -94,6 +95,8 @@ export function addModelNode(
     if (linked.error) wireErrors.push(String(linked.error));
   }
 
+  const node = g.nodes.find(n => n.id === nodeId)!;
+  wireErrors.push(...nodeRestrictionIssues(node, g.edges, spec, g.catalog));
   return {
     ok: true,
     nodeId,

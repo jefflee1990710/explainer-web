@@ -8,6 +8,7 @@ import {
   STATIC_CANVAS_MODELS,
   findCanvasModel,
 } from "@/service/canvas/catalog/model-catalog";
+import { connectionRestrictionIssue } from "@/service/canvas/core/model-restrictions";
 import { characterOutfitPort } from "@/service/canvas/core/character-node";
 import {
   DIRECTOR_CHARACTER_HANDLE,
@@ -216,6 +217,12 @@ export function validateEdgeConnection(
       reason: `Port type mismatch: cannot connect ${sourcePortType} output to ${targetPort.type} input "${targetPort.id}"`,
     };
   }
+
+  // Check the resulting wires, allowing an intentional replacement of a single input.
+  const resulting = options?.allowReplaceSingle && !targetPort.multiple
+    ? edges.filter(e => e.target !== candidate.target || e.targetHandle !== targetHandle) : edges;
+  const restriction = connectionRestrictionIssue(targetNode, [...resulting, { target: candidate.target, targetHandle }]);
+  if (restriction) return { valid: false, reason: restriction };
 
   const existingToPort = edges.filter(
     (edge) =>

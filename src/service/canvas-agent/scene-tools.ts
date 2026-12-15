@@ -198,8 +198,6 @@ function create(g: Graph, input: z.infer<typeof createSchema>) {
       wires.push({ sourceId: writerId, targetPort: 'prompt' });
     }
     const nodeId = add({ modelId: spec.id, prompt: writer ? '' : prompt, aspectRatio, durationSeconds: seconds, wires });
-    // Generic add_model_node defaults to an image resolution, even for video.
-    if (kind === 'video') delete g.nodes.find(n => n.id === nodeId)!.data.resolution;
     return nodeId;
   }
   if (imagePrompt) reference = visual('image', imagePrompt, model(g, input.imageModelId ?? 'openrouter:bytedance-seed/seedream-5-5'));

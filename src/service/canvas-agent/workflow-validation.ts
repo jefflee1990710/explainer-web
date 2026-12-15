@@ -1,3 +1,4 @@
+import { nodeRestrictionIssues } from '@/service/canvas/core/model-restrictions';
 import type { CanvasNode } from '@/model/canvas';
 import { SEQUENCE_MODEL_ID } from '@/model/canvas-sequence';
 import { findCanvasModel } from '@/service/canvas/catalog/model-catalog';
@@ -31,6 +32,7 @@ function inspectModel(g: CanvasAgentWorkingGraph, node: CanvasNode, issues: stri
     issue('Unknown or unavailable model');
     return;
   }
+  for (const message of nodeRestrictionIssues(node, g.edges, spec, g.catalog)) issue(message);
   const incoming = g.edges.filter(e => e.target === id);
   const refs = new Set<string>();
   for (const edge of incoming) {

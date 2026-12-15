@@ -1,3 +1,4 @@
+import { nodeRestrictionIssues } from '@/service/canvas/core/model-restrictions';
 import { Loader2, Play, RotateCcw } from "lucide-react";
 import type { ModelNodeCardView } from "@/app/app/canvas/nodes/model-node-card-view";
 import { CharacterOutfitPendingNotice } from "@/app/app/canvas/nodes/character-outfit-pending-notice";
@@ -5,6 +6,8 @@ import { characterOutfitPendingMessage } from "@/service/canvas/core/character-w
 
 export function ModelNodeCardRun(view: ModelNodeCardView) {
   const { id, onRunNode, isZh, isBusy, missingRequiredLabels, pendingOutfits, canRun, isRerun } = view;
+  const restrictions = nodeRestrictionIssues({ id, type: 'model', position: { x: 0, y: 0 }, data: view.data }, view.edges, view.spec);
+  const runnable = canRun && !restrictions.length;
   const missingTitle =
     missingRequiredLabels.length > 0
       ? `${isZh ? "缺少必要輸入：" : "Missing required: "}${missingRequiredLabels.join(", ")}`
@@ -29,13 +32,14 @@ export function ModelNodeCardRun(view: ModelNodeCardView) {
   return (
     <div className="flex flex-col gap-1.5">
       <CharacterOutfitPendingNotice pending={pendingOutfits} isZh={isZh} />
+      {restrictions.length > 0 && <p role="alert" className="text-xs text-rose-300">{restrictions.join(' ')}</p>}
       <button
         type="button"
-        disabled={!canRun}
+        disabled={!runnable}
         onClick={() => onRunNode(id)}
         title={missingTitle}
         className={`nodrag flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-[10px] px-3 py-2 text-center text-[12px] font-bold leading-tight transition ${
-          !canRun
+          !runnable
             ? "cursor-not-allowed bg-white/8 text-white/40"
             : isRerun
               ? "border border-sky-400/40 bg-sky-500/12 text-sky-200 hover:bg-sky-500/20"

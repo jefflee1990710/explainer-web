@@ -1,0 +1,76 @@
+// Pure planning constraints shared by cards, graph tools and execution preflight.
+import type { CanvasEdge, CanvasNode, CanvasResolution } from '@/model/canvas';
+import type { CanvasModelSpec } from '@/model/canvas-model';
+import { toolConstraintIssues } from './tool-constraints';
+import { seedVideoCapabilities } from '@/service/argolink/seed-capabilities';
+import { OPENROUTER_ACCOUNT_IMAGE_MODELS, OPENROUTER_ACCOUNT_VIDEO_MODELS } from '@/service/openrouter/account-media-models';
+
+export function modelRestrictions(spec: Pick<CanvasModelSpec, 'id' | 'providerModelId' | 'category'>) {
+  const id = spec.providerModelId || spec.id.replace(/^[^:]+:/, '');
+  const seed = seedVideoCapabilities(id);
+  const minimax = /^(MiniMax-H3(?:-Max)?|minimax\/hailuo-3(?:-max)?)$/.test(id);
+  const omni = spec.id.startsWith('google:') && /^gemini-omni-/.test(id) && spec.category === 'video';
+  const account = spec.category === 'video' ? OPENROUTER_ACCOUNT_VIDEO_MODELS.find(m => m.id === id) : OPENROUTER_ACCOUNT_IMAGE_MODELS.find(m => m.id === id);
+  const resolutions = seed?.resolutions ?? account?.resolutions.map(r => r.toLowerCase());
+  const defaultResolution = resolutions?.find(r => r === '720p') ?? resolutions?.find(r => r === '2k') ?? resolutions?.find(r => ['1k', '2k', '4k', '480p', '720p', '1080p'].includes(r));
+  const durations = spec.category === 'video' && account && 'durations' in account ? account.durations : undefined;
+  const exclusiveFrames = Boolean(seed || minimax);
+  const toolHints: Record<string, string> = {
+    'scro:character': 'requires prompt OR reference/outfit image; pending connected outputs are allowed',
+    'scro:style-transfer': 'requires reference-capable imageModelId; prompt mode needs stylePrompt, preset needs styleId, reference needs refImages and a model accepting two images',
+    'scro:tts': 'language yue/zh/en; ttsSpeed 0.5–2; ttsConversational boolean; voice and character IDs must be strings',
+    'ffmpeg:overlay': 'requires image OR overlayVideo in addition to base video',
+    'ffmpeg:crop': 'custom crop requires ffmpegCropW/H >= 2; letterbox mode detects black bars',
+    'ffmpeg:text': 'requires non-empty ffmpegText',
+    'ffmpeg:keep-ranges': 'requires valid ffmpegRanges, e.g. 0-3, 8-12',
+  };
+  const hints = [
+    ...(toolHints[spec.id] ? [toolHints[spec.id]!] : []),
+    ...(exclusiveFrames ? ['startImage/endImage OR refImages/video/refAudio; never mix frame and reference modes'] : []),
+    ...(seed ? ['endImage requires startImage', ...(!seed.audioOnly ? ['audio reference requires an image or video reference'] : [])] : []),
+    ...(omni ? ['6 images total across startImage, endImage, refImages; both frames limit duration to 10s'] : []),
+    ...(id === 'heygen/heygen-video-1' ? ['with references, startImage becomes a reference, not a fixed first frame'] : []),
+    ...(resolutions?.length ? [`resolutions: ${resolutions.join('/')}`] : []),
+    ...(durations?.length ? [`duration seconds: ${durations.join('/')}`] : []),
+  ];
+  return { exclusiveFrames, seed, omni, resolutions, durations, hints,
+    defaultResolution: defaultResolution as CanvasResolution | undefined };
+}
+
+export function connectionRestrictionIssue(node: CanvasNode, edges: readonly Pick<CanvasEdge, 'target' | 'targetHandle'>[]): string | undefined {
+  if (node.type !== 'model') return;
+  const id = node.data.modelId ?? '';
+  const rules = modelRestrictions({ id, providerModelId: id.replace(/^[^:]+:/, ''), category: 'video' });
+  const handles = edges.filter(e => e.target === node.id).map(e => e.targetHandle);
+  const hasFrames = handles.some(h => h === 'startImage' || h === 'endImage');
+  const hasRefs = handles.some(h => ['refImages', 'video', 'refVideo', 'refAudio'].includes(h));
+  if (rules.exclusiveFrames && hasFrames && hasRefs) {
+    const label = rules.seed ? 'Seedance' : 'MiniMax H3';
+    return `${label} input modes are mutually exclusive: use startImage/endImage OR refImages/video/refAudio. Remove the conflicting connections before adding this wire; to use the start image as a reference, connect it to refImages instead (it will not be a fixed first frame).`;
+  }
+  if (rules.omni && handles.filter(h => ['startImage', 'endImage', 'refImages'].includes(h)).length > 6) return 'Google Omni accepts at most 6 total images across startImage, endImage and refImages.';
+}
+
+export function nodeRestrictionIssues(node: CanvasNode, edges: readonly CanvasEdge[], spec: CanvasModelSpec, catalog?: readonly CanvasModelSpec[], complete = true): string[] {
+  const rules = modelRestrictions(spec);
+  const issues: string[] = toolConstraintIssues(node, edges, catalog, complete);
+  const conflict = connectionRestrictionIssue(node, edges);
+  if (conflict) issues.push(conflict);
+  const handles = edges.filter(e => e.target === node.id).map(e => e.targetHandle);
+  if (rules.seed && handles.includes('endImage') && !handles.includes('startImage')) issues.push('Seedance endImage requires startImage. Connect a start image or remove the end image.');
+  if (rules.seed && !rules.seed.audioOnly && handles.includes('refAudio') && !handles.some(h => ['refImages', 'video', 'refVideo'].includes(h))) issues.push('Seedance audio reference requires an image or video reference.');
+  // Stored graphs can bypass the interactive connector; enforce every catalog port cap again.
+  for (const port of spec.inputs) {
+    const count = handles.filter(h => h === port.id).length;
+    const max = port.multiple ? port.maxConnections : 1;
+    if (count > max) issues.push(`Input ${port.id} accepts at most ${max} connections; got ${count}.`);
+  }
+  if (spec.supportsAspectRatio && node.data.aspectRatio && spec.presets.some(p => /^\d+:\d+$/.test(p)) && !spec.presets.includes(node.data.aspectRatio)) issues.push(`Unsupported aspectRatio ${node.data.aspectRatio}. Use ${spec.presets.join('/')}.`);
+  if (node.data.presetId && spec.presets.length && !spec.presets.includes(node.data.presetId)) issues.push(`Unsupported presetId ${node.data.presetId}. Use ${spec.presets.join('/')}.`);
+  const seconds = node.data.durationSeconds;
+  if (rules.omni && handles.includes('startImage') && handles.includes('endImage') && seconds !== undefined && seconds > 10) issues.push('Google Omni with both frames supports at most 10s.');
+  if (seconds !== undefined && spec.supportsDuration !== false && (spec.minDurationSeconds !== undefined || spec.maxDurationSeconds !== undefined) &&
+    (!Number.isFinite(seconds) || seconds < (spec.minDurationSeconds ?? 0) || seconds > (spec.maxDurationSeconds ?? Infinity) || (rules.durations?.length ? !rules.durations.includes(seconds) : rules.seed && !Number.isInteger(seconds)))) issues.push(`Unsupported duration ${seconds}s. Use ${rules.durations?.join('/') ?? `${spec.minDurationSeconds}–${spec.maxDurationSeconds}`} seconds.`);
+  if (node.data.resolution && rules.resolutions?.length && !rules.resolutions.includes(node.data.resolution.toLowerCase())) issues.push(`Unsupported resolution ${node.data.resolution}. Use ${rules.resolutions.join('/')}.`);
+  return issues;
+}

@@ -1,0 +1,51 @@
+// Deterministic tool settings; wired inputs may still be waiting for generated media.
+import type { CanvasEdge, CanvasNode } from '@/model/canvas';
+import type { CanvasModelSpec } from '@/model/canvas-model';
+import { styleIdSchema } from '@/model/style-id';
+import { parseKeepRanges } from './edit-ranges';
+import { CHARACTER_OUTFIT_PORTS } from './character-node';
+import { styleTransferImageModels, supportsStyleReference } from './style-transfer';
+
+export function ttsParameterIssues(params: Record<string, unknown>): string[] {
+  const errors: string[] = [];
+  for (const key of ['characterId', 'ttsVoiceId', 'voicePreset', 'language']) {
+    if (params[key] !== undefined && typeof params[key] !== 'string') errors.push(`toolParams.${key} must be a string.`);
+  }
+  if (params.language !== undefined && !['yue', 'zh', 'en'].includes(String(params.language))) errors.push('language must be yue, zh or en.');
+  if (params.ttsConversational !== undefined && typeof params.ttsConversational !== 'boolean') errors.push('ttsConversational must be boolean.');
+  if (params.ttsSpeed !== undefined && (typeof params.ttsSpeed !== 'number' || !Number.isFinite(params.ttsSpeed) || params.ttsSpeed < 0.5 || params.ttsSpeed > 2)) errors.push('ttsSpeed must be a finite number between 0.5 and 2.');
+  return errors;
+}
+
+export function toolConstraintIssues(node: CanvasNode, edges: readonly CanvasEdge[], catalog?: readonly CanvasModelSpec[], complete = true): string[] {
+  const id = node.data.modelId;
+  const p = node.data.toolParams ?? {};
+  const handles = edges.filter(e => e.target === node.id).map(e => e.targetHandle);
+  const errors: string[] = [];
+  if (id === 'scro:tts') errors.push(...ttsParameterIssues(p));
+  if (complete && id === 'scro:character' && !node.data.prompt?.trim() && !handles.some(h => ['prompt', 'refImages', ...CHARACTER_OUTFIT_PORTS.map(p => p.id)].includes(h))) errors.push('Character needs a description or a reference/outfit image.');
+  if (complete && id === 'ffmpeg:overlay' && !handles.some(h => h === 'image' || h === 'overlayVideo')) errors.push('Overlay requires image or overlayVideo in addition to its base video.');
+  if (complete && id === 'ffmpeg:crop' && (p.ffmpegCropMode ?? node.data.presetId ?? 'custom') !== 'letterbox' && !(typeof p.ffmpegCropW === 'number' && p.ffmpegCropW >= 2 && typeof p.ffmpegCropH === 'number' && p.ffmpegCropH >= 2)) errors.push('Custom crop requires ffmpegCropW and ffmpegCropH of at least 2.');
+  if (complete && id === 'ffmpeg:text' && !(typeof p.ffmpegText === 'string' && p.ffmpegText.trim())) errors.push('ffmpegText must contain non-empty text.');
+  if (id === 'ffmpeg:keep-ranges' && (complete || p.ffmpegRanges !== undefined)) {
+    try { parseKeepRanges(typeof p.ffmpegRanges === 'string' ? p.ffmpegRanges : '', Infinity); }
+    catch (error) { errors.push(`ffmpegRanges: ${error instanceof Error ? error.message : 'Invalid ranges'}`); }
+  }
+  if (id === 'ffmpeg:trim-speed' || id === 'ffmpeg:audio-trim') {
+    const start = typeof p.ffmpegStartSec === 'number' ? p.ffmpegStartSec : 0;
+    const end = typeof p.ffmpegEndSec === 'number' ? p.ffmpegEndSec : 0;
+    if (end > 0 && end <= start) errors.push('ffmpegEndSec must be greater than ffmpegStartSec (or 0 for source end).');
+  }
+  if (id === 'scro:style-transfer' && complete) {
+    const selected = catalog && styleTransferImageModels(catalog).find(s => s.id === p.imageModelId);
+    if (!p.imageModelId || (catalog && !selected)) errors.push('Select an available reference-capable imageModelId for style transfer.');
+    if (p.styleMode === 'prompt' && !(typeof p.stylePrompt === 'string' && p.stylePrompt.trim())) errors.push('stylePrompt is required in prompt mode.');
+    if (p.styleMode === 'preset' && p.styleId !== 'auto' && !styleIdSchema.safeParse(p.styleId).success) errors.push('Choose a valid styleId for preset mode.');
+    if (p.styleMode === 'reference') {
+      if (!handles.includes('refImages')) errors.push('Reference style requires a refImages connection.');
+      if (selected && !supportsStyleReference(selected)) errors.push('Reference style requires imageModelId supporting at least two reference images.');
+    }
+    if (p.styleMode !== undefined && !['prompt', 'preset', 'reference'].includes(String(p.styleMode))) errors.push('styleMode must be prompt, preset or reference.');
+  }
+  return errors;
+}

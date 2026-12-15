@@ -1,6 +1,8 @@
 // The agent's in-memory working graph and the helpers its tools share:
 // node placement, tool-param checks, model listing, and the node summaries get_canvas returns.
 
+import { ttsParameterIssues } from '@/service/canvas/core/tool-constraints';
+import { modelRestrictions } from '@/service/canvas/core/model-restrictions';
 import type {
   CanvasEdge,
   CanvasGroup,
@@ -180,6 +182,10 @@ export function validateToolParamsForModel(
   toolParams?: Record<string, unknown>,
 ): string | null {
   if (!toolParams) return null;
+  if (modelId === 'scro:tts') {
+    const errors = ttsParameterIssues(toolParams);
+    if (errors.length) return errors.join(' ');
+  }
   const specParams = findCanvasModel(modelId, g.catalog)?.toolParams;
   if (specParams) {
     for (const [key, val] of Object.entries(toolParams)) {
@@ -248,7 +254,7 @@ export function canvasAgentModelLine(spec: CanvasModelSpec): string {
   const cost = estimateCanvasModelCostUsd(spec);
   const seconds = spec.output.type === "video" ? spec.defaultDurationSeconds : undefined;
   const price = seconds ? `${cost}/${seconds}s` : String(cost);
-  return `${spec.id} | ${spec.name} | ${spec.output.type} | ${ports} | $${price}`;
+  return [`${spec.id} | ${spec.name} | ${spec.output.type} | ${ports} | $${price}`, ...modelRestrictions(spec).hints].join(' | ');
 }
 
 function clip(text: string | undefined): string | undefined {
@@ -263,7 +269,9 @@ export function clampDuration(spec: CanvasModelSpec, seconds?: number): number |
   if (seconds === undefined || !Number.isFinite(seconds)) return fallback;
   const min = spec.minDurationSeconds ?? 1;
   const max = spec.maxDurationSeconds ?? min;
-  return Math.min(max, Math.max(min, Math.round(seconds)));
+  const requested = Math.min(max, Math.max(min, Math.round(seconds)));
+  const allowed = modelRestrictions(spec).durations;
+  return allowed?.length ? allowed.reduce((best, value) => Math.abs(value - requested) < Math.abs(best - requested) ? value : best) : requested;
 }
 
 // New nodes go to the right of everything already on the canvas.
