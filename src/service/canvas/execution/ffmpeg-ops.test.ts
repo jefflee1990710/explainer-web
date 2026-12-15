@@ -221,7 +221,7 @@ describe("canvas edit nodes", () => {
     );
     assert.match(
       buildCanvasFfmpegArgs("ffmpeg:frame-grab", { toolParams: { ffmpegFramePick: "end", ffmpegAtSec: 1 } }, local, "out.jpg").join(" "),
-      /-ss 5\.950 -frames:v 1/,
+      /-map 0:v:0 -an -fps_mode passthrough -update 1 -q:v 3 out\.jpg/,
     );
     const burned = buildCanvasFfmpegArgs(
       "ffmpeg:burn-subtitles",

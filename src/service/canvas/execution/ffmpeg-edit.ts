@@ -251,9 +251,10 @@ export function buildEditFfmpegArgs(
   if (modelId === "ffmpeg:frame-grab") {
     if (!video) throw new Error("截圖需要輸入影片");
     const pick = strParam(snapshot, "ffmpegFramePick", "time");
-    // Stay just inside the file so the last frame still decodes.
+    // Overwrite with each decoded frame: duration can include audio beyond the last video frame.
+    if (pick === "end") return ["-y", "-i", video, "-map", "0:v:0", "-an", "-fps_mode", "passthrough", "-update", "1", "-q:v", "3", outputFile];
     const latest = Math.max(0, duration - 0.05);
-    const at = pick === "start" ? 0 : pick === "end" ? latest : Math.min(latest, Math.max(0, numParam(snapshot, "ffmpegAtSec", 0)));
+    const at = pick === "start" ? 0 : Math.min(latest, Math.max(0, numParam(snapshot, "ffmpegAtSec", 0)));
     return ["-y", "-i", video, "-ss", at.toFixed(3), "-frames:v", "1", "-q:v", "3", outputFile];
   }
 
