@@ -45,7 +45,7 @@ function fixture(data: CanvasNodeData = {}, media?: typeof fetch) {
   const calls: string[] = [];
   const model = canvasAgentModel({ apiKey: 'fake', fetch: async (_, init) => {
     requests.push(String(init?.body));
-    return Response.json({ id: 'resp_test', created_at: 0, model: 'gpt-6.3-astra', output: [{ id: 'msg_test', type: 'message', role: 'assistant', status: 'completed', content: [{type: 'output_text', text: 'Red differs from blue.', annotations: []}] }] });
+    return Response.json({ status: 'completed', steps: [{ type: 'model_output', content: [{type: 'text', text: 'Red differs from blue.'}] }] });
   } });
   const tools = inspectOutputTools(graph, { model: () => model, fetch: async (input, init) => {
     calls.push(String(input));
@@ -58,16 +58,15 @@ function fixture(data: CanvasNodeData = {}, media?: typeof fetch) {
   return { graph, requests, calls, execute: tools.inspect_output.execute! };
 }
 
-test('ArgoLink Responses receives distinct output and reference pixels as user image parts', async () => {
+test('Google Interactions receives distinct output and reference pixels as user image parts', async () => {
   const { execute, calls, requests, graph } = fixture();
   const result = await execute({ nodeId: 'out', referenceNodeIds: ['ref'] }, options);
   assert.match(JSON.stringify(result), /Red differs/);
   assert.deepEqual(calls, [url, `${url}-ref`]);
   assert.ok(!requests[0].includes(url));
-  const images = [...requests[0].matchAll(/data:image\/jpeg;base64,([A-Za-z0-9+/=]+)/g)];
+  const images = JSON.parse(requests[0]).input.at(-1).content.filter((p: {type: string}) => p.type === 'image');
   assert.equal(images.length, 2);
-  assert.notEqual(images[0][1], images[1][1]);
-  assert.equal(JSON.parse(requests[0]).input.at(-1).content.filter((p: {type: string}) => p.type === 'input_image').length, 2);
+  assert.notEqual(images[0].data, images[1].data);
   assert.deepEqual(graph.ops, []);
 });
 
@@ -120,5 +119,5 @@ test('samples three real frames from a local video without relying on graph dura
   const { execute, requests } = fixture({ outputKind: 'video' }, async () => new Response(new Uint8Array(stdout), { headers: { 'content-type': 'video/mp4' } }));
   const result = await execute({ nodeId: 'out' }, options);
   assert.match(JSON.stringify(result), /Red differs/);
-  assert.equal(requests[0].match(/data:image\/jpeg;base64/g)?.length, 3);
+  assert.equal(JSON.parse(requests[0]).input.at(-1).content.filter((part: { type: string }) => part.type === 'image').length, 3);
 });
