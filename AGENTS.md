@@ -16,6 +16,8 @@ mediabunny (browser media decode) · Vercel AI SDK
 
 **Sequence B-roll:** After confirmation, the timeline submits two 1K Google image nodes, preferring Nano Banana 2.1 and falling back to an available Google image model from the catalog. A 4:5 sequence requests 3:4 candidates and a 21:9 sequence requests 16:9 candidates; the selected overlay is cropped to cover the output frame.
 
+**Canvas ElevenLabs TTS:** Users can upload their own 5–300s audio sample (up to 10 MB) to create an Instant Voice Clone via `/v1/voices/add`. Clone ownership is stored in `canvas_voices` and uses canvas resource grants. Selecting a character overrides the uploaded clone/preset with that character's language-specific voice, legacy default clone, or language/gender narrator fallback.
+
 **Talking Head Canvas:** The Seedream opening still uses the first 8 distinct reference images in input order.
 
 **Canvas text media inputs:** All 10 Google Gemini text models accept up to 8 images, one video and one audio input. The 9 Claude and 6 GPT-6 text models accept up to 8 images; unverified legacy GPT-5 entries remain text-only. Claude image requests use native ArgoLink Messages because converted Chat Completions drops image URLs; pure text keeps the original route. Google uses AI SDK image/file parts and media Content-Type. See `pipeline-models.md` for sources.

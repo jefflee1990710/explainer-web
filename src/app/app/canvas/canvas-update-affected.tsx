@@ -8,14 +8,15 @@ import { DialogBackdrop } from "@/presentation/components/dialog-backdrop";
 
 type Props = {
   isZh: boolean;
-  nodes: CanvasNode[];
-  edges: CanvasEdge[];
+  nodes: readonly CanvasNode[];
+  edges: readonly CanvasEdge[];
+  label?: string;
   disabled: boolean;
   onRun: (nodeIds: string[]) => Promise<void>;
 };
 
 // Confirmation captures the paid scope; the server rechecks it before starting.
-export function CanvasUpdateAffected({ isZh, nodes, edges, disabled, onRun }: Props) {
+export function CanvasUpdateAffected({ isZh, nodes, edges, disabled, onRun, label }: Props) {
   const titleId = useId();
   const [confirmedIds, setConfirmedIds] = useState<string[] | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -33,13 +34,15 @@ export function CanvasUpdateAffected({ isZh, nodes, edges, disabled, onRun }: Pr
       ? (isZh ? "所有節點已是最新版本" : "All nodes are up to date")
       : (isZh ? "依序更新過期或尚未完成的節點及其下游" : "Update outdated or unfinished nodes and their descendants in order"));
 
+  const buttonLabel = label ?? (isZh ? "更新受影響節點" : "Update affected");
+
   return <>
     <button type="button" disabled={disabled || submitting || blocked || !!error || !plan.nodeIds.length}
-      aria-label={isZh ? `更新受影響節點（${plan.nodeIds.length}）` : `Update affected nodes (${plan.nodeIds.length})`}
+      aria-label={label ? `${label} (${plan.nodeIds.length})` : isZh ? `更新受影響節點（${plan.nodeIds.length}）` : `Update affected nodes (${plan.nodeIds.length})`}
       title={help} onClick={() => setConfirmedIds([...plan.nodeIds])}
       className="flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[10px] border border-amber-300/25 bg-amber-300/10 px-2.5 text-xs font-semibold text-amber-100 transition hover:bg-amber-300/20 disabled:cursor-not-allowed disabled:opacity-40">
       <RefreshCw className={`h-3.5 w-3.5 ${submitting ? "animate-spin" : ""}`} />
-      <span className="hidden md:inline">{isZh ? "更新受影響節點" : "Update affected"}</span>
+      <span className={label ? undefined : "hidden md:inline"}>{buttonLabel}</span>
       <span aria-label={isZh ? "受影響節點數" : "Affected node count"}>{plan.nodeIds.length}</span>
     </button>
     {confirmedIds !== null ? <DialogBackdrop className="grid place-items-center bg-black/70 p-6 backdrop-blur-sm"

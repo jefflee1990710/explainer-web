@@ -18,6 +18,7 @@ import { SwapLightLookField } from "@/app/app/canvas/nodes/swap-light-look-field
 import { CaptionNodeFields } from "@/app/app/canvas/nodes/caption-node-fields";
 import { FfmpegEditFields } from "@/app/app/canvas/nodes/ffmpeg-edit-fields";
 import { FfmpegParamFields } from "@/app/app/canvas/nodes/ffmpeg-param-fields";
+import { TtsVoiceFields } from './tts-voice-fields';
 import { SmartEditReport } from "@/app/app/canvas/nodes/smart-edit-report";
 import { VideoStyleTransferFields } from "@/app/app/canvas/nodes/video-style-transfer-fields";
 import {
@@ -232,23 +233,8 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
           </div>
 
           {spec.id === "scro:tts" ? (
-            <div className="flex flex-col gap-1">
-              <label className="text-[10px] text-white/50">
-                {isZh ? "預設聲線" : "Voice"}
-              </label>
-              <select
-                value={String(toolParams.voicePreset ?? "cathy")}
-                onChange={(e) => updateToolParam("voicePreset", e.target.value)}
-                className="nodrag cursor-pointer rounded-[8px] border border-white/10 bg-[#12161f] px-2 py-1 text-[11px] text-white/90"
-              >
-                <option value="cathy">Cathy (粵語女)</option>
-                <option value="alan">Alan (粵語男)</option>
-                <option value="una">Una (國語女)</option>
-                <option value="yu">Yu (國語男)</option>
-                <option value="bella">Bella (EN Female)</option>
-                <option value="brian">Brian (EN Male)</option>
-              </select>
-            </div>
+            <TtsVoiceFields key={id} toolParams={toolParams} isZh={isZh} disabled={isBusy || isFlowRunning}
+              onChange={(patch) => onUpdateNodeData(id, { toolParams: { ...toolParams, ...patch } })} />
           ) : spec.id === "scro:explainer" ? (
             <div className="flex flex-col gap-1">
               <label className="text-[10px] text-white/50">

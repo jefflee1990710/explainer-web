@@ -167,8 +167,12 @@ export function cuesToAss(
 ): string {
   const style = options?.style ?? subtitleAssStyle("clean");
   const alignment = options?.alignment ?? 2;
-  const fontSize = Math.max(28, Math.round((height / 18) * style.scale));
-  const marginV = Math.max(24, Math.round(height * 0.08));
+  const playResX = Math.max(2, Math.round(width));
+  const playResY = Math.max(2, Math.round(height));
+  // Use the short edge so portrait video height cannot inflate subtitle text.
+  const fontSize = Math.max(28, Math.round((Math.min(playResX, playResY) / 18) * style.scale));
+  const marginX = Math.max(40, Math.round(playResX * 0.04));
+  const marginV = Math.max(24, Math.round(playResY * 0.08));
   const flag = (on: boolean | undefined) => (on ? -1 : 0);
   const events = cues
     .map(
@@ -179,13 +183,13 @@ export function cuesToAss(
   return [
     "[Script Info]",
     "ScriptType: v4.00+",
-    `PlayResX: ${Math.max(2, Math.round(width))}`,
-    `PlayResY: ${Math.max(2, Math.round(height))}`,
+    `PlayResX: ${playResX}`,
+    `PlayResY: ${playResY}`,
     "WrapStyle: 0",
     "",
     "[V4+ Styles]",
     "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-    `Style: Default,${fontFamily},${fontSize},${style.primary},&H000000FF,${style.outline},${style.back},${flag(style.bold)},${flag(style.italic)},0,0,100,100,${style.spacing ?? 0},0,${style.borderStyle},${style.outlineWidth},${style.shadow},${alignment},40,40,${marginV},1`,
+    `Style: Default,${fontFamily},${fontSize},${style.primary},&H000000FF,${style.outline},${style.back},${flag(style.bold)},${flag(style.italic)},0,0,100,100,${style.spacing ?? 0},0,${style.borderStyle},${style.outlineWidth},${style.shadow},${alignment},${marginX},${marginX},${marginV},1`,
     "",
     "[Events]",
     "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",

@@ -13,7 +13,7 @@ export type SubtitleAssStyle = {
   borderStyle: 1 | 3;
   outlineWidth: number;
   shadow: number;
-  // Font size relative to the default (height / 18).
+  // Font size relative to the default (shorter frame edge / 18).
   scale: number;
   spacing?: number;
 };

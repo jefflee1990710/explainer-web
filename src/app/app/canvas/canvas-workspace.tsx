@@ -397,6 +397,7 @@ function CanvasWorkspaceInner({
     setRunFailureIds,
     flowStatus,
     startFlowRun,
+    handleUpdateAffected,
     handleRunGroup,
     handleStopFlow,
   } = useCanvasFlow({
@@ -1090,6 +1091,9 @@ function CanvasWorkspaceInner({
             hidden={drawer!=='assistant'&&drawer!=='conversation'} onDrawerChange={setDrawer} onUnreadChange={setUnread}
             shortcut={shortcut}
             onConfirmExecution={confirmAgentExecution}
+            onRunAffected={handleUpdateAffected}
+            runDisabled={isFlowRunning || isLayoutAnimating || planLocks.nodeIds.size > 0}
+            contextEdges={domainEdges}
             locale={locale}
             canvasId={activeProjectId}
             lockSide
@@ -1129,7 +1133,7 @@ function CanvasWorkspaceInner({
           </Activity>
           <aside hidden={drawer!=='export'} className="w-[min(22.5rem,60vw)] shrink-0 overflow-auto border-l border-white/10 bg-[#0e121a]">
             <header className="flex h-10 items-center justify-between border-b border-white/10 px-3 text-sm font-bold">{isZh?'匯出與匯出設定':'Export and settings'}<button type="button" aria-label={isZh?'收合':'Close'} onClick={()=>setDrawer(null)}>×</button></header>
-            <div hidden={drawer!=='export'}><CanvasExportPanel graph={{nodes:domainNodes,edges:domainEdges,groups:groupsApi.groups}} read={readGraph} title={activeTitle} isZh={isZh}/></div>
+            <div hidden={drawer!=='export'}><CanvasExportPanel graph={{nodes:domainNodes,edges:domainEdges,groups:groupsApi.groups}} title={activeTitle} isZh={isZh}/></div>
           </aside>
         </div>
       </div>

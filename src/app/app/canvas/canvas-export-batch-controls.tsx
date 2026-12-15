@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { batchPlan, imageSizes, runBatch, type BatchProgress, type ExportRow } from './canvas-export-batch';
 import { CanvasExportPreview } from './canvas-export-preview';
+import { CanvasExportThumbnail } from './canvas-export-thumbnail';
 
 function toggle(ids: string[], id: string) {
   return ids.includes(id) ? ids.filter(value => value !== id) : [...ids, id];
@@ -35,6 +36,7 @@ export function CanvasExportBatchControls({ rows, prefix, isZh }: { rows: Export
       <div className="max-h-48 overflow-auto rounded-lg bg-white/5 p-1">
         {rows.map((row, i) => <label key={row.id} className="flex cursor-pointer items-center gap-2 rounded p-2 hover:bg-white/5">
           <input type="checkbox" checked={ids.includes(row.id)} onChange={() => setIds(toggle(ids, row.id))} />
+          <CanvasExportThumbnail key={row.url} row={row} />
           <span className="min-w-0 flex-1 truncate" title={row.label}>{i + 1} · {row.label}</span>
           <span className="text-white/60">{row.kind}</span>
         </label>)}

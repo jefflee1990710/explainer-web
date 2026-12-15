@@ -19,8 +19,21 @@ test('replacements stay together and partial approval preserves unrelated links 
   assert.deepEqual(reconcileGraph(base,selectProposal(base,plan,[1,0]).delta).graph,after);
 });
 
+test('accepts an unchanged graph after save serialization reorders object keys', () => {
+  const plan = makeProposal(base, after);
+  const saved: CanvasAgentGraph = {
+    ...base,
+    nodes: base.nodes.map(n => ({ data: { label: n.data.label }, position: { y: n.position.y, x: n.position.x }, type: n.type, id: n.id })),
+    edges: base.edges.map(e => ({ targetHandle: e.targetHandle, sourceHandle: e.sourceHandle, target: e.target, source: e.source, id: e.id })),
+  };
+  const choice = selectProposal(saved, plan, [0, 1]);
+  assert.deepEqual(reconcileGraph(saved, choice.delta).graph, after);
+});
+
 test('refuses stale inputs and fabricated or empty selections', () => {
   const plan = makeProposal(base,after);
   for (const ids of [[],[0,0],[3],[-1],[0.5]]) assert.throws(()=>selectProposal(base,plan,ids));
   assert.throws(()=>selectProposal({...base, nodes:[...base.nodes,node('new')]},plan,[0]));
+  assert.throws(()=>selectProposal({...base, edges:[...base.edges].reverse()},plan,[0]));
+  assert.throws(()=>selectProposal({...base, nodes:base.nodes.map((n,i)=>i===0 ? {...n,data:{...n.data,label:'changed'}} : n)},plan,[0]));
 });

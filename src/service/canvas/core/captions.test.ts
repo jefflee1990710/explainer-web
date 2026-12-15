@@ -6,6 +6,7 @@ import {
   autoCaptionsCostUsd,
   cuesFromScribeWords,
   cuesFromSubtitleText,
+  cuesToAss,
   cuesToSrt,
   parseSrt,
 } from "@/service/canvas/core/captions";
@@ -47,6 +48,24 @@ describe("auto captions", () => {
     const parsed = parseSrt(cuesToSrt(cues));
     assert.equal(parsed[1]?.text, "字幕測試。");
     assert.ok(parsed[1]!.start >= 0.8);
+  });
+
+  it("keeps portrait subtitles sized to the frame width with proportional side margins", () => {
+    const ass = cuesToAss([], 1080, 1920, "Arial");
+    const style = ass.split("\n").find((line) => line.startsWith("Style: Default,"))!.split(",");
+
+    assert.equal(style[2], "60");
+    assert.equal(style[19], "43");
+    assert.equal(style[20], "43");
+  });
+
+  it("scales subtitle safe margins with a landscape frame", () => {
+    const ass = cuesToAss([], 1920, 1080, "Arial");
+    const style = ass.split("\n").find((line) => line.startsWith("Style: Default,"))!.split(",");
+
+    assert.equal(style[2], "60");
+    assert.equal(style[19], "77");
+    assert.equal(style[20], "77");
   });
 
   it("treats plain text as one cue and reads a caption node's SRT into the burn node", () => {

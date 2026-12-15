@@ -255,6 +255,7 @@ export type ScroSyncDeps = {
   ) => Promise<Buffer>;
   applyAudioSpeed: (buffer: Buffer, speed: number) => Promise<Buffer>;
   persistAudioBuffer: (buffer: Buffer, pathname: string, contentType: string) => Promise<string>;
+  loadCharacterVoiceId: (owner: string, characterId: string, language: VoLanguage) => Promise<string>;
   loadCharacterBlueprintUrl: (
     clerkUserId: string,
     characterId: string,
@@ -282,6 +283,13 @@ export async function executeScroSyncNode(
       (await synthesizeSpeechWithTimestamps(voiceId, text, options)).audio,
     applyAudioSpeed: defaultApplyAudioSpeed,
     persistAudioBuffer: persistBuffer,
+    loadCharacterVoiceId: async (owner, characterId, language) => {
+      if (!ObjectId.isValid(characterId)) throw new Error('角色不存在');
+      const character = await (await charactersCollection()).findOne({ _id: new ObjectId(characterId), clerkUserId: owner });
+      if (!character) throw new Error('角色不存在或未獲授權');
+      return character.voiceSamples?.[language]?.elevenVoiceId || character.voiceSample?.elevenVoiceId ||
+        narratorVoiceId(language, character.voice?.gender);
+    },
     loadCharacterBlueprintUrl: defaultLoadCharacterBlueprintUrl,
     submitImage: submitOpenRouterImage,
     persistImageUrl: (url, pathname) => persistMedia(url, pathname),
@@ -291,8 +299,10 @@ export async function executeScroSyncNode(
   if (params.modelId === "scro:tts") {
     const text = params.inputs.prompt?.trim() || "";
     if (!text) throw new Error("ElevenLabs TTS 需要輸入講稿文字");
+    const characterId = readToolParamStr(params.node, 'characterId');
     const rawVoice = readToolParamStr(params.node, 'ttsVoiceId') ?? readToolParamStr(params.node, 'voicePreset');
-    if (rawVoice && rawVoice.length >= 10) {
+    // Only authorize the voice actually used; character voices override saved custom clones.
+    if (!characterId && rawVoice && rawVoice.length >= 10) {
       const owner = await resolved.canvasResourceOwner(params.canvasIdHex, params.clerkUserId, 'voice', rawVoice);
       if (!await resolved.ownsCanvasResource('voice', rawVoice, owner)) throw new Error('私人聲音尚未獲擁有者授權');
     }
@@ -300,25 +310,10 @@ export async function executeScroSyncNode(
     const speed = readToolParamNum(params.node, "ttsSpeed") ?? 1.0;
 
     let voiceIdToUse = voiceId;
-    const characterId = readToolParamStr(params.node, "characterId");
     const conversational = params.node.data.toolParams?.ttsConversational === true;
-    if (
-      characterId &&
-      ObjectId.isValid(characterId) &&
-      !deps?.synthesizeSpeech &&
-      !deps?.synthesizeConversational
-    ) {
-      const col = await charactersCollection();
-      const charDoc = (await col.findOne({
-        _id: new ObjectId(characterId),
-        clerkUserId: await resolved.canvasResourceOwner(params.canvasIdHex, params.clerkUserId, 'character', characterId),
-      })) as Character | null;
-      const clonedId =
-        charDoc?.voiceSamples?.[language]?.elevenVoiceId ??
-        charDoc?.voiceSample?.elevenVoiceId;
-      if (clonedId) {
-        voiceIdToUse = clonedId;
-      }
+    if (characterId) {
+      const owner = await resolved.canvasResourceOwner(params.canvasIdHex, params.clerkUserId, 'character', characterId);
+      voiceIdToUse = await resolved.loadCharacterVoiceId(owner, characterId, language);
     }
 
     const raw = conversational

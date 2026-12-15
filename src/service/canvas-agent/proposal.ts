@@ -11,8 +11,15 @@ export type ProposalMessage = CanvasAgentMessage & {
   };
 };
 
+// Ignore object key order after saving, while preserving meaningful array order.
+function canonical(_key: string, value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  const record = value as Record<string, unknown>;
+  return Object.fromEntries(Object.keys(record).sort().map(key => [key, record[key]]));
+}
+
 function fingerprint({nodes,edges,groups = []}: CanvasAgentGraph) {
-  return createHash('sha256').update(JSON.stringify({nodes,edges,groups})).digest('hex');
+  return createHash('sha256').update(JSON.stringify({nodes,edges,groups}, canonical)).digest('hex');
 }
 
 // Group by connectivity on BOTH sides. This keeps cascading removals, replaced inputs,

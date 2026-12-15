@@ -5,7 +5,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { loadOlderAgentMessagesAction } from '@/presentation/actions/canvas-workspace';
-import type { CanvasGroup, CanvasNode } from "@/model/canvas";
+import type { CanvasEdge, CanvasGroup, CanvasNode } from "@/model/canvas";
+import { CanvasAgentRunAffected } from './canvas-agent-run-affected';
 import {
   clearCanvasAgentMessagesAction,
   type SendCanvasAgentMessageInput, type SendCanvasAgentMessageResult,
@@ -72,6 +73,9 @@ export function CanvasAgentDock({
   initialUndoId,
   onSendTurn,
   onConfirmExecution,
+  onRunAffected,
+  runDisabled,
+  contextEdges,
   contextRefs,
   contextNodes,
   contextGroups,
@@ -98,6 +102,9 @@ export function CanvasAgentDock({
   initialUndoId?: string;
   onSendTurn: (input:SendCanvasAgentMessageInput)=>Promise<SendCanvasAgentMessageResult>;
   onConfirmExecution: (messageId:string,quoteId:string)=>ReturnType<typeof import('@/presentation/actions/canvas-agent').confirmCanvasAgentExecutionAction>;
+  onRunAffected: (nodeIds: string[]) => Promise<void>;
+  runDisabled: boolean;
+  contextEdges: readonly CanvasEdge[];
   contextRefs: readonly CanvasAgentContextRef[];
   contextNodes: readonly CanvasNode[];
   contextGroups: readonly CanvasGroup[];
@@ -130,6 +137,7 @@ export function CanvasAgentDock({
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const [planFirst, setPlanFirst] = useState(false);
   const [phase, setPhase] = useState<Phase | null>(null);
+  const [applyingProposalId, setApplyingProposalId] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [clearError, setClearError] = useState("");
@@ -142,6 +150,10 @@ export function CanvasAgentDock({
   const scrollRef = useRef<HTMLDivElement>(null);
   const seenContextCount = useRef(contextRefs.length);
   const busy = phase !== null;
+  // Keep a single live run action next to the latest applied graph change.
+  const latestEditId = [...messages].reverse().find(message =>
+    message.role === 'assistant' && message.ops?.length && !message.proposal &&
+    !message.undone && !undoneIds.has(message.id))?.id;
 
   // A new right-click chip opens the dock so the user can see what they attached.
   useEffect(() => {
@@ -317,11 +329,13 @@ export function CanvasAgentDock({
   async function decide(messageId:string, selected:number[]|null) {
     if (turnLock.current || clearing) return;
     turnLock.current = true;
+    setApplyingProposalId(messageId);
+    setNotes(prev=>{const next=new Map(prev);next.delete(messageId);return next;});
     setPhase('applying');
     try {
       const result = await onSendTurn({canvasId,language,text:'',decision:{messageId,selected}});
       if (!result.ok) {
-        setNotes(prev=>new Map(prev).set(messageId,isZh?'無法套用。請檢查權限或重新要求提案。':result.error));
+        setNotes(prev=>new Map(prev).set(messageId,isZh?'無法套用：提案可能已過期、畫布已變更或權限不足。請重新要求提案。':result.error));
         return;
       }
       setMessages(prev=>prev.map(m=>m.id===messageId ? result.reply : m));
@@ -331,6 +345,7 @@ export function CanvasAgentDock({
       setNotes(prev=>new Map(prev).set(messageId,copy.error));
     } finally {
       turnLock.current = false;
+      setApplyingProposalId(null);
       setPhase(null);
     }
   }
@@ -505,7 +520,11 @@ export function CanvasAgentDock({
                 undone={Boolean(message.undone) || undoneIds.has(message.id)}
                 onUndo={() => void undo(message.id)}
               />
-              {message.proposal && <CanvasAgentProposal proposal={message.proposal} isZh={isZh} disabled={busy || clearing} onDecision={selected=>void decide(message.id,selected)} />}
+              {message.id === latestEditId && <CanvasAgentRunAffected
+                message={message} nodes={contextNodes} edges={contextEdges} isZh={isZh}
+                disabled={busy || clearing || runDisabled} onRun={onRunAffected}
+              />}
+              {message.proposal && <CanvasAgentProposal proposal={message.proposal} isZh={isZh} disabled={busy || clearing} applying={applyingProposalId===message.id} note={notes.get(message.id)} onDecision={selected=>void decide(message.id,selected)} />}
               {message.executionQuote ? <CanvasAgentExecutionConfirmation onConfirm={onConfirmExecution} messageId={message.id} quote={message.executionQuote} confirmed={message.executionConfirmed} disabled={busy} isZh={isZh} /> : null}
               </Fragment>
             ))}

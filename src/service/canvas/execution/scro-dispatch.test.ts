@@ -176,6 +176,25 @@ describe("scro canvas dispatch — sync execution", () => {
     assert.equal(synthesized, scenario.ok ? 1 : 0);
   });
 
+  it('uses the selected character default voice instead of an uploaded clone', async () => {
+    let spokenVoice = '';
+    await executeScroSyncNode({
+      clerkUserId: 'editor', canvasIdHex: new ObjectId().toHexString(), jobIdHex: 'character-tts', modelId: 'scro:tts',
+      node: makeNode('tts', 'scro:tts', { toolParams: { characterId: 'character-id', ttsVoiceId: 'unused-private-clone', language: 'en' } }),
+      inputs: emptyInputs({ prompt: 'Hello' }),
+    }, {
+      canvasResourceOwner: async (_canvas, _runner, kind) => { assert.equal(kind, 'character'); return 'character-owner'; },
+      ownsCanvasResource: async () => assert.fail('unused clone must not require authorization'),
+      loadCharacterVoiceId: async (owner, id, language) => {
+        assert.equal(owner, 'character-owner'); assert.equal(id, 'character-id'); assert.equal(language, 'en');
+        return 'character-default';
+      },
+      synthesizeSpeech: async voice => { spokenVoice = voice; return Buffer.from('audio'); },
+      persistAudioBuffer: async () => 'https://blob.example/voice.mp3',
+    });
+    assert.equal(spokenVoice, 'character-default');
+  });
+
   it("uses conversational ElevenLabs delivery when ttsConversational is set", async () => {
     const calls: unknown[] = [];
     await executeScroSyncNode(
