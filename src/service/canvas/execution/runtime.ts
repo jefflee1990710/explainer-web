@@ -367,8 +367,19 @@ export async function pollCanvasFlowForClient(
     resolved.readUserCreditUsd(input.clerkUserId),
   ]);
 
+  // Project blocked flow steps onto cards without queuing the external inputs themselves.
+  const run = project.activeFlowRun;
+  const waiting = new Set<string>();
+  if (run?.status === "running") {
+    const blocked = new Set([...(run.waitForNodeIds ?? []), ...run.failedNodeIds]);
+    const pending = new Set(run.waves.slice(run.waveIndex).flat());
+    for (const { source, target } of project.edges) {
+      if (blocked.has(source) && pending.has(target) && !blocked.has(target)) waiting.add(target);
+    }
+  }
   return {
-    nodes,
+    nodes: nodes.map(node => waiting.has(node.id) && (!node.data.status || node.data.status === "idle")
+      ? { ...node, data: { ...node.data, status: "queued" as const } } : node),
     ...(project.activeFlowRun ? { activeFlowRun: project.activeFlowRun } : {}),
     creditUsd,
   };

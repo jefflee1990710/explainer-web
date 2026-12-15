@@ -234,7 +234,7 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
           setRunFailureIds([...(res.activeFlowRun.failedNodeIds ?? [])]);
           setFlowWaveProgress({ current: res.activeFlowRun.currentWave, total: res.activeFlowRun.totalWaves });
           setSaveStatus("saved");
-          toast.info(isZh ? "上游還在執行，完成後會自動執行這個節點" : "Waiting for the upstream node; this node runs when it finishes");
+          toast.info(isZh ? "等待上游，所有輸入就緒後會自動執行這個節點" : "Waiting for the upstream node; this node runs when it finishes");
           return;
         }
         applyJobUpdates([res.job]);

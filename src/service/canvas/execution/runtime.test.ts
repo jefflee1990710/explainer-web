@@ -304,6 +304,16 @@ describe("service/canvas/runtime", () => {
     assert.deepEqual(steps, ["poll-wave-jobs", "step-flow", "heal-nodes"]);
     assert.equal(res.creditUsd, 5);
     assert.equal(res.activeFlowRun?.flowRunId, "flow-1");
+
+    // A scoped flow waits for an external input without disabling its Run button.
+    baseProject.nodes = ["source", "n1"].map(id => ({ id, type: "model", position: { x: 0, y: 0 }, data: { status: "idle" } }));
+    baseProject.edges = [{ id: "wire", source: "source", sourceHandle: "output", target: "n1", targetHandle: "startImage" }];
+    Object.assign(baseProject.activeFlowRun!, { waves: [["source"], ["n1"]], waitForNodeIds: ["source"], activeWaveJobIds: [] });
+    const waiting = await pollCanvasFlowForClient({ clerkUserId: "user-1", canvasId: canvasId.toHexString() }, {
+      shouldUseWorkerQueueOnly: () => true, findCanvasProject: async () => baseProject,
+      healFinishedCanvasRuns: async (_uid, _cid, nodes) => nodes, readUserCreditUsd: async () => 5,
+    });
+    assert.deepEqual(waiting.nodes.map(n => n.data.status), ["idle", "queued"]);
   });
 
   it("saves graph snapshot before starting a flow run", async () => {

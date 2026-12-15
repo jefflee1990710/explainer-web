@@ -72,16 +72,37 @@ it("starts the fast child while slow runs, persists both branches and waits for 
   assert.equal(project.activeFlowRun?.status, "completed");
 });
 
-it("propagates a fast failure without blocking or retrying the other branch", async () => {
+it("waits through a failed branch and resumes both dependents after manual recovery", async () => {
   const { step, jobs, submissions, failed, project } = await fixture();
   await step();
   jobs.get("fast")!.status = "failed";
   await step();
-  assert.deepEqual(failed, ["child", "join"]);
+  assert.deepEqual(failed, []);
   jobs.get("slow")!.status = "completed";
   await step();
   assert.deepEqual(submissions, ["fast", "slow"]);
-  assert.equal(project.activeFlowRun?.status, "failed");
+  assert.equal(project.activeFlowRun?.status, "running");
+  project.nodes[0]!.data = { status: "completed", outputUrl: "fresh.png" };
+  await step();
+  assert.deepEqual(submissions, ["fast", "slow", "child"]);
+  jobs.get("child")!.status = "completed";
+  await step();
+  assert.deepEqual(submissions, ["fast", "slow", "child", "join"]);
+  jobs.get("join")!.status = "completed";
+  await step();
+  assert.equal(project.activeFlowRun?.status, "completed");
+});
+
+it("does not pre-submit FFmpeg followers that must survive a failed head", async () => {
+  const { step, project, deps, submissions } = await fixture(["fast", "child"]);
+  project.nodes[0]!.data.modelId = "ffmpeg:trim-speed";
+  project.nodes[1]!.data.modelId = "ffmpeg:fade";
+  project.edges[0]!.sourceHandle = "output";
+  project.edges[0]!.targetHandle = "video";
+  project.edges = [project.edges[0]!];
+  deps.submitFusedChain = async () => assert.fail("a waiting child must not have a job yet");
+  await step();
+  assert.deepEqual(submissions, ["fast"]);
 });
 
 it("stops dispatching further batches when cancelled mid-step", async () => {

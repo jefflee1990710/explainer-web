@@ -11,7 +11,8 @@ import { submitCanvasNodeJob } from "@/service/canvas/execution/executor";
 import { computeExecutionWaves, resolveNodeInputs } from "@/service/canvas/core/graph";
 import { findCanvasModel, getCanvasModelCatalog } from "@/service/canvas/catalog/model-catalog";
 import type { CanvasModelSpec } from "@/model/canvas-model";
-import { UPSTREAM_FAILED_ERROR } from "@/service/canvas/core/orphan-busy";
+import { isExplainerPlannerNode } from "@/service/canvas/directors/explainer-planner";
+import { isScroDirectorNode } from "@/service/canvas/directors/scro-director";
 import { flowRerunNodeIds, isOutputStale } from "@/service/canvas/core/stale-outputs";
 import { planFusedChain } from "@/service/canvas/core/chain-fusion";
 import { submitFusedChain, type FusedChainSubmitResult } from "@/service/canvas/execution/flow/fused-submit";
@@ -268,7 +269,13 @@ function isBusyStatus(status: string | undefined): boolean {
   return status === "queued" || status === "running";
 }
 
-// Model nodes wired straight into nodeId that are still queued or running.
+// Planner cards provide configuration, not jobs in the execution waves.
+function needsOutput(node: CanvasNode): boolean {
+  return node.type === "model" && !isExplainerPlannerNode(node) && !isScroDirectorNode(node) &&
+    (node.data.status === "failed" || isBusyStatus(node.data.status) ||
+      (!node.data.outputUrl?.trim() && !node.data.text?.trim()));
+}
+
 export function busyUpstreamModelIds(
   nodes: readonly CanvasNode[],
   edges: readonly CanvasEdge[],
@@ -279,7 +286,7 @@ export function busyUpstreamModelIds(
   for (const edge of edges) {
     if (edge.target !== nodeId || out.includes(edge.source)) continue;
     const source = byId.get(edge.source);
-    if (source?.type === "model" && isBusyStatus(source.data.status)) out.push(source.id);
+    if (source && needsOutput(source)) out.push(source.id);
   }
   return out;
 }
@@ -334,7 +341,9 @@ export async function startCanvasNodeAfterUpstream(
   if (active?.status === "running" && (active.runnerUserId ?? project.clerkUserId) !== params.clerkUserId) {
     return { ok: false, error: "此工作流由其他使用者付款，不能追加執行" };
   }
+  // Watching an input does not mean the user has requested its generation yet.
   if (active?.status === "running" && !active.aborted &&
+      !active.waitForNodeIds?.includes(params.nodeId) && !active.failedNodeIds.includes(params.nodeId) &&
       (active.waves.slice(active.waveIndex).flat().includes(params.nodeId) || active.requestedNodeIds?.includes(params.nodeId))) {
     return { ok: true, activeFlowRun: active, waitingOn };
   }
@@ -458,11 +467,11 @@ export async function startCanvasFlowRun(
   try {
     waves = computeExecutionWaves(project.nodes, project.edges);
     if (params.nodeIds) {
-      // A group boundary does not make an in-flight input safe to reuse.
+      // Observe external inputs without expanding the paid execution scope.
       const scope = new Set(params.nodeIds);
-      const busy = new Set(project.nodes.filter(n => n.type === "model" && isBusyStatus(n.data.status)).map(n => n.id));
+      const unavailable = new Set(project.nodes.filter(needsOutput).map(n => n.id));
       for (const edge of project.edges) {
-        if (scope.has(edge.target) && !scope.has(edge.source) && busy.has(edge.source)) waitFor.add(edge.source);
+        if (scope.has(edge.target) && !waitFor.has(edge.target) && !scope.has(edge.source) && unavailable.has(edge.source)) waitFor.add(edge.source);
       }
       waves = filterFlowWaves(waves, [...scope, ...waitFor]);
     }
@@ -564,7 +573,10 @@ export async function executeCanvasFlowTask(
     // Only the step owner changes waves. Requests survive navigation and a concurrent save.
     const planned = new Set(ownedRun.waves.flat());
     const additions = ownedRun.requestedNodeIds.filter((id) => !planned.has(id));
-    const waiting = (ownedRun.waitForNodeIds ?? []).filter((id) => !planned.has(id));
+    // A later explicit Run promotes a watched intermediate node to a requested step.
+    const requested = new Set(ownedRun.requestedNodeIds);
+    ownedRun.waitForNodeIds = (ownedRun.waitForNodeIds ?? []).filter(id => !requested.has(id));
+    const waiting = ownedRun.waitForNodeIds.filter((id) => !planned.has(id));
     const ordered = filterFlowWaves(computeExecutionWaves(owned.nodes, owned.edges), [...waiting, ...additions]);
     ownedRun.waves = [...ownedRun.waves, ...ordered];
     ownedRun.totalWaves = ownedRun.waves.length;
@@ -591,10 +603,20 @@ export async function executeCanvasFlowTask(
   };
   const failedSet = new Set(ownedRun.failedNodeIds ?? []);
   const settled = new Set((ownedRun as FlowCheckpoint).settledNodeIds);
+  // A manual retry runs outside the original flow. Only its published output unblocks children.
+  for (const id of failedSet) {
+    const node = owned.nodes.find(n => n.id === id);
+    if (node?.data.status === "completed" && !needsOutput(node)) {
+      failedSet.delete(id);
+      settled.add(id);
+    }
+  }
   const pending = new Set(ownedRun.waves.slice(ownedRun.waveIndex).flat()
     .filter(id => !settled.has(id) && !failedSet.has(id)));
   const active = new Map<string, string>();
   const record = (job: CanvasJob) => {
+    // A finished job can precede the graph write. Recheck watched inputs on the graph.
+    if (job.status === "completed" && ownedRun.waitForNodeIds?.includes(job.nodeId)) return;
     if (isBusyStatus(job.status)) active.set(job.nodeId, job._id.toHexString());
     else {
       pending.delete(job.nodeId);
@@ -627,17 +649,16 @@ export async function executeCanvasFlowTask(
     for (const nodeId of pending) {
       if (active.has(nodeId)) continue;
       const inputs = parents.get(nodeId) ?? [];
-      if (inputs.some(id => failedSet.has(id))) {
-        pending.delete(nodeId);
-        failedSet.add(nodeId);
-        await resolved.markNodeFailed(canvasObjectId, clerkUserId, nodeId, UPSTREAM_FAILED_ERROR);
-        continue;
-      }
-      if (inputs.some(id => pending.has(id))) continue;
+      if (inputs.some(id => failedSet.has(id) || pending.has(id))) continue;
       const node = fresh.nodes.find((n) => n.id === nodeId);
-      if (node?.data.status === "failed" && ownedRun.waitForNodeIds?.includes(nodeId)) {
-        pending.delete(nodeId);
-        failedSet.add(nodeId);
+      if (ownedRun.waitForNodeIds?.includes(nodeId)) {
+        // Observe only. An idle input may have no job for many scheduler ticks.
+        if (node && !needsOutput(node)) {
+          pending.delete(nodeId);
+          settled.add(nodeId);
+        } else if (isBusyStatus(node?.data.status) && node?.data.lastJobId) {
+          runnableIds.push(nodeId);
+        }
         continue;
       }
       const mustRerun =
@@ -653,25 +674,15 @@ export async function executeCanvasFlowTask(
 
     if (!runnableIds.length) {
       if (pending.size < before) continue;
-      if (active.size) break;
-      // A graph edit introduced a cycle after planning.
-      for (const id of pending) {
-        failedSet.add(id);
-        await resolved.markNodeFailed(canvasObjectId, clerkUserId, id, UPSTREAM_FAILED_ERROR);
-      }
+      // A blocked frontier can have no active jobs until the user runs an input.
       break;
     }
 
     // A node already running from its own Run is watched, not submitted (and charged) again.
     const adoptedJobIds = await activeNodeJobIds(fresh, runnableIds, resolved, canvasObjectId, clerkUserId);
     // An explicit wait observes an existing job and never restarts an upstream generation.
-    for (const nodeId of runnableIds) {
-      if (ownedRun.waitForNodeIds?.includes(nodeId) && !adoptedJobIds.has(nodeId)) {
-        failedSet.add(nodeId);
-        await resolved.markNodeFailed(canvasObjectId, clerkUserId, nodeId, UPSTREAM_FAILED_ERROR);
-      }
-    }
-    let toSubmit = runnableIds.filter((nodeId) => !adoptedJobIds.has(nodeId) && !failedSet.has(nodeId));
+    let toSubmit = runnableIds.filter(id => !adoptedJobIds.has(id) && !ownedRun.waitForNodeIds?.includes(id));
+    if (!toSubmit.length && !adoptedJobIds.size && before === pending.size) break;
 
     // Idempotency guard: if a prior step already created a job for (flowRunId, nodeId),
     // adopt/settle it instead of submitting & charging a second time.
@@ -695,18 +706,9 @@ export async function executeCanvasFlowTask(
     for (const id of failedSet) pending.delete(id);
     if (!toSubmit.length) continue;
 
-    // Runs of FFmpeg nodes in later waves render inside this wave's head job.
-    const fuseChain = deps ? deps.submitFusedChain : resolved.submitFusedChain;
-    const chains: Map<string, string[]> = fuseChain && !ownedRun.assistantApproval
-      ? planWaveChains(fresh, ownedRun, ownedRun.waveIndex, toSubmit, failedSet, pending)
-      : new Map<string, string[]>();
-
-    const submitOne = async (nodeId: string): Promise<FusedChainSubmitResult> => {
-      const chain = chains.get(nodeId);
-      if (chain && fuseChain) return fuseChain({ clerkUserId, canvasId: task.targetId, flowRunId, nodeIds: chain });
-      const res = await resolved.submitNodeQueued({ clerkUserId, canvasId: task.targetId, nodeId, flowRunId });
-      return res.ok ? { ok: true as const, jobs: [res.job] } : res;
-    };
+    // Submit only ready steps. Fused FFmpeg jobs pre-charge followers and fail them with the head.
+    const submitOne = (nodeId: string) =>
+      resolved.submitNodeQueued({ clerkUserId, canvasId: task.targetId, nodeId, flowRunId });
     // Each approved submission CASes a fresh graph snapshot; avoid racing our own node claims.
     const limit = ownedRun.assistantApproval ? 1 : SUBMIT_CONCURRENCY;
     for (let offset = 0; offset < toSubmit.length; offset += limit) {
@@ -722,7 +724,7 @@ export async function executeCanvasFlowTask(
       const batch = toSubmit.slice(offset, offset + limit);
       const submitted = await Promise.all(batch.map(submitOne));
       for (const [index, res] of submitted.entries()) {
-        if (res.ok) res.jobs.forEach(record);
+        if (res.ok) record(res.job);
         else {
           const nodeId = batch[index]!;
           pending.delete(nodeId);
@@ -733,7 +735,7 @@ export async function executeCanvasFlowTask(
     }
   }
 
-  if (active.size) {
+  if (pending.size || active.size) {
     // Keep the legacy progress cursor at the earliest unfinished wave.
     const waveIndex = ownedRun.waves.findIndex(wave => wave.some(id => pending.has(id)));
     const nextRun: FlowCheckpoint = {

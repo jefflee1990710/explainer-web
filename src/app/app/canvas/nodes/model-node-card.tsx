@@ -49,7 +49,7 @@ import { STYLE_TRANSFER_MODEL_ID } from "@/service/canvas/core/style-transfer";
 
 export function ModelNodeCard({
   id,
-  data,
+  data: nodeData,
   selected,
 }: NodeProps & { data: CanvasNodeData }) {
   const {
@@ -73,9 +73,9 @@ export function ModelNodeCard({
   const [swapOpen, setSwapOpen] = useState(false);
   const [promptEditorOpen, setPromptEditorOpen] = useState(false);
 
-  const recovering = data.status === "failed" && data.lastError === UPSTREAM_FAILED_ERROR && recoveringDependencyIds(nodes, edges).has(id);
+  const recovering = nodeData.status === "failed" && nodeData.lastError === UPSTREAM_FAILED_ERROR && recoveringDependencyIds(nodes, edges).has(id);
   // This is display-only: an old skipped node has not itself queued a new job.
-  if (recovering) data = { ...data, status: "idle", lastError: undefined };
+  const data = recovering ? { ...nodeData, status: "idle" as const, lastError: undefined } : nodeData;
   const isZh = locale === "zh-Hant" || locale === "zh-Hans";
   const withTextSettings = (child: ReactNode) => (
     <CanvasTextSettings nodeId={id} nodes={nodes} edges={edges} catalog={catalog} isZh={isZh}>
@@ -309,8 +309,13 @@ export function ModelNodeCard({
     (node) => node.id === edge.source && node.type === "model" &&
       (node.data.status === "queued" || node.data.status === "running"),
   ));
+  // A queued request has no job until all wired outputs are ready.
+  const waiting = status === "queued" && !data.lastJobId && edges.some(edge => edge.target === id);
+  const hasWaitingChild = edges.some(edge => edge.source === id && nodes.some(node =>
+    node.id === edge.target && node.data.status === "queued" && !node.data.lastJobId));
   const canRun =
-    !isBusy && (!isFlowRunning || hasBusyUpstream) && missingRequiredLabels.length === 0 && pendingOutfits.length === 0;
+    !isBusy && (!isFlowRunning || hasBusyUpstream || hasWaitingChild || status === "failed") &&
+    missingRequiredLabels.length === 0 && pendingOutfits.length === 0;
   const categoryLabel = isZh
     ? CATEGORY_LABELS[spec.category]["zh-Hant"]
     : CATEGORY_LABELS[spec.category].en;
@@ -320,7 +325,7 @@ export function ModelNodeCard({
   // Finished and current: running again is optional, so the button reads Re-run.
   const isRerun = status === "completed" && Boolean(data.outputUrl?.trim()) && !outdated;
 
-  const statusBadge = recovering
+  const statusBadge = recovering || waiting
     ? { text: isZh ? "等待上游" : "Waiting for upstream", cls: "border-sky-500/40 text-sky-300" }
     : outdated
     ? { text: outdatedBadgeText(isZh), cls: OUTDATED_BADGE_CLASS }

@@ -11,10 +11,7 @@ export function ModelNodeCardRun(view: ModelNodeCardView) {
       : pendingOutfits.length > 0
         ? characterOutfitPendingMessage(pendingOutfits, isZh)
         : undefined;
-  // Visible label only. Click still runs this one node.
-  const waiting = view.status === "queued" && view.edges.some((edge) => edge.target === id &&
-    view.nodes.some((node) => node.id === edge.source &&
-      (node.data.status === "queued" || node.data.status === "running")));
+  const waiting = view.status === "queued" && !view.data.lastJobId && view.edges.some(edge => edge.target === id);
   const runLabel = waiting
     ? isZh ? "等候上游完成…" : "Waiting for upstream…"
     : isBusy
