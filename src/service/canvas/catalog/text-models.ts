@@ -1,6 +1,6 @@
 // Canvas text models. Gemini stays on Google AI Studio (`canvasChatModel`).
 // Claude and GPT chat go through ArgoLink. The charge is per million tokens, not a flat run price.
-// Gemini 2.5 Pro / Flash are retired from the picker. Long-context tiered Pro preview is omitted
+// Gemini 2.5 Pro / Flash / Flash-Lite are retired from the picker. Long-context tiered Pro preview is omitted
 // because this catalog bills one input rate and one output rate.
 
 import type { CanvasModelSpec } from "@/model/canvas-model";
@@ -70,7 +70,6 @@ export const TEXT_STATIC_MODELS: CanvasModelSpec[] = [
   googleText("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite"),
   googleText("gemini-3.1-flash-lite", "Gemini 3.1 Flash-Lite"),
   googleText("gemini-3-flash-preview", "Gemini 3 Flash"),
-  googleText("gemini-2.5-flash-lite", "Gemini 2.5 Flash-Lite"),
   argolinkText("claude-sonnet-5-5", "Claude Sonnet 5.5"),
   argolinkText("claude-sonnet-5", "Claude Sonnet 5"),
   argolinkText("claude-haiku-5-5", "Claude Haiku 5.5"),

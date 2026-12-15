@@ -48,10 +48,6 @@ export const CANVAS_MODEL_LOCAL_NAMES: Record<string, LocalizedName> = {
     "zh-Hant": "Gemini 3 Flash",
     "zh-Hans": "Gemini 3 Flash",
   },
-  "google:gemini-2.5-flash-lite": {
-    "zh-Hant": "Gemini 2.5 Flash-Lite",
-    "zh-Hans": "Gemini 2.5 Flash-Lite",
-  },
   "argolink:claude-sonnet-5": {
     "zh-Hant": "Claude Sonnet 5",
     "zh-Hans": "Claude Sonnet 5",

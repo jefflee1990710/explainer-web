@@ -142,7 +142,7 @@ describe("canvas text token prices", () => {
     assert.deepEqual(userOn("gpt-6.1-sol"), userOn("gpt-6-sol"));
     assert.deepEqual(userOn("gpt-6.1-terra"), { inputUsdPerMillion: 0.345, outputUsdPerMillion: 1.725 });
 
-    assert.equal(TEXT_STATIC_MODELS.length, 28);
+    assert.equal(TEXT_STATIC_MODELS.length, 27);
     for (const spec of TEXT_STATIC_MODELS) {
       const provider = canvasTextProviderRates(spec.providerModelId, ON_2026_11_27);
       const user = canvasTextUserRates(spec.id, ON_2026_11_27);
