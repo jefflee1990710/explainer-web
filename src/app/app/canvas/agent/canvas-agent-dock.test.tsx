@@ -1,0 +1,88 @@
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports
+import assert from 'node:assert/strict';
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports
+import test from 'node:test';
+import React, { act } from 'react';
+// @ts-expect-error jsdom is an existing transitive dependency without declarations.
+import { JSDOM } from 'jsdom';
+import type { SendCanvasAgentMessageInput } from '@/presentation/actions/canvas-agent';
+import { canvasAgentCopy } from './canvas-agent-copy';
+
+test('dock scopes drafts, preserves mode on retry and recovers from a stopped stream', async () => {
+  const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost', pretendToBeVisual: true });
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document,
+    HTMLElement: dom.window.HTMLElement, React, IS_REACT_ACT_ENVIRONMENT: true });
+  dom.window.HTMLDialogElement.prototype.close = () => {};
+  const calls: SendCanvasAgentMessageInput[] = [];
+  let stoppedId = '';
+  let finish = () => {};
+  // Stub server boundaries before importing the dock, including the unrelated chatroom poll.
+  const mocks = {
+    'canvas-conversation': { canvasChatUnreadAction: async () => ({ count: 0 }) },
+    'canvas-agent-threads': {
+      createCanvasAgentThreadAction: async () => ({ id: 'second' }),
+      loadCanvasAgentThreadAction: async () => ({ messages: [], hasMore: false }),
+    },
+    'canvas-agent-stop': { stopCanvasAgentTurnAction: async (_canvas: string, id: string) => {
+      stoppedId = id;
+      finish();
+      return { ok: true };
+    } },
+  };
+  for (const [name, actions] of Object.entries(mocks)) {
+    const path = require.resolve(`@/presentation/actions/${name}`);
+    require.cache[path] = { loaded: true, exports: actions } as NodeModule;
+  }
+  const { createRoot } = await import('react-dom/client');
+  const { CanvasAgentDock } = await import('./canvas-agent-dock');
+  const host = document.getElementById('root')!;
+  const root = createRoot(host);
+  const button = (label: string) => {
+    const element = Array.from(host.querySelectorAll('button')).find(el =>
+      el.textContent === label || el.title === label || el.getAttribute('aria-label') === label);
+    assert.ok(element, label);
+    return element;
+  };
+  const click = (label: string) => act(async () => button(label).click());
+  const submit = () => act(async () => host.querySelector<HTMLButtonElement>('[type="submit"]')!.click());
+  const copy = canvasAgentCopy(false);
+  try {
+    await act(async () => root.render(<CanvasAgentDock locale="en" canvasId="canvas" side="right"
+      initialMessages={[]} selectedIds={[]} contextNodes={[]} contextEdges={[]} contextRefs={[]} contextGroups={[]}
+      onContextConsumed={() => {}} onRemoveContext={() => {}} onSideChange={() => {}} runDisabled
+      onUndo={async () => false} onConfirmExecution={async () => assert.fail()} onRunAffected={async () => assert.fail()}
+      onSendTurn={async (input, _text, progress) => {
+        calls.push(input);
+        progress?.('get_canvas');
+        if (calls.length === 1) await new Promise<void>(resolve => { finish = resolve; });
+        return { ok: false, stopped: true, error: 'Stopped' };
+      }} />));
+    await click('New chat');
+    await click(copy.modes.ask);
+    await click(copy.suggestions[0]);
+    assert.equal(calls.length, 0);
+    assert.equal(button('New chat').disabled, true);
+    await submit();
+    assert.match(host.textContent!, /Read canvas/);
+    await click(copy.stop);
+    assert.match(host.textContent!, /Response stopped/);
+    assert.equal(stoppedId, calls[0].turnId);
+    assert.equal(calls[0].threadId, 'second');
+    assert.equal(calls[0].askOnly, true);
+    await click(copy.modes.plan);
+    await click(copy.retry);
+    assert.notEqual(calls[1].turnId, stoppedId);
+    assert.equal(calls[1].askOnly, true);
+    await click('Edit');
+    await click(copy.cancel);
+    await click('Edit');
+    await click(copy.modes.plan);
+    await submit();
+    assert.equal(calls[2].planFirst, true);
+    await click('Skip');
+    assert.equal(button('New chat').disabled, false);
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});

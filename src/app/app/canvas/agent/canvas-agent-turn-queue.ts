@@ -44,19 +44,33 @@ export class CanvasAgentTurnQueue {
   remove(id: number) {
     this.update({ waiting: this.snapshot.waiting.filter(turn => turn.id !== id) });
   }
-  retry() {
-    if (!this.snapshot.failed) return;
-    const failed = this.snapshot.failed;
-    this.update({ failed: null, waiting: [failed, ...this.snapshot.waiting], provisional: '' });
+  skip() {
+    if (!this.snapshot.failed) return false;
+    this.update({ failed: null, provisional: '' });
     this.kick();
+    return true;
+  }
+  retry() {
+    const failed = this.snapshot.failed;
+    return failed ? this.replaceFailed(failed.input) : false;
+  }
+  replaceFailed(input: SendCanvasAgentMessageInput) {
+    const { failed, waiting } = this.snapshot;
+    if (!failed || failed.input.canvasId !== input.canvasId) return false;
+    // Keep the same logical turn ahead of all its dependents, even while locked.
+    const replacement = { id: failed.id, input: structuredClone(input) };
+    this.update({ failed: null, waiting: [replacement, ...waiting], provisional: '' });
+    this.kick();
+    return true;
   }
   kick() {
     const { active, failed, waiting } = this.snapshot;
     if (!this.enabled || active || failed || !waiting.length || !this.run || !this.canStart()) return;
     const turn = waiting[0];
     this.update({ active: turn, waiting: waiting.slice(1), provisional: '' });
+    // Each retry has a fresh object, so stale streaming callbacks cannot overwrite it.
     const onText = (text: string) => {
-      if (this.snapshot.active?.id === turn.id) this.update({ provisional: text });
+      if (this.snapshot.active === turn) this.update({ provisional: text });
     };
     // Clone again so a transport cannot mutate the saved retry input.
     Promise.resolve().then(() => {

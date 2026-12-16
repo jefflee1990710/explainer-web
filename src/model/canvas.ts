@@ -229,8 +229,21 @@ export type CanvasJob = {
   updatedAt: Date;
 };
 
-// One chat message with the canvas agent, stored per canvas in `canvas_agent_messages`.
+// Metadata is private to a member, even when the canvas is shared.
+export type CanvasAgentThread = {
+  _id: ObjectId;
+  canvasId: ObjectId;
+  clerkUserId: string;
+  threadId: string;
+  title?: string;
+  pinned: boolean;
+  createdAt: Date;
+};
+
+// The default conversation keeps the original missing threadId on disk.
 export type CanvasAgentMessage = {
+  pinnedAt?: Date;
+  threadId?: string;
   // Server-only checkpoints, scoped to the personal conversation.
   memory?: import('./canvas-creative-plan').ProjectMemory;
   plan?: import('./canvas-creative-plan').CreativePlan | null;

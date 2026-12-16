@@ -1,3 +1,4 @@
+import { messageThreadFilter } from '@/service/canvas-agent/thread-scope';
 // Loads what the /app/canvas editor needs when it opens: the canvas (migrated), the model
 // catalog, library assets, the user's canvases, and the agent chat history.
 
@@ -90,11 +91,11 @@ const PAGE_SIZE = 20;
 type AgentCursor = { id: string; createdAt: string };
 
 // Call only after membership is established. Equal timestamps are ordered by document id.
-export async function readAgentPage(clerkUserId: string, canvasId: ObjectId, before?: AgentCursor, messages = canvasAgentMessagesCollection) {
+export async function readAgentPage(clerkUserId: string, canvasId: ObjectId, before?: AgentCursor, messages = canvasAgentMessagesCollection, threadId?: string) {
   const collection = await messages();
   const createdAt = before && new Date(before.createdAt);
   const rows = await collection.find({
-    clerkUserId, canvasId,
+    clerkUserId, canvasId, ...messageThreadFilter(threadId),
     ...(before && createdAt ? { $or: [
       { createdAt: { $lt: createdAt } },
       { createdAt, _id: { $lt: new ObjectId(before.id) } },
@@ -103,14 +104,14 @@ export async function readAgentPage(clerkUserId: string, canvasId: ObjectId, bef
   return { hasMore: rows.length > PAGE_SIZE, messages: rows.slice(0, PAGE_SIZE).reverse().map(serializeCanvasAgentMessage) };
 }
 
-export async function loadOlderAgentMessages(clerkUserId: string, id: string, before: AgentCursor) {
+export async function loadOlderAgentMessages(clerkUserId: string, id: string, before: AgentCursor, threadId?: string) {
   if (typeof id !== 'string' || !ObjectId.isValid(id) || typeof before?.id !== 'string' || !ObjectId.isValid(before.id)
     || typeof before.createdAt !== 'string' || !Number.isFinite(Date.parse(before.createdAt))) throw new Error('Invalid history cursor');
   const canvasId = new ObjectId(id);
   const projects = await canvasProjectsCollection();
   const member = await projects.findOne({ _id: canvasId, ...canvasMemberFilter(clerkUserId) }, { projection: { _id: 1 } });
   if (!member) throw new Error('Canvas unavailable');
-  return readAgentPage(clerkUserId, canvasId, before);
+  return readAgentPage(clerkUserId, canvasId, before, undefined, threadId);
 }
 
 export async function loadCanvasWorkspaceData(clerkUserId: string, project: CanvasProject) {

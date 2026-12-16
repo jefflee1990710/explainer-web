@@ -6,6 +6,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDeferredCanvasAssets } from './workspace/use-deferred-canvas-assets';
+import { handleCanvasMediaPlay } from './workspace/canvas-media-playback';
 import { CanvasRunPreview } from './canvas-run-preview';
 import { sameInputs } from './workspace/save-pair';
 import { useRouter } from "next/navigation";
@@ -59,6 +60,7 @@ import type {
 import type { CanvasFolderDto } from "@/model/canvas-dto";
 import type { CanvasAgentMessageDto } from "@/model/canvas-agent";
 import { CanvasNodeShortcuts, type NodeShortcutTarget } from './canvas-node-shortcuts';
+import { CanvasAgentNavigationProvider } from "./agent/canvas-agent-navigation";
 import { CanvasAgentDock } from "@/app/app/canvas/agent/canvas-agent-dock";
 import { generateSequenceBroll } from "@/app/app/canvas/timeline/sequence-broll-workflow";
 import type { BrollGenerationRequest } from "@/app/app/canvas/timeline/sequence-broll-model";
@@ -828,7 +830,7 @@ function CanvasWorkspaceInner({
   );
 
   return (
-    <div className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-[#0b0e13] text-white">
+    <div onPlayCapture={handleCanvasMediaPlay} className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-[#0b0e13] text-white">
       {isSwitchingProject || isCreatingProject ? <CanvasSwitchOverlay isZh={isZh} /> : null}
       <CanvasPendingInvitations isZh={isZh} />
       <CanvasTopbar
@@ -1086,30 +1088,34 @@ function CanvasWorkspaceInner({
             ) : null}
           </div>
 
-          <CanvasAgentDock
-            drawerTab={drawer==='assistant'||drawer==='conversation'?drawer:null}
-            hidden={drawer!=='assistant'&&drawer!=='conversation'} onDrawerChange={setDrawer} onUnreadChange={setUnread}
-            shortcut={shortcut}
-            onConfirmExecution={confirmAgentExecution}
-            onRunAffected={handleUpdateAffected}
-            runDisabled={isFlowRunning || isLayoutAnimating || planLocks.nodeIds.size > 0}
-            contextEdges={domainEdges}
-            locale={locale}
-            canvasId={activeProjectId}
-            lockSide
-            side="right"
-            initialMessages={initialAgentMessages}
-            initialHasMore={initialAgentHasMore}
-            initialUndoId={initialProject.agentUndoId}
-            onSendTurn={sendAgentTurn}
-            contextRefs={contextRefs}
-            contextNodes={domainNodes}
-            contextGroups={groupsApi.groups}
-            onRemoveContext={(ref) => setContextRefs((prev) => removeContextRef(prev, ref))}
-            onContextConsumed={() => setContextRefs([])}
-            onUndo={undoAgentTurn}
-            onSideChange={() => {}}
-          />
+          <CanvasAgentNavigationProvider>
+            <CanvasAgentDock
+              key={activeProjectId}
+              selectedIds={groupsApi.selectedIds}
+              drawerTab={drawer==='assistant'||drawer==='conversation'?drawer:null}
+              hidden={drawer!=='assistant'&&drawer!=='conversation'} onDrawerChange={setDrawer} onUnreadChange={setUnread}
+              shortcut={shortcut}
+              onConfirmExecution={confirmAgentExecution}
+              onRunAffected={handleUpdateAffected}
+              runDisabled={isFlowRunning || isLayoutAnimating || planLocks.nodeIds.size > 0}
+              contextEdges={domainEdges}
+              locale={locale}
+              canvasId={activeProjectId}
+              lockSide
+              side="right"
+              initialMessages={initialAgentMessages}
+              initialHasMore={initialAgentHasMore}
+              initialUndoId={initialProject.agentUndoId}
+              onSendTurn={sendAgentTurn}
+              contextRefs={contextRefs}
+              contextNodes={domainNodes}
+              contextGroups={groupsApi.groups}
+              onRemoveContext={(ref) => setContextRefs((prev) => removeContextRef(prev, ref))}
+              onContextConsumed={() => setContextRefs([])}
+              onUndo={undoAgentTurn}
+              onSideChange={() => {}}
+            />
+          </CanvasAgentNavigationProvider>
           {drawer==='history' && <CanvasHistoryPanel key={activeProjectId} canvasId={activeProjectId} isZh={isZh} refreshKey={historyRefreshKey} onClose={()=>{setDrawer(null);requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('button[aria-label="'+(isZh?'版本紀錄':'History')+'"]')?.focus());}} onRestore={async (version) => {
             const result = await restoreHistoryVersion(version);
             if (result.ok) {

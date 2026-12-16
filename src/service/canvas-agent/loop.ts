@@ -55,6 +55,8 @@ export type CanvasAgentGenerate = (input: {
   tools?: ToolSet;
   maxSteps: number;
   onText?: (text: string) => void;
+  onProgress?: (label: string) => void;
+  signal?: AbortSignal;
 }) => Promise<{ text: string; endedOnToolCalls: boolean }>;
 
 const defaultGenerate: CanvasAgentGenerate = directGenerate;
@@ -62,6 +64,7 @@ const defaultGenerate: CanvasAgentGenerate = directGenerate;
 type CreativeContext = Pick<CanvasAgentMessage, 'memory' | 'plan'>;
 export async function runCanvasAgentTurn(input: CreativeContext & {
   planFirst?: boolean;
+  askOnly?: boolean;
   language: CanvasAgentLanguage;
   message: string;
   history: readonly CanvasAgentHistoryMessage[];
@@ -77,6 +80,8 @@ export async function runCanvasAgentTurn(input: CreativeContext & {
   documentFetch?: typeof fetch;
   generate?: CanvasAgentGenerate;
   onText?: (text: string) => void;
+  onProgress?: (label: string) => void;
+  signal?: AbortSignal;
 }): Promise<CreativeContext & {
   reply: string;
   ops: CanvasAgentOp[];
@@ -87,7 +92,14 @@ export async function runCanvasAgentTurn(input: CreativeContext & {
   executionRequest?: import('@/model/canvas-agent').CanvasAgentExecutionRequest;
   fitViewNodeIds?: string[];
 }> {
-  const generate = input.generate ?? defaultGenerate;
+  const generate: CanvasAgentGenerate = async options => {
+    input.signal?.throwIfAborted();
+    const result = await (input.generate ?? defaultGenerate)({
+      ...options, signal: input.signal, onProgress: input.onProgress,
+    });
+    input.signal?.throwIfAborted();
+    return result;
+  };
   const built = buildCanvasAgentModelMessages({
     history: input.history,
     message: input.message,
@@ -101,7 +113,7 @@ export async function runCanvasAgentTurn(input: CreativeContext & {
   graph.memory = input.memory;
   graph.plan = input.plan;
   const system = buildCanvasAgentSystemPrompt({ language: input.language, graph }) + creativeContext(graph) +
-    (input.planFirst ? '\nPlan-first mode: use the same editing tools on the draft. Describe changes as proposals awaiting approval, never as saved or executed.' : '');
+    (input.askOnly ? '\nAsk mode overrides editing instructions. Answer read-only questions and suggest changes in prose. Never edit, request execution, or claim to have changed the canvas.' : input.planFirst ? '\nPlan-first mode: use the same editing tools on the draft. Describe changes as proposals awaiting approval, never as saved or executed.' : '');
   // Match image history trimming so document parts attach to the same user message.
   const recent = input.history.slice(-CANVAS_AGENT_HISTORY_LIMIT);
   while (recent[0]?.role === "assistant") recent.shift();
@@ -113,14 +125,24 @@ export async function runCanvasAgentTurn(input: CreativeContext & {
     fetch: input.documentFetch,
   });
 
+  // Explicit allowlist keeps future mutation tools out of Ask mode.
+  const tools = buildCanvasAgentTools(graph);
+  const { get_canvas, get_node_detail, get_execution_status, list_models, list_assets,
+    inspect_output, validate_workflow, estimate_workflow_cost } = tools;
   const first = await generate({
     system,
     messages,
-    tools: buildCanvasAgentTools(graph),
+    tools: input.askOnly ? { get_canvas, get_node_detail, get_execution_status, list_models,
+      list_assets, inspect_output, validate_workflow, estimate_workflow_cost } : tools,
     maxSteps: CANVAS_AGENT_MAX_STEPS,
     onText: input.onText,
   });
 
+  // Ask never enters the editing repair loop or persists creative state.
+  if (input.askOnly) {
+    const reply = first.text || (await generate({ system, messages, maxSteps: 1, onText: input.onText })).text;
+    return { reply, nodes: input.nodes, edges: input.edges, groups: input.groups ?? [], ops: [] };
+  }
   let reply = first.text;
   let hitStepLimit = first.endedOnToolCalls;
   let needsSummary = first.endedOnToolCalls || !reply;

@@ -1,3 +1,6 @@
+import { requireAgentThread } from './threads';
+import { messageThreadFilter, normalizedThreadId, threadUndoId } from './thread-scope';
+import { turnKey, withTurnControl, type TurnControl } from './turn-control';
 import { makeProposal, type ProposalMessage } from './proposal';
 import { resolveProposal } from './resolve-proposal';
 import { quoteCanvasAgentExecution } from './execution-confirmation';
@@ -38,6 +41,7 @@ export async function undoCanvasAgentTurn(
   userId: string,
   canvasId: string,
   messageId: string,
+  threadId?: string,
 ) {
   if (!ObjectId.isValid(canvasId) || !ObjectId.isValid(messageId))
     return { ok: false as const };
@@ -45,19 +49,20 @@ export async function undoCanvasAgentTurn(
   const messages = await canvasAgentMessagesCollection();
   return client.withSession((session) =>
     session.withTransaction(async () => {
+      const identity = {
+        _id: new ObjectId(messageId), canvasId: new ObjectId(canvasId), clerkUserId: userId,
+        role: 'assistant' as const, ...messageThreadFilter(threadId),
+      };
+      if (!await messages.findOne(identity, { session, projection: { _id: 1 } })) return { ok: false as const };
       const result = await commitGraphEdit(
         userId,
         canvasId,
-        { undoId: messageId },
+        { undoId: messageId, threadId: normalizedThreadId(threadId) },
         session,
       );
       if (!result?.applied) return { ok: false as const };
       await messages.updateOne(
-        {
-          _id: new ObjectId(messageId),
-          canvasId: new ObjectId(canvasId),
-          clerkUserId: userId,
-        },
+        identity,
         { $set: { undone: true } },
         { session },
       );
@@ -74,10 +79,13 @@ export async function undoCanvasAgentTurn(
 }
 
 export type SendCanvasAgentMessageInput = {
+  threadId?: string;
   canvasId: string;
   text: string;
   language: CanvasAgentLanguage;
   planFirst?: boolean;
+  askOnly?: boolean;
+  turnId?: string;
   decision?: {messageId:string; selected:number[] | null};
   imageUrls?: string[];
   documents?: { url: string; name: string }[];
@@ -86,8 +94,24 @@ export async function sendCanvasAgentMessage(
   userId: string,
   input: SendCanvasAgentMessageInput,
   onText?: (text: string) => void,
+  onProgress?: (label: string) => void,
 ) {
-  if (input.decision !== undefined) return resolveProposal(userId, input.canvasId, input.decision);
+  if (input.askOnly && input.decision !== undefined) return { ok: false as const, error: 'Ask is read-only' };
+  const run = (control?: TurnControl) => processTurn(userId, input, onText, onProgress, control);
+  if (input.turnId === undefined) return run();
+  const key = turnKey(userId, input.canvasId, input.turnId);
+  if (!key) return { ok: false as const, error: 'Invalid turn' };
+  return withTurnControl(key, run);
+}
+
+async function processTurn(
+  userId: string,
+  input: SendCanvasAgentMessageInput,
+  onText?: (text: string) => void,
+  onProgress?: (label: string) => void,
+  control?: TurnControl,
+) {
+  if (input.decision !== undefined) return resolveProposal(userId, input.canvasId, input.decision, undefined, control, input.threadId);
   const text = input.text.trim();
   const images = parseCanvasAgentImageUrls(input.imageUrls, userId);
   if (!images.ok) return images;
@@ -101,12 +125,15 @@ export async function sendCanvasAgentMessage(
     return { ok: false as const, error: "Invalid message" };
   const project = await readOwnedCanvas(userId, input.canvasId);
   if (!project) return { ok: false as const, error: "Canvas not found" };
+  const threadId = await requireAgentThread(userId, project._id, input.threadId);
   const [catalog, library, history, nodes, creative] = await Promise.all([
     getCanvasModelCatalog(),
     listCanvasLibraryAssets(userId),
-    listCanvasAgentMessages(userId, input.canvasId, CANVAS_AGENT_HISTORY_LIMIT),
-    input.planFirst ? project.nodes : fillMissingMediaMeta(userId, input.canvasId, project.nodes),
-    readCreativeContext(userId, project._id),
+    listCanvasAgentMessages(userId, input.canvasId, CANVAS_AGENT_HISTORY_LIMIT, undefined, threadId),
+    input.planFirst || input.askOnly ? project.nodes : fillMissingMediaMeta(userId, input.canvasId, project.nodes,
+      // Avoid writes outside the cancellation-guarded transaction.
+      control ? { saveMeta: async () => {} } : undefined),
+    readCreativeContext(userId, project._id, undefined, threadId),
   ]);
   const base = {
     nodes,
@@ -117,6 +144,9 @@ export async function sendCanvasAgentMessage(
     ...base,
     ...creative,
     planFirst:input.planFirst,
+    askOnly: input.askOnly,
+    signal: control?.signal,
+    onProgress,
     language: input.language,
     message: text,
     imageUrls: images.urls,
@@ -145,6 +175,7 @@ export async function sendCanvasAgentMessage(
   });
   assertNoNewDirectors(base.nodes, turn.nodes);
   const common = {
+    ...(threadId ? { threadId } : {}),
     canvasId: project._id,
     clerkUserId: userId,
     language: input.language,
@@ -184,9 +215,12 @@ export async function sendCanvasAgentMessage(
         ? '請先核准修改，再確認生成報價。' : 'Review edits before confirming a generation quote.';
       const current = await readOwnedCanvas(userId,input.canvasId);
       if (!current) return {ok:false as const,error:'Canvas not found'};
-      await (await getClientPromise()).withSession(session=>session.withTransaction(()=>appendCanvasAgentMessages([user,reply],session)));
+      await (await getClientPromise()).withSession(session=>session.withTransaction(async () => {
+        await control?.commit(session);
+        await appendCanvasAgentMessages([user,reply],session);
+      }));
       return {ok:true as const,user:serializeCanvasAgentMessage(user),reply:serializeCanvasAgentMessage(reply),
-        appliedNodeIds:[] as string[],ops:[],conflicts:0,undoId:current.agentUndo?.messageId,fitViewNodeIds:undefined,
+        appliedNodeIds:[] as string[],ops:[],conflicts:0,undoId:threadUndoId(current, userId, threadId),fitViewNodeIds:undefined,
         graph:{nodes:current.nodes,edges:current.edges,groups:canvasGroupsForProject(current.nodes,current.groups)}};
     }
     delete reply.ops;
@@ -198,11 +232,12 @@ export async function sendCanvasAgentMessage(
   const delta = graphDelta(base, turn);
   const result = await client.withSession((session) =>
     session.withTransaction(async () => {
+      await control?.commit(session);
       const committed = turn.ops.length
         ? await commitGraphEdit(
             userId,
             input.canvasId,
-            { delta, turnId: reply._id.toHexString() },
+            { delta, turnId: reply._id.toHexString(), threadId },
             session,
           )
         : null;
@@ -226,7 +261,7 @@ export async function sendCanvasAgentMessage(
   // Quote only the committed graph, never the model's stale working copy.
   if (turn.executionRequest) {
     reply.executionQuote = await quoteCanvasAgentExecution(userId, input.canvasId, turn.executionRequest);
-    await (await canvasAgentMessagesCollection()).updateOne({_id:reply._id,clerkUserId:userId},{$set:{executionQuote:reply.executionQuote}});
+    await (await canvasAgentMessagesCollection()).updateOne({_id:reply._id,canvasId:project._id,clerkUserId:userId,...messageThreadFilter(threadId)},{$set:{executionQuote:reply.executionQuote}});
   }
   return {
     fitViewNodeIds: turn.fitViewNodeIds,
@@ -239,7 +274,7 @@ export async function sendCanvasAgentMessage(
         : [],
     ops: turn.ops,
     conflicts: result?.conflicts ?? 0,
-    undoId: current.agentUndo?.messageId,
+    undoId: threadUndoId(current, userId, threadId),
     graph: {
       nodes: current.nodes,
       edges: current.edges,

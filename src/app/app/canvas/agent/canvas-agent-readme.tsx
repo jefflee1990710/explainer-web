@@ -2,7 +2,9 @@
 
 // Renders a canvas-assistant reply as a compact README on the dark chat dock.
 
-import type { ReactNode } from "react";
+import type { CanvasNode, CanvasGroup } from "@/model/canvas";
+import { agentNodeNames, CanvasReferenceText } from "./canvas-reference-text";
+import { useMemo, type ReactNode } from "react";
 import { CanvasAgentReadmeTable, type ReadmeTableAlign } from "./canvas-agent-readme-table";
 
 type ReadmeBlock =
@@ -36,20 +38,20 @@ function tableAlign(cell: string): ReadmeTableAlign {
   return "left";
 }
 
-function renderInline(text: string): ReactNode[] {
+function inline(text: string, reference: (value: string) => ReactNode): ReactNode[] {
   const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\)|\*[^*]+\*)/g;
   return text.split(tokenRegex).map((part, index) => {
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
       return (
         <strong key={index} className="font-semibold text-white">
-          {renderInline(part.slice(2, -2))}
+          {inline(part.slice(2, -2), reference)}
         </strong>
       );
     }
     if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
       return (
         <code key={index} className="rounded bg-white/10 px-1 py-0.5 font-mono text-[0.92em] text-[#d4f57a]">
-          {part.slice(1, -1)}
+          {reference(part.slice(1, -1))}
         </code>
       );
     }
@@ -71,9 +73,9 @@ function renderInline(text: string): ReactNode[] {
       );
     }
     if (part.startsWith("*") && part.endsWith("*") && part.length > 2) {
-      return <em key={index}>{renderInline(part.slice(1, -1))}</em>;
+      return <em key={index}>{inline(part.slice(1, -1), reference)}</em>;
     }
-    return part;
+    return <span key={index}>{reference(part)}</span>;
   });
 }
 
@@ -166,14 +168,16 @@ export function parseAgentReadme(content: string): ReadmeBlock[] {
   return blocks;
 }
 
-export function CanvasAgentReadme({ text }: { text: string }) {
+export function CanvasAgentReadme({ text, nodes, groups }: { text: string; nodes?: readonly CanvasNode[]; groups?: readonly CanvasGroup[] }) {
+  const names = useMemo(() => agentNodeNames(nodes ?? []), [nodes]);
+  const renderInline = (value: string) => inline(value, part => <CanvasReferenceText text={part} nodes={nodes} groups={groups} names={names} />);
   const blocks = parseAgentReadme(text);
   return (
     <div className="space-y-2">
       {blocks.map((block, index) => {
         if (block.kind === "h") {
           return (
-            <h3 key={index} className="text-[13px] font-bold tracking-tight text-white">
+            <h3 key={index} className="text-[14px] font-bold tracking-tight text-white">
               {renderInline(block.text)}
             </h3>
           );

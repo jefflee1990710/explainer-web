@@ -45,6 +45,7 @@ export {
   canvasFoldersCollection,
   canvasJobsCollection,
   canvasAgentMessagesCollection,
+  canvasAgentThreadsCollection,
 } from "@/dao/canvas";
 
 

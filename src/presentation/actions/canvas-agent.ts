@@ -27,19 +27,19 @@ export async function prepareCanvasAgentDocumentUploadAction(input: {
   return prepareCanvasAgentDocumentUpload(user.clerkUserId, input);
 }
 
-export async function confirmCanvasAgentExecutionAction(canvasId:string,messageId:string,quoteId:string): Promise<{ok:true;flowRunId:string}|{ok:false;error:string;quote?:import('@/model/canvas-agent').CanvasAgentExecutionQuote}> {
+export async function confirmCanvasAgentExecutionAction(canvasId:string,messageId:string,quoteId:string,threadId?:string): Promise<{ok:true;flowRunId:string}|{ok:false;error:string;quote?:import('@/model/canvas-agent').CanvasAgentExecutionQuote}> {
   const user = await requireAppUser();
   try {
     const {confirmCanvasAgentExecution} = await import('@/service/canvas-agent/execution-confirmation');
-    return await confirmCanvasAgentExecution(user.clerkUserId,canvasId,messageId,quoteId);
+    return await confirmCanvasAgentExecution(user.clerkUserId,canvasId,messageId,quoteId,undefined,threadId);
   } catch (error) {
     return {ok:false as const,error:error instanceof Error ? error.message : 'Confirmation failed'};
   }
 }
 
-export async function listCanvasAgentMessagesAction(canvasId: string) {
+export async function listCanvasAgentMessagesAction(canvasId: string, threadId?: string) {
   const user = await requireAppUser();
-  return (await listCanvasAgentMessages(user.clerkUserId, canvasId)).map(
+  return (await listCanvasAgentMessages(user.clerkUserId, canvasId, undefined, undefined, threadId)).map(
     serializeCanvasAgentMessage,
   );
 }
@@ -54,13 +54,13 @@ export async function sendCanvasAgentMessageAction(
 export async function streamCanvasAgentMessageAction(input: SendCanvasAgentMessageInput) {
   const user = await requireAppUser();
   const { createCanvasAgentReplyStream } = await import('@/service/canvas-agent/reply-stream');
-  return createCanvasAgentReplyStream<SendCanvasAgentMessageResult>(onText =>
-    sendTurn(user.clerkUserId, input, onText));
+  return createCanvasAgentReplyStream<SendCanvasAgentMessageResult>((onText, onProgress) =>
+    sendTurn(user.clerkUserId, input, onText, onProgress));
 }
 
-async function sendTurn(userId: string, input: SendCanvasAgentMessageInput, onText?: (text: string) => void): Promise<SendCanvasAgentMessageResult> {
+async function sendTurn(userId: string, input: SendCanvasAgentMessageInput, onText?: (text: string) => void, onProgress?: (label: string) => void): Promise<SendCanvasAgentMessageResult> {
   try {
-    return await sendCanvasAgentMessage(userId, input, onText);
+    return await sendCanvasAgentMessage(userId, input, onText, onProgress);
   } catch (error) {
     const cause = RetryError.isInstance(error) ? error.lastError : error;
     // Keep model inputs and attached user documents out of production logs.
@@ -78,12 +78,13 @@ async function sendTurn(userId: string, input: SendCanvasAgentMessageInput, onTe
 export async function undoCanvasAgentTurnAction(
   canvasId: string,
   messageId: string,
+  threadId?: string,
 ) {
   const user = await requireAppUser();
-  return undoCanvasAgentTurn(user.clerkUserId, canvasId, messageId);
+  return undoCanvasAgentTurn(user.clerkUserId, canvasId, messageId, threadId);
 }
-export async function clearCanvasAgentMessagesAction(canvasId: string) {
+export async function clearCanvasAgentMessagesAction(canvasId: string, threadId?: string) {
   const user = await requireAppUser();
-  await clearCanvasAgentMessages(user.clerkUserId, canvasId);
+  await clearCanvasAgentMessages(user.clerkUserId, canvasId, undefined, threadId);
   return { ok: true };
 }

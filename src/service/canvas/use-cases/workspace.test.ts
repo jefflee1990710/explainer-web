@@ -21,7 +21,7 @@ test('personal history uses a strict time/id cursor and one lookahead row', asyn
   const cursor = { id: String(new ObjectId()), createdAt: createdAt.toISOString() };
   const collection = {
     find(filter: unknown) {
-      assert.deepEqual(filter, { canvasId, clerkUserId: 'me', $or: [
+      assert.deepEqual(filter, { canvasId, clerkUserId: 'me', threadId: { $exists: false }, $or: [
         { createdAt: { $lt: createdAt } }, { createdAt, _id: { $lt: new ObjectId(cursor.id) } },
       ] });
       return this;

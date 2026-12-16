@@ -9,7 +9,7 @@ export async function loadCanvasAssetsAction() {
   return listCanvasLibraryAssets(user.clerkUserId);
 }
 
-export async function loadOlderAgentMessagesAction(canvasId: string, before: { id: string; createdAt: string }) {
+export async function loadOlderAgentMessagesAction(canvasId: string, before: { id: string; createdAt: string }, threadId?: string) {
   const user = await requireAppUser();
-  return loadOlderAgentMessages(user.clerkUserId, canvasId, before);
+  return loadOlderAgentMessages(user.clerkUserId, canvasId, before, threadId);
 }

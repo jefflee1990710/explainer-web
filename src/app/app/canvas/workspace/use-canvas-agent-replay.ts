@@ -44,7 +44,7 @@ export function useCanvasAgentReplay({
   arrangeMeasuredNodes,
 }: Deps) {
   const sendAgentTurn = useCallback(
-    async (input: SendCanvasAgentMessageInput, onText?: (text: string) => void) => {
+    async (input: SendCanvasAgentMessageInput, onText?: (text: string) => void, onProgress?: (label: string) => void) => {
       const result = await withAgentSave(async (base) => {
         const stream = await streamCanvasAgentMessageAction(input);
         const reader = stream.getReader();
@@ -54,6 +54,7 @@ export function useCanvasAgentReplay({
             const { value, done } = await reader.read();
             if (done) break;
             if (value.type === 'text') onText?.(value.text);
+            else if (value.type === 'progress') onProgress?.(value.label);
             else res = value.result;
           }
         } finally {
@@ -61,6 +62,7 @@ export function useCanvasAgentReplay({
         }
         if (!res) throw new Error('Assistant stream ended without a result');
         if (!res.ok) return res;
+        if (input.askOnly) return { ...res, active: false };
         // Apply the persisted result, including remote edits, normalized groups and skipped writes.
         const conflicts = acceptGraph(base, res.graph);
         return {
@@ -100,16 +102,16 @@ export function useCanvasAgentReplay({
     [withAgentSave, acceptGraph, readGraph, startDirectorPlan, models, arrangeMeasuredNodes],
   );
   const undoAgentTurn = useCallback(
-    (messageId: string) =>
+    (messageId: string, threadId?: string) =>
       withAgentSave(async (base) => {
-        const res = await undoCanvasAgentTurnAction(canvasId, messageId);
+        const res = await undoCanvasAgentTurnAction(canvasId, messageId, threadId);
         if (!res.ok) return false;
         acceptGraph(base, res.graph);
         return true;
       }),
     [canvasId, withAgentSave, acceptGraph],
   );
-  const confirmAgentExecution = useCallback((messageId:string,quoteId:string) =>
-    withAgentSave(async () => confirmCanvasAgentExecutionAction(canvasId,messageId,quoteId)), [canvasId,withAgentSave]);
+  const confirmAgentExecution = useCallback((messageId:string,quoteId:string,threadId?:string) =>
+    withAgentSave(async () => confirmCanvasAgentExecutionAction(canvasId,messageId,quoteId,threadId)), [canvasId,withAgentSave]);
   return { sendAgentTurn, undoAgentTurn, confirmAgentExecution };
 }

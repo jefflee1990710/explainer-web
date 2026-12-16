@@ -136,3 +136,49 @@ test('thrown turn pauses all later turns until explicit retry', async () => {
   assert.equal(queue.getSnapshot().failed?.input.text, 'failed');
   assert.equal(queue.getSnapshot().waiting[0].input.text, 'waiting');
 });
+
+test('skip drops only the failure and respects the workspace lock and FIFO order', async () => {
+  const queue = new CanvasAgentTurnQueue();
+  const sent: string[] = [];
+  let unlocked = true;
+  queue.configure(async input => { sent.push(input.text); return input.text !== 'failed'; }, () => unlocked);
+  for (const text of ['failed','next','last']) queue.enqueue(draft(text));
+  await flush();
+  unlocked = false;
+  assert.equal(queue.skip(), true);
+  assert.equal(queue.skip(), false);
+  assert.equal(queue.replaceFailed(draft('stale')), false);
+  assert.equal(queue.getSnapshot().failed, null);
+  assert.deepEqual(sent, ['failed']);
+  unlocked = true;
+  queue.kick();
+  await flush();
+  assert.deepEqual(sent, ['failed','next','last']);
+});
+
+test('edited failure keeps its place, ignores late text and retries the frozen replacement', async () => {
+  const queue = new CanvasAgentTurnQueue();
+  const sent: SendCanvasAgentMessageInput[] = [];
+  let late!: (text: string) => void;
+  queue.configure(async (input, onText) => {
+    sent.push(input);
+    if (sent.length === 1) late = onText;
+    return sent.length > 2;
+  }, () => true);
+  queue.enqueue(draft('failed'));
+  queue.enqueue(draft('later'));
+  await flush();
+  const id = queue.getSnapshot().failed!.id;
+  assert.equal(queue.replaceFailed({...draft('wrong'), canvasId:'other'}), false);
+  const edited = draft('edited');
+  assert.equal(queue.replaceFailed(edited), true);
+  edited.documents![0].name = 'mutated';
+  late('stale');
+  assert.equal(queue.getSnapshot().provisional, '');
+  await flush();
+  assert.equal(queue.getSnapshot().failed?.id, id);
+  assert.equal(queue.getSnapshot().waiting.length, 1);
+  queue.retry();
+  await flush();
+  assert.deepEqual(sent, ['failed','edited','edited','later'].map(draft));
+});

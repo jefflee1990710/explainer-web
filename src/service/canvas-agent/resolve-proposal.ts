@@ -1,3 +1,4 @@
+import { messageThreadFilter, normalizedThreadId, threadUndoId } from './thread-scope';
 import { ObjectId } from 'mongodb';
 import { canvasAgentMessagesCollection, canvasProjectsCollection } from '@/dao';
 import { getClientPromise } from '@/dao/mongo';
@@ -14,11 +15,11 @@ import { assertNoNewDirectors } from './director-policy';
 export const proposalDeps = {client:getClientPromise, messages:canvasAgentMessagesCollection, projects:canvasProjectsCollection, commit:commitGraphEdit, quote:quoteCanvasAgentExecution};
 
 // Consume the server-owned proposal once, atomically with its graph and undo receipt.
-export async function resolveProposal(userId:string, canvasId:string, decision:{messageId:string;selected:number[]|null}, deps=proposalDeps) {
+export async function resolveProposal(userId:string, canvasId:string, decision:{messageId:string;selected:number[]|null}, deps=proposalDeps, control?: import('./turn-control').TurnControl, threadId?: string) {
   const {messageId,selected} = decision;
   const failure = {ok:false as const,error:'Proposal unavailable or canvas changed. Request a fresh plan.'};
   if (!ObjectId.isValid(canvasId) || !ObjectId.isValid(messageId)) return failure;
-  const identity = {canvasId:new ObjectId(canvasId), clerkUserId:userId};
+  const identity = {canvasId:new ObjectId(canvasId), clerkUserId:userId,...messageThreadFilter(threadId)};
   const filter = {...identity,_id:new ObjectId(messageId),role:'assistant' as const,proposal:{$exists:true}};
   const [client,messages,projects] = await Promise.all([deps.client(),deps.messages(),deps.projects()]);
   const result = await client.withSession(session=>session.withTransaction(async()=>{
@@ -29,6 +30,7 @@ export async function resolveProposal(userId:string, canvasId:string, decision:{
     const {proposal} = reply;
     const user = await messages.findOne({...identity,_id:proposal.userMessageId,role:'user'},{session});
     if (!user) return null;
+    await control?.commit(session);
     const zh = reply.language.startsWith('zh') || reply.language==='yue';
     let current = project;
     let full = false;
@@ -42,7 +44,7 @@ export async function resolveProposal(userId:string, canvasId:string, decision:{
       const {graph,conflicts} = reconcileGraph(base,choice.delta);
       if (conflicts) throw new IncompleteCanvasEdit();
       assertNoNewDirectors(base.nodes,graph.nodes);
-      const committed = await deps.commit(userId,canvasId,{delta:choice.delta,turnId:messageId},session);
+      const committed = await deps.commit(userId,canvasId,{delta:choice.delta,turnId:messageId,threadId:normalizedThreadId(threadId)},session);
       if (!committed?.applied || committed.conflicts || !matchesCommittedEdit(committed.project,choice.delta)) throw new IncompleteCanvasEdit();
       current = committed.project;
       full = choice.full;
@@ -70,7 +72,7 @@ export async function resolveProposal(userId:string, canvasId:string, decision:{
   }
   return {ok:true as const,user:serializeCanvasAgentMessage(user),reply:serializeCanvasAgentMessage(reply),
     graph:{nodes:current.nodes,edges:current.edges,groups:canvasGroupsForProject(current.nodes,current.groups)},
-    conflicts:0,undoId:current.agentUndo?.messageId,ops:reply.ops ?? [],fitViewNodeIds:undefined,
+    conflicts:0,undoId:threadUndoId(current,userId,threadId),ops:reply.ops ?? [],fitViewNodeIds:undefined,
     // Approval must never initiate an automatic planner on the client.
     appliedNodeIds:[] as string[]};
 }

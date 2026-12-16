@@ -74,12 +74,14 @@ test('streamed execution approval stops before later tool side effects', async (
     { event_type: 'interaction.completed', interaction: { status: 'requires_action' } },
   ]);
   let executed = 0, later = 0;
+  const progress: string[] = [];
   try {
     const result = await directGenerate({ system: 'test', messages: [{ role: 'user', content: 'run' }], maxSteps: 3,
-      onText: () => {}, tools: {
+      onText: () => {}, onProgress: name => progress.push(name), tools: {
         request_execution: tool({ inputSchema: z.object({}), execute: async () => { executed++; return {}; } }),
         later: tool({ inputSchema: z.object({}), execute: async () => { later++; return {}; } }),
       } });
+    assert.deepEqual(progress, ['request_execution']);
     assert.equal(executed, 1); assert.equal(later, 0); assert.equal(result.endedOnToolCalls, true);
   } finally {
     globalThis.fetch = original;

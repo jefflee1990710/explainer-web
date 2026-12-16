@@ -1,3 +1,4 @@
+import { messageThreadFilter } from './thread-scope';
 // Quotes reuse the executor's real preflight, but stop before claims, charges and dispatch.
 import { createHash, randomUUID } from 'node:crypto';
 import { ObjectId } from 'mongodb';
@@ -65,10 +66,10 @@ export async function quoteCanvasAgentExecution(userId: string, canvasId: string
 }
 
 export const executionConfirmDeps = {messages:canvasAgentMessagesCollection,projects:canvasProjectsCollection,client:getClientPromise,readProject:readOwnedCanvas,quote:quoteCanvasAgentExecution,startFlow:startCanvasFlowRun};
-export async function confirmCanvasAgentExecution(userId: string, canvasId: string, messageId: string, quoteId: string, deps = executionConfirmDeps) {
+export async function confirmCanvasAgentExecution(userId: string, canvasId: string, messageId: string, quoteId: string, deps = executionConfirmDeps, threadId?: string) {
   if (!ObjectId.isValid(canvasId) || !ObjectId.isValid(messageId)) return {ok:false as const,error:'Invalid confirmation'};
   const messages = await deps.messages();
-  const identity = {_id:new ObjectId(messageId),canvasId:new ObjectId(canvasId),clerkUserId:userId};
+  const identity = {_id:new ObjectId(messageId),canvasId:new ObjectId(canvasId),clerkUserId:userId,...messageThreadFilter(threadId)};
   const message = await messages.findOne(identity);
   const saved = message?.executionQuote;
   if (!saved || saved.id !== quoteId || message.executionConfirmedAt) return {ok:false as const,error:'Confirmation expired or already used'};

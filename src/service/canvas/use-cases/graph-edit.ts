@@ -38,8 +38,8 @@ export async function readOwnedCanvas(userId: string, id: string) {
   });
 }
 type Edit =
-  | { delta: CanvasGraphDelta; scdlBase?: string; turnId?: string; viewport?: CanvasViewport }
-  | { undoId: string };
+  | { delta: CanvasGraphDelta; scdlBase?: string; turnId?: string; threadId?: string; viewport?: CanvasViewport }
+  | { undoId: string; threadId?: string };
 // Compare the graph itself: some workers update metadata without changing updatedAt.
 export async function commitGraphEdit(
   userId: string,
@@ -65,7 +65,7 @@ export async function commitGraphEdit(
     };
     let change: CanvasGraphDelta;
     if ("undoId" in edit) {
-      if (doc.agentUndo?.messageId !== edit.undoId ||
+      if (doc.agentUndo?.messageId !== edit.undoId || doc.agentUndo.threadId !== edit.threadId ||
           (doc.agentUndo.userId ?? doc.clerkUserId) !== userId) return null;
       change = reverseDelta(doc.agentUndo.delta);
     } else change = edit.delta;
@@ -130,7 +130,7 @@ export async function commitGraphEdit(
             ? { viewport: canvasViewportSchema.parse(edit.viewport) }
             : {}),
           ...("turnId" in edit && edit.turnId && changed
-            ? { agentUndo: { messageId: edit.turnId, delta: actual, userId } }
+            ? { agentUndo: { messageId: edit.turnId, ...(edit.threadId ? { threadId: edit.threadId } : {}), delta: actual, userId } }
             : {}),
         },
         ...("undoId" in edit ? { $unset: { agentUndo: "" as const } } : {}),

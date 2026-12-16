@@ -1,0 +1,41 @@
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports
+import assert from "node:assert/strict";
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports
+import test from "node:test";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ReactFlowProvider } from "@xyflow/react";
+import type { CanvasNode } from "@/model/canvas";
+import { CanvasAgentNavigationProvider } from "./canvas-agent-navigation";
+import { CanvasAgentMessage } from "./canvas-agent-message";
+import { canvasAgentCopy } from "./canvas-agent-copy";
+
+Object.assign(globalThis, { React });
+const nodes: CanvasNode[] = (["text", "image", "video", "audio"] as const).map(kind => ({
+  id: kind, type: "model", position: { x: 0, y: 0 },
+  data: { label: `My ${kind}`, outputKind: kind, outputUrl: `/${kind}`, text: "Current result",
+    status: kind === "video" ? "failed" : kind === "audio" ? "running" : "completed", lastError: "Try later" },
+}));
+const props = { copy: canvasAgentCopy(false), isZh: false, nodes, role: "assistant" as const };
+
+test("live previews deduplicate targets and preserve the supplied run control", () => {
+  const html = renderToStaticMarkup(<CanvasAgentMessage {...props} actions={<button>Pin</button>}
+    ops={[{ kind: "mark_stale", nodeIds: [...nodes.map(n => n.id), "image", "gone"] }]}
+    runAction={<button>Review run</button>} />);
+  for (const pattern of [/Current result/, /<video/, /<audio/, /src="\/image"/, /Try later/, /<progress/, /Pin/, /Review run/]) assert.match(html, pattern);
+  assert.equal(html.match(/Expand preview/g)?.length, 4);
+});
+
+test("navigation bridge links names and references and skips removed targets", () => {
+  const html = renderToStaticMarkup(<ReactFlowProvider><CanvasAgentNavigationProvider>
+    <CanvasAgentMessage {...props} text="**My image** and [node:video]" ops={[{ kind: "move_node", nodeId: "image", position: { x: 2, y: 4 } }]} />
+  </CanvasAgentNavigationProvider></ReactFlowProvider>);
+  assert.match(html, /title="image"[^>]*>My image/);
+  assert.match(html, /<button[^>]*><span title="\[node:video\]"/);
+  assert.match(html, /Show all affected/);
+});
+
+test("undone edits hide previews and run controls", () => {
+  const html = renderToStaticMarkup(<CanvasAgentMessage {...props} undone ops={[{ kind: "mark_stale", nodeIds: ["image"] }]} runAction={<button>Review run</button>} />);
+  assert.doesNotMatch(html, /Expand preview|Review run/);
+});

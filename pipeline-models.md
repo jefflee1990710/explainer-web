@@ -1,8 +1,12 @@
 # Scro Pipeline 與全導演模型對照表
 
-最後更新日期：2026-12-15
+最後更新日期：2026-12-16
 
-> **Canvas Assistant 模型更新（2026-12-16）**：使用 `gemini-4-hydrogen`（Gemini 4 Hydrogen），聊天與 `inspect_output` 共用 Google AI Studio Interactions API（`GOOGLE_GENERATIVE_AI_API_KEY`），透過 `@ai-sdk/google` 序列化文字、圖片、PDF 及工具呼叫，續接保留供應商簽章。聊天透過 `streamText` 與 Server Action `ReadableStream` 即時傳送暫存回覆；修復／總結時可重設暫存文字，最終以交易儲存的回覆與畫布結果為準。處理期間可繼續輸入並排隊，訊息保存送出當下的附件、context、語言與提案設定，依序等待前一回合套用完成；失敗時暫停佇列供重試。待送佇列保存在分頁記憶體，重新整理不保留；離開聊天後停止送出待送訊息，已開始的回合仍可完成。保留 Zod 工具參數驗證、12 步主回合／6 步修復限制及人工執行確認；`ask_user`／`request_execution` 立即停止工具回合。供應商費率沿用本文 Hydrogen 費率，助手對話、規劃與輸出檢查目前不扣使用者 credits，供應商成本由 Scro 承擔；使用者確認後執行的生成節點仍按原有規則收費。
+> **Canvas Assistant 模型更新（2026-12-16）**：使用 `gemini-4-hydrogen`（Gemini 4 Hydrogen），聊天與 `inspect_output` 共用 Google AI Studio Interactions API（`GOOGLE_GENERATIVE_AI_API_KEY`），透過 `@ai-sdk/google` 序列化文字、圖片、PDF 及工具呼叫，續接保留供應商簽章。保留 Zod 工具參數驗證、12 步主回合／6 步修復限制及人工執行確認；`ask_user`／`request_execution` 立即停止工具回合。供應商費率沿用本文 Hydrogen 費率，助手對話、規劃與輸出檢查目前不扣使用者 credits，供應商成本由 Scro 承擔；使用者確認後執行的生成節點仍按原有規則收費。
+
+> **助手模式與對話串**　Ask 僅開放唯讀工具，儲存對話但不改動畫布或創作記憶。Plan 先提出分組草稿，等使用者核准才套用。Agent 直接提交通過驗證的畫布修改。套用修改與確認付費執行分開進行。每個使用者可在同一畫布建立、搜尋、重新命名及置頂對話串。各串共用畫布，對話紀錄、創作記憶、提案及報價確認按使用者、畫布和對話串區分。舊訊息歸入預設對話串，只有相符的對話串可復原畫布最近一次可復原的助手修改。
+
+> **串流、停止與佇列**　`streamText` 與 Server Action `ReadableStream` 傳送暫存文字、工具開始事件及最終結果。修復與總結可重設暫存文字。進度顯示實際工具呼叫與經過時間，只有交易提交後才套用畫布修改。Stop 透過獨立 Server Action 按使用者、畫布及 `turnId` 記錄停止請求，伺服器輪詢後中止模型工作，並在寫入畫布及對話紀錄的交易內檢查停止狀態。已提交的回合與先前確認的生成工作不受影響。處理期間仍可輸入，排隊訊息保留當時的模式、對話串、附件、上下文及語言，等前一回合套用完畢才依序送出。失敗時暫停，可重試、編輯或略過。離開聊天會暫停派送，進行中的回合仍可完成。待送佇列只存在分頁記憶體，重新整理後不保留。
 
 > **Canvas Audio tools（2026-12-16）**：新增 Google AI Studio `google:lyria-4`（供應商 `$0.10`／次，用戶 `$0.15`；約 45–300 秒）、`google:lyria-3.5`（`$0.08` → `$0.12`／次；最長約 180 秒）、`google:lyria-3-clip-preview`（`$0.04` → `$0.06`／次；30 秒）。使用 `GOOGLE_GENERATIVE_AI_API_KEY`、`POST /v1beta/interactions` 同步取得 base64 音訊。ArgoLink `argolink:seed-audio-1.0` 使用 `ARGOLINK_API_KEY`、`POST https://argolink.io/api/v3/tts/create`，支援語音、音效與音樂，提示詞上限 3,000 字元、輸出最長 120 秒；供應商按 `ceil(original_duration)` 收 `$0.002/s`，用戶 `$0.003/s`。提交先預留 `$0.36`，永久儲存音訊後以交易退回未用秒數費用並更新任務實際收費；失敗沿用任務退款。四款模型首版只開放文字提示輸入，沒有參考音訊／圖片或時長滑桿；Lyria 4 / 3.5 與 Seed Audio 的長度由提示詞引導。輸出保存至 Vercel Blob，沿用音訊預覽與連線。Lyria RealTime 已於 2026-12-15 關閉，未加入目錄。來源：[Google music generation](https://ai.google.dev/gemini-api/docs/music-generation)、[Google pricing](https://ai.google.dev/gemini-api/docs/pricing)、[ArgoLink Seed Audio](https://argolink.io/en/models/seed-audio-1.0)。
 

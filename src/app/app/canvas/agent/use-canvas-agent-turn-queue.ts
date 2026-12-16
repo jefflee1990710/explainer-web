@@ -15,5 +15,5 @@ export function useCanvasAgentTurnQueue(
     queue.configure(run, canStart);
     return () => queue.deactivate();
   }, [queue, run, canStart]);
-  return { queue, ...snapshot };
+  return { queue, ...snapshot, queueCount: snapshot.waiting.length };
 }

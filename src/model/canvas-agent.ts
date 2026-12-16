@@ -59,7 +59,7 @@ export type CanvasGraphDelta = {
   groups: { id: string; before?: CanvasGroup; after?: CanvasGroup }[];
   edgeOrder?: { before: string[]; after: string[] };
 };
-export type CanvasAgentUndo = { messageId: string; delta: CanvasGraphDelta; userId?: string };
+export type CanvasAgentUndo = { threadId?: string; messageId: string; delta: CanvasGraphDelta; userId?: string };
 
 // A clickable question the agent asks when it cannot build a working graph on its own.
 export type CanvasAgentQuestionOption = { id: string; label: string };
@@ -73,6 +73,7 @@ export type CanvasAgentQuestion = {
 
 // JSON-safe chat message sent to the canvas dock.
 export type CanvasAgentMessageDto = {
+  pinnedAt?: string;
   id: string;
   role: "user" | "assistant";
   text: string;
@@ -94,4 +95,13 @@ export type CanvasAgentMessageDto = {
   imageUrls?: string[];
   documents?: { url: string; name: string }[];
   createdAt: string;
+};
+
+export const DEFAULT_CANVAS_AGENT_THREAD_ID = 'default';
+export type CanvasAgentThreadDto = {
+  id: string;
+  title: string;
+  pinned: boolean;
+  updatedAt: string;
+  preview: string;
 };

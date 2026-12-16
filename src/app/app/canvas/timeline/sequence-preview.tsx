@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from 'react';
 import { canvasMetrics } from '../workspace/local-metrics';
 import { coversFrame, overlayAt, textMotionAt } from '@/service/canvas/core/sequence/variants';
 
@@ -37,10 +38,17 @@ export function SequencePreview(props: {
 }) {
   const { seq, placed, sources, captionsText, totalSec, time } = props;
   const media = useSequencePreview(props);
+  const playbackRoot = useRef<HTMLDivElement>(null);
+  const { onStop } = props;
+  useEffect(() => {
+    const root = playbackRoot.current;
+    root?.addEventListener("canvas-playback-stop", onStop);
+    return () => root?.removeEventListener("canvas-playback-stop", onStop);
+  }, [onStop]);
   const frames = previewClipFrames(placed, Math.min(time, Math.max(0, totalSec - 0.001)));
   const [aw, ah] = seq.aspectRatio.split(":").map(Number);
   return (
-    <div className="flex h-full items-center justify-center bg-black/60 p-2" style={{ containerType: 'size' }}>
+    <div ref={playbackRoot} data-canvas-playback-group className="flex h-full items-center justify-center bg-black/60 p-2" style={{ containerType: 'size' }}>
       <div className="relative shrink-0 overflow-hidden rounded-md bg-black" style={{ width: `min(100cqw, ${100 * aw / ah}cqh)`, aspectRatio: `${aw} / ${ah}`, containerType: 'size' }}>
         {placed.map((p) => {
           const source = sources[p.clip.ref];

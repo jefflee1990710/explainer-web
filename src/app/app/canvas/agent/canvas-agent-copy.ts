@@ -24,7 +24,17 @@ export function canvasAgentCopy(isZh: boolean) {
         show: "顯示助手",
         moveRight: "移到右側",
         moveBottom: "移到底部",
-        placeholder: "例如：幫我做一條 9:16 的狐狸奔跑短片…（Enter 送出，Shift+Enter 換行，可拖入圖片或 PDF）",
+        placeholder: "詢問助手，或輸入 @ 引用節點…",
+        mention: "引用節點",
+        stop: "停止回覆",
+        shortcuts: "Enter 送出，Shift+Enter 換行",
+        modes: { ask: "詢問，不修改畫布", plan: "先規劃，確認後再修改", agent: "直接編輯畫布" },
+        starters: {
+          image: ["將這張圖片做成 5 秒的推鏡短片", "以這張圖為參考，設計三個不同角度的畫面"],
+          video: ["分析這段影片的開場和節奏", "為這段影片設計下一個鏡頭"],
+          multiple: ["解釋這些節點之間的關係", "將這些節點整理成一個群組"],
+          canvas: ["解釋目前的節點流程", "檢查流程還缺少哪些連接"],
+        },
         send: "送出",
         addAttachment: "加入圖片或 PDF",
         removeAttachment: "移除附件",
@@ -54,7 +64,7 @@ export function canvasAgentCopy(isZh: boolean) {
         suggestions: [
           "幫我做一個文字 → 圖片 → 影片的 9:16 流程",
           "用 Seedream 生 4 張不同角度的產品照",
-          "解釋目前畫布上每個節點在做什麼",
+          "規劃一支 15 秒產品廣告的分鏡",
         ],
       }
     : {
@@ -74,7 +84,17 @@ export function canvasAgentCopy(isZh: boolean) {
         show: "Show assistant",
         moveRight: "Move to the right",
         moveBottom: "Move to the bottom",
-        placeholder: "e.g. Build a 9:16 clip of a fox running… (Enter to send, Shift+Enter for a new line, or drop images or PDFs)",
+        placeholder: "Ask anything or type @ for nodes…",
+        mention: "Mention a node",
+        stop: "Stop response",
+        shortcuts: "Enter to send, Shift+Enter for a new line",
+        modes: { ask: "Ask without editing", plan: "Review a plan before editing", agent: "Edit the canvas directly" },
+        starters: {
+          image: ["Turn this image into a 5-second push-in shot", "Design three new camera angles using this image"],
+          video: ["Analyze the opening and pacing of this video", "Plan the next shot for this video"],
+          multiple: ["Explain how these nodes relate", "Organize these nodes into a group"],
+          canvas: ["Explain the current workflow", "Check for missing connections"],
+        },
         send: "Send",
         addAttachment: "Add images or PDFs",
         removeAttachment: "Remove attachment",
@@ -104,7 +124,7 @@ export function canvasAgentCopy(isZh: boolean) {
         suggestions: [
           "Build a text → image → video flow in 9:16",
           "Make 4 product shots from different angles with Seedream",
-          "Explain what each node on this canvas does",
+          "Storyboard a 15-second product ad",
         ],
       };
 }

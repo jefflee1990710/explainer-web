@@ -1,10 +1,11 @@
 import type { Collection } from "mongodb";
 import { getDb } from "@/dao/mongo";
-import type { CanvasAgentMessage, CanvasFolder, CanvasJob, CanvasProject } from "@/model/canvas";
+import type { CanvasAgentThread, CanvasAgentMessage, CanvasFolder, CanvasJob, CanvasProject } from "@/model/canvas";
 
 let projectsIndexed = false;
 let jobsIndexed = false;
 let agentMessagesIndexed = false;
+let agentThreadsIndexed = false;
 let foldersIndexed = false;
 
 // Typed MongoDB accessor for multi-project canvas graphs (`canvas_projects`).
@@ -62,10 +63,21 @@ export async function canvasAgentMessagesCollection(): Promise<Collection<Canvas
   if (!agentMessagesIndexed) {
     agentMessagesIndexed = true;
     await collection
-      .createIndex({ canvasId: 1, clerkUserId: 1, createdAt: 1 })
+      .createIndex({ canvasId: 1, clerkUserId: 1, threadId: 1, createdAt: -1, _id: -1 })
       .catch(() => {
         agentMessagesIndexed = false;
       });
+  }
+  return collection;
+}
+
+export async function canvasAgentThreadsCollection(): Promise<Collection<CanvasAgentThread>> {
+  const db = await getDb();
+  const collection = db.collection<CanvasAgentThread>('canvas_agent_threads');
+  if (!agentThreadsIndexed) {
+    // Concurrent first edits to the legacy thread must converge on one row.
+    await collection.createIndex({ canvasId: 1, clerkUserId: 1, threadId: 1 }, { unique: true });
+    agentThreadsIndexed = true;
   }
   return collection;
 }

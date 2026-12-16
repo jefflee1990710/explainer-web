@@ -1,3 +1,4 @@
+import { messageThreadFilter } from './thread-scope';
 // Per-canvas chat history for the Scro canvas agent (`canvas_agent_messages`).
 
 import { ObjectId, type ClientSession } from "mongodb";
@@ -22,6 +23,7 @@ export function serializeCanvasAgentMessage(message: ProposalMessage): CanvasAge
       groups: proposalScope(message.proposal).map(({ops,reorder}) => ({reorder, changes:ops.map(op=>describeChange(op,zh))})),
     }} : {}),
     id: message._id.toHexString(),
+    ...(message.pinnedAt ? { pinnedAt: message.pinnedAt.toISOString() } : {}),
     role: message.role,
     text: message.text,
     language: message.language,
@@ -49,23 +51,24 @@ export async function listCanvasAgentMessages(
   canvasId: string,
   limit = CANVAS_AGENT_LIST_LIMIT,
   deps: HistoryDeps = historyDeps,
+  threadId?: string,
 ): Promise<CanvasAgentMessage[]> {
   if (!ObjectId.isValid(canvasId) || !await deps.canAccess(clerkUserId, canvasId)) return [];
   // Conversation ownership stays personal even on a shared graph.
   const collection = await deps.messages();
   const newest = await collection
-    .find({ canvasId: new ObjectId(canvasId), clerkUserId })
-    .sort({ createdAt: -1 })
+    .find({ canvasId: new ObjectId(canvasId), clerkUserId, ...messageThreadFilter(threadId) })
+    .sort({ createdAt: -1, _id: -1 })
     .limit(limit)
     .toArray();
   return newest.reverse();
 }
 
 // Read independently so an updated plan cannot evict older defaults or revive an undone edit.
-export async function readCreativeContext(clerkUserId: string, canvasId: ObjectId, messages = canvasAgentMessagesCollection) {
+export async function readCreativeContext(clerkUserId: string, canvasId: ObjectId, messages = canvasAgentMessagesCollection, threadId?: string) {
   const collection = await messages();
   const latest = (field: 'memory' | 'plan') => collection.findOne(
-    { canvasId, clerkUserId, role: 'assistant', undone: { $ne: true }, [field]: { $exists: true } },
+    { canvasId, clerkUserId, ...messageThreadFilter(threadId), role: 'assistant', undone: { $ne: true }, [field]: { $exists: true } },
     { sort: { createdAt: -1, _id: -1 }, projection: { [field]: 1 } },
   );
   const [preferences, checkpoint] = await Promise.all([latest('memory'), latest('plan')]);
@@ -78,8 +81,8 @@ export async function appendCanvasAgentMessages(docs: CanvasAgentMessage[], sess
   await collection.insertMany(docs,{session});
 }
 
-export async function clearCanvasAgentMessages(clerkUserId: string, canvasId: string, deps: HistoryDeps = historyDeps): Promise<void> {
+export async function clearCanvasAgentMessages(clerkUserId: string, canvasId: string, deps: HistoryDeps = historyDeps, threadId?: string): Promise<void> {
   if (!ObjectId.isValid(canvasId) || !await deps.canAccess(clerkUserId, canvasId)) return;
   const collection = await deps.messages();
-  await collection.deleteMany({ canvasId: new ObjectId(canvasId), clerkUserId });
+  await collection.deleteMany({ canvasId: new ObjectId(canvasId), clerkUserId, ...messageThreadFilter(threadId) });
 }
