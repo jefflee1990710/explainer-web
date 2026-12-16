@@ -7,10 +7,14 @@ import { createCanvasProject, listCanvasProjects, getOrCreateDefaultCanvasProjec
 test('creation grants initial resources and rejects forged references before insert', async () => {
  const nodes: CanvasProject['nodes']=[{id:'voice',type:'model',position:{x:0,y:0},data:{modelId:'scro:tts',toolParams:{ttsVoiceId:'private-voice-id'}}}];
  const inserted: CanvasProject[]=[];
+ const notified: CanvasProject[]=[];
  const projects=async()=>({insertOne:async(value:CanvasProject)=>{inserted.push(value);return {insertedId:value._id};}}) as unknown as Collection<CanvasProject>;
- await createCanvasProject('owner',{nodes},{projects,owns:async()=>true});
+ const notifyCreated = (project: CanvasProject) => { assert.equal(inserted.length, 1); notified.push(project); };
+ await createCanvasProject('owner',{nodes},{projects,owns:async()=>true,notifyCreated});
+ assert.deepEqual(notified, inserted);
  assert.deepEqual(inserted[0].resourceGrants,[{kind:'voice',id:'private-voice-id',ownerUserId:'owner'}]);
- await assert.rejects(createCanvasProject('outsider',{nodes},{projects,owns:async()=>false}),/擁有者/);
+ await assert.rejects(createCanvasProject('outsider',{nodes},{projects,owns:async()=>false,notifyCreated}),/擁有者/);
+ assert.equal(notified.length,1);
  assert.equal(inserted.length,1);
 });
 const id = new ObjectId();

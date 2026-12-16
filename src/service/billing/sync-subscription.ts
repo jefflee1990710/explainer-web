@@ -10,7 +10,10 @@ import { adhocBonusPercent, packCreditUsdWithBonus } from "@/service/billing/pro
 import { CREDIT_PACKS, isPackId } from "@/service/billing/packs";
 import { toUsdUnits } from "@/service/billing/usd";
 import { recordPurchaseCommission } from "@/service/affiliate/engine";
-import { scheduleOperatorSubscriptionEmail } from "@/service/notify/operator-email";
+import {
+  scheduleOperatorActivityEmail,
+  scheduleOperatorSubscriptionEmail,
+} from "@/service/notify/operator-email";
 import { paidPlanNotice } from "@/service/notify/operator-notice";
 import {
   subscriptionsCollection,
@@ -196,5 +199,30 @@ export async function grantPackFromCheckout(session: Stripe.Checkout.Session) {
       amountPaidCents,
     },
     eventKey: `pack:${session.id}`,
+  });
+
+  const users = await usersCollection();
+  const user = await users.findOne({ clerkUserId });
+  if (!user?.email) return;
+
+  // Reuse the persisted grant ledger to atomically claim one notice per paid checkout.
+  const noticeKey = `operator-topup:${session.id}`;
+  const claimed = await users.findOneAndUpdate(
+    {
+      _id: user._id,
+      processedCheckoutIds: { $all: [session.id], $nin: [noticeKey] },
+    },
+    { $addToSet: { processedCheckoutIds: noticeKey } },
+  );
+  if (!claimed) return;
+
+  scheduleOperatorActivityEmail({
+    kind: "topup",
+    name: user.name,
+    email: user.email,
+    at: new Date(),
+    amountUsd: amountPaidCents / 100,
+    creditUsd: grantedUsd,
+    referenceId: session.id,
   });
 }

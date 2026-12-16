@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   NEW_ACCOUNT_WINDOW_MS,
+  operatorActivityHtml,
+  operatorActivityText,
+  operatorActivitySubject,
   accountEventKind,
   operatorAccountHtml,
   operatorAccountSubject,
@@ -12,6 +15,18 @@ import {
 } from "@/service/notify/operator-notice";
 
 const now = Date.parse("2026-10-02T06:00:00.000Z");
+
+test("canvas and topup notices include event details and escape user content", () => {
+  const canvas = { kind: "canvas_created" as const, name: "<Ada>", email: "ada@example.com", at: new Date(now), canvasId: "canvas-1", canvasTitle: "<script>" };
+  assert.match(operatorActivitySubject(canvas), /新建畫布/);
+  assert.match(operatorActivityText(canvas), /canvas-1/);
+  assert.match(operatorActivityHtml(canvas), /&lt;script&gt;/);
+  assert.ok(!operatorActivityHtml(canvas).includes("<script>"));
+  const topup = { ...canvas, kind: "topup" as const, amountUsd: 20, creditUsd: 24, referenceId: "cs_paid" };
+  assert.match(operatorActivitySubject(topup), /成功儲值/);
+  assert.match(operatorActivityText(topup), /cs_paid/);
+  assert.match(operatorActivityText(topup), /24/);
+});
 
 test("a Firebase user created moments ago is a registration", () => {
   assert.equal(accountEventKind(now - 30_000, now), "registered");

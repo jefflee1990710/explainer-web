@@ -1,7 +1,13 @@
 import { after } from "next/server";
+import { usersCollection } from "@/dao";
+import type { CanvasProject } from "@/model/canvas";
 import { isSmtpConfigured, sendMail } from "@/service/notify/smtp";
 import {
   OPERATOR_NOTIFY_EMAIL,
+  operatorActivitySubject,
+  operatorActivityText,
+  operatorActivityHtml,
+  type OperatorActivityCopy,
   operatorAccountHtml,
   operatorAccountSubject,
   operatorAccountText,
@@ -23,6 +29,35 @@ function schedule(run: () => Promise<void>, label: string) {
   } catch {
     void safe();
   }
+}
+
+export function scheduleOperatorCanvasEmail(project: CanvasProject) {
+  schedule(async () => {
+    if (!isSmtpConfigured()) return;
+    const user = await (await usersCollection()).findOne({ clerkUserId: project.clerkUserId });
+    if (!user?.email) return;
+    const copy: OperatorActivityCopy = {
+      kind: "canvas_created", name: user.name, email: user.email,
+      at: project.createdAt, canvasId: project._id.toHexString(), canvasTitle: project.title,
+    };
+    await sendMail({
+      to: OPERATOR_NOTIFY_EMAIL, subject: operatorActivitySubject(copy),
+      text: operatorActivityText(copy), html: operatorActivityHtml(copy),
+    });
+  }, "canvas_created");
+}
+
+export function scheduleOperatorActivityEmail(copy: OperatorActivityCopy) {
+  if (!copy.email) return;
+  schedule(async () => {
+    if (!isSmtpConfigured()) return;
+    await sendMail({
+      to: OPERATOR_NOTIFY_EMAIL,
+      subject: operatorActivitySubject(copy),
+      text: operatorActivityText(copy),
+      html: operatorActivityHtml(copy),
+    });
+  }, copy.kind);
 }
 
 export function scheduleOperatorAccountEmail(copy: OperatorAccountCopy) {

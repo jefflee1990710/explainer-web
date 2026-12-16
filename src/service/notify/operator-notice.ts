@@ -56,6 +56,45 @@ export type OperatorSubscriptionCopy = {
   at: Date;
 };
 
+export type OperatorActivityCopy = {
+  kind: "canvas_created" | "topup";
+  name: string;
+  email: string;
+  at: Date;
+  canvasId?: string;
+  canvasTitle?: string;
+  amountUsd?: number;
+  creditUsd?: number;
+  referenceId?: string;
+};
+
+export function operatorActivitySubject(copy: OperatorActivityCopy) {
+  return `${copy.kind === "canvas_created" ? "新建畫布" : "成功儲值"} · ${copy.email}`;
+}
+
+function activityRows(copy: OperatorActivityCopy): Array<[string, string]> {
+  return [
+    ["姓名", copy.name],
+    ["電郵", copy.email],
+    ...(copy.kind === "canvas_created" ? [
+      ["畫布", copy.canvasTitle ?? ""], ["畫布 ID", copy.canvasId ?? ""],
+    ] : [
+      ["付款金額", formatUsd(copy.amountUsd ?? 0)],
+      ["增加 USD Credit", formatUsd(copy.creditUsd ?? 0)],
+      ["交易編號", copy.referenceId ?? ""],
+    ]) as Array<[string, string]>,
+    ["時間", `${formatWhen(copy.at)}（香港）`],
+  ];
+}
+
+export function operatorActivityText(copy: OperatorActivityCopy) {
+  return [operatorActivitySubject(copy), ...activityRows(copy).map(([label, value]) => `${label}：${value}`)].join("\n");
+}
+
+export function operatorActivityHtml(copy: OperatorActivityCopy) {
+  return noticeHtml(copy.kind === "canvas_created" ? "新建畫布" : "成功儲值", activityRows(copy));
+}
+
 function formatWhen(at: Date) {
   return new Intl.DateTimeFormat("zh-Hant-HK", {
     timeZone: "Asia/Hong_Kong",

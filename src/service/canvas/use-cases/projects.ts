@@ -1,6 +1,7 @@
 // Multi-project MongoDB CRUD and Scro library asset aggregation
 // for the Interactive Node Canvas Editor (/app/canvas).
 
+import { scheduleOperatorCanvasEmail } from '@/service/notify/operator-email';
 import { updateCanvasWithHistory } from '@/dao/canvas-revisions';
 import { authorizeResourceEdits } from '@/service/canvas/sharing/resources';
 import { ownsCanvasResource } from '@/service/canvas/sharing/resource-records';
@@ -66,7 +67,11 @@ export async function listCanvasProjects(
 export async function createCanvasProject(
   clerkUserId: string,
   input?: CreateCanvasProjectInput,
-  deps = { projects: canvasProjectsCollection, owns: ownsCanvasResource },
+  deps: {
+    projects: typeof canvasProjectsCollection;
+    owns: typeof ownsCanvasResource;
+    notifyCreated?: typeof scheduleOperatorCanvasEmail;
+  } = { projects: canvasProjectsCollection, owns: ownsCanvasResource, notifyCreated: scheduleOperatorCanvasEmail },
 ): Promise<CanvasProject> {
   const projects = await deps.projects();
   const now = new Date();
@@ -102,6 +107,8 @@ export async function createCanvasProject(
   };
 
   await projects.insertOne(doc);
+  // Notify only after persistence; reopening an existing canvas stays quiet.
+  deps.notifyCreated?.(doc);
   return doc;
 }
 

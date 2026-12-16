@@ -1,9 +1,10 @@
 import { redirect } from "next/navigation";
 import type { AppUser } from "@/model/user";
 import { getAuthSession, upsertAppUserFromIdentity } from "@/service/auth";
+import { OPERATOR_NOTIFY_EMAIL } from "@/service/notify/operator-notice";
 
 // Hardcoded operator inbox — the only account that can open /scroadmin.
-export const SCRO_ADMIN_EMAIL = "jeff.lee.1990710@gmail.com";
+export const SCRO_ADMIN_EMAIL = OPERATOR_NOTIFY_EMAIL;
 
 // Case-insensitive match against the hardcoded Scro admin inbox.
 export function isScroAdminEmail(email?: string | null): boolean {

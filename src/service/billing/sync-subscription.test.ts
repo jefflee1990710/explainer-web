@@ -1,0 +1,180 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
+import type Stripe from "stripe";
+import { CREDIT_PACKS, isPackId } from "./packs";
+import { packCreditUsdWithBonus } from "./promo";
+
+// Execute the real checkout path with all persistence, payment and mail dependencies mocked.
+const compiled = ts.transpileModule(
+  readFileSync(new URL("./sync-subscription.ts", import.meta.url), "utf8"),
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
+).outputText;
+
+type Notice = {
+  kind: string;
+  name: string;
+  email: string;
+  at: Date;
+  amountUsd: number;
+  creditUsd: number;
+  referenceId: string;
+};
+
+function fixture(options: {
+  email?: string;
+  missingUser?: boolean;
+  skipGrant?: boolean;
+  failGrant?: boolean;
+  failCommission?: boolean;
+} = {}) {
+  const processedCheckoutIds = new Set<string>();
+  const notices: Notice[] = [];
+  const events: string[] = [];
+  const claims: unknown[] = [];
+  const user = { _id: "user-id", clerkUserId: "firebase-uid", name: "Buyer", email: options.email ?? "buyer@example.com" };
+  const users = {
+    findOne: async () => options.missingUser ? null : user,
+    findOneAndUpdate: async (
+      filter: { _id: string; processedCheckoutIds: { $all: string[]; $nin: string[] } },
+      update: { $addToSet: { processedCheckoutIds: string } },
+    ) => {
+      claims.push(filter);
+      assert.equal(filter._id, user._id);
+      if (!filter.processedCheckoutIds.$all.every(id => processedCheckoutIds.has(id))) return null;
+      if (filter.processedCheckoutIds.$nin.some(id => processedCheckoutIds.has(id))) return null;
+      processedCheckoutIds.add(update.$addToSet.processedCheckoutIds);
+      events.push("claim");
+      return user;
+    },
+  };
+  const dependencies: Record<string, unknown> = {
+    "@/service/billing/stripe": {},
+    "@/service/billing/plans": {},
+    "@/service/billing/credit-balance": {},
+    "@/service/billing/usd": {},
+    "@/service/notify/operator-notice": {},
+    "@/service/billing/packs": { CREDIT_PACKS, isPackId },
+    "@/service/billing/promo": { adhocBonusPercent: () => 5, packCreditUsdWithBonus },
+    "@/service/billing/credits": {
+      grantPackCreditUsd: async (uid: string, creditUsd: number, checkoutId: string) => {
+        events.push("grant");
+        assert.equal(uid, user.clerkUserId);
+        assert.equal(creditUsd, 10.5);
+        if (options.failGrant) throw new Error("grant failed");
+        if (!options.skipGrant && !options.missingUser) processedCheckoutIds.add(checkoutId);
+      },
+    },
+    "@/service/affiliate/engine": {
+      recordPurchaseCommission: async (input: { eventKey: string; creditUsd: number }) => {
+        events.push("commission");
+        assert.equal(input.eventKey, "pack:cs_paid");
+        assert.equal(input.creditUsd, 10.5);
+        if (options.failCommission) throw new Error("commission failed");
+      },
+    },
+    "@/service/notify/operator-email": {
+      scheduleOperatorActivityEmail: (notice: Notice) => {
+        events.push("notify");
+        notices.push(notice);
+      },
+    },
+    "@/dao": { usersCollection: async () => users },
+  };
+  const exports: { grantPackFromCheckout?: (session: Stripe.Checkout.Session) => Promise<void> } = {};
+  runInNewContext(compiled, {
+    exports,
+    Date,
+    require: (id: string) => {
+      assert.ok(Object.hasOwn(dependencies, id), `Unexpected dependency: ${id}`);
+      return dependencies[id];
+    },
+  });
+  assert.ok(exports.grantPackFromCheckout);
+  const grant = exports.grantPackFromCheckout;
+  const session = (overrides: Record<string, unknown> = {}) => ({
+    id: "cs_paid", mode: "payment", payment_status: "paid", amount_total: 875,
+    metadata: { packId: "pack10", clerkUserId: user.clerkUserId }, ...overrides,
+  }) as unknown as Stripe.Checkout.Session;
+  return { grant, session, notices, events, claims, processedCheckoutIds, options };
+}
+
+test("paid topup schedules buyer identity, actual payment and bonus credits after grant and commission", async () => {
+  const f = fixture();
+  const before = Date.now();
+  await f.grant(f.session());
+  assert.deepEqual(f.events, ["grant", "commission", "claim", "notify"]);
+  assert.equal(f.notices.length, 1);
+  const notice = f.notices[0]!;
+  assert.equal(notice.kind, "topup");
+  assert.equal(notice.name, "Buyer");
+  assert.equal(notice.email, "buyer@example.com");
+  assert.equal(notice.amountUsd, 8.75);
+  assert.equal(notice.creditUsd, 10.5);
+  assert.equal(notice.referenceId, "cs_paid");
+  assert.ok(notice.at instanceof Date);
+  assert.ok(notice.at.getTime() >= before && notice.at.getTime() <= Date.now());
+});
+
+test("sequential and concurrent webhook replays persist only one notification claim", async () => {
+  const f = fixture();
+  await Promise.all([f.grant(f.session()), f.grant(f.session()), f.grant(f.session())]);
+  await f.grant(f.session());
+  assert.equal(f.notices.length, 1);
+  assert.ok(f.processedCheckoutIds.has("operator-topup:cs_paid"));
+  assert.ok(f.processedCheckoutIds.has("cs_paid"));
+});
+
+test("unpaid, no-payment-required, subscription and invalid metadata sessions never grant or notify", async () => {
+  const f = fixture();
+  for (const overrides of [
+    { payment_status: "unpaid" },
+    { payment_status: "no_payment_required" },
+    { mode: "subscription" },
+    { metadata: { packId: "invalid", clerkUserId: "firebase-uid" } },
+    { metadata: { packId: "pack10" } },
+    { metadata: null },
+  ]) await f.grant(f.session(overrides));
+  assert.deepEqual(f.events, []);
+  assert.equal(f.claims.length, 0);
+});
+
+test("failed grant or commission never claims notification; commission retry can notify", async () => {
+  const failedGrant = fixture({ failGrant: true });
+  await assert.rejects(failedGrant.grant(failedGrant.session()), /grant failed/);
+  assert.deepEqual(failedGrant.events, ["grant"]);
+  assert.equal(failedGrant.claims.length, 0);
+
+  const f = fixture({ failCommission: true });
+  await assert.rejects(f.grant(f.session()), /commission failed/);
+  assert.equal(f.claims.length, 0);
+  assert.equal(f.notices.length, 0);
+  f.options.failCommission = false;
+  await f.grant(f.session());
+  assert.equal(f.notices.length, 1);
+});
+
+test("a grant that did not persist the checkout cannot claim a notification", async () => {
+  const f = fixture({ skipGrant: true });
+  await f.grant(f.session());
+  assert.equal(f.claims.length, 1);
+  assert.equal(f.notices.length, 0);
+});
+
+test("missing buyer email or user preserves grant and commission without claiming notification", async () => {
+  for (const options of [{ email: "" }, { missingUser: true }]) {
+    const f = fixture(options);
+    await f.grant(f.session());
+    assert.deepEqual(f.events, ["grant", "commission"]);
+    assert.equal(f.claims.length, 0);
+    assert.equal(f.notices.length, 0);
+  }
+});
+
+test("missing payment total retains the existing pack price fallback", async () => {
+  const f = fixture();
+  await f.grant(f.session({ amount_total: null }));
+  assert.equal(f.notices[0]?.amountUsd, 10);
+});
