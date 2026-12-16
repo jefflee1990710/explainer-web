@@ -17,12 +17,12 @@ const MODEL_LOGOS: ReadonlyArray<{
   { match: /ltx/, asset: { src: "/canvas/model-logos/ltx.png", alt: "LTX" } },
   { match: /sam|muse|^meta\//, asset: { src: "/canvas/model-logos/meta.svg", alt: "Meta" } },
   {
-    match: /seedvr|seedream|seedance|bytedance/,
+    match: /seedvr|seedream|seedance|seed-audio|bytedance/,
     asset: { src: "/canvas/model-logos/seed.png", alt: "ByteDance Seed" },
   },
   { match: /relayvsr/, asset: { src: "/canvas/model-logos/relayvsr.svg", alt: "RelayVSR" } },
   {
-    match: /gemini|nano-banana|google/,
+    match: /gemini|nano-banana|lyria|google/,
     asset: { src: "/canvas/model-logos/google.svg", alt: "Google" },
   },
   { match: /openai|gpt-/, asset: { src: "/canvas/model-logos/openai.svg", alt: "OpenAI" } },
