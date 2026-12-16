@@ -1,10 +1,10 @@
-import { generateText, type ModelMessage } from 'ai';
+import { generateText, streamText, type ModelMessage } from 'ai';
 import { z } from 'zod';
 import { canvasAgentModel } from './model';
 import type { CanvasAgentGenerate } from './loop';
 
 // Keep execution under our control so approval tools stop the turn immediately.
-export const directGenerate: CanvasAgentGenerate = async ({ system, messages, tools = {}, maxSteps }) => {
+export const directGenerate: CanvasAgentGenerate = async ({ system, messages, tools = {}, maxSteps, onText }) => {
   const history: ModelMessage[] = messages.map(message => message.role === 'user'
     ? { role: 'user', content: message.content }
     : { role: 'assistant', content: typeof message.content === 'string' ? message.content
@@ -16,11 +16,27 @@ export const directGenerate: CanvasAgentGenerate = async ({ system, messages, to
   }));
   const model = canvasAgentModel();
   for (let step = 0; step < maxSteps; step++) {
-    const result = await generateText({
+    const options = {
       model, system, messages: history, tools: definitions,
       maxRetries: 0, maxOutputTokens: 8192,
       abortSignal: AbortSignal.timeout(60_000),
-    });
+    };
+    const result = await (async () => {
+      if (!onText) return generateText(options);
+      onText('');
+      const stream = streamText(options);
+      let text = '';
+      for await (const part of stream.fullStream) {
+        if (part.type === 'error') throw part.error;
+        if (part.type === 'abort') throw new Error('Assistant stream interrupted');
+        if (part.type === 'text-delta') {
+          text += part.text;
+          onText(text);
+        }
+      }
+      return { text: await stream.text, toolCalls: await stream.toolCalls,
+        response: { messages: await stream.responseMessages } };
+    })();
     if (!result.toolCalls.length) return { text: result.text.trim(), endedOnToolCalls: false };
     // Preserve provider metadata, including signed thought and function-call parts.
     history.push(...result.response.messages);

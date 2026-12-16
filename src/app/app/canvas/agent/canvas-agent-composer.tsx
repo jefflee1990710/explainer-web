@@ -32,6 +32,7 @@ function releasePreviews(items: readonly Attachment[]) {
 export function CanvasAgentComposer({
   copy,
   busy,
+  clearing = false,
   onSend,
   insert,
   nodes,
@@ -44,6 +45,7 @@ export function CanvasAgentComposer({
   isZh: boolean;
   copy: CanvasAgentCopy;
   busy: boolean;
+  clearing?: boolean;
   onSend: (text: string, imageUrls: string[], documents: { url: string; name: string }[]) => void | Promise<void>;
 }) {
   const textRef = useRef("");
@@ -62,7 +64,8 @@ export function CanvasAgentComposer({
     textRef.current = next;
     setInputState(next);
   };
-  const waiting = busy || uploading;
+  const waiting = clearing || uploading;
+  const sendLabel = busy ? (isZh ? '加入待送出佇列' : 'Add to queue') : copy.send;
   const canSend = !waiting && (input.trim().length > 0 || attachments.length > 0);
 
   useEffect(() => {
@@ -240,6 +243,7 @@ export function CanvasAgentComposer({
           ))}
         </div>
       ) : null}
+      {busy ? <p className="text-[11px] text-white/50">{isZh ? '可繼續輸入；送出後依序處理。' : 'Keep typing; new messages will be processed in order.'}</p> : null}
       {localError ? (
         <p role="alert" className="text-[12px] leading-4 text-rose-300">
           {localError}
@@ -290,8 +294,8 @@ export function CanvasAgentComposer({
         <button
           type="submit"
           disabled={!canSend}
-          aria-label={copy.send}
-          title={copy.send}
+          aria-label={sendLabel}
+          title={sendLabel}
           className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[10px] bg-[#c6f24b] text-[#11141b] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {waiting ? <Spinner className="h-3.5 w-3.5" /> : <ArrowUp className="h-4 w-4" />}

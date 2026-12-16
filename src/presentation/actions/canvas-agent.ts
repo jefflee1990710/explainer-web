@@ -47,8 +47,20 @@ export async function sendCanvasAgentMessageAction(
   input: SendCanvasAgentMessageInput,
 ): Promise<SendCanvasAgentMessageResult> {
   const user = await requireAppUser();
+  return sendTurn(user.clerkUserId, input);
+}
+
+// React Flight streams this Server Action result without a separate REST endpoint.
+export async function streamCanvasAgentMessageAction(input: SendCanvasAgentMessageInput) {
+  const user = await requireAppUser();
+  const { createCanvasAgentReplyStream } = await import('@/service/canvas-agent/reply-stream');
+  return createCanvasAgentReplyStream<SendCanvasAgentMessageResult>(onText =>
+    sendTurn(user.clerkUserId, input, onText));
+}
+
+async function sendTurn(userId: string, input: SendCanvasAgentMessageInput, onText?: (text: string) => void): Promise<SendCanvasAgentMessageResult> {
   try {
-    return await sendCanvasAgentMessage(user.clerkUserId, input);
+    return await sendCanvasAgentMessage(userId, input, onText);
   } catch (error) {
     const cause = RetryError.isInstance(error) ? error.lastError : error;
     // Keep model inputs and attached user documents out of production logs.

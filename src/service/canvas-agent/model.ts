@@ -1,7 +1,7 @@
-// Canvas chat and visual inspection use Carbon through Google AI Studio Interactions.
+// Canvas chat and visual inspection use Hydrogen through Google AI Studio Interactions.
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 
-export const CANVAS_AGENT_MODEL_ID = "gemini-4-carbon";
+export const CANVAS_AGENT_MODEL_ID = "gemini-4-hydrogen";
 
 type CanvasAgentModelDeps = {
   fetch?: typeof fetch;

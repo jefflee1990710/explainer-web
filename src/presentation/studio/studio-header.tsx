@@ -9,7 +9,7 @@ import { isStudioNavActive } from "@/presentation/studio/studio-nav-active";
 import { StudioHeaderCanvasLink } from "@/presentation/studio/studio-header-canvas-link";
 import { TasksHoverMenu } from "@/presentation/studio/tasks-hover-menu";
 
-// Top bar that replaced the left drawer: brand on the left, Canvas, Output, Tasks, and account on the right.
+// Top bar links to the canvas, fitting room, output, tasks, and account.
 export function StudioHeader({
   taskBadge = 0,
   account,
@@ -28,6 +28,7 @@ export function StudioHeader({
       />
       <div className="flex min-w-0 items-center gap-1 sm:gap-2">
         <StudioHeaderCanvasLink label={t("nav.canvas")} />
+        <HeaderLink href="/app/room" label={t("nav.room")} active={isStudioNavActive(activePathname, "/app/room")} />
         <HeaderLink href="/app/output" label={t("nav.output")} active={isStudioNavActive(activePathname, "/app/output")} />
         <TasksHoverMenu
           label={t("nav.tasks")}

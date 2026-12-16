@@ -85,6 +85,7 @@ export type SendCanvasAgentMessageInput = {
 export async function sendCanvasAgentMessage(
   userId: string,
   input: SendCanvasAgentMessageInput,
+  onText?: (text: string) => void,
 ) {
   if (input.decision !== undefined) return resolveProposal(userId, input.canvasId, input.decision);
   const text = input.text.trim();
@@ -121,6 +122,7 @@ export async function sendCanvasAgentMessage(
     imageUrls: images.urls,
     documents: documents.documents,
     documentUserId: userId,
+    onText,
     catalog,
     history: history.map((m: ProposalMessage) => ({
       role: m.role,

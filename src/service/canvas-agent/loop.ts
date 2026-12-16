@@ -54,6 +54,7 @@ export type CanvasAgentGenerate = (input: {
   messages: CanvasAgentModelMessage[];
   tools?: ToolSet;
   maxSteps: number;
+  onText?: (text: string) => void;
 }) => Promise<{ text: string; endedOnToolCalls: boolean }>;
 
 const defaultGenerate: CanvasAgentGenerate = directGenerate;
@@ -75,6 +76,7 @@ export async function runCanvasAgentTurn(input: CreativeContext & {
   documentUserId?: string;
   documentFetch?: typeof fetch;
   generate?: CanvasAgentGenerate;
+  onText?: (text: string) => void;
 }): Promise<CreativeContext & {
   reply: string;
   ops: CanvasAgentOp[];
@@ -116,6 +118,7 @@ export async function runCanvasAgentTurn(input: CreativeContext & {
     messages,
     tools: buildCanvasAgentTools(graph),
     maxSteps: CANVAS_AGENT_MAX_STEPS,
+    onText: input.onText,
   });
 
   let reply = first.text;
@@ -136,6 +139,7 @@ export async function runCanvasAgentTurn(input: CreativeContext & {
       messages,
       tools: buildCanvasAgentTools(graph),
       maxSteps: CANVAS_AGENT_REPAIR_STEPS,
+      onText: input.onText,
     });
     hitStepLimit ||= repair.endedOnToolCalls;
     if (graph.question) {
@@ -163,6 +167,7 @@ export async function runCanvasAgentTurn(input: CreativeContext & {
       }),
       messages,
       maxSteps: 1,
+      onText: input.onText,
     });
     reply = summary.text;
   }

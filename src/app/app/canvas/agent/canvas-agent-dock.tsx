@@ -26,6 +26,8 @@ import {
 import { CanvasAgentClearDialog } from "@/app/app/canvas/agent/canvas-agent-clear-dialog";
 import { CanvasAgentContextChips } from "@/app/app/canvas/agent/canvas-agent-context-chips";
 import { CanvasAgentComposer } from "@/app/app/canvas/agent/canvas-agent-composer";
+import { useCanvasAgentTurnQueue } from './use-canvas-agent-turn-queue';
+import { CanvasAgentQueuedTurns } from './canvas-agent-queued-turns';
 import { useChatNotifications } from './use-chat-notifications';
 import { CanvasConversationPanel } from './canvas-conversation-panel';
 import { CanvasDockTabs, type DockTab } from './canvas-dock-tabs';
@@ -100,7 +102,7 @@ export function CanvasAgentDock({
   initialMessages: CanvasAgentMessageDto[];
   initialHasMore?: boolean;
   initialUndoId?: string;
-  onSendTurn: (input:SendCanvasAgentMessageInput)=>Promise<SendCanvasAgentMessageResult>;
+  onSendTurn: (input:SendCanvasAgentMessageInput, onText?: (text: string) => void)=>Promise<SendCanvasAgentMessageResult>;
   onConfirmExecution: (messageId:string,quoteId:string)=>ReturnType<typeof import('@/presentation/actions/canvas-agent').confirmCanvasAgentExecutionAction>;
   onRunAffected: (nodeIds: string[]) => Promise<void>;
   runDisabled: boolean;
@@ -141,15 +143,33 @@ export function CanvasAgentDock({
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [clearError, setClearError] = useState("");
-  const [pending, setPending] = useState<{ text: string; imageUrls: string[]; documents: { url: string; name: string }[] } | null>(null);
-  const [failed, setFailed] = useState<{ planFirst: boolean; text: string; imageUrls: string[]; documents: { url: string; name: string }[] } | null>(null);
   const [undoableId, setUndoableId] = useState<string | null>(initialUndoId??null);
   const turnLock=useRef(false);
   const [undoneIds, setUndoneIds] = useState<ReadonlySet<string>>(new Set());
   const [notes, setNotes] = useState<ReadonlyMap<string, string>>(new Map());
   const scrollRef = useRef<HTMLDivElement>(null);
   const seenContextCount = useRef(contextRefs.length);
-  const busy = phase !== null;
+  const runQueuedTurn = useCallback(async (input: SendCanvasAgentMessageInput, onText: (text: string) => void) => {
+    turnLock.current = true;
+    setPhase('thinking');
+    try {
+      const res = await onSendTurn(input, onText);
+      if (!res.ok) return false;
+      setMessages(prev => [...prev, res.user, res.reply]);
+      setUndoableId(res.undoId ?? null);
+      if (res.conflicts) setNotes(prev => new Map(prev).set(res.reply.id, copy.skipped(res.conflicts!)));
+      return true;
+    } finally {
+      turnLock.current = false;
+      setPhase(null);
+    }
+  }, [onSendTurn, copy]);
+  const canStartTurn = useCallback(() => !turnLock.current && !clearing && phase === null, [clearing, phase]);
+  const turnQueue = useCanvasAgentTurnQueue(runQueuedTurn, canStartTurn);
+  const pending = (turnQueue.active ?? turnQueue.failed)?.input ?? null;
+  const failed = turnQueue.failed;
+  const busy = phase !== null || turnQueue.active !== null;
+  const hasQueue = turnQueue.waiting.length > 0 || failed !== null;
   // Keep a single live run action next to the latest applied graph change.
   const latestEditId = [...messages].reverse().find(message =>
     message.role === 'assistant' && message.ops?.length && !message.proposal &&
@@ -224,7 +244,7 @@ export function CanvasAgentDock({
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [newestId, pending, failed, phase]);
+  }, [newestId, pending, failed, phase, turnQueue.provisional, turnQueue.waiting]);
 
   const changeLanguage = useCallback((next: CanvasAgentLanguage) => {
     writeCanvasAgentLanguage(next);
@@ -271,63 +291,26 @@ export function CanvasAgentDock({
   );
 
   const send = useCallback(
-    async (text: string, imageUrls: string[] = [], documents: { url: string; name: string }[] = [], retryPlan = false) => {
-      if (busy || turnLock.current) return;
+    (text: string, imageUrls: string[] = [], documents: { url: string; name: string }[] = []) => {
+      if (clearing) return;
       const message = composeCanvasAgentMessage(
         text,
         formatCanvasAgentContext(contextRefs, contextNodes, contextGroups),
       );
       if (!message.trim() && imageUrls.length === 0 && documents.length === 0) return;
-      turnLock.current = true;
+      // Capture context and preferences now; retries reuse this exact input.
+      turnQueue.queue.enqueue({ canvasId, text: message, planFirst, language,
+        ...(imageUrls.length ? { imageUrls } : {}),
+        ...(documents.length ? { documents } : {}),
+      });
       onContextConsumed();
-      const draft = { text: message, imageUrls, documents, planFirst:planFirst || retryPlan };
-      setFailed(null);
-      setPending(draft);
-      setPhase("thinking");
-      try {
-        const res = await onSendTurn({
-          canvasId,
-          text: message,
-          planFirst:draft.planFirst,
-          language,
-          ...(imageUrls.length > 0 ? { imageUrls } : {}),
-          ...(documents.length > 0 ? { documents } : {}),
-        });
-        if (!res.ok) {
-          setFailed(draft);
-          return;
-        }
-        setMessages((prev) => [...prev, res.user, res.reply]);
-        setPending(null);
-        setUndoableId(res.undoId ?? null);
-        if (res.conflicts)
-          setNotes((prev) =>
-            new Map(prev).set(res.reply.id, copy.skipped(res.conflicts)),
-          );
-      } catch {
-        setFailed(draft);
-      } finally {
-        turnLock.current = false;
-        setPhase(null);
-      }
     },
-    [
-      busy,
-      canvasId,
-      contextGroups,
-      contextNodes,
-      contextRefs,
-      copy,
-      onSendTurn,
-      planFirst,
-      language,
-      onContextConsumed,
-    ],
+    [clearing, canvasId, contextGroups, contextNodes, contextRefs, planFirst, language, onContextConsumed, turnQueue.queue],
   );
 
   // Reuse the workspace save barrier and graph reconciliation, including local edits.
   async function decide(messageId:string, selected:number[]|null) {
-    if (turnLock.current || clearing) return;
+    if (turnLock.current || busy || clearing) return;
     turnLock.current = true;
     setApplyingProposalId(messageId);
     setNotes(prev=>{const next=new Map(prev);next.delete(messageId);return next;});
@@ -352,7 +335,7 @@ export function CanvasAgentDock({
 
   const undo = useCallback(
     async (messageId: string) => {
-      if (turnLock.current) return;
+      if (turnLock.current || busy || clearing) return;
       turnLock.current = true;
       setPhase("applying");
       try {
@@ -376,10 +359,11 @@ export function CanvasAgentDock({
         setPhase(null);
       }
     },
-    [copy.error, isZh, onUndo],
+    [copy.error, isZh, onUndo, busy, clearing],
   );
 
   const clear = useCallback(async () => {
+    if (turnLock.current || busy || hasQueue || clearing) return;
     setClearing(true);
     setClearError("");
     try {
@@ -393,8 +377,6 @@ export function CanvasAgentDock({
       setHistoryStatus('idle');
       setMessages([]);
       setUndoableId(null);
-      setFailed(null);
-      setPending(null);
       setNotes(new Map());
       setConfirmClear(false);
     } catch {
@@ -402,7 +384,7 @@ export function CanvasAgentDock({
     } finally {
       setClearing(false);
     }
-  }, [canvasId, copy.clearError]);
+  }, [canvasId, copy.clearError, busy, hasQueue, clearing]);
 
   const placedRight = side === "right";
   const slide = motionReady && !resizing;
@@ -410,7 +392,7 @@ export function CanvasAgentDock({
     copy,
     language,
     side,
-    busy: busy || clearing,
+    busy: busy || clearing || hasQueue,
     hasMessages: tab === 'assistant' && messages.length > 0,
     onLanguageChange: changeLanguage,
     lockSide,
@@ -548,12 +530,15 @@ export function CanvasAgentDock({
                     role="assistant"
                     variant="error"
                     text={copy.error}
-                    onRetry={() => void send(failed.text, failed.imageUrls, failed.documents, failed.planFirst)}
+                    onRetry={() => turnQueue.queue.retry()}
                   />
                 ) : null}
               </>
             ) : null}
 
+            {turnQueue.active && turnQueue.provisional ? (
+              <CanvasAgentMessage copy={copy} isZh={isZh} role="assistant" text={turnQueue.provisional} note={isZh ? '處理中，尚未儲存' : 'Processing · not saved yet'} />
+            ) : null}
             {phase ? (
               <CanvasAgentMessage
                 copy={copy}
@@ -565,8 +550,9 @@ export function CanvasAgentDock({
             ) : null}
           </div>
 
+          <CanvasAgentQueuedTurns turns={turnQueue.waiting} paused={failed !== null} isZh={isZh} nodes={contextNodes} groups={contextGroups} onRemove={id => turnQueue.queue.remove(id)} />
           <label className="mx-3 flex cursor-pointer items-center gap-2 text-xs text-white/75">
-            <input type="checkbox" className="accent-[#c6f24b]" checked={planFirst} disabled={busy || clearing} onChange={e=>setPlanFirst(e.target.checked)} />
+            <input type="checkbox" className="accent-[#c6f24b]" checked={planFirst} disabled={clearing} onChange={e=>setPlanFirst(e.target.checked)} />
             {isZh?'先看提案再修改畫布':'Plan first · Review edits before applying'}
           </label>
           <CanvasAgentContextChips
@@ -576,7 +562,7 @@ export function CanvasAgentDock({
             isZh={isZh}
             onRemove={onRemoveContext}
           />
-          <CanvasAgentComposer nodes={contextNodes} groups={contextGroups} insert={tab === 'assistant' && !collapsed && !hidden && shortcut?.target === 'assistant' ? shortcut : null} isZh={isZh} copy={copy} busy={busy} onSend={(text, imageUrls, documents) => void send(text, imageUrls, documents)} />
+          <CanvasAgentComposer nodes={contextNodes} groups={contextGroups} insert={tab === 'assistant' && !collapsed && !hidden && shortcut?.target === 'assistant' ? shortcut : null} isZh={isZh} copy={copy} busy={busy || hasQueue} clearing={clearing} onSend={(text, imageUrls, documents) => void send(text, imageUrls, documents)} />
       </div>
       </div>
     </div>

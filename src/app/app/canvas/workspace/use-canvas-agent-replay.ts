@@ -2,9 +2,9 @@
 
 import { useCallback } from "react";
 import type { CanvasAgentGraph } from "@/model/canvas-agent";
-import type { SendCanvasAgentMessageInput } from "@/presentation/actions/canvas-agent";
+import type { SendCanvasAgentMessageInput, SendCanvasAgentMessageResult } from "@/presentation/actions/canvas-agent";
 import {
-  sendCanvasAgentMessageAction,
+  streamCanvasAgentMessageAction,
   confirmCanvasAgentExecutionAction,
   undoCanvasAgentTurnAction,
 } from "@/presentation/actions/canvas-agent";
@@ -44,9 +44,22 @@ export function useCanvasAgentReplay({
   arrangeMeasuredNodes,
 }: Deps) {
   const sendAgentTurn = useCallback(
-    async (input: SendCanvasAgentMessageInput) => {
+    async (input: SendCanvasAgentMessageInput, onText?: (text: string) => void) => {
       const result = await withAgentSave(async (base) => {
-        const res = await sendCanvasAgentMessageAction(input);
+        const stream = await streamCanvasAgentMessageAction(input);
+        const reader = stream.getReader();
+        let res: SendCanvasAgentMessageResult | undefined;
+        try {
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            if (value.type === 'text') onText?.(value.text);
+            else res = value.result;
+          }
+        } finally {
+          reader.releaseLock();
+        }
+        if (!res) throw new Error('Assistant stream ended without a result');
         if (!res.ok) return res;
         // Apply the persisted result, including remote edits, normalized groups and skipped writes.
         const conflicts = acceptGraph(base, res.graph);
