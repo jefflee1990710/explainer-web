@@ -4,10 +4,10 @@
 
 import { NodeImagePreview } from './node-image-preview';
 import { NodeVideoPreview } from './node-video-preview';
-import { useState } from "react";
+import { NodeTitle } from "./node-title";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { CopyNodeButton } from "./copy-node-button";
-import { Film, Image as ImageIcon, Maximize2, Music, Trash2, Pencil, Check, X } from "lucide-react";
+import { Film, Image as ImageIcon, Maximize2, Music, Trash2 } from "lucide-react";
 import { isUnsettledMediaUpload, type CanvasNodeData } from "@/model/canvas";
 import { previewMediaUrl } from "@/service/canvas/core/media-proxy";
 import { MediaUploadPlaceholder } from "@/app/app/canvas/nodes/media-upload-placeholder";
@@ -26,8 +26,7 @@ export function MediaNodeCard({
   const color = PORT_COLOR_MAP[kind];
   const defaultName = data.fileName || kind.toUpperCase();
   const fileName = data.label || defaultName;
-  const [renaming, setRenaming] = useState(false);
-  const [nameInput, setNameInput] = useState(data.label || "");
+  const subtitle = { image: "Image", video: "Video", audio: "Audio" }[kind];
 
   // Same node id: the card swaps to the real preview once mediaUrl replaces mediaUpload.
   if (isUnsettledMediaUpload(data) && data.mediaUpload && kind !== "audio") {
@@ -36,6 +35,8 @@ export function MediaNodeCard({
         id={id}
         selected={selected}
         fileName={fileName}
+        label={data.label}
+        subtitle={subtitle}
         mediaKind={kind === "video" ? "video" : "image"}
         upload={data.mediaUpload}
       />
@@ -65,63 +66,7 @@ export function MediaNodeCard({
               <ImageIcon className="h-3 w-3" />
             )}
           </span>
-          {renaming ? (
-            <div className="nodrag flex flex-1 items-center gap-1">
-              <input
-                type="text"
-                value={nameInput}
-                onChange={(e) => setNameInput(e.target.value.slice(0, 40))}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    onUpdateNodeData(id, { label: nameInput.trim() || undefined });
-                    setRenaming(false);
-                  } else if (e.key === "Escape") {
-                    setNameInput(data.label || "");
-                    setRenaming(false);
-                  }
-                }}
-                autoFocus
-                className="min-w-0 flex-1 rounded bg-white/10 px-1.5 py-0.5 text-[11.5px] font-semibold text-white/90 outline-none focus:bg-white/15"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  onUpdateNodeData(id, { label: nameInput.trim() || undefined });
-                  setRenaming(false);
-                }}
-                className="cursor-pointer rounded p-0.5 text-emerald-400 hover:bg-white/10"
-              >
-                <Check className="h-3 w-3" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setNameInput(data.label || "");
-                  setRenaming(false);
-                }}
-                className="cursor-pointer rounded p-0.5 text-white/60 hover:bg-white/10"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </div>
-          ) : (
-            <>
-              <span className="truncate text-[11.5px] font-semibold text-white/90">
-                {fileName}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setNameInput(data.label || "");
-                  setRenaming(true);
-                }}
-                title="Rename"
-                className="nodrag cursor-pointer rounded p-0.5 text-white/40 opacity-0 transition hover:bg-white/8 hover:text-white group-hover:opacity-100"
-              >
-                <Pencil className="h-2.5 w-2.5" />
-              </button>
-            </>
-          )}
+          <NodeTitle label={data.label} subtitle={subtitle} onRename={(label) => onUpdateNodeData(id, { label })} />
         </div>
         <div className="flex items-center gap-0.5">
           <CopyNodeButton />

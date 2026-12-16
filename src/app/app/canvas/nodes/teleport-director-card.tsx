@@ -2,6 +2,7 @@
 
 // Teleport director. Build expands trim → render → grade and keeps this card.
 
+import { NodeTitle } from "./node-title";
 import { CopyNodeButton } from "./copy-node-button";
 import { MapPin, Trash2 } from "lucide-react";
 import type { CanvasNodeData } from "@/model/canvas";
@@ -55,12 +56,12 @@ export function TeleportDirectorCard({
       }`}
     >
       <div className="flex items-center justify-between border-b border-white/6 px-3 py-2">
-        <span className="flex items-center gap-1.5 text-[11.5px] font-semibold text-white/90">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <span className="grid h-5 w-5 place-items-center rounded-md bg-[#c6f24b]/15 text-[#c6f24b]">
             <MapPin className="h-3 w-3" />
           </span>
-          {isZh ? "換場導演" : "Teleport Director"}
-        </span>
+          <NodeTitle label={data.label} subtitle={isZh ? "換場導演" : "Teleport Director"} disabled={disabled} onRename={(label) => onUpdate({ label })} />
+        </div>
         <div className="flex items-center gap-0.5">
           <CopyNodeButton />
           <button

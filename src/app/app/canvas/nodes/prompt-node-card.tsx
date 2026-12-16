@@ -3,10 +3,10 @@
 // Prompt node card: reusable text prompt that can fan out to multiple model nodes for A/B comparison.
 // `{{key}}` placeholders are filled from the Setting wired here.
 
-import { useState } from "react";
+import { NodeTitle } from "./node-title";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { CopyNodeButton } from "./copy-node-button";
-import { Trash2, Type, Pencil, Check, X } from "lucide-react";
+import { Trash2, Type } from "lucide-react";
 import type { CanvasNodeData } from "@/model/canvas";
 import { wiredSettingsVars } from "@/service/canvas/core/graph";
 import { PromptVarsHint } from "@/app/app/canvas/nodes/prompt-vars-hint";
@@ -25,8 +25,6 @@ export function PromptNodeCard({
   const isZh = locale === "zh-Hant" || locale === "zh-Hans";
   const color = PORT_COLOR_MAP.text;
   const text = data.text ?? "";
-  const [renaming, setRenaming] = useState(false);
-  const [nameInput, setNameInput] = useState(data.label || "");
   const defaultName = isZh ? "共用提示詞 Prompt" : "Shared Prompt";
 
   return (
@@ -47,63 +45,7 @@ export function PromptNodeCard({
           >
             <Type className="h-3 w-3" />
           </span>
-          {renaming ? (
-            <div className="nodrag flex flex-1 items-center gap-1">
-              <input
-                type="text"
-                value={nameInput}
-                onChange={(e) => setNameInput(e.target.value.slice(0, 40))}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    onUpdateNodeData(id, { label: nameInput.trim() || undefined });
-                    setRenaming(false);
-                  } else if (e.key === "Escape") {
-                    setNameInput(data.label || "");
-                    setRenaming(false);
-                  }
-                }}
-                autoFocus
-                className="min-w-0 flex-1 rounded bg-white/10 px-1.5 py-0.5 text-[11.5px] font-semibold text-white/90 outline-none focus:bg-white/15"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  onUpdateNodeData(id, { label: nameInput.trim() || undefined });
-                  setRenaming(false);
-                }}
-                className="cursor-pointer rounded p-0.5 text-emerald-400 hover:bg-white/10"
-              >
-                <Check className="h-3 w-3" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setNameInput(data.label || "");
-                  setRenaming(false);
-                }}
-                className="cursor-pointer rounded p-0.5 text-white/60 hover:bg-white/10"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </div>
-          ) : (
-            <>
-              <span className="truncate text-[11.5px] font-semibold text-white/90">
-                {data.label || defaultName}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setNameInput(data.label || "");
-                  setRenaming(true);
-                }}
-                title={isZh ? "重新命名" : "Rename"}
-                className="nodrag cursor-pointer rounded p-0.5 text-white/40 opacity-0 transition hover:bg-white/8 hover:text-white group-hover:opacity-100"
-              >
-                <Pencil className="h-2.5 w-2.5" />
-              </button>
-            </>
-          )}
+          <NodeTitle label={data.label} subtitle={defaultName} onRename={(label) => onUpdateNodeData(id, { label })} />
         </div>
         <div className="flex items-center gap-0.5">
           <CopyNodeButton />

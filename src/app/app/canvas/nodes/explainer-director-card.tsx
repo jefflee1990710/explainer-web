@@ -5,6 +5,7 @@
 // Topic is the text field, or a connected text or Prompt node until that field is edited.
 
 import { Handle, Position } from "@xyflow/react";
+import { NodeTitle } from "./node-title";
 import { CopyNodeButton } from "./copy-node-button";
 import { AlertCircle, Clapperboard, Loader2, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import type { CanvasNodeData } from "@/model/canvas";
@@ -87,15 +88,15 @@ export function ExplainerDirectorCard({
         ))}
 
       <div className="flex items-center justify-between border-b border-white/6 px-3 py-2">
-        <span className="flex items-center gap-1.5 text-[11.5px] font-semibold text-white/90">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <span
             className="grid h-5 w-5 place-items-center rounded-md"
             style={{ backgroundColor: `${DIRECTOR_COLOR}22`, color: DIRECTOR_COLOR }}
           >
             {planning ? <Loader2 className="h-3 w-3 animate-spin" /> : <Clapperboard className="h-3 w-3" />}
           </span>
-          {isZh ? "解說導演" : "Explainer Director"}
-        </span>
+          <NodeTitle label={data.label} subtitle={isZh ? "解說導演" : "Explainer Director"} disabled={disabled || planning} onRename={(label) => onUpdate({ label })} />
+        </div>
         <div className="flex items-center gap-0.5">
           <CopyNodeButton />
           <button

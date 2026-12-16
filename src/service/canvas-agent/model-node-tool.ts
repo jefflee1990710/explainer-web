@@ -20,6 +20,7 @@ import {
 } from "@/service/canvas-agent/working-graph";
 
 export type AddModelNodeInput = {
+  label?: string;
   modelId: string;
   prompt?: string;
   promptText?: string;
@@ -49,12 +50,14 @@ export function addModelNode(
   }
   const paramError = validateToolParamsForModel(g, spec.id, input.toolParams);
   if (paramError) return { error: paramError };
+  const label = input.label?.trim() || (input.promptText ? `${spec.name} · ${input.promptText}` : undefined);
   const created = addNode(
     g,
     "model",
     spec.id === CHARACTER_BLUEPRINT_MODEL_ID
-      ? { ...emptyCharacterBlueprintData(), prompt: input.prompt ?? "" }
+      ? { ...emptyCharacterBlueprintData(), label, prompt: input.prompt ?? "" }
       : {
+          label,
           modelId: spec.id,
           presetId: spec.defaultPresetId,
           aspectRatio: spec.supportsAspectRatio ? (input.aspectRatio ?? "9:16") : undefined,
@@ -72,7 +75,7 @@ export function addModelNode(
   let promptNodeId: string | undefined;
   const promptText = input.promptText?.trim();
   if (promptText) {
-    const promptNode = addNode(g, "prompt", { label: "Prompt", text: promptText });
+    const promptNode = addNode(g, "prompt", { label: label ? `Brief · ${label}` : undefined, text: promptText });
     if (promptNode.error || typeof promptNode.nodeId !== "string") {
       wireErrors.push(String(promptNode.error ?? "Could not add the prompt node"));
     } else {

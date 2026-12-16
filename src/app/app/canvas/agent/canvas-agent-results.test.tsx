@@ -35,6 +35,22 @@ test("navigation bridge links names and references and skips removed targets", (
   assert.match(html, /Show all affected/);
 });
 
+test("committed changes summarize saved operations even when targets no longer exist", () => {
+  const html = renderToStaticMarkup(<CanvasAgentMessage {...props} nodes={[]} ops={[
+    { kind: "remove_node", nodeId: "gone" }, { kind: "remove_node", nodeId: "other" },
+    { kind: "remove_edge", edgeId: "link" },
+  ]} onUndo={() => assert.fail()} />);
+  assert.match(html, /Nodes removed · 2/);
+  assert.match(html, /Links removed · 1/);
+  assert.doesNotMatch(html, /Rollback/);
+});
+
+test("eligible changes show a localized rollback inside the card", () => {
+  const html = renderToStaticMarkup(<CanvasAgentMessage {...props} isZh copy={canvasAgentCopy(true)} canUndo
+    ops={[{ kind: "remove_group", groupId: "gone" }]} onUndo={() => assert.fail()} />);
+  assert.match(html.replace(/\n/g, ""), /<section.*已套用變更.*回復變更.*移除群組 · 1.*<\/section>/);
+});
+
 test("undone edits hide previews and run controls", () => {
   const html = renderToStaticMarkup(<CanvasAgentMessage {...props} undone ops={[{ kind: "mark_stale", nodeIds: ["image"] }]} runAction={<button>Review run</button>} />);
   assert.doesNotMatch(html, /Expand preview|Review run/);

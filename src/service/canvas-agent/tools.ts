@@ -67,6 +67,7 @@ import {
   updateGroupSchema,
 } from "@/service/canvas-agent/group-tools";
 import { AVAILABLE_SCRO_GROUP_TOOLS, type ScroGroupToolInput } from "@/service/canvas-agent/scro-group-tool";
+import { nodeLabelSchema } from './node-label';
 import { addModelNode, type AddModelNodeInput } from "@/service/canvas-agent/model-node-tool";
 import { EDIT_TOOL_DESCRIPTIONS, EDIT_TOOL_HANDLERS, EDIT_TOOL_SCHEMAS } from "@/service/canvas-agent/edit-tools";
 import { SEQUENCE_TOOL_DESCRIPTIONS, SEQUENCE_TOOL_HANDLERS, SEQUENCE_TOOL_SCHEMAS } from "@/service/canvas-agent/sequence-tools";
@@ -148,19 +149,19 @@ export const CANVAS_AGENT_TOOL_HANDLERS = {
     };
   },
 
-  add_prompt_node(g: CanvasAgentWorkingGraph, input: { text: string }): CanvasAgentToolResult {
-    return addNode(g, "prompt", { label: "Prompt", text: input.text });
+  add_prompt_node(g: CanvasAgentWorkingGraph, input: { text: string; label?: string }): CanvasAgentToolResult {
+    return addNode(g, "prompt", { label: input.label, text: input.text });
   },
 
   add_model_node(g: CanvasAgentWorkingGraph, input: AddModelNodeInput): CanvasAgentToolResult {
     return addModelNode(g, CANVAS_AGENT_TOOL_HANDLERS, input);
   },
 
-  add_media_node(g: CanvasAgentWorkingGraph, input: { assetId: string }): CanvasAgentToolResult {
+  add_media_node(g: CanvasAgentWorkingGraph, input: { assetId: string; label?: string }): CanvasAgentToolResult {
     const asset = g.assets.find((a) => a.id === input.assetId);
     if (!asset) return { error: `Unknown asset "${input.assetId}". Call list_assets first.` };
     const draft = libraryAssetNodeDraft(asset);
-    return addNode(g, draft.type, draft.data);
+    return addNode(g, draft.type, { ...draft.data, label: input.label?.trim() || draft.data.label });
   },
 
   add_scro_group(g: CanvasAgentWorkingGraph, input: ScroGroupToolInput): CanvasAgentToolResult {
@@ -532,13 +533,14 @@ export function buildCanvasAgentTools(g: CanvasAgentWorkingGraph): ToolSet {
     }),
     add_prompt_node: tool({
       description: "Add a prompt (text) node. Connect it to a model's prompt port.",
-      inputSchema: z.object({ text: z.string().min(1).max(4000) }),
+      inputSchema: z.object({ label: nodeLabelSchema, text: z.string().min(1).max(4000) }),
       execute: async (input) => H.add_prompt_node(g, input),
     }),
     add_model_node: tool({
       description:
         "Add one model, Scro tool, or FFmpeg node and wire it in the same call. modelId must be an exact id from the system prompt.",
       inputSchema: z.object({
+        label: nodeLabelSchema,
         modelId: z.string(),
         prompt: z.string().max(4000).optional().describe("Inline prompt, only when you are not passing promptText."),
         promptText: z
@@ -581,7 +583,7 @@ export function buildCanvasAgentTools(g: CanvasAgentWorkingGraph): ToolSet {
     add_media_node: tool({
       description:
         "Add one asset from list_assets. A character asset becomes a character node. An outfit or any other file becomes a media node.",
-      inputSchema: z.object({ assetId: z.string() }),
+      inputSchema: z.object({ label: nodeLabelSchema, assetId: z.string() }),
       execute: async (input) => H.add_media_node(g, input),
     }),
     update_node: tool({
@@ -694,7 +696,7 @@ export function buildCanvasAgentTools(g: CanvasAgentWorkingGraph): ToolSet {
     }),
     ask_user: tool({
       description:
-        "Ask the user one multiple-choice question when you cannot build a working graph without their answer (missing product photo, which character, very different approaches). Ends your turn. Write the question and options in the chat language.",
+        "Before editing, ask one unanswered question that materially affects the brief, such as audience or style. Use the chat language. Skip for clear requests or delegated choices. Ends the turn and discards provisional edits.",
       inputSchema: z.object({
         question: z.string().min(1).max(300),
         options: z.array(z.string().min(1).max(80)).min(2).max(CANVAS_AGENT_MAX_QUESTION_OPTIONS),

@@ -4,6 +4,7 @@
 // call makes sure the reply matches the final canvas.
 
 import type { ToolSet } from "ai";
+import { nameAddedNodes } from './node-label';
 import { directGenerate } from './direct-api';
 import { creativeContext } from './creative-tools';
 import { checkWorkflow } from './workflow-tools';
@@ -113,7 +114,7 @@ export async function runCanvasAgentTurn(input: CreativeContext & {
   graph.memory = input.memory;
   graph.plan = input.plan;
   const system = buildCanvasAgentSystemPrompt({ language: input.language, graph }) + creativeContext(graph) +
-    (input.askOnly ? '\nAsk mode overrides editing instructions. Answer read-only questions and suggest changes in prose. Never edit, request execution, or claim to have changed the canvas.' : input.planFirst ? '\nPlan-first mode: use the same editing tools on the draft. Describe changes as proposals awaiting approval, never as saved or executed.' : '');
+    (input.askOnly ? '\nAsk mode overrides editing instructions. Answer read-only questions and suggest changes in prose. Never edit, request execution, or claim to have changed the canvas.' : input.planFirst ? '\nPlan-first mode: use the same editing tools on the draft. Describe changes as proposals awaiting approval, never as saved or executed.' : '\nAgent mode: edit the canvas directly when requirements are clear. Never ask for Apply or approval of graph edits. Paid execution still requires separate human confirmation.');
   // Match image history trimming so document parts attach to the same user message.
   const recent = input.history.slice(-CANVAS_AGENT_HISTORY_LIMIT);
   while (recent[0]?.role === "assistant") recent.shift();
@@ -177,9 +178,12 @@ export async function runCanvasAgentTurn(input: CreativeContext & {
   }
 
   if (graph.question) {
-    // The dock shows the question itself, so the reply may be a single line.
-    reply = reply || graph.question.question;
-  } else if (needsSummary) {
+    // A late question (including repair) invalidates every provisional edit and quote.
+    return { reply: graph.question.question, question: graph.question, ops: [],
+      nodes: input.nodes, edges: input.edges, groups: input.groups ?? [] };
+  }
+  nameAddedNodes(graph);
+  if (needsSummary) {
     const summary = await generate({
       system: buildCanvasAgentSummaryPrompt({
         language: input.language,
@@ -197,7 +201,7 @@ export async function runCanvasAgentTurn(input: CreativeContext & {
   // A tool request never means execution. Unresolved inputs take priority over optimistic prose.
   if (graph.executionRequest) {
     reply = { en:'Nothing has run. Review the quote and any blockers before confirming.', 'zh-Hant':'尚未執行。請先檢查報價和待解決的問題，再確認生成。', 'zh-Hans':'尚未执行。请先检查报价和待解决的问题，再确认生成。', yue:'未開始生成。請先睇報價同要處理嘅問題，再確認。', ja:'未実行です。見積もりと問題点を確認してください。', ko:'아직 실행되지 않았습니다. 견적과 문제를 먼저 확인하세요.' }[input.language];
-  } else if (!graph.question) {
+  } else {
     const issues = checkWorkflow(graph);
     if (issues.length || gaps.length) {
       const warning = {en:'Draft only. Resolve these issues before running', 'zh-Hant':'草稿尚未完成，執行前請先處理以下問題', 'zh-Hans':'草稿尚未完成，执行前请先处理以下问题', yue:'草稿未完成，請先處理以下問題', ja:'下書きです。実行前に次の問題を解決してください', ko:'초안입니다. 실행 전에 다음 문제를 해결하세요'}[input.language];
@@ -219,7 +223,6 @@ export async function runCanvasAgentTurn(input: CreativeContext & {
     nodes: graph.nodes,
     edges: graph.edges,
     groups: normalizeCanvasGroups(graph.groups, graph.nodes),
-    ...(graph.question ? { question: graph.question } : {}),
     ...(graph.executionRequest ? { executionRequest: graph.executionRequest } : {}),
     ...(graph.fitViewNodeIds ? { fitViewNodeIds: graph.fitViewNodeIds } : {}),
   };

@@ -3,6 +3,7 @@
 import type { CanvasAgentOp } from "@/model/canvas-agent";
 import type { CanvasNode, CanvasGroup } from "@/model/canvas";
 import { describeChange } from "@/service/canvas-agent/change-summary";
+import { CanvasAgentChangeSummary } from "./canvas-agent-change-summary";
 import { CanvasAgentNodeLink } from "./canvas-agent-node-link";
 import { CanvasAgentResult } from "./canvas-agent-result";
 import { useAgentNavigation } from "./canvas-agent-navigation";
@@ -20,7 +21,8 @@ export function affectedIds(op: CanvasAgentOp, groups: readonly CanvasGroup[]) {
   }
 }
 
-export function CanvasAgentChangeScope({ ops, isZh, nodes = [], groups = [], runAction }: {
+export function CanvasAgentChangeScope({ ops, isZh, nodes = [], groups = [], runAction, onRollback }: {
+  onRollback?: () => void;
   ops: CanvasAgentOp[]; isZh: boolean; nodes?: readonly CanvasNode[]; groups?: readonly CanvasGroup[]; runAction?: React.ReactNode;
 }) {
   const nav = useAgentNavigation();
@@ -29,10 +31,8 @@ export function CanvasAgentChangeScope({ ops, isZh, nodes = [], groups = [], run
   const ids = [...new Set(changes.flatMap(change => change.ids))];
   const affected = ids.map(id => live.get(id)!);
   return <section className="w-full min-w-0 space-y-2 rounded-xl border border-white/10 bg-white/[.035] p-3 text-xs leading-5 text-white/80">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <strong>{isZh ? "畫布變更" : "Canvas changes"} · {ops.length}</strong>
-      {nav && ids.length > 0 && <CanvasAgentNodeLink ids={ids}>{isZh ? "顯示所有受影響節點" : "Show all affected"}</CanvasAgentNodeLink>}
-    </div>
+    <CanvasAgentChangeSummary ops={ops} isZh={isZh} onRollback={onRollback} />
+    {nav && ids.length > 0 && <CanvasAgentNodeLink ids={ids}>{isZh ? "顯示所有受影響節點" : "Show all affected"}</CanvasAgentNodeLink>}
     {affected.length > 0 && <ul className="max-h-96 divide-y divide-white/10 overflow-y-auto">{affected.map(node => <CanvasAgentResult key={node.id} node={node} isZh={isZh} />)}</ul>}
     <details><summary className="cursor-pointer text-white/65">{isZh ? "變更明細" : "Change details"}</summary>
       <ul className="mt-2 max-h-52 space-y-1 overflow-y-auto break-all">

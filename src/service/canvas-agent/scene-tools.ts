@@ -170,6 +170,7 @@ function create(g: Graph, input: z.infer<typeof createSchema>) {
     check(result);
     return result.nodeId as string;
   };
+  const beat = input.title || imagePrompt || videoPrompt || narration;
   const character = reference;
   const writer = videoPrompt ? writerSpec(g, character) : undefined;
   const videoSpec = videoPrompt ? model(g, input.videoModelId ?? 'openrouter:bytedance/seedance-2.5') : undefined;
@@ -190,23 +191,23 @@ function create(g: Graph, input: z.infer<typeof createSchema>) {
     if (writer) {
       if (!length) throw new Error('Choose a video model with a supported shot duration.');
       const port = writer.inputs.find(p => p.type === 'image' && p.maxConnections > 0);
-      const writerId = add({ modelId: writer.id,
+      const writerId = add({ modelId: writer.id, label: `${kind === 'image' ? 'Still' : 'Motion'} brief · ${beat}`,
         prompt: productionBrief(input, spec, reference ? `using ${targetPort}` : 'text only', length,
           g.characters.find(c => c.id === characterId)?.name),
         wires: character && port ? [{ sourceId: character, targetPort: port.id }] : [],
       });
       wires.push({ sourceId: writerId, targetPort: 'prompt' });
     }
-    const nodeId = add({ modelId: spec.id, prompt: writer ? '' : prompt, aspectRatio, durationSeconds: seconds, wires });
+    const nodeId = add({ modelId: spec.id, label: `${kind === 'image' ? 'Still' : 'Shot'} · ${beat}`, prompt: writer ? '' : prompt, aspectRatio, durationSeconds: seconds, wires });
     return nodeId;
   }
   if (imagePrompt) reference = visual('image', imagePrompt, model(g, input.imageModelId ?? 'openrouter:bytedance-seed/seedream-5-5'));
   const video = videoPrompt && videoSpec && visual('video', videoPrompt, videoSpec);
-  const audio = narration && add({ modelId: voice, prompt: narration, toolParams: {
+  const audio = narration && add({ modelId: voice, label: `Narration · ${beat}`, prompt: narration, toolParams: {
     ...(characterId && { characterId }), ...(input.language && { language: input.language }),
   } });
   if (video && audio && input.mux !== false) {
-    add({ modelId: mux, toolParams: { ffmpegMixMode: 'replace' }, wires: [
+    add({ modelId: mux, label: `Voiced shot · ${beat}`, toolParams: { ffmpegMixMode: 'replace' }, wires: [
       { sourceId: video, targetPort: 'video' }, { sourceId: audio, targetPort: 'refAudio' },
     ] });
   }

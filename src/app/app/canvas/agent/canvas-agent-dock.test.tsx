@@ -20,6 +20,7 @@ test('dock scopes drafts, preserves mode on retry and recovers from a stopped st
   const mocks = {
     'canvas-conversation': { canvasChatUnreadAction: async () => ({ count: 0 }) },
     'canvas-agent-threads': {
+      listPinnedCanvasAgentMessagesAction: async () => [],
       createCanvasAgentThreadAction: async () => ({ id: 'second' }),
       loadCanvasAgentThreadAction: async () => ({ messages: [], hasMore: false }),
     },
@@ -48,15 +49,23 @@ test('dock scopes drafts, preserves mode on retry and recovers from a stopped st
   const copy = canvasAgentCopy(false);
   try {
     await act(async () => root.render(<CanvasAgentDock locale="en" canvasId="canvas" side="right"
-      initialMessages={[]} selectedIds={[]} contextNodes={[]} contextEdges={[]} contextRefs={[]} contextGroups={[]}
+      initialUndoId="edit" initialMessages={['older', 'edit'].map(id => ({
+        id, role: 'assistant', language: 'en', text: '', createdAt: '2026-12-01T00:00:00Z',
+        ops: [{ kind: 'remove_node', nodeId: id }],
+      }))} selectedIds={[]} contextNodes={[]} contextEdges={[]} contextRefs={[]} contextGroups={[]}
       onContextConsumed={() => {}} onRemoveContext={() => {}} onSideChange={() => {}} runDisabled
-      onUndo={async () => false} onConfirmExecution={async () => assert.fail()} onRunAffected={async () => assert.fail()}
+      onUndo={async (id, thread) => { assert.deepEqual([id, thread], ['edit', 'default']); return true; }} onConfirmExecution={async () => assert.fail()} onRunAffected={async () => assert.fail()}
       onSendTurn={async (input, _text, progress) => {
         calls.push(input);
         progress?.('get_canvas');
         if (calls.length === 1) await new Promise<void>(resolve => { finish = resolve; });
         return { ok: false, stopped: true, error: 'Stopped' };
       }} />));
+    assert.equal(host.textContent!.match(/Changes applied/g)?.length, 2);
+    assert.equal(host.textContent!.match(/Rollback/g)?.length, 1);
+    await click('Rollback');
+    assert.match(host.textContent!, /Undone/);
+    assert.doesNotMatch(host.textContent!, /Rollback/);
     await click('New chat');
     await click(copy.modes.ask);
     await click(copy.suggestions[0]);

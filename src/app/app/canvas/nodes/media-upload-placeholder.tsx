@@ -5,6 +5,7 @@ import { NodeVideoPreview } from './node-video-preview';
 
 // Placeholder card for an image or video that is still uploading, or that failed and can be dismissed.
 
+import { NodeTitle } from "./node-title";
 import { useEffect } from "react";
 import { AlertCircle, Film, Image as ImageIcon, Loader2, Trash2 } from "lucide-react";
 import type { CanvasMediaUploadState } from "@/model/canvas";
@@ -18,16 +19,20 @@ export function MediaUploadPlaceholder({
   id,
   selected,
   fileName,
+  label,
+  subtitle,
   mediaKind,
   upload,
 }: {
   id: string;
   selected?: boolean;
   fileName: string;
+  label?: string;
+  subtitle: string;
   mediaKind: "image" | "video";
   upload: CanvasMediaUploadState;
 }) {
-  const { locale, onDeleteNode, readOnly } = useCanvasNodeActions();
+  const { locale, onDeleteNode, onUpdateNodeData, readOnly } = useCanvasNodeActions();
   const isZh = locale === "zh-Hant" || locale === "zh-Hans";
   const failed = upload.phase === "failed";
   const color = PORT_COLOR_MAP[mediaKind];
@@ -75,7 +80,7 @@ export function MediaUploadPlaceholder({
           >
             {mediaKind === "video" ? <Film className="h-3 w-3" /> : <ImageIcon className="h-3 w-3" />}
           </span>
-          <span className="truncate text-[11.5px] font-semibold text-white/90">{fileName}</span>
+          <NodeTitle label={label} subtitle={subtitle} onRename={(label) => onUpdateNodeData(id, { label })} />
         </div>
         <button
           type="button"

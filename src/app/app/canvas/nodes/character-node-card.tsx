@@ -4,10 +4,10 @@ import { NodeImagePreview } from './node-image-preview';
 
 // Character node: the person stays one card, and each outfit slot is an image input.
 
-import { useState } from "react";
+import { NodeTitle } from "./node-title";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { CopyNodeButton } from "./copy-node-button";
-import { Maximize2, Shirt, Trash2, Pencil, Check, X } from "lucide-react";
+import { Maximize2, Shirt, Trash2 } from "lucide-react";
 import type { CanvasNodeData } from "@/model/canvas";
 import { CHARACTER_OUTFIT_PORTS } from "@/service/canvas/core/character-node";
 import { OutdatedBanner, OutdatedPreviewTag } from "@/app/app/canvas/nodes/outdated-notice";
@@ -28,8 +28,6 @@ export function CharacterNodeCard({
   const defaultName = data.fileName || (isZh ? "角色" : "Character");
   const name = data.label || defaultName;
   const busy = data.status === "queued" || data.status === "running";
-  const [renaming, setRenaming] = useState(false);
-  const [nameInput, setNameInput] = useState(data.label || "");
   const incoming = new Set(
     edges.filter((edge) => edge.target === id && edge.targetHandle).map((edge) => edge.targetHandle),
   );
@@ -51,62 +49,7 @@ export function CharacterNodeCard({
           <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md bg-[#c6f24b]/15 text-[#c6f24b]">
             <Shirt className="h-3 w-3" />
           </span>
-          {renaming ? (
-            <div className="nodrag flex flex-1 items-center gap-1">
-              <input
-                type="text"
-                value={nameInput}
-                onChange={(e) => setNameInput(e.target.value.slice(0, 40))}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    onUpdateNodeData(id, { label: nameInput.trim() || undefined });
-                    setRenaming(false);
-                  } else if (e.key === "Escape") {
-                    setNameInput(data.label || "");
-                    setRenaming(false);
-                  }
-                }}
-                autoFocus
-                className="min-w-0 flex-1 rounded bg-white/10 px-1.5 py-0.5 text-[11.5px] font-semibold text-white/90 outline-none focus:bg-white/15"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  onUpdateNodeData(id, { label: nameInput.trim() || undefined });
-                  setRenaming(false);
-                }}
-                className="cursor-pointer rounded p-0.5 text-emerald-400 hover:bg-white/10"
-              >
-                <Check className="h-3 w-3" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setNameInput(data.label || "");
-                  setRenaming(false);
-                }}
-                className="cursor-pointer rounded p-0.5 text-white/60 hover:bg-white/10"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </div>
-          ) : (
-            <>
-              <span className="truncate text-[11.5px] font-semibold text-white/90">{name}</span>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setNameInput(data.label || "");
-                  setRenaming(true);
-                }}
-                title={isZh ? "重新命名" : "Rename"}
-                className="nodrag cursor-pointer rounded p-0.5 text-white/40 opacity-0 transition hover:bg-white/8 hover:text-white group-hover:opacity-100 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <Pencil className="h-2.5 w-2.5" />
-              </button>
-            </>
-          )}
+          <NodeTitle label={data.label} subtitle={isZh ? "角色" : "Character"} disabled={busy} onRename={(label) => onUpdateNodeData(id, { label })} />
         </div>
         <div className="flex items-center gap-0.5">
           <CopyNodeButton />

@@ -1,6 +1,7 @@
 // The agent's in-memory working graph and the helpers its tools share:
 // node placement, tool-param checks, model listing, and the node summaries get_canvas returns.
 
+import { nodeLabel } from './node-label';
 import { ttsParameterIssues } from '@/service/canvas/core/tool-constraints';
 import { modelRestrictions } from '@/service/canvas/core/model-restrictions';
 import type {
@@ -295,8 +296,9 @@ export function addNode(
     id: `${type}-${g.nextId()}`,
     type,
     position: nextPosition(g),
-    data,
+    data: { ...data },
   };
+  node.data.label = nodeLabel(g, node);
   g.nodes.push(node);
   g.addedNodes += 1;
   g.ops.push({ kind: "add_node", node });
@@ -327,6 +329,7 @@ export function describeNode(g: CanvasAgentWorkingGraph, node: CanvasNode, full 
   return {
     id: node.id,
     type: node.type,
+    ...(node.data.label ? { label: node.data.label } : {}),
     ...(runtime.stage !== 'idle' ? { runtime } : {}),
     ...(groupId ? { groupId } : {}),
     ...(media ? { media } : {}),

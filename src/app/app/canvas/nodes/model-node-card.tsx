@@ -35,6 +35,7 @@ import {
 } from "@/app/app/canvas/nodes/port-colors";
 import "@/app/app/canvas/nodes/model-node-running.css";
 import { ModelNodeCardFields } from "@/app/app/canvas/nodes/model-node-card-fields";
+import { NodeTitle } from "./node-title";
 import { ModelNodeCardHeader } from "@/app/app/canvas/nodes/model-node-card-header";
 import { ModelNodeCardPorts } from "@/app/app/canvas/nodes/model-node-card-ports";
 import { ModelNodeCardPreview } from "@/app/app/canvas/nodes/model-node-card-preview";
@@ -191,6 +192,7 @@ export function ModelNodeCard({
         ))}
         <ExplainerPlanningCard
           data={data}
+          onRename={(label) => onUpdateNodeData(id, { label })}
           isZh={isZh}
           selected={Boolean(selected)}
           disabled={isFlowRunning}
@@ -204,7 +206,7 @@ export function ModelNodeCard({
   if (!spec) {
     return (
       <div className="w-[280px] rounded-[16px] border border-rose-500/40 bg-[#18141c] p-3 text-xs text-rose-200">
-        Unknown model: {data.modelId || "(none)"}
+        <NodeTitle label={data.label} subtitle={`Unknown model: ${data.modelId || "(none)"}`} disabled={isFlowRunning} onRename={(label) => onUpdateNodeData(id, { label })} />
       </div>
     );
   }

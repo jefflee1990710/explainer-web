@@ -2,6 +2,7 @@
 // group replacements finish in 1–2 tool steps without partial mutations on error.
 
 import { z } from "zod";
+import { nodeLabelSchema } from './node-label';
 import type { CanvasAspectRatio, CanvasEdge, CanvasNode } from "@/model/canvas";
 import { canvasAspectRatioSchema } from "@/model/canvas";
 import type { CanvasAgentOp } from "@/model/canvas-agent";
@@ -19,11 +20,12 @@ export type BatchGraphSlice = {
 export type BatchToolResult = Record<string, unknown>;
 
 export type BatchSingleNodeHandlers<G extends BatchGraphSlice> = {
-  add_prompt_node: (g: G, input: { text: string }) => BatchToolResult;
-  add_media_node: (g: G, input: { assetId: string }) => BatchToolResult;
+  add_prompt_node: (g: G, input: { text: string; label?: string }) => BatchToolResult;
+  add_media_node: (g: G, input: { assetId: string; label?: string }) => BatchToolResult;
   add_model_node: (
     g: G,
     input: {
+      label?: string;
       modelId: string;
       prompt?: string;
       promptText?: string;
@@ -58,6 +60,7 @@ export type BatchUpdateNodeItem = {
 
 export type BatchAddNodeItem = {
   key?: string;
+  label?: string;
   modelId?: string;
   assetId?: string;
   text?: string;
@@ -189,7 +192,7 @@ export function runBatchAddNodes<G extends BatchGraphSlice>(
       let promptNodeId: string | undefined;
 
       if (hasAsset) {
-        const res = handlers.add_media_node(g, { assetId: item.assetId!.trim() });
+        const res = handlers.add_media_node(g, { label: item.label, assetId: item.assetId!.trim() });
         if (typeof res.error === "string" || typeof res.nodeId !== "string") {
           return {
             error: `Batch rolled back at ${tag}: ${String(res.error ?? "Could not add media node.")}`,
@@ -200,7 +203,7 @@ export function runBatchAddNodes<G extends BatchGraphSlice>(
         if (!item.text!.trim()) {
           return { error: `Batch rolled back at ${tag}: text cannot be empty.` };
         }
-        const res = handlers.add_prompt_node(g, { text: item.text! });
+        const res = handlers.add_prompt_node(g, { label: item.label, text: item.text! });
         if (typeof res.error === "string" || typeof res.nodeId !== "string") {
           return {
             error: `Batch rolled back at ${tag}: ${String(res.error ?? "Could not add prompt node.")}`,
@@ -214,6 +217,7 @@ export function runBatchAddNodes<G extends BatchGraphSlice>(
           targetPort: wire.targetPort,
         }));
         const res = handlers.add_model_node(g, {
+          label: item.label,
           modelId: item.modelId!.trim(),
           prompt: item.prompt,
           promptText: item.promptText,
@@ -274,6 +278,7 @@ export function createBatchAddNodesSchema(maxNodes: number) {
     nodes: z
       .array(
         z.object({
+          label: nodeLabelSchema,
           key: z
             .string()
             .min(1)

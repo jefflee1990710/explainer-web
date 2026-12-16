@@ -5,6 +5,7 @@
 // and per-clip script as text outputs.
 
 import { Handle, Position } from "@xyflow/react";
+import { NodeTitle } from "./node-title";
 import { CopyNodeButton } from "./copy-node-button";
 import { AlertCircle, Loader2, RefreshCw, Sparkles, Trash2, UserRound } from "lucide-react";
 import type { CanvasNodeData } from "@/model/canvas";
@@ -74,12 +75,12 @@ export function TalkingHeadDirectorCard({
       }`}
     >
       <div className="flex items-center justify-between border-b border-white/6 px-3 py-2">
-        <span className="flex items-center gap-1.5 text-[11.5px] font-semibold text-white/90">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <span className="grid h-5 w-5 place-items-center rounded-md bg-[#c6f24b]/15 text-[#c6f24b]">
             {planning ? <Loader2 className="h-3 w-3 animate-spin" /> : <UserRound className="h-3 w-3" />}
           </span>
-          {isZh ? "口播導演" : "Talking Head Director"}
-        </span>
+          <NodeTitle label={data.label} subtitle={isZh ? "口播導演" : "Talking Head Director"} disabled={disabled || planning} onRename={(label) => onUpdate({ label })} />
+        </div>
         <div className="flex items-center gap-0.5">
           <CopyNodeButton />
           <button

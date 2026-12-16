@@ -28,6 +28,49 @@ const base = {
 };
 
 describe("runCanvasAgentTurn", () => {
+  it('keeps batch labels on replay and names implicit prompts and generic nodes', async () => {
+    const res = await runCanvasAgentTurn({ ...base, message: 'Fox poster', history: [], generate: async ({tools}) => {
+      const input = (tools!.batch_add_nodes!.inputSchema as import('zod').ZodType).parse({ nodes: [
+        { label: '  Forest\nhero  ', modelId: 'openrouter:bytedance-seed/seedream-5-0-pro', promptText: 'Red fox at dawn' },
+        { label: 'Prompt', text: 'Winter headline' },
+      ] });
+      await call(tools, 'batch_add_nodes', input);
+      return { text: 'Done', endedOnToolCalls: false };
+    }});
+    const labels = res.nodes.map(n => n.data.label);
+    assert.equal(labels[0], 'Forest hero');
+    assert.match(labels[1]!, /Forest hero|Red fox/);
+    assert.match(labels[2]!, /Winter headline/);
+    assert.deepEqual(res.ops.flatMap(op => op.kind === 'add_node' ? [op.node.data.label] : []), labels);
+  });
+
+  it('names scene writers and outputs distinctly using the story beat', async () => {
+    const res = await runCanvasAgentTurn({ ...base, message: 'Create sunrise', history: [], generate: async ({tools}) => {
+      await call(tools, 'create_scene', { title: 'Sunrise', imagePrompt: 'Golden sky', videoPrompt: 'Pan right' });
+      return { text: 'Done', endedOnToolCalls: false };
+    }});
+    const labels = res.nodes.map(n => n.data.label);
+    assert.equal(new Set(labels).size, 4);
+    for (const label of labels) assert.match(label!, /Sunrise/);
+  });
+
+  for (const repair of [false, true]) it(`discards the whole draft on a ${repair ? 'repair' : 'first-pass'} question`, async () => {
+    let calls = 0;
+    const res = await runCanvasAgentTurn({ ...base, planFirst: repair, message: 'Make a campaign', history: [], generate: async ({tools}) => {
+      if (++calls === 1) {
+        await call(tools, 'add_model_node', { modelId: 'openrouter:bytedance-seed/seedream-5-0-pro' });
+        await call(tools, 'update_project_memory', { character: 'Jim' });
+        if (repair) return { text: 'Built', endedOnToolCalls: false };
+      }
+      await call(tools, 'ask_user', { question: 'Which audience?', options: ['Families', 'Teens'] });
+      return { text: 'Already built!', endedOnToolCalls: true };
+    }});
+    assert.equal(calls, repair ? 2 : 1);
+    assert.deepEqual(res.ops, []);
+    assert.deepEqual(res.nodes, []);
+    assert.equal(res.memory, undefined);
+    assert.equal(res.reply, 'Which audience?');
+  });
   it('registers native production tools and resumes personal checkpoints outside chat history', async () => {
     const first = await runCanvasAgentTurn({ ...base, message: 'Remember Jim and plan a reel', history: [], generate: async ({tools}) => {
       for (const key of ['detach_director','create_scene','duplicate_scene','validate_workflow','estimate_workflow_cost','inspect_output']) assert.ok(tools?.[key], key);
@@ -68,6 +111,7 @@ describe("runCanvasAgentTurn", () => {
     };
     const res = await runCanvasAgentTurn({ ...base, message: "fox image", history: [], generate });
     assert.equal(res.reply, "Built a fox image. Press Run.");
+    assert.match(res.nodes[1]!.data.label!, /fox/);
     assert.deepEqual(res.ops.map((o) => o.kind), ["add_node", "add_node", "add_edge"]);
     assert.equal(res.nodes.length, 2);
     assert.equal(res.edges.length, 1);

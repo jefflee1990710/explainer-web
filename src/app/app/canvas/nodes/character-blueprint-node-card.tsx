@@ -2,7 +2,7 @@
 
 import { NodeImagePreview } from './node-image-preview';
 
-import { CanvasTextDialogField } from "./canvas-text-dialog-field";
+import { NodeTitle } from "./node-title";
 
 // Empty character node. Drop starts blank; photos and outfits wire in; Run asks Seedream for a blueprint.
 
@@ -119,16 +119,7 @@ export function CharacterBlueprintNodeCard({ id, data, selected }: Props) {
           <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md bg-[#c6f24b]/15 text-[#c6f24b]">
             <UserRound className="h-3 w-3" />
           </span>
-          <CanvasTextDialogField
-            isZh={isZh}
-            multiline={false}
-            ariaLabel={isZh ? "角色名稱" : "Character name"}
-            value={data.label ?? ""}
-            disabled={busy}
-            placeholder={isZh ? "角色名稱" : "Character name"}
-            onValue={(label) => onUpdateNodeData(id, { label: label.slice(0, 40) })}
-            className="nodrag nowheel min-w-0 flex-1 bg-transparent text-[11.5px] font-semibold text-white/90 placeholder:text-white/35 outline-none"
-          />
+          <NodeTitle label={data.label} subtitle={isZh ? "角色" : "Character"} disabled={busy} onRename={(label) => onUpdateNodeData(id, { label })} />
         </div>
         <div className="flex items-center gap-0.5">
           <CopyNodeButton />

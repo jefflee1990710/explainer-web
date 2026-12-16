@@ -31,6 +31,25 @@ test("keeps clear gutters between visible frames and neighboring nodes", () => {
   assert.ok(d.position.x - (second.x + second.width) >= 160);
 });
 
+test("packs sparse scene branches before stacking groups and stays stable on repeat", () => {
+  const nodes = [node("a", 940, 17236), node("b", 1342, 15616), node("c", 940, 17776), node("out", 3344, 10032), node("next")];
+  const groups = [{ id: "scene", memberIds: ["a", "b", "c", "out"] }];
+  const edges = [{ source: "a", target: "b" }, { source: "b", target: "out" }, { source: "c", target: "out" }];
+  const result = autoLayoutCanvas(nodes, edges, groups);
+  const [a, b, c, out, next] = result.map(n => n.position);
+  assert.ok(next.y < 1000 && next.y >= c.y + 300);
+  assert.ok(c.y >= a.y + 300 && c.y <= a.y + 370);
+  assert.ok(b.x >= a.x + 320 && out.x >= b.x + 320 && out.x - a.x <= 840);
+  assert.deepEqual(autoLayoutCanvas(result, edges, groups), result);
+  assert.equal(nodes[2].position.y, 17776);
+});
+
+test("reflows tall cards even when the original frame is already small", () => {
+  const nodes = [node("a", 940, 96), node("c", 1036, 675)].map(n => ({ ...n, measured: { width: 320, height: 750 } }));
+  const [a, c] = autoLayoutCanvas(nodes, [], [{ id: "scene", memberIds: ["a", "c"] }]);
+  assert.ok(c.position.y >= a.position.y + 750);
+});
+
 test("cycles and empty canvases finish with finite positions", () => {
   assert.deepEqual(autoLayoutCanvas([], [], []), []);
   const result = autoLayoutCanvas([node("a"), node("b")], [{ source: "a", target: "b" }, { source: "b", target: "a" }], []);

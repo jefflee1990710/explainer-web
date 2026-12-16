@@ -2,6 +2,7 @@
 
 // Temporary card while an Explainer or Talking Head plan runs; replaced by the expanded nodes.
 
+import { NodeTitle } from "./node-title";
 import { CopyNodeButton } from "./copy-node-button";
 import { AlertCircle, Loader2, RotateCcw, Sparkles, Trash2 } from "lucide-react";
 import type { CanvasNodeData } from "@/model/canvas";
@@ -17,9 +18,10 @@ type Props = {
   disabled: boolean;
   onPlan: () => void;
   onRemove: () => void;
+  onRename: (label: string | undefined) => void;
 };
 
-export function ExplainerPlanningCard({ data, isZh, selected, disabled, onPlan, onRemove }: Props) {
+export function ExplainerPlanningCard({ data, isZh, selected, disabled, onPlan, onRemove, onRename }: Props) {
   const { planStatus, planError } = readPlannerParams({ data });
   const planning = planStatus === "planning";
   const failed = planStatus === "failed";
@@ -61,15 +63,12 @@ export function ExplainerPlanningCard({ data, isZh, selected, disabled, onPlan, 
         ) : (
           <Sparkles className="h-4 w-4 text-[#c6f24b]" />
         )}
-        <span className="text-[12.5px] font-bold">
-          {planning
-            ? planningTitle
-            : failed
-              ? isZh
-                ? "分鏡規劃失敗"
-                : "Storyboard planning failed"
-              : idleTitle}
-        </span>
+        <div className="min-w-0 flex-1">
+          <NodeTitle label={data.label} subtitle={isTalking ? "Talking Head Planner" : "Explainer Planner"} disabled={disabled || planning} onRename={onRename} />
+          <span className="text-[11px] font-semibold">
+            {planning ? planningTitle : failed ? (isZh ? "分鏡規劃失敗" : "Storyboard planning failed") : idleTitle}
+          </span>
+        </div>
         <div className="ml-auto flex items-center gap-0.5">
           <CopyNodeButton />
           {!planning ? (

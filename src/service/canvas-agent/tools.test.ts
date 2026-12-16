@@ -114,7 +114,7 @@ describe("canvas agent tools", () => {
     const node = g.nodes.find((item) => item.id === created.nodeId)!;
     assert.equal(node.type, "model");
     assert.equal(node.data.modelId, "scro:character");
-    assert.equal(node.data.label, "");
+    assert.match(node.data.label!, /warm smile/);
     assert.equal(node.data.characterId, undefined);
     assert.equal(node.data.mediaUrl, undefined);
     assert.equal(node.data.outputUrl, undefined);

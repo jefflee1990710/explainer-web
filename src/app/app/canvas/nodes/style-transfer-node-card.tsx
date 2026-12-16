@@ -6,6 +6,7 @@ import { NodeImagePreview } from './node-image-preview';
 
 import { useState, type MouseEvent } from "react";
 import { Handle, Position } from "@xyflow/react";
+import { NodeTitle } from "./node-title";
 import { CopyNodeButton } from "./copy-node-button";
 import { Download, Loader2, Maximize2, Play, RotateCcw, Trash2 } from "lucide-react";
 import type { CanvasNodeData } from "@/model/canvas";
@@ -139,7 +140,7 @@ export function StyleTransferNodeCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <CanvasModelLogo providerModelId={spec.providerModelId} className="h-4 w-4" />
-            <span className="truncate text-[12.5px] font-bold text-white">{displayName}</span>
+            <NodeTitle label={data.label} subtitle={displayName} disabled={isBusy || isFlowRunning} onRename={(label) => onUpdateNodeData(id, { label })} />
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
             <span className="rounded-full bg-white/7 px-1.5 py-0.5 text-white/70">

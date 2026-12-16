@@ -75,7 +75,7 @@ export function CanvasAgentMessage({
       window.setTimeout(() => setCopied(null), 1800);
     }}>{copied === "done" ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}</button>}
     {copied && <span role="status">{copied === "done" ? (isZh ? "已複製" : "Copied") : (isZh ? "複製失敗" : "Copy failed")}</span>}
-    {!undone && canUndo && onUndo && <button type="button" onClick={onUndo} className="inline-flex items-center gap-1 rounded p-1 hover:bg-white/10 hover:text-white"><RotateCcw className="size-3.5" />{copy.undo}</button>}
+    {!ops?.length && !undone && canUndo && onUndo && <button type="button" onClick={onUndo} className="inline-flex items-center gap-1 rounded p-1 hover:bg-white/10 hover:text-white"><RotateCcw className="size-3.5" />{copy.undo}</button>}
     {actions}
   </div>;
   if (role === "user") {
@@ -125,7 +125,7 @@ export function CanvasAgentMessage({
         </div>
       )}
       {planPreview && !undone && <CanvasAgentPlanPreview plan={planPreview} isZh={isZh} />}
-      {!undone && (ops?.length ? <CanvasAgentChangeScope ops={ops} isZh={isZh} nodes={nodes} groups={groups} runAction={runAction} /> : runAction)}
+      {!undone && (ops?.length ? <CanvasAgentChangeScope ops={ops} isZh={isZh} nodes={nodes} groups={groups} runAction={runAction} onRollback={canUndo ? onUndo : undefined} /> : runAction)}
       {question && onAnswer && <CanvasAgentQuestion copy={copy} question={question} answered={questionAnswered} disabled={questionDisabled} onAnswer={onAnswer} />}
       {note && <span className="text-xs text-amber-300/80">{note}</span>}
       {undone && <span className="text-xs text-white/50">{copy.undone}</span>}
