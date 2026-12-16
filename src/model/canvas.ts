@@ -254,6 +254,7 @@ export type CanvasAgentThread = {
 
 // The default conversation keeps the original missing threadId on disk.
 export type CanvasAgentMessage = {
+  activity?: { labels: string[]; startedAt: number; finishedAt: number };
   pinnedAt?: Date;
   threadId?: string;
   // Server-only checkpoints, scoped to the personal conversation.

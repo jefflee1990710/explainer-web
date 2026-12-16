@@ -23,6 +23,7 @@ export function serializeCanvasAgentMessage(message: ProposalMessage): CanvasAge
       groups: proposalScope(message.proposal).map(({ops,reorder}) => ({reorder, changes:ops.map(op=>describeChange(op,zh))})),
     }} : {}),
     id: message._id.toHexString(),
+    ...(message.role === 'assistant' && message.activity ? { activity: message.activity } : {}),
     ...(message.pinnedAt ? { pinnedAt: message.pinnedAt.toISOString() } : {}),
     role: message.role,
     text: message.text,

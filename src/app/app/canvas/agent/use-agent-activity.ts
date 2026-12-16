@@ -18,7 +18,6 @@ type Send = (input: SendCanvasAgentMessageInput, text: (text: string) => void, p
 
 export function useAgentActivity(canvasId: string, send: Send) {
   const [activity, setActivity] = useState<Activity>();
-  const [completed, setCompleted] = useState(new Map<string, Activity>());
   const attempt = useCallback(async (input: SendCanvasAgentMessageInput, onText: (text: string) => void) => {
     // Retries reuse the immutable draft but must never inherit an earlier Stop.
     const turnId = crypto.randomUUID();
@@ -37,9 +36,7 @@ export function useAgentActivity(canvasId: string, send: Send) {
       return result;
     } finally {
       const record = { turnId, startedAt, labels, finishedAt: Date.now(), stopped };
-      const id = replyId;
-      if (id) setCompleted(prev => new Map(prev).set(id, record));
-      setActivity(id ? undefined : record);
+      setActivity(replyId ? undefined : record);
     }
   }, [send]);
 
@@ -54,8 +51,7 @@ export function useAgentActivity(canvasId: string, send: Send) {
   }
 
   function resetActivity() {
-    setCompleted(new Map());
     setActivity(undefined);
   }
-  return { attempt, activity, completed, stop, resetActivity };
+  return { attempt, activity, stop, resetActivity };
 }

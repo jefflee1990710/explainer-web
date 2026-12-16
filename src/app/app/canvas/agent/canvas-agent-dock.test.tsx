@@ -51,6 +51,7 @@ test('dock scopes drafts, preserves mode on retry and recovers from a stopped st
     await act(async () => root.render(<CanvasAgentDock locale="en" canvasId="canvas" side="right"
       initialUndoId="edit" initialMessages={['older', 'edit'].map(id => ({
         id, role: 'assistant', language: 'en', text: '', createdAt: '2026-12-01T00:00:00Z',
+        activity: { labels: ['get_node_detail', 'get_node_detail'], startedAt: 1000, finishedAt: 32000 },
         ops: [{ kind: 'remove_node', nodeId: id }],
       }))} selectedIds={[]} contextNodes={[]} contextEdges={[]} contextRefs={[]} contextGroups={[]}
       onContextConsumed={() => {}} onRemoveContext={() => {}} onSideChange={() => {}} runDisabled
@@ -63,6 +64,8 @@ test('dock scopes drafts, preserves mode on retry and recovers from a stopped st
       }} />));
     assert.equal(host.textContent!.match(/Changes applied/g)?.length, 2);
     assert.equal(host.textContent!.match(/Rollback/g)?.length, 1);
+    assert.equal(host.textContent!.match(/Read node details ×2/g)?.length, 2);
+    assert.match(host.textContent!, /0:31/);
     await click('Rollback');
     assert.match(host.textContent!, /Undone/);
     assert.doesNotMatch(host.textContent!, /Rollback/);

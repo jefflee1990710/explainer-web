@@ -73,6 +73,7 @@ export type CanvasAgentQuestion = {
 
 // JSON-safe chat message sent to the canvas dock.
 export type CanvasAgentMessageDto = {
+  activity?: import('./canvas').CanvasAgentMessage['activity'];
   pinnedAt?: string;
   id: string;
   role: "user" | "assistant";

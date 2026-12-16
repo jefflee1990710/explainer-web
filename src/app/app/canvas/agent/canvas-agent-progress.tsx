@@ -64,24 +64,33 @@ export function CanvasAgentProgress({ labels, startedAt, finishedAt, isZh, stopp
   const elapsed = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   const describe = (label: string) => tools[label]?.[isZh ? 1 : 0] ?? label.replaceAll('_', ' ');
   const count = labels.length;
-  const title = !active ? (isZh ? '處理紀錄' : 'Activity')
-    : stopping ? (isZh ? '正在停止…' : 'Stopping…')
-    : count ? describe(labels[count - 1]) : (isZh ? '思考中…' : 'Thinking…');
+  // Merge adjacent calls only, preserving the sequence of different tools.
+  const groups: { label: string; start: number; total: number }[] = [];
+  labels.forEach((label, start) => {
+    const last = groups.at(-1);
+    if (last?.label === label) last.total++;
+    else groups.push({ label, start, total: 1 });
+  });
+  const format = ({ label, total }: typeof groups[number]) =>
+    `${describe(label)}${total > 1 ? ` ×${total}` : ''}`;
+  const latest = groups.at(-1);
+  const title = active && stopping ? (isZh ? '正在停止…' : 'Stopping…')
+    : latest ? format(latest) : active ? (isZh ? '思考中…' : 'Thinking…') : (isZh ? '處理紀錄' : 'Activity');
   const status = <>
     {active ? <LoaderCircle aria-hidden className="size-3.5 shrink-0 text-[#c6f24b] motion-safe:animate-spin" />
       : <Clock3 aria-hidden className="size-3.5 shrink-0" />}
     <span role="status" className="min-w-0 truncate">{title}</span>
-    {count > 0 && <span className="shrink-0 text-white/55">{isZh ? `${count} 步` : `${count} ${count === 1 ? 'step' : 'steps'}`}</span>}
+    {groups.length > 1 && <span className="shrink-0 text-white/55">{isZh ? `${count} 步` : `${count} ${count === 1 ? 'step' : 'steps'}`}</span>}
     <span className="ml-auto shrink-0 tabular-nums text-white/60">{elapsed}</span>
   </>;
   return <div className="min-w-0 text-xs leading-5 text-white/75">
-    {count ? <details className="group/progress" key={startedAt}>
+    {groups.length > 1 ? <details className="group/progress" key={startedAt} open={active}>
       <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md px-1 py-1 hover:bg-white/5 focus-visible:outline-[#c6f24b] [&::-webkit-details-marker]:hidden">
         {status}
         <ChevronRight aria-hidden className="size-3.5 shrink-0 group-open/progress:rotate-90" />
       </summary>
       <ol className="ml-2.5 max-h-36 list-decimal overflow-y-auto border-l border-white/10 pl-7 text-white/65 marker:text-white/45">
-        {labels.map((label, index) => <li key={index} className="break-words">{describe(label)}</li>)}
+        {groups.slice(0, -1).map(group => <li key={group.start} className="break-words">{format(group)}</li>)}
       </ol>
     </details> : <div className="flex items-center gap-2 px-1 py-1">{status}</div>}
     {active && !stopping && seconds >= 30 && <p className="px-1 text-white/60">

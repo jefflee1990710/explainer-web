@@ -152,7 +152,7 @@ export function CanvasAgentDock({
   const [previousShortcut, setPreviousShortcut] = useState<number>();
   const [editMode, setEditMode] = useState<CanvasAgentComposerMode | null>(null);
   const [executing, setExecuting] = useState(false);
-  const { attempt, activity, completed, stop, resetActivity } = useAgentActivity(canvasId, onSendTurn);
+  const { attempt, activity, stop, resetActivity } = useAgentActivity(canvasId, onSendTurn);
   const [phase, setPhase] = useState<Phase | null>(null);
   const [applyingProposalId, setApplyingProposalId] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -537,7 +537,7 @@ export function CanvasAgentDock({
 
             {messages.map((message, index) => (
               <Fragment key={message.id}>
-              {completed.has(message.id) && <CanvasAgentProgress {...completed.get(message.id)!} isZh={isZh} />}
+              {message.activity && <CanvasAgentProgress {...message.activity} isZh={isZh} />}
               <CanvasAgentMessage
                 copy={copy}
                 isZh={isZh}

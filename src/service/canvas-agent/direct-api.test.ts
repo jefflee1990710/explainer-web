@@ -10,7 +10,7 @@ function sse(events: object[]) {
   });
 }
 
-test('Hydrogen streams reply text before the model response finishes', async () => {
+test('Carbon streams reply text before the model response finishes', async () => {
   const original = globalThis.fetch, key = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
   process.env.GOOGLE_GENERATIVE_AI_API_KEY = 'test';
   let release!: () => void;
@@ -90,13 +90,13 @@ test('streamed execution approval stops before later tool side effects', async (
   }
 });
 
-test('Hydrogen tool loop validates arguments, returns results, and stops for execution approval', async () => {
+test('Carbon tool loop validates arguments, returns results, and stops for execution approval', async () => {
   const original = globalThis.fetch, key = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
   process.env.GOOGLE_GENERATIVE_AI_API_KEY = 'test';
   let requests = 0, executed = 0;
   globalThis.fetch = async (_, init) => {
     const body = JSON.parse(String(init?.body));
-    assert.equal(body.model, 'gemini-4-hydrogen');
+    assert.equal(body.model, 'gemini-4-carbon');
     requests++;
     if (requests === 1) return Response.json({ status: 'requires_action', steps: [
       { type: 'function_call', name: 'check', id: 'a', arguments: { value: 'invalid' }, signature: 'signed-call' },

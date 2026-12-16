@@ -112,6 +112,8 @@ async function processTurn(
   control?: TurnControl,
 ) {
   if (input.decision !== undefined) return resolveProposal(userId, input.canvasId, input.decision, undefined, control, input.threadId);
+  const startedAt = Date.now();
+  const labels: string[] = [];
   const text = input.text.trim();
   const images = parseCanvasAgentImageUrls(input.imageUrls, userId);
   if (!images.ok) return images;
@@ -146,7 +148,11 @@ async function processTurn(
     planFirst:input.planFirst,
     askOnly: input.askOnly,
     signal: control?.signal,
-    onProgress,
+    // Store tool names only, never arguments or intermediate outputs.
+    onProgress: label => {
+      labels.push(label);
+      onProgress?.(label);
+    },
     language: input.language,
     message: text,
     imageUrls: images.urls,
@@ -196,6 +202,7 @@ async function processTurn(
     role: "assistant",
     createdAt: new Date(now + 1),
     text: turn.reply,
+    activity: { labels, startedAt, finishedAt: now },
     ...(turn.memory ? { memory: turn.memory } : {}),
     ...(turn.plan !== undefined ? { plan: turn.plan } : {}),
     ...(turn.ops.length ? { ops: turn.ops } : {}),

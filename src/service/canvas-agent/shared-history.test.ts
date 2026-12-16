@@ -3,6 +3,13 @@ import test from 'node:test';
 import { ObjectId } from 'mongodb';
 import { serializeCanvasAgentMessage } from './history';
 
+test('history restores tool starts and elapsed time only for assistant replies', () => {
+  const activity = { labels: ['get_canvas', 'get_node_detail'], startedAt: 100, finishedAt: 2100 };
+  const message = { _id: new ObjectId(), canvasId: new ObjectId(), clerkUserId: 'me', createdAt: new Date(), text: '', language: 'en' as const, activity };
+  assert.deepEqual(serializeCanvasAgentMessage({ ...message, role: 'assistant' }).activity, activity);
+  assert.equal(serializeCanvasAgentMessage({ ...message, role: 'user' }).activity, undefined);
+});
+
 test('personal plan preview omits prompts, raw references and memory', () => {
   const dto = serializeCanvasAgentMessage({_id:new ObjectId(), canvasId:new ObjectId(), clerkUserId:'me', createdAt:new Date(), text:'', language:'en', role:'assistant', memory:{voice:'private'}, plan:{goal:'video', scenes:[{id:'s',visualDescription:'Dawn',spokenLine:'Hi',imagePrompt:'private',referenceIds:['private']}]}});
   assert.equal(dto.planPreview?.scenes[0].spokenLine,'Hi');
