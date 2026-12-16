@@ -26,7 +26,7 @@ mediabunny (browser media decode) · Vercel AI SDK
 
 **Talking Head Canvas:** The Seedream opening still uses the first 8 distinct reference images in input order.
 
-**Canvas text media inputs:** All 9 Google Gemini text models accept up to 8 images, one video and one audio input. The 9 Claude and 6 GPT-6 text models accept up to 8 images; unverified legacy GPT-5 entries remain text-only. Claude image requests use native ArgoLink Messages because converted Chat Completions drops image URLs; pure text keeps the original route. Google uses AI SDK image/file parts and media Content-Type. See `pipeline-models.md` for sources.
+**Canvas text media inputs:** All 9 Google Gemini text models accept up to 8 images, one video and one audio input. The 9 Claude and 7 GPT-6 text models accept up to 8 images; unverified legacy GPT-5 entries remain text-only. Claude image requests use native ArgoLink Messages because converted Chat Completions drops image URLs; pure text keeps the original route. Google uses AI SDK image/file parts and media Content-Type. See `pipeline-models.md` for sources.
 
 **Legacy Mentalok video processing:** Requests with `videoUrl` fetch live model details. For `metered_output` (including SAM 3.1 Video), omit `durationSec` even if supplied: the server rejects custom duration and derives its own default. Preset-billed models preserve explicit duration or use the selected preset's `durationSec`, then `videoPricing.defaultDurationSec`.
 
@@ -41,6 +41,10 @@ with `gemini-4-hydrogen` (Gemini 4 Hydrogen) and `GOOGLE_GENERATIVE_AI_API_KEY`,
 
 **Canvas assistant streaming:** A Server Action ReadableStream sends provisional text, actual tool starts and a terminal result. Only persisted edits reconcile the graph. Stop uses a separate Server Action keyed by user, canvas and turn ID. A persisted stop aborts ongoing model work and blocks graph/history writes in the same transaction. It cannot undo a committed turn or cancel a previously confirmed generation. The editable composer queues immutable drafts in tab memory, including mode, thread, context and attachments. Dispatch waits for the previous turn to finish applying. A failure pauses the queue for retry, editing or skipping. Leaving the chat pauses waiting turns, active work may finish, and reloading loses unsent drafts. Assistant chat and inspection do not debit user credits; confirmed node execution retains its existing charges. The assistant builds native scenes without Director planning. Video scenes use visible text writers (prefer compatible Gemini Flash), catalog-selected image/video nodes (scene defaults Seedream 5.5 / Seedance 2.5), optional Scro TTS and FFmpeg audio mux. Storyboard and other director chats stay on
 Gemini `gemini-3.8-flash` (`DIRECTOR_MODEL`).
+
+**Canvas GPT-6.3 Astra:** LLM Text includes `argolink:gpt-6.3-astra`, routed through ArgoLink Chat Completions with text and up to 8 images, text output, and the OpenAI logo. Standard supplier input/output rates are $2/$10 per million tokens; user rates $3/$15. Existing flat token billing applies; the provider's >272K long-context surcharge is not represented by the current billing schema. No audio/video inputs or priority mode are exposed. Source: https://argolink.io/en/models/gpt-6.3-astra (2026-12-16).
+
+**Canvas Kling 4.5 Preview:** `argolink:kling-4.5-preview` uses ArgoLink video submission, webhook and polling with the Kling logo. Full 1080p output, 4–45 whole seconds (default 5), six fixed ratios, prompt required, optional start/end frames (end requires start), generated soundtrack by default. No reference assets. Supplier $0.1576/s, user $0.2364/s (×1.5). The provider's 480p draft/upgrade workflow is not exposed. See `pipeline-models.md` for the verified source.
 
 **AI providers:** Google Gemini (storyboard director) · OpenRouter (image + clip
 video) · MiniMax H3 (talking-head) · fal.ai (Scro Swap) · ArgoLink (Sand AI MAGI-2, canvas text) · Higgsfield (video gen) ·

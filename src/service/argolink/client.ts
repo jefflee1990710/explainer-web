@@ -13,6 +13,13 @@ export const ARGOLINK_WEBHOOK_PATH = "/api/webhooks/argolink";
 
 // Sand AI MAGI-2: prompt + optional reference images / audio, 4–30s, 1080p only.
 export const ARGOLINK_MAGI_2 = "magi-2";
+export const ARGOLINK_KLING_4_5 = "kling-4.5-preview";
+export const KLING_4_5_LIMITS = { minDurationSeconds: 4, maxDurationSeconds: 45, defaultDurationSeconds: 5 } as const;
+export const KLING_4_5_RATIOS = ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"] as const;
+
+export function kling45DurationSeconds(requested?: number): number {
+  return clampInt(requested, KLING_4_5_LIMITS.minDurationSeconds, KLING_4_5_LIMITS.maxDurationSeconds, KLING_4_5_LIMITS.defaultDurationSeconds);
+}
 
 export const MAGI_2_LIMITS = {
   minDurationSeconds: 4,
@@ -33,6 +40,8 @@ export type ArgolinkCanvasVideoInput = {
   prompt?: string;
   aspectRatio?: string;
   durationSeconds?: number;
+  startImageUrl?: string;
+  endImageUrl?: string;
   referenceImageUrls?: Array<string | undefined>;
   videoUrl?: string;
   audioUrl?: string;
@@ -90,7 +99,30 @@ export function magi2DurationSeconds(requested?: number): number {
 // Request body for POST /v1/videos/generations. MAGI-2 rejects start/end frames, seed, and watermark.
 export function argolinkCanvasVideoBody(input: ArgolinkCanvasVideoInput): Record<string, unknown> {
   const prompt = input.prompt?.trim();
-  if (!prompt) throw new Error("MAGI-2 需要提示詞");
+  if (!prompt) throw new Error("ArgoLink 影片模型需要提示詞");
+  // Kling full renders use 1080p; 480p requires a separate draft workflow.
+  if (input.model === ARGOLINK_KLING_4_5) {
+    const start = input.startImageUrl?.trim();
+    const end = input.endImageUrl?.trim();
+    if (end && !start) throw new Error("Kling 4.5 尾幀需要搭配首幀");
+    if (input.referenceImageUrls?.some(url => url?.trim()) || input.videoUrl?.trim() || input.audioUrl?.trim()) {
+      throw new Error("Kling 4.5 不支援參考圖片、影片或音訊，請使用首幀／尾幀");
+    }
+    if (new TextEncoder().encode(prompt).length > 40_000) throw new Error("Kling 4.5 提示詞不可超過 40,000 bytes");
+    for (const url of [start, end]) {
+      if (url && (!isPublicHttpUrl(url) || new URL(url).protocol !== "https:")) throw new Error("Kling 4.5 首尾幀必須使用公開 HTTPS 圖片網址");
+    }
+    return {
+      model: input.model,
+      prompt,
+      duration: kling45DurationSeconds(input.durationSeconds),
+      resolution: "1080p",
+      aspect_ratio: KLING_4_5_RATIOS.find(ratio => ratio === input.aspectRatio) ?? "16:9",
+      ...(start ? { start_image: { url: start } } : {}),
+      ...(end ? { end_image: { url: end } } : {}),
+      ...(input.callbackUrl ? { callback_url: input.callbackUrl } : {}),
+    };
+  }
   const refs = cleanUrls(input.referenceImageUrls, MAGI_2_LIMITS.maxReferenceImages);
   const video = input.videoUrl?.trim();
   const audio = input.audioUrl?.trim();

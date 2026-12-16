@@ -46,6 +46,22 @@ test("MAGI-2 clamps a long clip to 30 seconds and falls back to 16:9", () => {
   assert.equal(body.aspect_ratio, "16:9");
 });
 
+test("Kling 4.5 uses full 1080p renders and start/end frames without MAGI references", () => {
+  const body = argolinkCanvasVideoBody({
+    model: "kling-4.5-preview", prompt: "  Day turns to night  ", durationSeconds: 45,
+    aspectRatio: "21:9", startImageUrl: "https://cdn.example/day.png", endImageUrl: "https://cdn.example/night.png",
+  });
+  assert.deepEqual(body, {
+    model: "kling-4.5-preview", prompt: "Day turns to night", duration: 45,
+    resolution: "1080p", aspect_ratio: "21:9",
+    start_image: { url: "https://cdn.example/day.png" }, end_image: { url: "https://cdn.example/night.png" },
+  });
+  assert.equal(argolinkCanvasVideoBody({ model: "kling-4.5-preview", prompt: "sky" }).duration, 5);
+  assert.throws(() => argolinkCanvasVideoBody({ model: "kling-4.5-preview", prompt: "sky", endImageUrl: "https://cdn.example/end.png" }), /尾幀/);
+  assert.throws(() => argolinkCanvasVideoBody({ model: "kling-4.5-preview", prompt: "sky", videoUrl: "https://cdn.example/ref.mp4" }), /參考/);
+  assert.throws(() => argolinkCanvasVideoBody({ model: "kling-4.5-preview", prompt: "天".repeat(14_000) }), /40,000/);
+});
+
 test("callback URL is only sent for a public https app that has a webhook secret", () => {
   assert.equal(argolinkCallbackUrl("http://localhost:3000", "whsec_abc"), undefined);
   assert.equal(argolinkCallbackUrl("https://www.scro.io", ""), undefined);

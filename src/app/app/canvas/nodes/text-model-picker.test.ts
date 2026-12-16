@@ -24,4 +24,9 @@ test("text model options show the name only and the selected rate stays under th
   const rates = canvasTextUserRates(argon.id);
   assert.ok(html.includes(`$${rates.inputUsdPerMillion}/1M in · $${rates.outputUsdPerMillion}/1M out`));
   assert.equal((html.match(/<option /g) ?? []).length, TEXT_STATIC_MODELS.length);
+  assert.match(html, /<option value="argolink:gpt-6.3-astra"[^>]*>GPT-6.3 Astra<\/option>/);
+  const astra = TEXT_STATIC_MODELS.find(spec => spec.id === 'argolink:gpt-6.3-astra');
+  assert.ok(astra);
+  assert.deepEqual(astra.inputs.map(port => port.id), ['prompt', 'refImages']);
+  assert.equal(astra.inputs.find(port => port.id === 'refImages')?.maxConnections, 8);
 });

@@ -12,7 +12,8 @@ export function modelRestrictions(spec: Pick<CanvasModelSpec, 'id' | 'providerMo
   const minimax = /^(MiniMax-H3(?:-Max)?|minimax\/hailuo-3(?:-max)?)$/.test(id);
   const omni = spec.id.startsWith('google:') && /^gemini-omni-/.test(id) && spec.category === 'video';
   const account = spec.category === 'video' ? OPENROUTER_ACCOUNT_VIDEO_MODELS.find(m => m.id === id) : OPENROUTER_ACCOUNT_IMAGE_MODELS.find(m => m.id === id);
-  const resolutions = seed?.resolutions ?? account?.resolutions.map(r => r.toLowerCase());
+  const kling45 = id === 'kling-4.5-preview';
+  const resolutions = kling45 ? ['1080p'] : seed?.resolutions ?? account?.resolutions.map(r => r.toLowerCase());
   const defaultResolution = resolutions?.find(r => r === '720p') ?? resolutions?.find(r => r === '2k') ?? resolutions?.find(r => ['1k', '2k', '4k', '480p', '720p', '1080p'].includes(r));
   const durations = spec.category === 'video' && account && 'durations' in account ? account.durations : undefined;
   const exclusiveFrames = Boolean(seed || minimax);
@@ -28,13 +29,14 @@ export function modelRestrictions(spec: Pick<CanvasModelSpec, 'id' | 'providerMo
   const hints = [
     ...(toolHints[spec.id] ? [toolHints[spec.id]!] : []),
     ...(exclusiveFrames ? ['startImage/endImage OR refImages/video/refAudio; never mix frame and reference modes'] : []),
+    ...(kling45 ? ['endImage requires startImage; no reference assets; 4–45 whole seconds; 1080p full renders only'] : []),
     ...(seed ? ['endImage requires startImage', ...(!seed.audioOnly ? ['audio reference requires an image or video reference'] : [])] : []),
     ...(omni ? ['6 images total across startImage, endImage, refImages; both frames limit duration to 10s'] : []),
     ...(id === 'heygen/heygen-video-1' ? ['with references, startImage becomes a reference, not a fixed first frame'] : []),
     ...(resolutions?.length ? [`resolutions: ${resolutions.join('/')}`] : []),
     ...(durations?.length ? [`duration seconds: ${durations.join('/')}`] : []),
   ];
-  return { exclusiveFrames, seed, omni, resolutions, durations, hints,
+  return { exclusiveFrames, seed, omni, kling45, resolutions, durations, hints,
     defaultResolution: defaultResolution as CanvasResolution | undefined };
 }
 
@@ -61,6 +63,8 @@ export function nodeRestrictionIssues(node: CanvasNode, edges: readonly CanvasEd
     : connectionRestrictionIssue(node, edges);
   if (conflict) issues.push(conflict);
   const handles = edges.filter(e => e.target === node.id).map(e => e.targetHandle);
+  if (rules.kling45 && handles.includes('endImage') && !handles.includes('startImage')) issues.push('Kling 4.5 endImage requires startImage.');
+  if (rules.kling45 && handles.some(h => ['refImages', 'video', 'refVideo', 'refAudio'].includes(h))) issues.push('Kling 4.5 does not support reference assets. Use startImage/endImage.');
   if (rules.seed && handles.includes('endImage') && !handles.includes('startImage')) issues.push('Seedance endImage requires startImage. Connect a start image or remove the end image.');
   if (rules.seed && !rules.seed.audioOnly && handles.includes('refAudio') && !handles.some(h => ['refImages', 'video', 'refVideo'].includes(h))) issues.push('Seedance audio reference requires an image or video reference.');
   // Stored graphs can bypass the interactive connector; enforce every catalog port cap again.
@@ -74,7 +78,7 @@ export function nodeRestrictionIssues(node: CanvasNode, edges: readonly CanvasEd
   const seconds = node.data.durationSeconds;
   if (rules.omni && handles.includes('startImage') && handles.includes('endImage') && seconds !== undefined && seconds > 10) issues.push('Google Omni with both frames supports at most 10s.');
   if (seconds !== undefined && spec.supportsDuration !== false && (spec.minDurationSeconds !== undefined || spec.maxDurationSeconds !== undefined) &&
-    (!Number.isFinite(seconds) || seconds < (spec.minDurationSeconds ?? 0) || seconds > (spec.maxDurationSeconds ?? Infinity) || (rules.durations?.length ? !rules.durations.includes(seconds) : rules.seed && !Number.isInteger(seconds)))) issues.push(`Unsupported duration ${seconds}s. Use ${rules.durations?.join('/') ?? `${spec.minDurationSeconds}–${spec.maxDurationSeconds}`} seconds.`);
+    (!Number.isFinite(seconds) || seconds < (spec.minDurationSeconds ?? 0) || seconds > (spec.maxDurationSeconds ?? Infinity) || (rules.durations?.length ? !rules.durations.includes(seconds) : (rules.seed || rules.kling45) && !Number.isInteger(seconds)))) issues.push(`Unsupported duration ${seconds}s. Use ${rules.durations?.join('/') ?? `${spec.minDurationSeconds}–${spec.maxDurationSeconds}`} seconds.`);
   if (node.data.resolution && rules.resolutions?.length && !rules.resolutions.includes(node.data.resolution.toLowerCase())) issues.push(`Unsupported resolution ${node.data.resolution}. Use ${rules.resolutions.join('/')}.`);
   return issues;
 }

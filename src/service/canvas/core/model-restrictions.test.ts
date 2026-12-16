@@ -13,6 +13,16 @@ const issues = (modelId: string, handles: string[], data: CanvasNode['data'] = {
   return nodeRestrictionIssues(n, wires(...handles), spec);
 };
 
+test('Kling 4.5 validates frame dependency, whole seconds and full-render resolution', () => {
+  const id = 'argolink:kling-4.5-preview';
+  assert.match(issues(id, ['endImage']).join(' '), /endImage requires startImage/);
+  assert.match(issues(id, ['refImages']).join(' '), /does not support reference/);
+  assert.match(issues(id, [], { durationSeconds: 4.5 }).join(' '), /duration/);
+  assert.match(issues(id, [], { durationSeconds: 46 }).join(' '), /duration/);
+  assert.match(issues(id, [], { resolution: '480p' }).join(' '), /resolution/);
+  assert.deepEqual(issues(id, ['startImage', 'endImage'], { durationSeconds: 45, resolution: '1080p', aspectRatio: '21:9' }), []);
+});
+
 test('MiniMax frame/reference modes reject video and audio in either order', () => {
   for (const id of ['minimax:MiniMax-H3', 'minimax:MiniMax-H3-Max', 'openrouter:minimax/hailuo-3']) {
     const n = node(id);

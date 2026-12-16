@@ -82,6 +82,7 @@ export const TEXT_STATIC_MODELS: CanvasModelSpec[] = [
   argolinkText("gpt-5.6-sol", "GPT-5.6 Sol"),
   argolinkText("gpt-5.6-terra", "GPT-5.6 Terra"),
   argolinkText("gpt-5.5", "GPT-5.5"),
+  argolinkText("gpt-6.3-astra", "GPT-6.3 Astra"),
   argolinkText("gpt-6-astra", "GPT-6 Astra"),
   argolinkText("gpt-6.2-astra", "GPT-6.2 Astra"),
   argolinkText("gpt-6.2-sol", "GPT-6.2 Sol"),

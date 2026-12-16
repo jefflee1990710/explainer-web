@@ -37,6 +37,8 @@ export const argolinkProvider: CanvasProviderAdapter = {
       prompt: inputs.prompt,
       aspectRatio: node.data.aspectRatio ?? node.data.presetId,
       durationSeconds: node.data.durationSeconds ?? spec.defaultDurationSeconds,
+      startImageUrl: inputs.startImage,
+      endImageUrl: inputs.endImage,
       referenceImageUrls: inputs.refImages,
       videoUrl: inputs.video,
       audioUrl: inputs.refAudio,

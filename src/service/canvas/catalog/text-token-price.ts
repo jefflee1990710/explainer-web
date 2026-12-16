@@ -61,6 +61,8 @@ const ARGOLINK_TEXT_RATES: Record<string, PublishedTokenRate> = {
   "claude-haiku-5-5": { inputPerMillion: 0.035, outputPerMillion: 0.175 },
   "gpt-6-astra": { inputPerMillion: 2.3, outputPerMillion: 11.5 },
   "gpt-6.2-astra": { inputPerMillion: 2, outputPerMillion: 10 },
+  // Standard tier verified at https://argolink.io/en/models/gpt-6.3-astra on 2026-12-16.
+  "gpt-6.3-astra": { inputPerMillion: 2, outputPerMillion: 10 },
   "gpt-6.2-sol": { inputPerMillion: 0.5, outputPerMillion: 2.5 },
   "gpt-6-sol": { inputPerMillion: 0.46, outputPerMillion: 2.3 },
   "gpt-6.1-sol": { inputPerMillion: 0.46, outputPerMillion: 2.3 },

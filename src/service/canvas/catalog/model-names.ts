@@ -116,6 +116,10 @@ export const CANVAS_MODEL_LOCAL_NAMES: Record<string, LocalizedName> = {
     "zh-Hant": "GPT-6 Astra",
     "zh-Hans": "GPT-6 Astra",
   },
+  "argolink:gpt-6.3-astra": {
+    "zh-Hant": "GPT-6.3 Astra",
+    "zh-Hans": "GPT-6.3 Astra",
+  },
   "argolink:gpt-6.2-astra": {
     "zh-Hant": "GPT-6.2 Astra",
     "zh-Hans": "GPT-6.2 Astra",
