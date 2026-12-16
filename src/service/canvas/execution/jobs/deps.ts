@@ -59,6 +59,9 @@ import {
 } from "@/service/argolink/client";
 
 import { persistCanvasSubmission, settleCanvasTextCharge } from './submission';
+import { generateGoogleStudioMusic } from '@/service/google/studio-music';
+import { generateArgolinkAudio } from '@/service/argolink/audio';
+import { settleCanvasAudioCharge } from '@/service/canvas/execution/audio-settlement';
 
 export type CanvasExecutorDeps = {
   ownsCanvasResource: typeof ownsCanvasResource;
@@ -112,6 +115,11 @@ export type CanvasExecutorDeps = {
   hasGoogleStudioKey: () => boolean;
   hasArgolinkKey: () => boolean;
   settleCanvasTextCharge: typeof settleCanvasTextCharge;
+  // Optional overrides preserve existing executor harnesses; production always supplies these.
+  generateGoogleStudioMusic?: typeof generateGoogleStudioMusic;
+  generateArgolinkAudio?: typeof generateArgolinkAudio;
+  settleCanvasAudioCharge?: typeof settleCanvasAudioCharge;
+  persistAudio?: (data: Uint8Array, pathname: string, mimeType: string) => Promise<string>;
   consumeCreditUsd: (clerkUserId: string, costUsd: number) => Promise<string>;
   refundCreditUsd: (
     clerkUserId: string,
@@ -235,6 +243,10 @@ function createDefaultDeps(): CanvasExecutorDeps {
   return {
     persistCanvasSubmission,
     settleCanvasTextCharge,
+    generateGoogleStudioMusic,
+    generateArgolinkAudio,
+    settleCanvasAudioCharge,
+    persistAudio: (data, pathname, mimeType) => persistBuffer(Buffer.from(data), pathname, mimeType),
     ownsCanvasResource,
     frameBelongsToCanvas: async (videoId, canvasId) => Boolean(await (await videosCollection()).findOne({ _id: videoId, canvasId })),
     findCanvasProject: async (canvasId, clerkUserId) => {

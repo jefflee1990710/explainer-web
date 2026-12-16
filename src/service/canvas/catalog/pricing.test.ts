@@ -9,6 +9,23 @@ import {
 } from "@/service/canvas/catalog/pricing";
 
 describe("canvas USD pricing", () => {
+  it("uses flat Lyria prices and the maximum Seed Audio reservation regardless of requested duration", () => {
+    for (const [id, price] of [
+      ["google:lyria-4", 0.15],
+      ["google:lyria-3.5", 0.12],
+      ["google:lyria-3-clip-preview", 0.06],
+      ["argolink:seed-audio-1.0", 0.36],
+    ] as const) {
+      const model = findCanvasModel(id);
+      assert.ok(model, id);
+      assert.equal(model.basePriceUsd, price);
+      assert.equal(estimateCanvasModelCostUsd(model), price);
+      for (const durationSeconds of [0, 1, 30, 120, 300]) {
+        assert.equal(estimateCanvasModelCostUsd(model, { durationSeconds, markup: 2 }), price);
+      }
+      assert.equal(formatCanvasModelCostUsd(model), `$${price.toFixed(2)}`);
+    }
+  });
   it("prices FLUX edits by source seconds outside generation slider bounds", () => {
     const flux = findCanvasModel("openrouter:black-forest-labs/flux-video-edit")!;
     assert.equal(estimateCanvasModelCostUsd(flux, { durationSeconds: 2 }), 0.09);

@@ -11,6 +11,7 @@ import type {
   CanvasPortSpec,
   CanvasPortType,
 } from "@/model/canvas-model";
+import { AUDIO_STATIC_MODELS } from "@/service/canvas/catalog/audio-models";
 import { ARGOLINK_STATIC_MODELS } from "@/service/canvas/catalog/argolink-models";
 import { FFMPEG_STATIC_MODELS } from "@/service/canvas/catalog/ffmpeg-models";
 import {
@@ -60,6 +61,7 @@ export const STATIC_CANVAS_MODELS: readonly CanvasModelSpec[] = [
   ...MINIMAX_STATIC_MODELS,
   ...GOOGLE_STATIC_MODELS,
   ...TEXT_STATIC_MODELS,
+  ...AUDIO_STATIC_MODELS,
   ...ARGOLINK_STATIC_MODELS,
   ...SCRO_STATIC_MODELS,
   ...FFMPEG_STATIC_MODELS,

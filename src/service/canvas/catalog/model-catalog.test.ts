@@ -12,6 +12,33 @@ import {
 } from "@/service/openrouter/account-media-models";
 
 describe("canvas model catalog", () => {
+  it("lists all four prompt-only audio generators in Audio tools without unsupported controls", async () => {
+    const { recommendModels } = await import("@/app/app/canvas/model-recommendations");
+    const audioTools = recommendModels(STATIC_CANVAS_MODELS, "audio").candidates;
+    for (const [id, providerModelId, maxDuration] of [
+      ["google:lyria-4", "lyria-4", 300],
+      ["google:lyria-3.5", "lyria-3.5", 180],
+      ["google:lyria-3-clip-preview", "lyria-3-clip-preview", 30],
+      ["argolink:seed-audio-1.0", "seed-audio-1.0", 120],
+    ] as const) {
+      const model = audioTools.find((spec) => spec.id === id);
+      assert.ok(model, `${id} must appear in Audio tools`);
+      assert.equal(model.providerModelId, providerModelId);
+      assert.equal(model.category, "audio");
+      assert.equal(model.output.type, "audio");
+      assert.deepEqual(model.inputs.map(({ id, type, required }) => ({ id, type, required })), [
+        { id: "prompt", type: "text", required: true },
+      ]);
+      assert.deepEqual(model.presets, ["audio"]);
+      assert.equal(model.defaultPresetId, "audio");
+      assert.equal(model.maxDurationSeconds, maxDuration);
+      assert.equal(model.supportsDuration, false);
+      assert.equal(model.supportsAspectRatio, false);
+      assert.equal(model.supportsResolution, false);
+      assert.equal(model.available, true);
+      assert.ok(model.agentHint);
+    }
+  });
   it("hides unsupported FLUX edit duration and geometry controls", () => {
     const flux = findCanvasModel("openrouter:black-forest-labs/flux-video-edit")!;
     assert.equal(flux.supportsDuration, false);
@@ -37,8 +64,8 @@ describe("canvas model catalog", () => {
   it("contains Mentalok, every account OpenRouter media model, Scro, and FFmpeg models with unique IDs", () => {
     const openRouterCount =
       OPENROUTER_ACCOUNT_IMAGE_MODELS.length + OPENROUTER_ACCOUNT_VIDEO_MODELS.length;
-    // 16 Mentalok + account media + 7 Google media + 27 text + 1 ArgoLink video + 17 Scro + 26 FFmpeg.
-    assert.equal(STATIC_CANVAS_MODELS.length, 16 + openRouterCount + 7 + 27 + 1 + 17 + 26);
+    // 16 Mentalok + account media + 7 Google media + 27 text + 4 audio + 1 ArgoLink video + 17 Scro + 26 FFmpeg.
+    assert.equal(STATIC_CANVAS_MODELS.length, 16 + openRouterCount + 7 + 27 + 4 + 1 + 17 + 26);
     assert.deepEqual(
       STATIC_CANVAS_MODELS.filter((m) => m.provider === "google").map((m) => m.id),
       [
@@ -58,6 +85,9 @@ describe("canvas model catalog", () => {
         "google:gemini-3.5-flash-lite",
         "google:gemini-3.1-flash-lite",
         "google:gemini-3-flash-preview",
+        "google:lyria-4",
+        "google:lyria-3.5",
+        "google:lyria-3-clip-preview",
       ],
     );
 

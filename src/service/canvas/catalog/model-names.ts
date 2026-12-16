@@ -8,6 +8,30 @@ import type { LocaleId } from "@/util/i18n/locales";
 type LocalizedName = Partial<Record<LocaleId, string>>;
 
 export const CANVAS_MODEL_LOCAL_NAMES: Record<string, LocalizedName> = {
+  "google:lyria-4": {
+    "zh-Hant": "Lyria 4 音樂生成",
+    "zh-Hans": "Lyria 4 音乐生成",
+    ja: "Lyria 4 音楽生成",
+    ko: "Lyria 4 음악 생성",
+  },
+  "google:lyria-3.5": {
+    "zh-Hant": "Lyria 3.5 音樂生成",
+    "zh-Hans": "Lyria 3.5 音乐生成",
+    ja: "Lyria 3.5 音楽生成",
+    ko: "Lyria 3.5 음악 생성",
+  },
+  "google:lyria-3-clip-preview": {
+    "zh-Hant": "Lyria 3 音樂片段預覽",
+    "zh-Hans": "Lyria 3 音乐短片预览",
+    ja: "Lyria 3 音楽クリッププレビュー",
+    ko: "Lyria 3 음악 클립 미리보기",
+  },
+  "argolink:seed-audio-1.0": {
+    "zh-Hant": "Seed Audio 1.0 音訊生成",
+    "zh-Hans": "Seed Audio 1.0 音频生成",
+    ja: "Seed Audio 1.0 音声生成",
+    ko: "Seed Audio 1.0 오디오 생성",
+  },
   "google:gemini-3.8-flash": {
     "zh-Hant": "Gemini 3.8 Flash",
     "zh-Hans": "Gemini 3.8 Flash",

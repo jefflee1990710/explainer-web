@@ -1,3 +1,6 @@
+import { groupFrameBounds } from "@/service/canvas/core/groups";
+import { canvasNodeRect, COLLAPSED_FRAME_SIZE } from "../groups/group-frames";
+
 // Arrange connected columns while keeping each group's internal positions intact.
 type LayoutNode = {
   id: string;
@@ -11,7 +14,7 @@ type LayoutEdge = { source: string; target: string };
 export function autoLayoutCanvas<T extends LayoutNode>(
   nodes: readonly T[],
   edges: readonly LayoutEdge[],
-  groups: readonly { id: string; memberIds: readonly string[] }[],
+  groups: readonly { id: string; memberIds: readonly string[]; collapsed?: boolean }[],
 ): T[] {
   const membership = new Map(groups.flatMap(group => group.memberIds.map(id => [id, `group:${group.id}`] as const)));
   const units = new Map<string, T[]>();
@@ -42,12 +45,13 @@ export function autoLayoutCanvas<T extends LayoutNode>(
       indegree.set(target, indegree.get(target)! - 1);
     }
   }
+  const groupByKey = new Map<string, (typeof groups)[number]>(groups.map(group => [`group:${group.id}`, group]));
   const boxes = new Map([...units].map(([key, members]) => {
-    const x = Math.min(...members.map(node => node.position.x));
-    const y = Math.min(...members.map(node => node.position.y));
-    const width = Math.max(...members.map(node => node.position.x + (node.measured?.width ?? node.width ?? 320))) - x;
-    const height = Math.max(...members.map(node => node.position.y + (node.measured?.height ?? node.height ?? 300))) - y;
-    return [key, { x, y, width, height }] as const;
+    const group = groupByKey.get(key);
+    if (!group) return [key, canvasNodeRect(members[0])] as const;
+    // Space from the visible frame, including its title bar and padding.
+    const frame = groupFrameBounds(members.map(canvasNodeRect))!;
+    return [key, group.collapsed ? { ...frame, ...COLLAPSED_FRAME_SIZE } : frame] as const;
   }));
   const positions = new Map<string, { x: number; y: number }>();
   let x = 0;

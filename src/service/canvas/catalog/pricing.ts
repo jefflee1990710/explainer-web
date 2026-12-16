@@ -142,6 +142,11 @@ export function estimateCanvasModelCostUsd(
     return Math.max(CANVAS_MIN_CHARGE_USD, markedUp);
   }
 
+  // Prompt-only audio uses flat user prices; Seed Audio reserves its maximum until settlement.
+  if (spec.category === "audio" && (spec.provider === "google" || spec.provider === "argolink")) {
+    return spec.basePriceUsd;
+  }
+
   if (spec.provider === "google" && spec.providerModelId) {
     if (spec.category === "image") {
       return googleStudioImageUserUsd(spec.providerModelId, {

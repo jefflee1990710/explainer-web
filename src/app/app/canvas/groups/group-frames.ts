@@ -41,7 +41,7 @@ export function groupIdFromFrameId(id: string): string | null {
   return id.startsWith(FRAME_ID_PREFIX) ? id.slice(FRAME_ID_PREFIX.length) : null;
 }
 
-function rectOf(node: CanvasFlowNode): GroupRect {
+export function canvasNodeRect(node: Pick<CanvasFlowNode, "position" | "measured" | "width" | "height">): GroupRect {
   return {
     x: node.position.x,
     y: node.position.y,
@@ -61,7 +61,7 @@ export function buildGroupFrames(
     const members = group.memberIds
       .map((id) => byId.get(id))
       .filter((n): n is CanvasFlowNode => Boolean(n));
-    const bounds = groupFrameBounds(members.map(rectOf));
+    const bounds = groupFrameBounds(members.map(canvasNodeRect));
     if (!bounds) continue;
     const size = group.collapsed ? COLLAPSED_FRAME_SIZE : bounds;
     frames.push({

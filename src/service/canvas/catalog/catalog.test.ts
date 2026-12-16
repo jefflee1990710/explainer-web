@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { CANVAS_HEYGEN_MAX_VIDEO_SECONDS } from "@/model/canvas-model";
+import { AUDIO_STATIC_MODELS } from "@/service/canvas/catalog/audio-models";
 import { ARGOLINK_STATIC_MODELS } from "@/service/canvas/catalog/argolink-models";
 import { FFMPEG_STATIC_MODELS } from "@/service/canvas/catalog/ffmpeg-models";
 import { GOOGLE_STATIC_MODELS, NANO_BANANA_CANVAS_MODEL_ID } from "@/service/canvas/catalog/google-models";
@@ -36,6 +37,7 @@ describe("service/canvas/catalog modular split", () => {
       MINIMAX_STATIC_MODELS.length +
       GOOGLE_STATIC_MODELS.length +
       TEXT_STATIC_MODELS.length +
+      AUDIO_STATIC_MODELS.length +
       ARGOLINK_STATIC_MODELS.length +
       SCRO_STATIC_MODELS.length +
       FFMPEG_STATIC_MODELS.length;

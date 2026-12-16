@@ -16,6 +16,8 @@ mediabunny (browser media decode) · Vercel AI SDK
 
 **Sequence B-roll:** After confirmation, the timeline submits two 1K Google image nodes, preferring Nano Banana 2.1 and falling back to an available Google image model from the catalog. A 4:5 sequence requests 3:4 candidates and a 21:9 sequence requests 16:9 candidates; the selected overlay is cropped to cover the output frame.
 
+**Canvas Audio tools:** Text-prompt audio generation includes Google AI Studio Lyria 4 (`lyria-4`, user $0.15/request, ~45–300s), Lyria 3.5 (`lyria-3.5`, $0.12/request, up to ~180s), Lyria 3 Clip (`lyria-3-clip-preview`, $0.06/request, 30s) through `/v1beta/interactions`, and ArgoLink Seed Audio 1.0 (`seed-audio-1.0`, speech/SFX/music, max 120s, 3,000-character prompt) through `/api/v3/tts/create`. Seed reserves $0.36, then atomically settles $0.003 per rounded-up original output second and refunds the difference. Generated audio is stored in Vercel Blob. No reference inputs or duration slider are exposed yet. Lyria RealTime closed on 2026-12-15 and is excluded. See `pipeline-models.md` for supplier rates and sources.
+
 **Canvas ElevenLabs TTS:** Users can upload their own 5–300s audio sample (up to 10 MB) to create an Instant Voice Clone via `/v1/voices/add`. Clone ownership is stored in `canvas_voices` and uses canvas resource grants. Selecting a character overrides the uploaded clone/preset with that character's language-specific voice, legacy default clone, or language/gender narrator fallback.
 
 **Talking Head Canvas:** The Seedream opening still uses the first 8 distinct reference images in input order.

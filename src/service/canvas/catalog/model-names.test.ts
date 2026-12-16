@@ -6,8 +6,8 @@ import { CANVAS_MODEL_LOCAL_NAMES, canvasModelDisplayName } from "@/service/canv
 const LOCALES = ["zh-Hant", "zh-Hans", "ja", "ko"] as const;
 
 describe("canvasModelDisplayName", () => {
-  it("has a name in every primary locale for each Scro Tool and FFmpeg node", () => {
-    const tools = STATIC_CANVAS_MODELS.filter((s) => s.provider === "scro" || s.provider === "ffmpeg");
+  it("has a name in every primary locale for each Scro Tool, FFmpeg node and audio generator", () => {
+    const tools = STATIC_CANVAS_MODELS.filter((s) => s.provider === "scro" || s.provider === "ffmpeg" || s.category === "audio");
     assert.ok(tools.length > 0);
     for (const spec of tools) {
       for (const locale of LOCALES) {

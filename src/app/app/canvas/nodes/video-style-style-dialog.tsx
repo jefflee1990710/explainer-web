@@ -73,12 +73,20 @@ export function VideoStyleStyleDialog({ selectedId, isZh, onCancel, onSelect }: 
                 type="button"
                 onClick={() => setPicked(style.id)}
                 onDoubleClick={() => onSelect(style.id)}
-                className={`relative flex min-h-[72px] cursor-pointer flex-col items-start rounded-[12px] border p-3 text-left transition ${
+                aria-pressed={active}
+                className={`relative flex cursor-pointer flex-col items-start overflow-hidden rounded-[12px] border text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c6f24b] ${
                   active ? "border-[#c6f24b]/60 bg-[#c6f24b]/10" : "border-white/8 bg-white/3 hover:border-white/20"
                 }`}
               >
-                {active ? <Check className="absolute right-2.5 top-2.5 h-3.5 w-3.5 text-[#c6f24b]" /> : null}
-                <span className="pr-4 text-[12px] font-semibold leading-snug text-white/90">{style.label}</span>
+                <span className="aspect-video w-full overflow-hidden bg-white/5">
+                  {style.previewUrl ? (
+                    // Reuse the same preview still as the existing system style picker.
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={style.previewUrl} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                  ) : null}
+                </span>
+                {active ? <Check className="absolute right-2 top-2 h-6 w-6 rounded-full bg-[#10141c]/90 p-1 text-[#c6f24b]" /> : null}
+                <span className="px-3 py-2.5 text-[12px] font-semibold leading-snug text-white/90">{style.label}</span>
               </button>
             );
           })}

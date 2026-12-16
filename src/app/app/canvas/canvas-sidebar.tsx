@@ -411,6 +411,7 @@ export function CanvasSidebar({
         activeCategory={tab === "models" || tab === "tools" ? activeCategory : null}
         assetSection={tab === "assets" ? assetSection : null}
         onSelectTab={(next) => {
+          setQuery("");
           setTab(next);
           setCategory(null);
           setAssetSection(null);
@@ -419,10 +420,11 @@ export function CanvasSidebar({
           setTab(next);
           setCategory(cat);
           setAssetSection(null);
-          // Image, Video, Audio, Edit, Cutout, and Upscale start from an empty node search.
-          if (next === "models" && cat) setQuery("");
+          // Navigation leaves global search and shows the selected category.
+          setQuery("");
         }}
         onSelectAsset={(section) => {
+          setQuery("");
           setTab("assets");
           setCategory(null);
           setAssetSection(section);

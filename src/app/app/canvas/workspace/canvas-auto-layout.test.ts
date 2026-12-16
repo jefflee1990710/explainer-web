@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { groupFrameBounds } from "@/service/canvas/core/groups";
+import { canvasNodeRect, COLLAPSED_FRAME_SIZE } from "../groups/group-frames";
 import { autoLayoutCanvas } from "./canvas-auto-layout";
 
 const node = (id: string, x = 0, y = 0) => ({ id, position: { x, y }, measured: { width: 320, height: 300 } });
@@ -17,6 +19,16 @@ test("groups keep member offsets and layout does not mutate input", () => {
   assert.equal(result[1].position.y - result[0].position.y, 40);
   assert.ok(result[2].position.x >= result[1].position.x + 320);
   assert.deepEqual(nodes[0].position, { x: 50, y: 70 });
+});
+
+test("keeps clear gutters between visible frames and neighboring nodes", () => {
+  const groups = [{ id: "g1", memberIds: ["a"] }, { id: "g2", memberIds: ["b"], collapsed: true }];
+  const [a, b, c, d] = autoLayoutCanvas([node("a"), node("b"), node("c"), node("d")], [{ source: "b", target: "d" }], groups);
+  const first = groupFrameBounds([canvasNodeRect(a)])!;
+  const second = { ...groupFrameBounds([canvasNodeRect(b)])!, ...COLLAPSED_FRAME_SIZE };
+  assert.ok(second.y - (first.y + first.height) >= 100);
+  assert.ok(c.position.y - (second.y + second.height) >= 100);
+  assert.ok(d.position.x - (second.x + second.width) >= 160);
 });
 
 test("cycles and empty canvases finish with finite positions", () => {

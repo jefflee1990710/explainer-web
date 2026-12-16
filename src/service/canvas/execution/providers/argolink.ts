@@ -9,6 +9,8 @@ import {
 import type { CanvasProviderAdapter } from "@/service/canvas/execution/providers/types";
 import { completeCanvasTextJob } from "@/service/canvas/execution/text-charge";
 
+import { dispatchSyncAudio, validateAudioPrompt } from '@/service/canvas/execution/providers/audio';
+
 const LABEL = "ArgoLink";
 
 export const argolinkProvider: CanvasProviderAdapter = {
@@ -18,8 +20,12 @@ export const argolinkProvider: CanvasProviderAdapter = {
     resolved.hasArgolinkKey()
       ? undefined
       : "ArgoLink 尚未設定 API Key（ARGOLINK_API_KEY），暫時無法執行此模型。",
+  validateInputs: (spec, _node, inputs) => spec.category === 'audio'
+    ? validateAudioPrompt(inputs.prompt, 3000)
+    : { ok: true },
   dispatch: async (ctx) => {
     const { spec, node, inputs } = ctx;
+    if (spec.category === 'audio') return dispatchSyncAudio(ctx);
     if (spec.category === "text") {
       const prompt = inputs.prompt?.trim();
       if (!prompt) throw new Error("請先輸入提示詞");
