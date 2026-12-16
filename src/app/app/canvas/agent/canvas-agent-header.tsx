@@ -79,7 +79,7 @@ export function CanvasAgentHeader({
   }
 
   return (
-    <div className="flex h-10 shrink-0 items-center gap-2 border-b border-white/8 pl-1.5 pr-3">
+    <div className="flex h-12 shrink-0 items-center gap-2 border-b border-white/10 bg-[#121722] pl-2 pr-3">
       <IconButton label={hideLabel} onClick={onToggleCollapsed}>
         <HideIcon className="h-4 w-4" />
       </IconButton>
@@ -87,7 +87,7 @@ export function CanvasAgentHeader({
         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#c6f24b]/15 text-[#c6f24b]">
           <Bot className="h-3.5 w-3.5" />
         </span>
-        <span className="truncate text-xs font-bold text-white">{copy.title}</span>
+        <span className="truncate text-[13px] font-semibold text-white">{copy.title}</span>
       </div>
 
       <label className="flex items-center gap-1.5 text-[11px] text-white/50">

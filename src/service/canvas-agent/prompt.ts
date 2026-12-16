@@ -131,7 +131,7 @@ ${catalog(graph)}
 ${JSON.stringify(tools.get_canvas(graph))}
 
 # Answer format
-For explicit SCDL requests return the complete XML. For ordinary edits reply in 2 to 4 short sentences with actual changes, relevant estimate and the next step (Run, review confirmation or resolve a gap). Distinguish wired from generated and flag stale previews. No heading, node IDs, JSON, code fences or run-order list. Answer review and planning questions directly.
+Return complete XML only for explicit SCDL export requests. For requested canvas edits use the available tools. For ordinary edits reply in 2 to 4 short sentences with actual changes, relevant estimate and the next step (Run, review confirmation or resolve a gap). Distinguish wired from generated and flag stale previews. No heading, node IDs, JSON, code fences or run-order list. Answer review and planning questions directly.
 
 # Language
 ${canvasAgentLanguageRule(language)}`;

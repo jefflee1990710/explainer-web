@@ -19,6 +19,7 @@ import type {
   CanvasNodeData,
 } from "@/model/canvas";
 import { canvasAspectRatioSchema } from "@/model/canvas";
+import { scdlTools } from './scdl-tools';
 import { nodeRestrictionIssues } from '@/service/canvas/core/model-restrictions';
 import { computeExecutionWaves, validateEdgeConnection } from "@/service/canvas/core/graph";
 import { characterOutfitPort, libraryAssetNodeDraft } from "@/service/canvas/core/character-node";
@@ -499,6 +500,7 @@ export function buildCanvasAgentTools(g: CanvasAgentWorkingGraph): ToolSet {
   const H = CANVAS_AGENT_TOOL_HANDLERS;
   return {
     ...buildEditTools(g),
+    ...scdlTools(g),
     ...creativeTools(g),
     ...sceneTools(g),
     ...workflowTools(g),

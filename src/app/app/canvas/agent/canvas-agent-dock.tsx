@@ -517,7 +517,7 @@ export function CanvasAgentDock({
       </div>
       <CanvasAgentPins key={`pins:${threadId}`} canvasId={canvasId} threadId={threadId} messages={messages} isZh={isZh} disabled={clearing || confirmClear}>
         {pin => <div className="relative min-h-0 flex-1">
-          <div ref={scrollRef} className="h-full space-y-3 overflow-y-auto overscroll-contain px-3 py-3 [overflow-anchor:none]"
+          <div ref={scrollRef} className="h-full space-y-5 overflow-y-auto overscroll-contain px-4 py-4 [overflow-anchor:none]"
             onScroll={({ currentTarget: el }) => {
               following.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 60;
               setShowLatest(!following.current);

@@ -83,7 +83,7 @@ export function CanvasAgentMessage({
     if (!text?.trim() && photos.length === 0 && !documents?.length) return null;
     return (
       <div className="group/message flex flex-col items-end gap-1">
-        <div className="flex max-w-[80%] flex-col gap-1.5 rounded-2xl rounded-br-md bg-[#303238] px-3 py-2">
+        <div className="flex max-w-[86%] flex-col gap-1.5 rounded-2xl rounded-br-md border border-white/10 bg-[#242e40] px-3.5 py-2.5 [overflow-wrap:anywhere]">
           {photos.length > 0 ? (
             <div className="flex flex-wrap justify-end gap-1.5">
               {photos.map((url, index) => (
@@ -112,7 +112,7 @@ export function CanvasAgentMessage({
 
   return (
     <div className="group/message flex w-full min-w-0 flex-col items-start gap-2 text-[14px] leading-[22px] text-white/90 [overflow-wrap:anywhere]">
-      <div className="flex items-center gap-1.5 text-xs font-semibold text-white/80">
+      <div className="flex items-center gap-2 text-[13px] font-semibold text-slate-100">
         {/* eslint-disable-next-line @next/next/no-img-element -- local Scro mark */}
         <img src="/logo-mark.png" alt="" className="size-5 object-contain" />Scro
       </div>

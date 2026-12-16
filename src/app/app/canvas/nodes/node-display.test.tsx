@@ -12,7 +12,7 @@ import { CanvasTextPreview } from './canvas-text-preview';
 import { ModelNodeCardPreview } from './model-node-card-preview';
 import type { ModelNodeCardView } from './model-node-card-view';
 
-it('zooms between three densities, respects overrides and pauses offscreen proxy video', async () => {
+it('keeps expanded previews at every zoom and pauses offscreen proxy video', async () => {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost' });
   let visibility: (visible: boolean) => void = () => assert.fail('missing observer');
   let disconnected = false;
@@ -37,10 +37,11 @@ it('zooms between three densities, respects overrides and pauses offscreen proxy
   const rows = () => host.querySelector<HTMLElement>('#node button span')?.style.webkitLineClamp;
   try {
     await act(async () => root.render(<ReactFlowProvider><Card id="node" /></ReactFlowProvider>));
-    assert.equal(rows(), '4');
+    assert.equal(rows(), '8');
     await zoom(0.4);
-    assert.equal(rows(), '1');
+    assert.equal(rows(), '8');
     const video = host.querySelector('video')!;
+    assert.equal(video.style.maxHeight, '320px');
     assert.equal(video.preload, 'none');
     assert.equal(video.getAttribute('src'), 'proxy');
     let pauses = 0;
@@ -52,28 +53,17 @@ it('zooms between three densities, respects overrides and pauses offscreen proxy
     assert.equal(pauses, 1);
     await zoom(1.5);
     assert.equal(rows(), '8');
-    const { NodeDisplaySelect } = await import('./node-display-select');
-    await act(async () => root.render(<ReactFlowProvider><Card id="node" /><NodeDisplaySelect isZh={false} /></ReactFlowProvider>));
-    const select = host.querySelector('select')!;
-    const choose = (value: string) => act(async () => {
-      select.value = value;
-      select.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-    });
-    await choose('standard');
     await zoom(0.3);
-    assert.equal(rows(), '4');
-    await choose('auto');
-    assert.equal(rows(), '1');
+    assert.equal(rows(), '8');
     view.data = { outputKind: 'image', outputUrl: 'image' };
-    await choose('expanded');
+    await act(async () => root.render(<ReactFlowProvider><Card id="node" /></ReactFlowProvider>));
     const image = host.querySelector('img')!;
     assert.equal(image.getAttribute('loading'), 'lazy');
     assert.equal(image.getAttribute('decoding'), 'async');
     assert.equal(image.style.maxHeight, '320px');
     view.data = { outputKind: 'audio', outputUrl: 'audio' };
-    await choose('compact');
+    await act(async () => root.render(<ReactFlowProvider><Card id="node" /></ReactFlowProvider>));
     assert.equal(host.querySelector('audio')?.preload, 'none');
-    await choose('auto');
   } finally {
     await act(async () => root.unmount());
     dom.window.close();

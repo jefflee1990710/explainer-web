@@ -1,7 +1,6 @@
 "use client";
 
 // A non-scrollable field preview lets wheel events reach the canvas.
-import { useNodeDisplay } from './node-display';
 import type { ButtonHTMLAttributes } from "react";
 
 type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> & {
@@ -12,9 +11,8 @@ type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> & {
 };
 
 export function CanvasTextPreview({ value, placeholder, multiline = true, rows = 3, className, style, ...props }: Props) {
-  const mode = useNodeDisplay();
-  if (mode === 'compact') rows = 1;
-  if (mode === 'expanded') rows *= 2;
+  // Keep the expanded preview at every zoom level.
+  rows *= 2;
   // Existing field styles contain nowheel; it must never reach a canvas preview.
   const fieldClass = className?.split(/\s+/).filter((token) => token !== "nowheel").join(" ") ?? "";
   return (

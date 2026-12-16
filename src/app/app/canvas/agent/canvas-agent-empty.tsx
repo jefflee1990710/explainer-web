@@ -2,6 +2,7 @@
 
 // Intro text and starter prompts shown before the first message.
 
+import { ArrowUpRight } from 'lucide-react';
 import type { CanvasNode } from "@/model/canvas";
 import type { CanvasAgentCopy } from "@/app/app/canvas/agent/canvas-agent-copy";
 
@@ -32,18 +33,19 @@ export function CanvasAgentEmpty({
         : copy.starters.canvas;
   const references = targets.map((node) => `[node:${node.id}]`).join(" ");
   return (
-    <div className="flex flex-col gap-2.5 py-1">
-      <p className="text-xs leading-5 text-white/55">{copy.subtitle}</p>
-      <div className="flex flex-wrap gap-1.5">
+    <div className="mx-auto flex max-w-lg flex-col gap-4 py-4">
+      <p className="text-[13px] leading-5 text-slate-300">{copy.subtitle}</p>
+      <div className="grid gap-2">
         {suggestions.map((suggestion) => (
           <button
             key={suggestion}
             type="button"
             disabled={disabled}
             onClick={() => onPick(references ? `${references} ${suggestion}` : suggestion)}
-            className="cursor-pointer rounded-full border border-white/12 bg-white/5 px-3 py-1.5 text-[11px] text-white/80 transition hover:border-[#c6f24b]/50 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+            className="group flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#161d29] px-3 py-2.5 text-left text-xs leading-5 text-slate-200 hover:border-[#c6f24b]/50 hover:bg-[#1b2432] focus-visible:ring-2 focus-visible:ring-[#c6f24b] disabled:cursor-not-allowed disabled:opacity-50 motion-safe:transition-colors"
           >
             {suggestion}
+            <ArrowUpRight aria-hidden="true" className="size-4 shrink-0 text-slate-400 group-hover:text-[#c6f24b]" />
           </button>
         ))}
       </div>

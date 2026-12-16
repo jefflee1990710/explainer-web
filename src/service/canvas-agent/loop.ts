@@ -129,12 +129,12 @@ export async function runCanvasAgentTurn(input: CreativeContext & {
   // Explicit allowlist keeps future mutation tools out of Ask mode.
   const tools = buildCanvasAgentTools(graph);
   const { get_canvas, get_node_detail, get_execution_status, list_models, list_assets,
-    inspect_output, read_transcript, validate_workflow, estimate_workflow_cost } = tools;
+    inspect_output, read_scdl, read_transcript, validate_workflow, estimate_workflow_cost } = tools;
   const first = await generate({
     system,
     messages,
     tools: input.askOnly ? { get_canvas, get_node_detail, get_execution_status, list_models,
-      list_assets, inspect_output, read_transcript, validate_workflow, estimate_workflow_cost } : tools,
+      list_assets, inspect_output, read_scdl, read_transcript, validate_workflow, estimate_workflow_cost } : tools,
     maxSteps: CANVAS_AGENT_MAX_STEPS,
     onText: input.onText,
   });

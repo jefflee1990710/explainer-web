@@ -5,6 +5,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, AtSign, Plus, Square, X } from "lucide-react";
+import { CanvasAgentModeSwitch, modeAccent } from './canvas-agent-mode-switch';
 import { put } from "@vercel/blob/client";
 import { prepareCanvasAgentDocumentUploadAction } from "@/presentation/actions/canvas-agent";
 import { checkAgentAttachment, MAX_AGENT_ATTACHMENTS } from "./canvas-agent-attachment-rules";
@@ -326,10 +327,12 @@ export function CanvasAgentComposer({
         setDragging(false);
         addFiles(event.dataTransfer.files);
       }}
-      className={`mx-2.5 mb-2.5 mt-1 flex shrink-0 flex-col gap-1 rounded-2xl border border-white/12 bg-[#0b0e14] p-2 focus-within:border-[#c6f24b]/60 ${
-        dragging ? "bg-[#c6f24b]/8 ring-1 ring-inset ring-[#c6f24b]/70" : ""
+      style={{ '--mode-accent': modeAccent[mode] } as React.CSSProperties}
+      className={`mx-2.5 mb-2.5 mt-1 flex shrink-0 flex-col gap-1 rounded-2xl border border-white/15 bg-[#151b26] p-2 shadow-lg focus-within:border-[var(--mode-accent)] ${
+        dragging ? "ring-2 ring-inset ring-[var(--mode-accent)]" : ""
       }`}
     >
+      <CanvasAgentModeSwitch mode={mode} onMode={onMode} disabled={waiting} copy={copy} isZh={isZh} />
       {context}
       {dragging ? <p className="text-center text-[12px] text-[#c6f24b]">{copy.dropAttachment}</p> : null}
       {attachments.length > 0 ? (
@@ -445,21 +448,9 @@ export function CanvasAgentComposer({
         >
           <AtSign className="size-4" />
         </button>
-        <div className="mr-auto flex rounded-lg bg-white/5 p-0.5">
-          {(["ask", "plan", "agent"] as const).map((item) => (
-            <button
-              key={item}
-              type="button"
-              aria-pressed={mode === item}
-              disabled={waiting}
-              title={copy.modes[item]}
-              onClick={() => onMode(item)}
-              className="cursor-pointer rounded-md px-1.5 py-1 text-[11px] font-medium text-white/55 hover:text-white aria-pressed:bg-white/10 aria-pressed:text-[#c6f24b]"
-            >
-              {item[0].toUpperCase() + item.slice(1)}
-            </button>
-          ))}
-        </div>
+        <span aria-live="polite" className="min-w-0 flex-1 px-1 text-[11px] leading-4 text-slate-300">
+          {copy.modes[mode]}
+        </span>
         {busy && onStop && (
           <button
             type="button"
@@ -476,7 +467,7 @@ export function CanvasAgentComposer({
           disabled={!canSend}
           aria-label={sendLabel}
           title={`${sendLabel} · ${copy.shortcuts}`}
-          className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[10px] bg-[#c6f24b] text-[#11141b] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40"
+          className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[10px] bg-[var(--mode-accent)] text-[#11141b] motion-safe:transition hover:brightness-105 focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-40"
         >
           {waiting ? <Spinner className="h-3.5 w-3.5" /> : <ArrowUp className="h-4 w-4" />}
         </button>

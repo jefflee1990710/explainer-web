@@ -67,7 +67,15 @@ test('dock scopes drafts, preserves mode on retry and recovers from a stopped st
     assert.match(host.textContent!, /Undone/);
     assert.doesNotMatch(host.textContent!, /Rollback/);
     await click('New chat');
-    await click(copy.modes.ask);
+    for (const mode of ['agent', 'ask', 'plan', 'agent', 'ask'] as const) {
+      await click(copy.modes[mode]);
+      const group = host.querySelector('[aria-label="Assistant mode"]')!;
+      const active = group.querySelectorAll('[aria-pressed="true"]');
+      assert.equal(active.length, 1);
+      assert.equal(active[0], button(copy.modes[mode]));
+      assert.ok(button(copy.modes[mode]).style.backgroundColor);
+      assert.ok(host.textContent?.includes(copy.modes[mode]));
+    }
     await click(copy.suggestions[0]);
     assert.equal(calls.length, 0);
     assert.equal(button('New chat').disabled, true);

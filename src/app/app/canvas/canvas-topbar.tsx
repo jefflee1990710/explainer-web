@@ -10,7 +10,6 @@ import {
   Square,
 } from "lucide-react";
 import { CanvasHeaderFlowStatus } from "@/app/app/canvas/canvas-header-flow-status";
-import { NodeDisplaySelect } from './nodes/node-display-select';
 import { CanvasShareDialog } from "./canvas-share-dialog";
 import { CanvasHeaderTitle } from "@/app/app/canvas/canvas-header-title";
 import { CanvasLibraryDialog } from "@/app/app/canvas/canvas-library-dialog";
@@ -178,7 +177,6 @@ export function CanvasTopbar({
 
       {/* Collaboration controls and the primary flow action. */}
       <div className="flex items-center gap-2">
-        <NodeDisplaySelect isZh={isZh} />
         <div ref={avatarSlot} />
         <button type="button" onClick={() => setSharingOpen(true)} className="h-8 rounded-[10px] border border-white/15 bg-white/4 px-3 text-xs font-semibold text-white/85 hover:border-[#c6f24b]/40">{isZh ? "分享" : "Share"}</button>
         {isFlowRunning ? (

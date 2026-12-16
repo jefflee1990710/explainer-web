@@ -7,7 +7,8 @@ export function affectedModelNodes(g: CanvasAgentWorkingGraph) {
   const oldEdges = new Map(g.initialEdges.map(e => [e.id, e]));
   for (const op of g.ops) {
     if (op.kind === 'add_node') affected.add(op.node.id);
-    if (op.kind === 'update_node') affected.add(op.nodeId);
+    // Display changes must not trigger repairs of unrelated unfinished inputs.
+    if (op.kind === 'update_node' && Object.keys(op.patch).some(k => k !== 'label' && k !== 'fileName')) affected.add(op.nodeId);
     if (op.kind === 'add_edge') {
       oldEdges.set(op.edge.id, op.edge);
       affected.add(op.edge.target);

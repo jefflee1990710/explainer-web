@@ -685,6 +685,7 @@ describe("canvas agent tools", () => {
     assert.equal(tools.replace_group, undefined);
     assert.ok(tools.update_director_clips);
     assert.deepEqual(Object.keys(tools).sort(), [...Object.keys(T).filter(key => key !== "replace_group"), ...Object.keys(EDIT_TOOL_HANDLERS), ...Object.keys(SEQUENCE_TOOL_HANDLERS), ...Object.keys(SMART_EDIT_TOOL_HANDLERS),
+      'read_scdl', 'edit_scdl', 'validate_scdl', 'apply_scdl',
       'read_transcript', 'create_highlights', 'auto_punch', 'smart_broll', 'sound_design', 'beat_sync',
       'create_scene', 'duplicate_scene', 'estimate_workflow_cost', 'inspect_output',
       'save_creative_plan', 'update_project_memory', 'validate_workflow',
