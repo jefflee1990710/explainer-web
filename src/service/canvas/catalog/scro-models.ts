@@ -235,6 +235,21 @@ export const SCRO_STATIC_MODELS: CanvasModelSpec[] = [
     available: true,
   },
   {
+    id: "scro:sketch-to-image",
+    provider: "scro",
+    providerModelId: "sketch-to-image",
+    name: "Sketch to Image",
+    category: "scro-tool",
+    // Reserve the first reference for the drawing. The selected model can lower this cap.
+    inputs: [promptPort(false), refImagesPort(19)],
+    output: imageOutput(),
+    presets: ["16:9", "9:16", "1:1", "4:3", "3:4", "3:2", "2:3", "21:9", "2:1", "1:2", "9:21"],
+    defaultPresetId: "16:9",
+    basePriceUsd: IMAGE_COST_USD,
+    supportsAspectRatio: false,
+    available: true,
+  },
+  {
     id: "scro:tts",
     provider: "scro",
     providerModelId: "tts",

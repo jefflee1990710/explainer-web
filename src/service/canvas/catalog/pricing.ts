@@ -110,7 +110,8 @@ export function estimateCanvasModelCostUsd(
       case "scro:poster":
       case "scro:character":
       case "scro:director-frame":
-      // Sidebar estimate. A style-transfer run bills the chosen image model instead.
+      // Sidebar estimate. Both tools bill the chosen image model at submission.
+      case "scro:sketch-to-image":
       case "scro:style-transfer":
         return IMAGE_COST_USD;
       case "scro:talking-head":

@@ -1,5 +1,7 @@
 // Table-driven controls for FFmpeg edit params (see ffmpeg-param-field-table.ts).
 
+import { CanvasPreviewSelect } from './canvas-preview-select';
+import { fieldPreviewOptions } from './ffmpeg-style-previews';
 import { CanvasTextDialogField } from "@/app/app/canvas/nodes/canvas-text-dialog-field";
 import { FFMPEG_PARAM_FIELDS, type FfmpegParamField } from "@/app/app/canvas/nodes/ffmpeg-param-field-table";
 
@@ -16,6 +18,17 @@ type Props = {
 function FieldControl({ field, isZh, toolParams, onToolParam }: { field: FfmpegParamField } & Omit<Props, "modelId">) {
   const raw = toolParams[field.key];
   const label = isZh ? field.zh : field.en;
+
+  const previews = fieldPreviewOptions(field, isZh);
+  if (previews) {
+    return (
+      <div className="col-span-2 flex flex-col gap-1">
+        <span className="text-[10px] text-white/50">{label}</span>
+        <CanvasPreviewSelect ariaLabel={label} options={previews} value={String(raw ?? field.def ?? '')}
+          onChange={next => onToolParam(field.key, next)} />
+      </div>
+    );
+  }
 
   if (field.kind === "check") {
     return (

@@ -47,6 +47,8 @@ export type ModelNodeCardView = {
   // Wired characters whose outfit is not generated yet; Run stays off until they finish.
   pendingOutfits: CharacterOutfitPending[];
   canRun: boolean;
+  referenceUploading: boolean;
+  setReferenceUploading: (uploading: boolean) => void;
   categoryLabel: string;
   outdated: OutdatedReason | undefined;
   isRerun: boolean;

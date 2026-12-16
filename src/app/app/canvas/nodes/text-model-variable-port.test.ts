@@ -55,6 +55,8 @@ function card(isZh: boolean) {
     missingRequiredLabels: [],
     pendingOutfits: [],
     canRun: true,
+    referenceUploading: false,
+    setReferenceUploading: () => {},
     categoryLabel: isZh ? "文字" : "Text",
     outdated: undefined,
     isRerun: false,

@@ -6,8 +6,8 @@ import { characterOutfitPendingMessage } from "@/service/canvas/core/character-w
 
 export function ModelNodeCardRun(view: ModelNodeCardView) {
   const { id, onRunNode, isZh, isBusy, missingRequiredLabels, pendingOutfits, canRun, isRerun } = view;
-  const restrictions = nodeRestrictionIssues({ id, type: 'model', position: { x: 0, y: 0 }, data: view.data }, view.edges, view.spec);
-  const runnable = canRun && !restrictions.length;
+  const restrictions = nodeRestrictionIssues({ id, type: 'model', position: { x: 0, y: 0 }, data: view.data }, view.edges, view.spec, view.catalog);
+  const runnable = canRun && !view.referenceUploading && !restrictions.length;
   const missingTitle =
     missingRequiredLabels.length > 0
       ? `${isZh ? "缺少必要輸入：" : "Missing required: "}${missingRequiredLabels.join(", ")}`

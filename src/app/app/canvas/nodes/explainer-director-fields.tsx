@@ -8,7 +8,6 @@ import type { CanvasNodeData } from "@/model/canvas";
 import {
   EXPLAINER_PRESENTER_POSITIONS,
   EXPLAINER_SCENE_TEXT_CHOICES,
-  EXPLAINER_SKILL_SLUGS,
 } from "@/model/explainer-settings";
 import type { CanvasLibraryCharacterOption } from "@/model/canvas-dto";
 import { effectiveDirectorBackgroundId, explainerBackgroundPresets } from "@/service/canvas/directors/explainer-settings";
@@ -18,8 +17,7 @@ import { useI18n } from "@/presentation/components/i18n-provider";
 import { libraryCharacterChoices } from "@/app/app/canvas/nodes/character-menu-options";
 import { CanvasPreviewSelect } from "@/app/app/canvas/nodes/canvas-preview-select";
 import {
-  ART_STYLE_LABELS,
-  ART_STYLE_PREVIEWS,
+  artStyleOptions,
   PRESENTER_LABELS,
   SCENE_TEXT_LABELS,
 } from "@/app/app/canvas/nodes/explainer-settings-options";
@@ -51,12 +49,7 @@ export function ExplainerDirectorFields({ data, isZh, disabled, characterOptions
           layout="banner"
           value={skillSlug}
           ariaLabel={isZh ? "畫風" : "Art style"}
-          options={EXPLAINER_SKILL_SLUGS.map((slug) => ({
-            value: slug,
-            label: pick(ART_STYLE_LABELS[slug]),
-            sublabel: pick(ART_STYLE_PREVIEWS[slug].blurb),
-            previewUrl: ART_STYLE_PREVIEWS[slug].previewUrl,
-          }))}
+          options={artStyleOptions(isZh)}
           // A new art style falls back to that style's default background.
           onChange={(next) => setParams({ skillSlug: next, directorBackgroundId: undefined })}
         />

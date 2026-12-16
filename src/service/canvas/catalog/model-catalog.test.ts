@@ -64,8 +64,8 @@ describe("canvas model catalog", () => {
   it("contains Mentalok, every account OpenRouter media model, Scro, and FFmpeg models with unique IDs", () => {
     const openRouterCount =
       OPENROUTER_ACCOUNT_IMAGE_MODELS.length + OPENROUTER_ACCOUNT_VIDEO_MODELS.length;
-    // 16 Mentalok + account media + 7 Google media + 28 text + 4 audio + 2 ArgoLink video + 17 Scro + 33 FFmpeg.
-    assert.equal(STATIC_CANVAS_MODELS.length, 16 + openRouterCount + 7 + 28 + 4 + 2 + 17 + 33);
+    // 16 Mentalok + account media + 7 Google media + 28 text + 4 audio + 2 ArgoLink video + 18 Scro + 33 FFmpeg.
+    assert.equal(STATIC_CANVAS_MODELS.length, 16 + openRouterCount + 7 + 28 + 4 + 2 + 18 + 33);
     assert.deepEqual(
       STATIC_CANVAS_MODELS.filter((m) => m.provider === "google").map((m) => m.id),
       [
@@ -107,7 +107,7 @@ describe("canvas model catalog", () => {
     assert.equal(minimax.length, minimaxAccountCount);
     assert.equal(openrouter.length, openRouterCount - minimaxAccountCount);
     assert.equal(openrouter.some((model) => model.providerModelId.startsWith("minimax/")), false);
-    assert.equal(scro.length, 17);
+    assert.equal(scro.length, 18);
     assert.deepEqual(
       scro.filter((m) => m.hiddenInSidebar).map((m) => m.id),
       ["scro:explainer-frame", "scro:director-frame", "scro:swap", "scro:teleport", "scro:swap-render", "scro:teleport-render"],

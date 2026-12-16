@@ -5,6 +5,7 @@ import { styleIdSchema } from '@/model/style-id';
 import { sceneIssues } from '../catalog/ffmpeg-scene-model';
 import { parseKeepRanges } from './edit-ranges';
 import { CHARACTER_OUTFIT_PORTS } from './character-node';
+import { SKETCH_TO_IMAGE_MODEL_ID, sketchSettings } from './sketch-to-image';
 import { styleTransferImageModels, supportsStyleReference } from './style-transfer';
 
 export function ttsParameterIssues(params: Record<string, unknown>): string[] {
@@ -48,9 +49,13 @@ export function toolConstraintIssues(node: CanvasNode, edges: readonly CanvasEdg
     if (complete && region && p.ffmpegMove === true && !end) errors.push('Set ffmpegEndSec for a moving region.');
     if (end > 0 && end <= start) errors.push('ffmpegEndSec must be greater than ffmpegStartSec (or 0 for source end).');
   }
+  if (id === SKETCH_TO_IMAGE_MODEL_ID) {
+    const wires = handles.filter(handle => handle === 'refImages').length;
+    errors.push(...Object.values(sketchSettings(node, wires, catalog, complete).errors));
+  }
   if (id === 'scro:style-transfer' && complete) {
     const selected = catalog && styleTransferImageModels(catalog).find(s => s.id === p.imageModelId);
-    if (!p.imageModelId || (catalog && !selected)) errors.push('Select an available reference-capable imageModelId for style transfer.');
+    if (!p.imageModelId || (catalog && !selected)) errors.push('請選擇可使用參考圖的圖片模型（imageModelId）。');
     if (p.styleMode === 'prompt' && !(typeof p.stylePrompt === 'string' && p.stylePrompt.trim())) errors.push('stylePrompt is required in prompt mode.');
     if (p.styleMode === 'preset' && p.styleId !== 'auto' && !styleIdSchema.safeParse(p.styleId).success) errors.push('Choose a valid styleId for preset mode.');
     if (p.styleMode === 'reference') {

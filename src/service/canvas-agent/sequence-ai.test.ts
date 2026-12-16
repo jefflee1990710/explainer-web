@@ -31,7 +31,7 @@ function fixture() {
     beats: async () => { calls.beats++; return { bpm: 60, beats: [2, 3, 4] }; },
     model: () => canvasAgentModel({ apiKey: 'test', fetch: async (_, init) => {
       calls.bodies.push(String(init?.body));
-      return Response.json({ status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'text', text: calls.reply }] }] });
+      return Response.json({ id: 'resp_test', created_at: 1, model: 'gpt-6.3-astra', output: [{ id: 'msg_test', type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: calls.reply, annotations: [] }] }] });
     } }),
   });
   return { input, nodes, plan, calls };

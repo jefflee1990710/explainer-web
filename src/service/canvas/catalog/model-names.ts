@@ -210,6 +210,12 @@ export const CANVAS_MODEL_LOCAL_NAMES: Record<string, LocalizedName> = {
     ja: "キャラクター",
     ko: "캐릭터",
   },
+  "scro:sketch-to-image": {
+    "zh-Hant": "草圖生圖",
+    "zh-Hans": "草图生图",
+    ja: "スケッチから画像生成",
+    ko: "스케치로 이미지 생성",
+  },
   "scro:style-transfer": {
     "zh-Hant": "風格轉換",
     "zh-Hans": "风格转换",

@@ -30,6 +30,8 @@ import {
   type SubmitCanvasNodeJobResult,
 } from "@/service/canvas/execution/jobs/deps";
 import { executeDispatchedCanvasJob } from "@/service/canvas/execution/jobs/dispatch";
+import { isAllowedCanvasMediaUrl } from '../media-url-guard';
+import { SKETCH_TO_IMAGE_MODEL_ID, prepareSketchToImageRun } from '@/service/canvas/core/sketch-to-image';
 import { STYLE_TRANSFER_MODEL_ID, prepareStyleTransferRun } from "@/service/canvas/core/style-transfer";
 import { canvasProviderAdapter } from "@/service/canvas/execution/providers";
 import { SEQUENCE_MODEL_ID } from "@/model/canvas-sequence";
@@ -194,12 +196,16 @@ export async function submitCanvasNodeJob(
     };
   }
 
-  // The canvas node stays scro:style-transfer. The job is the chosen image model's existing path.
+  // Keep the Scro tool on the canvas and dispatch the chosen image model's job.
   let activeSpec = spec;
   let activeInputs = inputCheck.inputs;
   let activeAdapter = adapter;
-  if (spec.id === STYLE_TRANSFER_MODEL_ID) {
-    const prepared = prepareStyleTransferRun(node, inputCheck.inputs, catalog);
+  if (spec.id === STYLE_TRANSFER_MODEL_ID || spec.id === SKETCH_TO_IMAGE_MODEL_ID) {
+    if (spec.id === SKETCH_TO_IMAGE_MODEL_ID && activeInputs.refImages.some(url => !isAllowedCanvasMediaUrl(url))) {
+      return { ok: false, code: 'INVALID_INPUTS', error: '參考圖片來源不受支援，請重新上傳或產生圖片。' };
+    }
+    const prepare = spec.id === SKETCH_TO_IMAGE_MODEL_ID ? prepareSketchToImageRun : prepareStyleTransferRun;
+    const prepared = prepare(node, inputCheck.inputs, catalog);
     if (!prepared.ok) {
       const creditUsd = await resolved.getUserCreditUsd(input.clerkUserId);
       return {

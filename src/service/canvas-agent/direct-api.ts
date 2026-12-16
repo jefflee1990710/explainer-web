@@ -17,27 +17,38 @@ export const directGenerate: CanvasAgentGenerate = async ({ system, messages, to
   const model = canvasAgentModel();
   for (let step = 0; step < maxSteps; step++) {
     signal?.throwIfAborted();
-    const deadline = AbortSignal.timeout(60_000);
     const options = {
       model, system, messages: history, tools: definitions,
-      maxRetries: 0, maxOutputTokens: 8192,
-      abortSignal: signal ? AbortSignal.any([deadline, signal]) : deadline,
+      // SDK retries cover transient request failures before streaming, never tool execution.
+      maxRetries: 2, maxOutputTokens: 16_384,
+      abortSignal: signal, timeout: { totalMs: 300_000 },
     };
     const result = await (async () => {
       if (!onText) return generateText(options);
       onText('');
-      const stream = streamText(options);
-      let text = '';
-      for await (const part of stream.fullStream) {
-        if (part.type === 'error') throw part.error;
-        if (part.type === 'abort') throw new Error('Assistant stream interrupted');
-        if (part.type === 'text-delta') {
-          text += part.text;
-          onText(text);
+      // Include connection time and retry backoff in the first-output budget.
+      const first = new AbortController();
+      const timer = setTimeout(() => first.abort(new Error('Assistant first output timeout')), 120_000);
+      const abortSignal = signal ? AbortSignal.any([first.signal, signal]) : first.signal;
+      try {
+        const stream = streamText({ ...options, abortSignal, streamRetries: 0,
+          timeout: { ...options.timeout, chunkMs: 90_000 } });
+        let text = '';
+        for await (const part of stream.fullStream) {
+          if (part.type === 'error') throw part.error;
+          if (part.type === 'abort') throw abortSignal.reason ?? new Error(part.reason ?? 'Assistant stream interrupted');
+          if (((part.type === 'text-delta' || part.type === 'reasoning-delta') && part.text) ||
+              (part.type === 'tool-input-delta' && part.delta) || part.type === 'tool-call') clearTimeout(timer);
+          if (part.type === 'text-delta') {
+            text += part.text;
+            onText(text);
+          }
         }
+        return { text: await stream.text, toolCalls: await stream.toolCalls,
+          response: { messages: await stream.responseMessages } };
+      } finally {
+        clearTimeout(timer);
       }
-      return { text: await stream.text, toolCalls: await stream.toolCalls,
-        response: { messages: await stream.responseMessages } };
     })();
     if (!result.toolCalls.length) return { text: result.text.trim(), endedOnToolCalls: false };
     // Preserve provider metadata, including signed thought and function-call parts.

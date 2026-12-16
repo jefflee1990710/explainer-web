@@ -15,6 +15,7 @@ type Props = {
   catalog: readonly CanvasModelSpec[];
   locale: string;
   selectedModelId?: string;
+  description?: string;
   onCancel: () => void;
   onSelect: (modelId: string) => void;
 };
@@ -23,6 +24,7 @@ export function StyleTransferModelDialog({
   catalog,
   locale,
   selectedModelId,
+  description,
   onCancel,
   onSelect,
 }: Props) {
@@ -64,9 +66,9 @@ export function StyleTransferModelDialog({
       >
         <div className="text-sm font-semibold">{isZh ? "選擇圖片模型" : "Choose an image model"}</div>
         <p className="mt-1 text-xs leading-relaxed text-white/60">
-          {isZh
+          {description ?? (isZh
             ? "風格轉換會用這個模型，把連入的圖片重新畫成新風格。"
-            : "Style transfer redraws the connected image with this model."}
+            : "Style transfer redraws the connected image with this model.")}
         </p>
 
         <label className="mt-3 flex items-center gap-2 rounded-[8px] border border-white/10 bg-[#0b0e14] px-2 py-1.5">

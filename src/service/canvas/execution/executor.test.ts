@@ -1518,6 +1518,57 @@ describe("canvas executor", () => {
     assert.match(node?.data.outputUrl ?? "", /^https:\/\/blob\.vercel-storage\.com\/canvas\/user_1\//);
   });
 
+  it('rejects an untrusted wired sketch reference before dispatch', async () => {
+    const harness = createHarness({
+      nodes: [
+        { id: 'ref', type: 'media', position: { x: 0, y: 0 }, data: { mediaKind: 'image', mediaUrl: 'https://untrusted.example/ref.png' } },
+        { id: 'draw', type: 'model', position: { x: 0, y: 0 }, data: {
+          modelId: 'scro:sketch-to-image', status: 'idle',
+          toolParams: { imageModelId: 'google:gemini-nano-banana-2.1', sketchUrl: 'https://abc.public.blob.vercel-storage.com/canvas/uploads/user_1/draw.png' },
+        } },
+      ],
+      edges: [{ id: 'wire', source: 'ref', sourceHandle: 'output', target: 'draw', targetHandle: 'refImages' }],
+    });
+    const result = await submitCanvasNodeJob({ clerkUserId: 'user_1', canvasId: harness.project._id.toHexString(), nodeId: 'draw' }, harness.deps);
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.equal(result.code, 'INVALID_INPUTS');
+    assert.equal(harness.jobs.size, 0);
+    assert.equal(harness.wallet.creditUsd, 10);
+  });
+
+  it("bills the selected image model and sends the sketch before uploaded and wired appearance references", async () => {
+    const base = 'https://abc.public.blob.vercel-storage.com/canvas/uploads/user_1/';
+    const sketchUrl = `${base}drawing.png`;
+    const referenceUrl = `${base}palette.jpg`;
+    const imageModelId = 'google:gemini-nano-banana-2.1';
+    const calls: Array<{ prompt: string; aspectRatio?: string; referenceImageUrls?: Array<string | undefined> }> = [];
+    const harness = createHarness({
+      nodes: [
+        { id: 'ref', type: 'media', position: { x: 0, y: 0 }, data: { mediaKind: 'image', mediaUrl: `${base}subject.png` } },
+        { id: 'draw', type: 'model', position: { x: 0, y: 0 }, data: {
+          modelId: 'scro:sketch-to-image', prompt: 'A fox in snow', presetId: '1:1', resolution: '2k', status: 'idle',
+          toolParams: { imageModelId, sketchUrl, referenceUrl, styleId: 'flat-vector' },
+        } },
+      ],
+      edges: [{ id: 'wire', source: 'ref', sourceHandle: 'output', target: 'draw', targetHandle: 'refImages' }],
+      overrides: { submitGoogleStudioImage: async input => {
+        calls.push(input);
+        return { request_id: 'g-draw', status: 'completed', images: [{ url: 'data:image/png;base64,Z29vZ2xl' }] };
+      } },
+    });
+    const result = await submitCanvasNodeJob({ clerkUserId: 'user_1', canvasId: harness.project._id.toHexString(), nodeId: 'draw' }, harness.deps);
+    if (!result.ok) assert.fail(result.error);
+    assert.equal(result.job.modelId, imageModelId);
+    assert.equal(result.job.chargedUsd, estimateCanvasModelCostUsd(findCanvasModel(imageModelId)!, { resolution: '2k', referenceImages: 3 }));
+    assert.deepEqual(calls[0]?.referenceImageUrls, [sketchUrl, referenceUrl, `${base}subject.png`]);
+    assert.equal(calls[0]?.aspectRatio, '1:1');
+    assert.match(calls[0]!.prompt, /composition/);
+    assert.match(calls[0]!.prompt, /appearance/);
+    assert.match(calls[0]!.prompt, /flat vector/);
+    assert.match(calls[0]!.prompt, /A fox in snow/);
+    assert.equal(harness.project.nodes.find(n => n.id === 'draw')?.data.modelId, 'scro:sketch-to-image');
+  });
+
   it("queues style transfer as the chosen OpenRouter image job, then the worker sends that input", async () => {
     const calls: Array<{ model: string; prompt: string; referenceImageUrls?: Array<string | undefined> }> = [];
     const harness = createHarness({

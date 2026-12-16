@@ -50,9 +50,7 @@ export function VideoStyleTransferFields({
   const [modelOpen, setModelOpen] = useState(false);
   const styleId = typeof toolParams.styleId === "string" ? toolParams.styleId : "";
   const videoModelId = typeof toolParams.videoModelId === "string" ? toolParams.videoModelId : "";
-  const styleLabel =
-    videoStyleOptions(isZh).find((style) => style.id === styleId)?.label ??
-    (isZh ? "選擇風格" : "Choose style");
+  const selectedStyle = videoStyleOptions(isZh).find((style) => style.id === styleId);
   const videoModel = videoModelId ? findCanvasModel(videoModelId, catalog) : undefined;
   const modelLabel = videoModel
     ? canvasModelDisplayName(videoModel, locale)
@@ -96,9 +94,13 @@ export function VideoStyleTransferFields({
           disabled={disabled}
           aria-label={isZh ? "選擇風格" : "Choose style"}
           onClick={() => setStyleOpen(true)}
-          className={FIELD_BUTTON}
+          className={`${FIELD_BUTTON} flex items-center gap-2`}
         >
-          {styleLabel}
+          {selectedStyle?.previewUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={selectedStyle.previewUrl} alt="" loading="lazy" className="h-7 w-11 shrink-0 rounded-md object-cover" />
+          )}
+          <span className="truncate">{selectedStyle?.label ?? (isZh ? "選擇風格" : "Choose style")}</span>
         </button>
       </div>
       <div className="flex flex-col gap-1">

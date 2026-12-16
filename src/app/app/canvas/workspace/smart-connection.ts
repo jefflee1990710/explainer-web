@@ -1,3 +1,4 @@
+import { SKETCH_ID, sketchDefaults } from '../nodes/sketch-options';
 import type { CanvasEdge, CanvasNode } from "@/model/canvas";
 import type { CanvasModelSpec } from "@/model/canvas-model";
 import { canvasModelDisplayName } from "@/service/canvas/catalog/model-names";
@@ -40,7 +41,7 @@ const available = (m: CanvasModelSpec) =>
 const preferred = ["openrouter:bytedance-seed/seedream-5-5", "openrouter:bytedance/seedance-2.5", "scro:tts"];
 
 function modelNode(spec: CanvasModelSpec, position: Point, catalog: Catalog): CanvasNode {
-  const data =
+  const data = spec.id === SKETCH_ID ? sketchDefaults(catalog) :
     spec.id === "scro:character"
       ? emptyCharacterBlueprintData()
       : spec.id === VIDEO_STYLE_TRANSFER_MODEL_ID

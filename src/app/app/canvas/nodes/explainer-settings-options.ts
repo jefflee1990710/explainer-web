@@ -1,5 +1,6 @@
 // Dropdown labels for the Explainer Settings node (art style, on-screen text language, presenter).
 
+import { EXPLAINER_SKILL_SLUGS } from "@/model/explainer-settings";
 import type {
   EXPLAINER_SCENE_TEXT_CHOICES,
   ExplainerPresenterPosition,
@@ -33,6 +34,17 @@ export const ART_STYLE_PREVIEWS: Record<ExplainerSkillSlug, { previewUrl: string
     blurb: { zh: "厚卡紙摺成的 3D 微縮場景。", en: "Folded cardstock 3D miniature scenes." },
   },
 };
+
+// Keep the legacy tool and the Director on the same illustrated presets.
+export function artStyleOptions(isZh: boolean) {
+  const lang = isZh ? 'zh' : 'en';
+  return EXPLAINER_SKILL_SLUGS.map(value => ({
+    value,
+    label: ART_STYLE_LABELS[value][lang],
+    sublabel: ART_STYLE_PREVIEWS[value].blurb[lang],
+    previewUrl: ART_STYLE_PREVIEWS[value].previewUrl,
+  }));
+}
 
 export const SCENE_TEXT_LABELS: Record<ExplainerSceneTextChoice, Label> = {
   "zh-Hant": { zh: "繁體中文", en: "Traditional Chinese" },

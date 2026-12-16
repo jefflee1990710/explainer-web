@@ -12,6 +12,23 @@ function check(modelId: string, toolParams: Record<string, unknown> = {}, handle
   return nodeRestrictionIssues(node, edges, spec, STATIC_CANVAS_MODELS);
 }
 
+test('sketch accepts only Canvas image uploads and counts pending references against the selected model', () => {
+  const id = 'scro:sketch-to-image';
+  const sketchUrl = 'https://abc.public.blob.vercel-storage.com/canvas/uploads/user_1/drawing.png';
+  const params = { sketchUrl, imageModelId: 'google:gemini-2.5-flash-image' };
+  assert.deepEqual(check(id, params), []);
+  assert.match(check(id).join(' '), /sketchUrl/);
+  for (const invalid of [42, sketchUrl.replace('.png', '.jpg'), sketchUrl.replace('abc.public', 'localhost@abc.public'), 'https://example.com/drawing.png']) {
+    assert.match(check(id, { ...params, sketchUrl: invalid }).join(' '), /sketchUrl/);
+  }
+  assert.match(check(id, { ...params, referenceUrl: 'data:image/png;base64,x' }).join(' '), /referenceUrl/);
+  assert.match(check(id, { ...params, styleId: 'bogus' }).join(' '), /styleId/);
+  assert.match(check(id, { ...params, imageModelId: id }).join(' '), /imageModelId/);
+  const withUpload = { ...params, referenceUrl: sketchUrl.replace('drawing.png', 'ref.webp'), styleId: 'auto' };
+  assert.deepEqual(check(id, withUpload, ['refImages', 'prompt']), []);
+  assert.match(check(id, withUpload, ['refImages', 'refImages']).join(' '), /at most 3/);
+});
+
 test('character needs a description or a pending image/outfit input', () => {
   assert.match(check('scro:character').join(' '), /description/);
   for (const handle of ['refImages', 'top', 'prompt']) assert.deepEqual(check('scro:character', {}, [handle]), []);

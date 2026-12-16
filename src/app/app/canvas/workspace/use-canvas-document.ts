@@ -11,6 +11,7 @@ import { graphDelta, reconcileGraph } from '@/service/canvas-agent/reconcile';
 import type { CanvasAgentGraph } from '@/model/canvas-agent';
 import { canvasMetrics } from './local-metrics';
 import { savePair } from './save-pair';
+import { SKETCH_ID, sketchDefaults } from '../nodes/sketch-options';
 import { saveCanvasEditorAction, uploadCanvasMediaAction } from "@/presentation/actions/canvas";
 import { restoreCanvasRevisionAction } from "@/presentation/actions/canvas-history";
 import { placeDroppedCanvasFiles } from "@/app/app/canvas/workspace/canvas-media-drop";
@@ -844,7 +845,7 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
         id: `model-${crypto.randomUUID().slice(0, 8)}`,
         type: "model",
         position: pos,
-        data: {
+        data: spec.id === SKETCH_ID ? sketchDefaults(models) : {
           modelId: spec.id,
           presetId: spec.defaultPresetId,
           aspectRatio: spec.supportsAspectRatio ? "16:9" : undefined,

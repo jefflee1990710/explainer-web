@@ -278,15 +278,36 @@ export function CanvasAgentDock({
     }
   }
 
-  // Prepending history should keep the current message at the same screen position.
+  // New turns and streamed text always resume following, even after scrolling up.
   useLayoutEffect(() => {
     const scroll = scrollRef.current;
-    if (scroll && distanceFromBottom.current !== null) {
-      scroll.scrollTop = scroll.scrollHeight - distanceFromBottom.current;
-    }
-    else if (scroll && following.current) scroll.scrollTop = scroll.scrollHeight;
+    const anchor = distanceFromBottom.current;
     distanceFromBottom.current = null;
-  }, [messages, pending, failed, phase, turnQueue.provisional, turnQueue.waiting, activity, hidden, tab, collapsed]);
+    if (!scroll || hidden || collapsed || tab !== 'assistant') return;
+    if (anchor !== null) {
+      // Loading earlier history should preserve the reader's position.
+      scroll.scrollTop = scroll.scrollHeight - anchor;
+      return;
+    }
+    following.current = true;
+    scroll.scrollTop = scroll.scrollHeight;
+  }, [messages, pending, failed, phase, turnQueue.provisional, turnQueue.waiting, activity, hidden, tab, collapsed, threadId]);
+
+  // The drawer and media can finish sizing after the initial layout on reload.
+  useLayoutEffect(() => {
+    const scroll = scrollRef.current;
+    if (!scroll || hidden || collapsed || tab !== 'assistant') return;
+    const align = () => {
+      if (following.current) scroll.scrollTop = scroll.scrollHeight;
+    };
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(align);
+    observer?.observe(scroll);
+    scroll.addEventListener('load', align, true);
+    return () => {
+      observer?.disconnect();
+      scroll.removeEventListener('load', align, true);
+    };
+  }, [hidden, collapsed, tab, threadId]);
 
   const changeLanguage = useCallback((next: CanvasAgentLanguage) => {
     writeCanvasAgentLanguage(next);

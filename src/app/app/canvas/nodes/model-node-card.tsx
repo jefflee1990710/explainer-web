@@ -71,6 +71,7 @@ export function ModelNodeCard({
     outdatedNodes,
   } = useCanvasNodeActions();
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [referenceUploading, setReferenceUploading] = useState(false);
   const [swapOpen, setSwapOpen] = useState(false);
   const [promptEditorOpen, setPromptEditorOpen] = useState(false);
 
@@ -392,6 +393,8 @@ export function ModelNodeCard({
     missingRequiredLabels,
     pendingOutfits,
     canRun,
+    referenceUploading,
+    setReferenceUploading,
     categoryLabel,
     outdated,
     isRerun,

@@ -7,12 +7,16 @@ import { argolinkSeedModel, seedVideoCapabilities } from "@/service/argolink/see
 import { libraryCharacterChoices } from "@/app/app/canvas/nodes/character-menu-options";
 import { CanvasTextDialogField } from "@/app/app/canvas/nodes/canvas-text-dialog-field";
 import { CanvasPreviewSelect } from "@/app/app/canvas/nodes/canvas-preview-select";
+import { artStyleOptions } from './explainer-settings-options';
+import { gradeOptions } from './ffmpeg-style-previews';
 import { ConcatVideoOrder } from "@/app/app/canvas/nodes/concat-video-order";
 import { ConcatToSequenceButton } from "@/app/app/canvas/nodes/concat-to-sequence-button";
 import { SequenceNodeSummary } from "@/app/app/canvas/nodes/sequence-node-summary";
 import { SEQUENCE_MODEL_ID } from "@/model/canvas-sequence";
 import { formatCanvasJobError } from "../format-canvas-job-error";
 import { ModelNodeFailedBanner } from "@/app/app/canvas/nodes/model-node-failed-banner";
+import { SketchFields } from './sketch-fields';
+import { SKETCH_ID } from './sketch-options';
 import { ModelPromptField } from "@/app/app/canvas/nodes/model-prompt-field";
 import { SwapLightLookField } from "@/app/app/canvas/nodes/swap-light-look-field";
 import { CaptionNodeFields } from "@/app/app/canvas/nodes/caption-node-fields";
@@ -72,7 +76,7 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
   ) : null}
 
   {/* Provider-specific compact controls */}
-  {spec.provider === "mentalok" ? (
+  {spec.id === SKETCH_ID ? <SketchFields {...view} /> : spec.provider === "mentalok" ? (
     <div className="flex items-center justify-between gap-2">
       <label className="text-[10.5px] font-medium text-white/55">
         Preset
@@ -171,6 +175,7 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
 
   {/* Scro Tool & FFmpeg Node Controls */}
   {spec.provider === "scro" &&
+  spec.id !== SKETCH_ID &&
   spec.id !== "scro:explainer-frame" &&
   spec.id !== "scro:director-frame" &&
   spec.id !== "scro:teleport-render" &&
@@ -301,15 +306,12 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
           <label className="text-[10px] text-white/50">
             {isZh ? "解說風格" : "Director Style"}
           </label>
-          <select
-            value={String(toolParams.skillSlug ?? "cartoon-explainer-video-director")}
-            onChange={(e) => updateToolParam("skillSlug", e.target.value)}
-            className="nodrag cursor-pointer rounded-[8px] border border-white/10 bg-[#12161f] px-2 py-1 text-[11px] text-white/90"
-          >
-            <option value="cartoon-explainer-video-director">白板手繪解說 (Whiteboard)</option>
-            <option value="paper-cutout-explainer-video-director">剪紙拼貼解說 (Paper Cutout)</option>
-            <option value="papercraft-diorama-director">3D 摺紙微縮 (Papercraft)</option>
-          </select>
+          <CanvasPreviewSelect
+            ariaLabel={isZh ? '解說風格' : 'Director Style'}
+            value={String(toolParams.skillSlug ?? 'cartoon-explainer-video-director')}
+            options={artStyleOptions(isZh)}
+            onChange={next => updateToolParam('skillSlug', next)}
+          />
         </div>
       ) : null}
 
@@ -474,14 +476,12 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
             <option value="center-crop">{isZh ? "置中裁切" : "Center Crop"}</option>
             <option value="fit-pad">{isZh ? "等比留黑邊" : "Fit Pad"}</option>
           </select>
-          <select
-            value={String(toolParams.ffmpegColorGrade ?? "none")}
-            onChange={(e) => updateToolParam("ffmpegColorGrade", e.target.value)}
-            className="nodrag cursor-pointer rounded-[8px] border border-white/10 bg-[#12161f] px-2 py-1 text-[11px] text-white/90"
-          >
-            <option value="none">{isZh ? "原色" : "Original Color"}</option>
-            <option value="h3-soft">H3 Soft</option>
-          </select>
+          <CanvasPreviewSelect
+            ariaLabel={isZh ? '調色' : 'Color grade'}
+            value={String(toolParams.ffmpegColorGrade ?? 'none')}
+            options={gradeOptions(isZh, true)}
+            onChange={next => updateToolParam('ffmpegColorGrade', next)}
+          />
         </div>
       ) : null}
 
@@ -496,17 +496,12 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
       />
       <FfmpegParamFields modelId={spec.id} isZh={isZh} toolParams={toolParams} onToolParam={updateToolParam} />
       {spec.id === "ffmpeg:color-grade" ? (
-        <select
-          value={String(toolParams.gradeLook ?? "jutsu")}
-          onChange={(e) => updateToolParam("gradeLook", e.target.value)}
-          className="nodrag disabled:cursor-not-allowed disabled:opacity-50 w-full cursor-pointer rounded-[8px] border border-white/10 bg-[#12161f] px-2 py-1 text-[11px] text-white/90"
-        >
-          <option value="jutsu">{isZh ? "H3 Soft（換角／換場）" : "H3 Soft (Swap / Teleport)"}</option>
-          <option value="talking-head">{isZh ? "口播膠片質感" : "Talking head sensor texture"}</option>
-          <option value="talking-head-selfie">
-            {isZh ? "口播自拍手機質感" : "Talking head selfie texture"}
-          </option>
-        </select>
+        <CanvasPreviewSelect
+          ariaLabel={isZh ? '調色' : 'Color grade'}
+          value={String(toolParams.gradeLook ?? 'jutsu')}
+          options={gradeOptions(isZh)}
+          onChange={next => updateToolParam('gradeLook', next)}
+        />
       ) : null}
     </div>
   ) : null}

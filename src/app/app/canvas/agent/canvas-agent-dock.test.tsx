@@ -13,6 +13,8 @@ test('dock scopes drafts, preserves mode on retry and recovers from a stopped st
   Object.assign(globalThis, { window: dom.window, document: dom.window.document,
     HTMLElement: dom.window.HTMLElement, React, IS_REACT_ACT_ENVIRONMENT: true });
   dom.window.HTMLDialogElement.prototype.close = () => {};
+  // jsdom has no layout. Simulate an overflowing message list on initial load.
+  Object.defineProperty(dom.window.HTMLElement.prototype, 'scrollHeight', { get: () => 1200 });
   const calls: SendCanvasAgentMessageInput[] = [];
   let stoppedId = '';
   let finish = () => {};
@@ -62,6 +64,8 @@ test('dock scopes drafts, preserves mode on retry and recovers from a stopped st
         if (calls.length === 1) await new Promise<void>(resolve => { finish = resolve; });
         return { ok: false, stopped: true, error: 'Stopped' };
       }} />));
+    const list = () => host.querySelector<HTMLDivElement>('.h-full.space-y-5.overflow-y-auto')!;
+    assert.equal(list().scrollTop, 1200);
     assert.equal(host.textContent!.match(/Changes applied/g)?.length, 2);
     assert.equal(host.textContent!.match(/Rollback/g)?.length, 1);
     assert.equal(host.textContent!.match(/Read node details ×2/g)?.length, 2);
@@ -82,7 +86,10 @@ test('dock scopes drafts, preserves mode on retry and recovers from a stopped st
     await click(copy.suggestions[0]);
     assert.equal(calls.length, 0);
     assert.equal(button('New chat').disabled, true);
+    list().scrollTop = 50;
+    await act(async () => { list().dispatchEvent(new dom.window.Event('scroll')); });
     await submit();
+    assert.equal(list().scrollTop, 1200);
     assert.match(host.textContent!, /Read canvas/);
     await click(copy.stop);
     assert.match(host.textContent!, /Response stopped/);

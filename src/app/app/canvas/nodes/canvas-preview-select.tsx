@@ -14,6 +14,7 @@ export type CanvasPreviewOption = {
   label: string;
   sublabel?: string;
   previewUrl?: string;
+  previewFilter?: string;
   // Solid colour chip instead of an image (papercraft cardstock).
   swatch?: string;
   // "contain" keeps the whole preview visible (text style samples).
@@ -49,6 +50,7 @@ function PreviewImage({
   fit,
   anchor,
   crop,
+  filter,
   large,
 }: {
   src: string;
@@ -56,6 +58,7 @@ function PreviewImage({
   fit?: CanvasPreviewOption["previewFit"];
   anchor?: CanvasPreviewOption["previewAnchor"];
   crop?: CanvasPreviewOption["previewCrop"];
+  filter?: string;
   large?: boolean;
 }) {
   const frame = `${frameSize(shape, large)} shrink-0 overflow-hidden rounded-md border border-white/10 bg-black`;
@@ -72,6 +75,7 @@ function PreviewImage({
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={src}
+      style={filter ? { filter } : undefined}
       alt=""
       loading="lazy"
       className={`${frame} ${fit === "contain" ? "object-contain" : "object-cover"} ${
@@ -100,6 +104,7 @@ function Preview({ option, large }: { option: CanvasPreviewOption | undefined; l
       fit={option.previewUrl ? option.previewFit : (option.secondaryFit ?? "contain")}
       anchor={option.previewAnchor}
       crop={option.previewCrop}
+      filter={option.previewFilter}
       large={large}
     />
   );

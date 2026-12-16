@@ -7,6 +7,7 @@ import type { CanvasAspectRatio } from "@/model/canvas";
 import type { SwapGroupInput } from "@/service/canvas/scro-groups/swap";
 import { JUTSU_LIGHT_LOOKS } from "@/service/jutsu/light-looks";
 import { AspectRatioField } from "./aspect-ratio-field";
+import { SwapLightLookField } from "./nodes/swap-light-look-field";
 import { MediaPickField } from "./media-pick-field";
 import { DIALOG_FIELD, DIALOG_LABEL, DIALOG_TEXTAREA, ScroDialogShell } from "./scro-dialog-shell";
 import type { MediaPickOption } from "./scro-group-options";
@@ -136,16 +137,7 @@ export function SwapDialog({ open, isZh, videoOptions, referenceOptions, onCance
       ) : null}
 
       {mode === "relight" ? (
-        <label className={DIALOG_LABEL}>
-          {isZh ? "打光風格" : "Light look"}
-          <select value={lightLookId} onChange={(e) => setLightLookId(e.target.value)} className={DIALOG_FIELD}>
-            {JUTSU_LIGHT_LOOKS.map((look) => (
-              <option key={look.id} value={look.id}>
-                {isZh ? look.nameZhHant : look.nameEn}
-              </option>
-            ))}
-          </select>
-        </label>
+        <SwapLightLookField isZh={isZh} value={lightLookId} onChange={setLightLookId} />
       ) : null}
 
       {mode !== "colorfix" ? (
