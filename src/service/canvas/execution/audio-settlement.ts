@@ -89,7 +89,9 @@ export async function settleCanvasAudioCharge(job: CanvasJob, cost: number): Pro
   ));
   if (result.refundedUsd > 0) {
     try {
-      await reverseConsumeCommission(job.clerkUserId, result.refundedUsd, result.spendEventKey);
+      await reverseConsumeCommission(job.clerkUserId, result.refundedUsd, result.spendEventKey, {
+        partialRefundEventKey: `audio:${job._id.toHexString()}:settle:${toUsdUnits(cost)}`,
+      });
     } catch (error) {
       console.error('affiliate reverse commission failed', error);
     }

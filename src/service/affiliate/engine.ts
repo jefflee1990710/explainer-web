@@ -1,4 +1,5 @@
 import { ObjectId, type OptionalId } from "mongodb";
+import { getClientPromise } from "@/dao/mongo";
 import {
   affiliateLedgerCollection,
   affiliatesCollection,
@@ -381,8 +382,10 @@ export async function reverseConsumeCommission(
   spenderClerkUserId: string,
   creditUsd: number,
   originalEventKey?: string,
+  options?: { partialRefundEventKey: string },
 ) {
   if (!AFFILIATE_ENABLED) return;
+  if (options && !originalEventKey) throw new Error("Partial refunds require the original spend key");
   const refunded = Math.max(0, roundUsd4(creditUsd));
   if (toUsdUnits(refunded) <= 0) return;
 
@@ -401,7 +404,7 @@ export async function reverseConsumeCommission(
       : [];
 
   // Async refunds (webhook) may lack the spend key — reverse a matching recent consume by USD amount.
-  if (originals.length === 0) {
+  if (originals.length === 0 && !options) {
     const recent = await ledger
       .find({
         sourceClerkUserId: spenderClerkUserId,
@@ -422,46 +425,99 @@ export async function reverseConsumeCommission(
     if (firstGroup) originals = firstGroup;
   }
 
-  for (const original of originals) {
-    const reverseKey = `${original.eventKey}:reverse`;
-    const inserted = await writeLedger({
+  if (originals.length === 0) return;
+  const [client, lots, affiliates] = await Promise.all([
+    getClientPromise(), creditLotsCollection(), affiliatesCollection(),
+  ]);
+  await ledger.createIndex({ eventKey: 1 }, { unique: true });
+  await lots.createIndex({ sourceId: 1 }, { unique: true });
+  // Keep reversal, affiliate balance and refund lot atomic; conflicting refunds retry from a fresh snapshot.
+  await client.withSession(session => session.withTransaction(() => executeConsumeCommissionReversal({
+    originals, refundedUsd: refunded, spenderClerkUserId, originalEventKey,
+    partialRefundEventKey: options?.partialRefundEventKey,
+  }, {
+    findReversals: original => ledger.find({
+      kind: "consume_reverse", reversesEventKey: original.eventKey,
+    }, { session }).toArray(),
+    writeLedger: async entry => {
+      await ledger.insertOne({ ...entry, createdAt: new Date() }, { session });
+      return true;
+    },
+    creditAffiliate: async (clerkUserId, amountCents) => {
+      await affiliates.updateOne({ clerkUserId }, {
+        $inc: { pendingCents: amountCents }, $set: { updatedAt: new Date() },
+      }, { session });
+    },
+    restoreLot: async lot => {
+      await lots.insertOne(lot, { session });
+    },
+  }), { readConcern: { level: "snapshot" }, writeConcern: { w: "majority" } }));
+}
+
+type ReversalEntry = Omit<AffiliateLedgerEntry, "_id" | "createdAt">;
+type ReversalDependencies = {
+  findReversals(original: OptionalId<AffiliateLedgerEntry>): Promise<OptionalId<AffiliateLedgerEntry>[]>;
+  writeLedger(entry: ReversalEntry): Promise<boolean>;
+  creditAffiliate(clerkUserId: string, amountCents: number): Promise<void>;
+  restoreLot(lot: Omit<CreditLot, "_id">): Promise<void>;
+};
+
+// Use cumulative targets so partial refunds plus the final remainder exactly conserve cents.
+export async function executeConsumeCommissionReversal(input: {
+  originals: OptionalId<AffiliateLedgerEntry>[];
+  refundedUsd: number;
+  spenderClerkUserId: string;
+  originalEventKey?: string;
+  partialRefundEventKey?: string;
+}, deps: ReversalDependencies) {
+  const refundedUnits = Math.max(0, toUsdUnits(input.refundedUsd));
+  if (refundedUnits === 0) return;
+  let restored: { base: number; usd: number } | undefined;
+  for (const original of input.originals) {
+    const reverseKey = input.partialRefundEventKey
+      ? `${original.eventKey}:partial:${input.partialRefundEventKey}`
+      : `${original.eventKey}:reverse`;
+    const prior = await deps.findReversals(original);
+    const existing = prior.find(entry => entry.eventKey === reverseKey);
+    if (existing) continue;
+    const originalUnits = toUsdUnits(original.creditUsd ?? input.refundedUsd);
+    const previousUnits = prior.reduce((sum, entry) => sum + toUsdUnits(entry.creditUsd ?? 0), 0);
+    const nextUnits = Math.min(originalUnits, previousUnits + refundedUnits);
+    if (nextUnits <= previousUnits || originalUnits <= 0) continue;
+    const previousBase = prior.reduce((sum, entry) => sum + entry.baseAmountCents, 0);
+    const previousCommission = -prior.reduce((sum, entry) => sum + entry.amountCents, 0);
+    const fullyRefunded = nextUnits === originalUnits;
+    const targetBase = fullyRefunded ? original.baseAmountCents
+      : Math.round(original.baseAmountCents * nextUnits / originalUnits);
+    const targetCommission = fullyRefunded ? original.amountCents
+      : Math.floor(original.amountCents * nextUnits / originalUnits);
+    const base = Math.max(0, targetBase - previousBase);
+    const reversedCents = Math.max(0, targetCommission - previousCommission);
+    const usd = fromUsdUnits(nextUnits - previousUnits);
+    const amountCents = reversedCents === 0 ? 0 : -reversedCents;
+    const inserted = await deps.writeLedger({
       affiliateClerkUserId: original.affiliateClerkUserId,
-      sourceClerkUserId: spenderClerkUserId,
-      tier: original.tier,
-      kind: "consume_reverse",
-      amountCents: -original.amountCents,
-      rate: original.rate,
-      baseAmountCents: original.baseAmountCents,
-      creditUsd: original.creditUsd ?? refunded,
-      cashCentsPerUsd: original.cashCentsPerUsd,
-      eventKey: reverseKey,
-      reversesEventKey: original.eventKey,
+      sourceClerkUserId: input.spenderClerkUserId,
+      tier: original.tier, kind: "consume_reverse", amountCents,
+      rate: original.rate, baseAmountCents: base, creditUsd: usd,
+      cashCentsPerUsd: cashCentsPerUsd(base, usd),
+      eventKey: reverseKey, reversesEventKey: original.eventKey,
     });
     if (inserted) {
-      await creditAffiliate(original.affiliateClerkUserId, -original.amountCents);
+      await deps.creditAffiliate(original.affiliateClerkUserId, amountCents);
+      restored ??= { base, usd };
     }
   }
-
-  // Restore a FIFO USD lot so later spends still price correctly.
-  if (originals.length > 0) {
-    const base = originals[0]!.baseAmountCents;
-    const sourceId = `refund:${originalEventKey || originals[0]!.eventKey}`;
-    const lots = await creditLotsCollection();
-    try {
-      await lots.insertOne({
-        clerkUserId: spenderClerkUserId,
-        source: "bonus",
-        sourceId,
-        creditUsdRemaining: refunded,
-        creditUsdOriginal: refunded,
-        cashCentsPerUsd: cashCentsPerUsd(base, refunded),
-        amountPaidCents: base,
-        createdAt: new Date(),
-      } as OptionalId<CreditLot>);
-    } catch {
-      // Duplicate refund lot.
-    }
-  }
+  if (!restored) return;
+  const sourceId = input.partialRefundEventKey
+    ? `refund:${input.originalEventKey}:partial:${input.partialRefundEventKey}`
+    : `refund:${input.originalEventKey || input.originals[0]!.eventKey}`;
+  await deps.restoreLot({
+    clerkUserId: input.spenderClerkUserId, source: "bonus", sourceId,
+    creditUsdRemaining: restored.usd, creditUsdOriginal: restored.usd,
+    cashCentsPerUsd: cashCentsPerUsd(restored.base, restored.usd),
+    amountPaidCents: restored.base, createdAt: new Date(),
+  });
 }
 
 function escapeRegex(value: string) {
