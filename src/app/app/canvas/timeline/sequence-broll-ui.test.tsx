@@ -45,7 +45,7 @@ it("normal drawer entry generates two mocked images, selects both, and replaces 
         },
       }),
     } as CanvasNodeActionsContextValue;
-    return <CanvasNodeActionsContext.Provider value={actions}><SequenceTimelineDrawer nodeId="seq" onClose={() => {}} /></CanvasNodeActionsContext.Provider>;
+    return <CanvasNodeActionsContext.Provider value={actions}><SequenceTimelineDrawer canvasId="mock" planEdit={async () => ({ plan: { summary: 'Zoom', effects: [{ kind: 'motion', startSec: 1, endSec: 3 }] } })} nodeId="seq" onClose={() => {}} /></CanvasNodeActionsContext.Provider>;
   }
   const host = document.getElementById("root")!;
   const { createRoot } = await import("react-dom/client");
@@ -62,6 +62,21 @@ it("normal drawer entry generates two mocked images, selects both, and replaces 
     dom.window.confirm = () => true;
     await act(async () => button('Render').click());
     assert.deepEqual(runs.splice(0), ['seq']);
+    await act(async () => button('AI Editor').click());
+    const saved = () => readSequence(graph.nodes[0].data.toolParams);
+    await act(async () => button('Auto Editor · full timeline').click());
+    await act(async () => button('Preview changes').click());
+    assert.equal(saved().effects, undefined);
+    assert.ok(button('Render').disabled);
+    await act(async () => button('Apply').click());
+    assert.equal(saved().effects?.[0].kind, 'motion');
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Undo"]')!.click());
+    assert.equal(saved().effects, undefined);
+    await act(async () => button('Auto Editor · full timeline').click());
+    await act(async () => button('Add text').click());
+    assert.match(host.querySelector('[role="alert"]')!.textContent!, /replan/);
+    assert.equal(button('Apply'), undefined);
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Undo"]')!.click());
     await act(async () => button("B-roll").click());
     // The shared text field opens its editor in a portal.
     await act(async () => host.querySelector<HTMLElement>('[aria-haspopup="dialog"]')!.click());

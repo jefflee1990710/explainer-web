@@ -64,6 +64,7 @@ import { CanvasAgentNavigationProvider } from "./agent/canvas-agent-navigation";
 import { CanvasAgentDock } from "@/app/app/canvas/agent/canvas-agent-dock";
 import { generateSequenceBroll } from "@/app/app/canvas/timeline/sequence-broll-workflow";
 import type { BrollGenerationRequest } from "@/app/app/canvas/timeline/sequence-broll-model";
+import { planSequenceEdit } from '@/presentation/actions/sequence-ai';
 import { SequenceTimelineDrawer } from "@/app/app/canvas/timeline/sequence-timeline-drawer";
 import { useSequenceTimeline } from "@/app/app/canvas/timeline/use-sequence-timeline";
 import { CanvasLightbox } from "@/app/app/canvas/canvas-lightbox";
@@ -987,7 +988,7 @@ function CanvasWorkspaceInner({
                   />
                 </ReactFlow>
                 <CanvasCollaborators canvasId={activeProjectId} pane={paneRootRef} avatars={avatarSlot} isZh={isZh} />
-                {timelineNodeId ? <SequenceTimelineDrawer canvasId={activeProjectId} flushSave={() => withAgentSave(async () => undefined)} nodeId={timelineNodeId} onClose={closeTimeline} onCopyFormat={copyFormat} /> : null}
+                {timelineNodeId ? <SequenceTimelineDrawer canvasId={activeProjectId} planEdit={async input => { await withAgentSave(async () => undefined); return planSequenceEdit(input); }} nodeId={timelineNodeId} onClose={closeTimeline} onCopyFormat={copyFormat} /> : null}
               </CanvasGroupActionsContext.Provider>
               </PlanLockProvider>
             </CanvasNodeActionsContext.Provider>

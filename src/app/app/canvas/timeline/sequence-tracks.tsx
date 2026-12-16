@@ -66,8 +66,9 @@ export function SequenceTracks({
   onSelect,
   onSeek,
   onChange,
-  region, onRegion,
+  region, onRegion, readOnly,
 }: {
+  readOnly?: boolean;
   region?: [number, number];
   onRegion?: (region: [number, number]) => void;
   seq: CanvasSequence;
@@ -145,6 +146,7 @@ export function SequenceTracks({
         </div>
       </div>
 
+      <div inert={readOnly}>
       {lane(isZh ? "影片" : "Video", <Film className="h-3 w-3" />, 46, (
         <>
           {placed.map((p, index) => {
@@ -308,6 +310,11 @@ export function SequenceTracks({
         </>
       ))}
 
+      {!!seq.effects?.length && lane(isZh ? '效果' : 'Effects', <Film className="h-3 w-3" />, seq.effects.length * ROW,
+        seq.effects.map((fx, i) => <button type="button" key={fx.id} onClick={() => onSeek(fx.startSec)}
+          className="absolute truncate rounded bg-purple-400/30 px-1 text-left text-[10px] text-purple-100"
+          style={{ top: i * ROW, height: ROW - 3, left: fx.startSec * pps, width: Math.max(4, (fx.endSec - fx.startSec) * pps) }}>{fx.kind}</button>))}
+      </div>
       {/* Playhead */}
       <div
         className="pointer-events-none absolute top-0 bottom-0 z-30 w-px bg-[#c6f24b]"
