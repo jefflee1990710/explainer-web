@@ -14,6 +14,7 @@ export const SEQUENCE_TEXT_COLORS = ["white", "yellow", "black", "lime", "red"] 
 export const SEQUENCE_LIMITS = {
   videoClips: 30,
   overlays: 12,
+  effects: 12,
   audioItems: 8,
   // Worker render caps (15-minute job timeout).
   maxTotalSec: 600,
@@ -85,7 +86,23 @@ export const sequenceAudioSchema = z.object({
   beats: z.array(z.number().min(0)).max(4000).optional(),
 });
 
+// Effects use absolute sequence seconds and frame-relative center coordinates.
+export const sequenceEffectSchema = z.object({
+  id: z.string().min(1),
+  kind: z.enum(['motion', 'blur', 'callout', 'spotlight']),
+  startSec: z.number().min(0).max(SEQUENCE_LIMITS.maxTotalSec),
+  endSec: z.number().positive().max(SEQUENCE_LIMITS.maxTotalSec),
+  xPct: z.number().min(0).max(100).optional(),
+  yPct: z.number().min(0).max(100).optional(),
+  widthPct: z.number().min(1).max(100).optional(),
+  heightPct: z.number().min(1).max(100).optional(),
+  zoomPct: z.number().min(100).max(200).optional(),
+}).refine(e => e.endSec > e.startSec, { path: ['endSec'], message: 'Effect must end after its start' });
+export type SequenceEffect = z.infer<typeof sequenceEffectSchema>;
+
 const sequenceEditSchema = z.object({
+  effects: z.array(sequenceEffectSchema).max(SEQUENCE_LIMITS.effects)
+    .refine(items => new Set(items.map(e => e.id)).size === items.length, 'Duplicate effect ID').optional(),
   captionOverride: z.string().optional(),
   excludedVideoRefs: z.array(z.string()).optional(),
   version: z.literal(1).default(1),
@@ -102,6 +119,8 @@ const sequenceEditSchema = z.object({
       captions: z
         .object({
           look: z.enum(SUBTITLE_LOOK_IDS).default("clean"),
+          mode: z.enum(["static", "active-word", "karaoke"]).optional(),
+          activeColor: z.string().regex(/^#[\da-f]{6}$/i).optional(),
           position: z.enum(["bottom", "middle", "top"]).default("bottom"),
         })
         .optional(),

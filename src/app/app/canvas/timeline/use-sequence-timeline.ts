@@ -9,6 +9,7 @@ import { copySequenceFormat } from './sequence-format-copy';
 import type { CanvasSequence } from '@/model/canvas-sequence';
 import type { CanvasGroup } from "@/model/canvas";
 import type { CanvasModelSpec } from "@/model/canvas-model";
+import { createSceneSequence } from '@/service/canvas/core/sequence/scene';
 import { applyConcatToSequence, planConcatToSequence } from "@/service/canvas/core/sequence";
 import { markStaleOutputs } from "@/service/canvas/core/stale-outputs";
 import { switchDirectorClipJoin } from "@/service/canvas/directors/director-clip-join";
@@ -52,6 +53,19 @@ export function useSequenceTimeline({
     (concatId: string) => {
       const nodes = toDomainNodes(nodesRef.current);
       const edges = toDomainEdges(edgesRef.current);
+      if (nodes.some(n => n.id === concatId && n.data.modelId === 'ffmpeg:scene-detect')) {
+        const nodeId = `model-${crypto.randomUUID().slice(0, 8)}`;
+        const next = createSceneSequence(nodes, edges, concatId, nodeId, `e-${crypto.randomUUID().slice(0, 8)}`, isZh);
+        if ('error' in next) {
+          toast.error(next.error);
+          return;
+        }
+        setNodes(toFlowNodes(next.nodes));
+        setEdges(toFlowEdges(next.edges, next.nodes, models));
+        scheduleAutosave();
+        setTimelineNodeId(nodeId);
+        return;
+      }
       const groups = snapshotGroups(nodes);
       const plan = planConcatToSequence({ nodes, edges }, concatId);
       if ("error" in plan) {

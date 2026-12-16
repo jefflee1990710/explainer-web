@@ -32,6 +32,15 @@ test('range syntax and reversed trim are invalid without source duration', () =>
   assert.deepEqual(check('ffmpeg:keep-ranges', { ffmpegRanges: '0-3, 8-12' }), []);
   assert.match(check('ffmpeg:trim-speed', { ffmpegStartSec: 8, ffmpegEndSec: 3 }).join(' '), /ffmpegEndSec/);
 });
+test('visual ranges and loop settings are checked before dispatch', () => {
+  for (const id of ['ffmpeg:blur', 'ffmpeg:callout', 'ffmpeg:motion']) {
+    assert.match(check(id, { ffmpegStartSec: 3, ffmpegEndSec: 2 }).join(' '), /ffmpegEndSec/);
+  }
+  assert.match(check('ffmpeg:blur', { ffmpegMove: true }).join(' '), /ffmpegEndSec/);
+  assert.ok(check('ffmpeg:loop', { ffmpegLoopCount: 1.5 }).length);
+  assert.ok(check('ffmpeg:loop', { ffmpegLoopMode: 'target', ffmpegLoopTargetSec: 601 }).length);
+  assert.deepEqual(check('ffmpeg:loop', { ffmpegLoopMode: 'target', ffmpegLoopCount: 1.5 }), []);
+});
 test('TTS rejects malformed values rather than silently falling back', () => {
   for (const params of [{ language: 123 }, { characterId: {} }, { ttsVoiceId: false }, { ttsConversational: 'true' }, { ttsSpeed: -3 }]) {
     assert.ok(check('scro:tts', params).length, JSON.stringify(params));

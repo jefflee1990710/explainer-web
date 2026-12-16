@@ -28,9 +28,21 @@ export type CanvasOutputKind = "image" | "video" | "audio" | "text";
 export type CanvasJobStatus = "queued" | "running" | "completed" | "failed";
 export type CanvasJobDomainKind = "video" | "jutsu" | "teleport" | "worker_ffmpeg" | "explainer_frame";
 
+// Word offsets index the displayed cue after language conversion.
+const captionCueSchema = z.object({
+  start: z.number().nonnegative(), end: z.number().nonnegative(), text: z.string(),
+  words: z.array(z.object({
+    start: z.number().nonnegative(), end: z.number().nonnegative(),
+    from: z.number().int().nonnegative(), to: z.number().int().nonnegative(),
+  })).optional(),
+});
+export const captionTimingsSchema = z.array(captionCueSchema);
+export type CanvasCaptionCue = z.infer<typeof captionCueSchema>;
+
 // Probe of one output or uploaded file. `url` says which file; a new file needs a new probe.
 export type CanvasMediaMeta = {
   url: string;
+  captionTimings?: CanvasCaptionCue[];
   durationSec?: number;
   hasAudio?: boolean;
   width?: number;
@@ -322,6 +334,7 @@ export const canvasMediaMetaSchema: z.ZodType<CanvasMediaMeta> = z.object({
   width: z.number().int().positive().optional(),
   height: z.number().int().positive().optional(),
   proxyUrl: z.string().url().optional(),
+  captionTimings: captionTimingsSchema.optional(),
 });
 
 export const canvasMediaUploadSchema = z.object({

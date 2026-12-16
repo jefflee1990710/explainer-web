@@ -15,9 +15,10 @@ import {
   type CanvasSequence,
   type SequenceTransition,
 } from "@/model/canvas-sequence";
+import { DEFAULT_ACTIVE_COLOR } from '@/service/canvas/core/dynamic-captions';
 import type { SubtitleLook } from "@/model/subtitle-look-id";
 import { SUBTITLE_LOOK_OPTIONS } from "@/app/app/canvas/nodes/ffmpeg-param-field-table";
-import { NumField, SelectField, TextAreaField, ToggleField } from "@/app/app/canvas/timeline/sequence-fields";
+import { FieldRow, NumField, SelectField, TextAreaField, ToggleField } from "@/app/app/canvas/timeline/sequence-fields";
 import {
   patchAudio,
   patchClip,
@@ -212,6 +213,9 @@ export function SequenceInspector({
   }
 
   const captions = seq.tracks.captions;
+  const patchCaptions = (patch: Partial<NonNullable<typeof captions>>) => onChange({
+    ...seq, tracks: { ...seq.tracks, captions: { look: 'clean', position: 'bottom', ...captions, ...patch } },
+  });
   return (
     <div className="grid grid-cols-2 gap-2">
       <div className="flex flex-col gap-1 text-[10px] text-white/60">{t('比例版本','Format version')}
@@ -244,7 +248,7 @@ export function SequenceInspector({
         label={t("字幕樣式", "Caption look")}
         value={(captions?.look ?? "clean") as SubtitleLook}
         options={SUBTITLE_LOOK_OPTIONS.map(([value, zh, en]) => ({ value: value as SubtitleLook, label: t(zh, en) }))}
-        onChange={(look) => onChange({ ...seq, tracks: { ...seq.tracks, captions: { position: captions?.position ?? "bottom", look } } })}
+        onChange={(look) => patchCaptions({ look })}
       />
       <SelectField
         label={t("字幕位置", "Caption position")}
@@ -254,8 +258,25 @@ export function SequenceInspector({
           { value: "middle", label: t("中間", "Middle") },
           { value: "top", label: t("上方", "Top") },
         ]}
-        onChange={(position) => onChange({ ...seq, tracks: { ...seq.tracks, captions: { look: captions?.look ?? "clean", position } } })}
+        onChange={(position) => patchCaptions({ position })}
       />
+      <SelectField
+        label={t('字幕模式', 'Caption mode')}
+        value={captions?.mode ?? 'static'}
+        options={[
+          { value: 'static', label: t('靜態', 'Static') },
+          { value: 'active-word', label: t('逐字高亮', 'Active word') },
+          { value: 'karaoke', label: t('卡拉 OK', 'Karaoke') },
+        ]}
+        onChange={(mode) => patchCaptions({ mode })}
+      />
+      {captions?.mode && captions.mode !== 'static' && (
+        <FieldRow label={t('高亮顏色', 'Highlight color')}>
+          <input type="color" className="nodrag h-6 w-12 cursor-pointer bg-transparent"
+            value={captions.activeColor ?? DEFAULT_ACTIVE_COLOR}
+            onChange={event => patchCaptions({ activeColor: event.target.value })} />
+        </FieldRow>
+      )}
       <div className="col-span-2">
         {captionsWired ? (
           <p className="rounded-[8px] border border-[#c6f24b]/30 bg-[#c6f24b]/8 px-2 py-1.5 text-[10.5px] text-[#c6f24b]">

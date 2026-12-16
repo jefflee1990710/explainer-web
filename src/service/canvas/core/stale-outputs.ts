@@ -124,7 +124,7 @@ export function applyRememberedJobOutput(data: CanvasNodeData, job: RememberedJo
   return next;
 }
 
-const SERVER_TEXT_MODELS = new Set(["scro:auto-captions", "scro:clean-speech", "scro:smart-reframe"]);
+const SERVER_TEXT_MODELS = new Set(["ffmpeg:scene-detect", "scro:auto-captions", "scro:clean-speech", "scro:smart-reframe"]);
 
 // Merges only server execution fields from a flow poll into local node data,
 // preserving any unsaved user edits (prompt, model params, toolParams, etc.).

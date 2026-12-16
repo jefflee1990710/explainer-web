@@ -367,6 +367,14 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
 
   {spec.provider === "ffmpeg" ? (
     <div className="space-y-2 rounded-[10px] border border-white/8 bg-[#0b0e14]/80 p-2">
+      {spec.id === 'ffmpeg:scene-detect' && data.text ? (
+        <>
+          <textarea readOnly aria-label={isZh ? '鏡頭區間（秒）' : 'Shot ranges (s)'} value={data.text} rows={3}
+            className="nodrag nopan nowheel w-full resize-y rounded-[8px] border border-white/10 bg-[#12161f] px-2 py-1 text-[11px] text-white/90" />
+          {!outdated && status === 'completed' && !isFlowRunning ? <ConcatToSequenceButton nodeId={id} isZh={isZh} /> : null}
+        </>
+      ) : null}
+      {spec.id === "ffmpeg:layout" ? <ConcatVideoOrder nodeId={id} isZh={isZh} /> : null}
       {spec.id === "ffmpeg:concat" ? (
         <>
           <ConcatVideoOrder nodeId={id} isZh={isZh} />

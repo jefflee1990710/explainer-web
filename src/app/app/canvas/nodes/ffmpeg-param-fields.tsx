@@ -36,6 +36,7 @@ function FieldControl({ field, isZh, toolParams, onToolParam }: { field: FfmpegP
       <label className="text-[10px] text-white/50">{label}</label>
       {field.kind === "select" ? (
         <select
+          aria-label={label}
           value={String(raw ?? field.def ?? "")}
           onChange={(e) => onToolParam(field.key, e.target.value)}
           className={`${fieldClass} cursor-pointer`}
@@ -49,6 +50,7 @@ function FieldControl({ field, isZh, toolParams, onToolParam }: { field: FfmpegP
       ) : field.kind === "number" ? (
         <input
           type="number"
+          aria-label={label}
           min={field.min}
           max={field.max}
           step={field.step ?? 1}

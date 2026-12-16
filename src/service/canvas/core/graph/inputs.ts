@@ -37,6 +37,7 @@ export type CanvasOutfitRef = {
 
 export type ResolvedCanvasInputs = {
   prompt?: string;
+  captionTimings?: import("@/model/canvas").CanvasCaptionCue[];
   image?: string;
   startImage?: string;
   endImage?: string;
@@ -286,6 +287,12 @@ export function resolveNodeInputs(
   } else if (captionSource?.data.text) {
     promptFromNode = true;
     inputs.prompt = captionSource.data.text.trim();
+    const meta = captionSource.data.outputMeta;
+    if ((targetNode.data.modelId === "ffmpeg:burn-subtitles" || targetNode.data.modelId === SEQUENCE_MODEL_ID) &&
+        captionSource.data.modelId === "scro:auto-captions" &&
+        meta?.captionTimings && meta.url === captionSource.data.outputUrl) {
+      inputs.captionTimings = meta.captionTimings;
+    }
   } else if (!waitingOnCaption) {
     const inlinePrompt = targetNode.data.prompt?.trim();
     if (inlinePrompt) {
@@ -423,7 +430,7 @@ export function resolveNodeInputs(
       (port.id === "startImage" && Boolean(inputs.startImage)) ||
       (port.id === "endImage" && Boolean(inputs.endImage)) ||
       (port.id === "video" && Boolean(inputs.video)) ||
-      (port.id === "videos" && inputs.videos.length > 0) ||
+      (port.id === "videos" && (spec.id === "ffmpeg:layout" ? inputs.videos.length >= 2 && inputs.videos.length === videoEdges.length : inputs.videos.length > 0)) ||
       (port.id === "audios" && (inputs.audios?.length ?? 0) > 0) ||
       (port.id === "refAudio" && Boolean(inputs.refAudio)) ||
       (port.id === "refImages" && inputs.refImages.length > 0) ||

@@ -3,6 +3,7 @@
 
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { captionTimingsSchema } from "@/model/canvas";
 import { cuesFromSubtitleText, cuesToAss } from "@/service/canvas/core/captions";
 import { parseMediaProbe } from "@/service/canvas/core/media-meta";
 import { readSequence } from "@/service/canvas/core/sequence/document";
@@ -102,6 +103,9 @@ export async function prepareSequenceRender(
       const look = seq.tracks.captions;
       const ass = cuesToAss(cuesFromSubtitleText(captions, Math.max(0.5, total)), width, height, font.family, {
         style: subtitleAssStyle(look?.look ?? "clean"),
+        mode: look?.mode,
+        color: look?.activeColor,
+        timed: captionTimingsSchema.safeParse(snapshot.captionTimings).data,
         alignment: subtitleAlignment(look?.position ?? "bottom"),
       });
       await writeFile(join(dir, "captions.ass"), ass, "utf8");

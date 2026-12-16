@@ -1,6 +1,12 @@
 // Field table for FFmpeg edit params without hand-built controls: the newer edit nodes and
 // the options added to older ones. Defaults match the worker's fallbacks in ffmpeg-edit*.ts.
 
+import { SCENE_SETTINGS } from '@/service/canvas/catalog/ffmpeg-scene-model';
+
+import { VISUAL_FIELDS } from "./ffmpeg-visual-fields";
+import { PLAYBACK_FIELDS } from "./ffmpeg-playback-fields";
+import { LAYOUT_FIELDS } from "./ffmpeg-layout-fields";
+
 export type Opt = readonly [value: string, zh: string, en: string];
 
 export type FfmpegParamField = {
@@ -63,6 +69,10 @@ const start = (key: string): FfmpegParamField => ({ key, zh: "開始（秒）", 
 const end = (key: string): FfmpegParamField => ({ key, zh: "結束（秒，0＝到尾）", en: "End (s, 0 = end)", kind: "number", def: 0, min: 0, step: 0.1 });
 
 export const FFMPEG_PARAM_FIELDS: Record<string, readonly FfmpegParamField[]> = {
+  ...VISUAL_FIELDS,
+  ...PLAYBACK_FIELDS,
+  ...LAYOUT_FIELDS,
+  "ffmpeg:scene-detect": SCENE_SETTINGS.map(s => ({ ...s, kind: 'number' as const })),
   "ffmpeg:concat": [
     { key: "ffmpegTransition", zh: "轉場方式", en: "Transition", kind: "select", def: "pad-200ms", options: TRANSITION_OPTIONS },
     {
@@ -128,6 +138,10 @@ export const FFMPEG_PARAM_FIELDS: Record<string, readonly FfmpegParamField[]> = 
   ],
   "ffmpeg:burn-subtitles": [
     { key: "subtitleLook", zh: "字幕樣式", en: "Look", kind: "select", def: "clean", options: SUBTITLE_LOOK_OPTIONS },
+    {
+      key: "subtitleMode", zh: "字幕動態", en: "Animation", kind: "select", def: "static", wide: true,
+      options: [["static", "靜態", "Static"], ["active-word", "逐詞高亮", "Active word"], ["karaoke", "卡拉 OK", "Karaoke"]],
+    },
     {
       key: "ffmpegSubtitlePosition",
       zh: "位置",

@@ -79,6 +79,7 @@ export function LandingHero({ signedIn = false }: { signedIn?: boolean }) {
           </motion.div>
 
           <motion.h1
+            lang="en"
             custom={1}
             variants={fadeUp}
             initial="hidden"

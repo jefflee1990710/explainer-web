@@ -50,6 +50,26 @@ describe("auto captions", () => {
     assert.ok(parsed[1]!.start >= 0.8);
   });
 
+  it("preserves Scribe pauses, estimates edited cues, and leaves static output unchanged", () => {
+    const timed = cuesFromScribeWords([
+      { text: "Hi", start: 0, end: 0.21 }, { text: " ", type: "spacing" },
+      { text: "there!", start: 0.86, end: 1.5 },
+    ]);
+    const cues = parseSrt(cuesToSrt(timed));
+    const options = { mode: "active-word", color: "#123456", timed };
+    const active = cuesToAss(cues, 720, 1280, "Arial", options);
+    assert.match(active, /0:00:00.00,0:00:00.21,.*\{\\1c&H563412&\}Hi/);
+    assert.match(active, /0:00:00.21,0:00:00.86,.*,,Hi there!/);
+    assert.match(active, /0:00:00.86,0:00:01.50,.*Hi \{\\1c&H563412&\}there!/);
+    assert.equal(cuesToAss(cues, 720, 1280, "Arial"), cuesToAss(cues, 720, 1280, "Arial", { timed }));
+    const edit = cuesToAss([{ ...cues[0], text: "你好" }], 720, 1280, "Arial", options);
+    assert.match(edit, /0:00:00.75,0:00:01.50,.*你\{\\1c&H563412&\}好/);
+    assert.doesNotMatch(edit, /there/);
+    const karaoke = cuesToAss(cues, 720, 1280, "Arial", { ...options, mode: "karaoke" });
+    assert.match(karaoke, /\\kf21\}Hi.*\\k65.*\\kf64\}there!/);
+    assert.match(karaoke, /\\2c&HFFFFFF&/);
+  });
+
   it("keeps portrait subtitles sized to the frame width with proportional side margins", () => {
     const ass = cuesToAss([], 1080, 1920, "Arial");
     const style = ass.split("\n").find((line) => line.startsWith("Style: Default,"))!.split(",");
@@ -101,7 +121,16 @@ describe("auto captions", () => {
       { id: "e1", source: "cap", sourceHandle: "output", target: "burn", targetHandle: "prompt" },
       { id: "e2", source: "vid", sourceHandle: "output", target: "burn", targetHandle: "video" },
     ];
+    const captionTimings = cuesFromScribeWords([{ text: "你好", start: 0, end: 1.5 }]);
+    captions.data.outputMeta = { url: captions.data.outputUrl!, captionTimings };
     const resolved = resolveNodeInputs("burn", [captions, video, burn], edges);
+    assert.deepEqual(resolved.inputs.captionTimings, captionTimings);
+    const sequence = { ...burn, data: { modelId: "ffmpeg:sequence" } };
+    const sequenceTimings = () => resolveNodeInputs("burn", [captions, video, sequence], edges).inputs.captionTimings;
+    assert.deepEqual(sequenceTimings(), captionTimings);
+    captions.data.outputUrl = "https://blob.example/new.srt";
+    assert.equal(sequenceTimings(), undefined);
+    assert.equal(resolveNodeInputs("burn", [captions, video, burn], edges).inputs.captionTimings, undefined);
     assert.equal(resolved.ok, true);
     if (resolved.ok) {
       assert.match(resolved.inputs.prompt ?? "", /你好/);

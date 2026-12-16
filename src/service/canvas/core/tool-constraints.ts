@@ -2,6 +2,7 @@
 import type { CanvasEdge, CanvasNode } from '@/model/canvas';
 import type { CanvasModelSpec } from '@/model/canvas-model';
 import { styleIdSchema } from '@/model/style-id';
+import { sceneIssues } from '../catalog/ffmpeg-scene-model';
 import { parseKeepRanges } from './edit-ranges';
 import { CHARACTER_OUTFIT_PORTS } from './character-node';
 import { styleTransferImageModels, supportsStyleReference } from './style-transfer';
@@ -22,6 +23,7 @@ export function toolConstraintIssues(node: CanvasNode, edges: readonly CanvasEdg
   const p = node.data.toolParams ?? {};
   const handles = edges.filter(e => e.target === node.id).map(e => e.targetHandle);
   const errors: string[] = [];
+  if (id === 'ffmpeg:scene-detect') errors.push(...sceneIssues(p));
   if (id === 'scro:tts') errors.push(...ttsParameterIssues(p));
   if (complete && id === 'scro:character' && !node.data.prompt?.trim() && !handles.some(h => ['prompt', 'refImages', ...CHARACTER_OUTFIT_PORTS.map(p => p.id)].includes(h))) errors.push('Character needs a description or a reference/outfit image.');
   if (complete && id === 'ffmpeg:overlay' && !handles.some(h => h === 'image' || h === 'overlayVideo')) errors.push('Overlay requires image or overlayVideo in addition to its base video.');
@@ -31,9 +33,19 @@ export function toolConstraintIssues(node: CanvasNode, edges: readonly CanvasEdg
     try { parseKeepRanges(typeof p.ffmpegRanges === 'string' ? p.ffmpegRanges : '', Infinity); }
     catch (error) { errors.push(`ffmpegRanges: ${error instanceof Error ? error.message : 'Invalid ranges'}`); }
   }
-  if (id === 'ffmpeg:trim-speed' || id === 'ffmpeg:audio-trim') {
+  if (id === 'ffmpeg:loop') {
+    const mode = p.ffmpegLoopMode ?? 'repeat';
+    const count = p.ffmpegLoopCount ?? 2;
+    const target = p.ffmpegLoopTargetSec ?? 10;
+    if (mode === 'repeat' && !(typeof count === 'number' && Number.isInteger(count) && count >= 1 && count <= 20)) errors.push('ffmpegLoopCount must be an integer from 1 to 20.');
+    if (mode === 'target' && !(typeof target === 'number' && target >= 0.1 && target <= 600)) errors.push('ffmpegLoopTargetSec must be between 0.1 and 600.');
+    if (!['repeat', 'target', 'boomerang'].includes(String(mode))) errors.push('Unknown ffmpegLoopMode.');
+  }
+  const region = id === 'ffmpeg:blur' || id === 'ffmpeg:callout';
+  if (region || id === 'ffmpeg:motion' || id === 'ffmpeg:trim-speed' || id === 'ffmpeg:audio-trim') {
     const start = typeof p.ffmpegStartSec === 'number' ? p.ffmpegStartSec : 0;
     const end = typeof p.ffmpegEndSec === 'number' ? p.ffmpegEndSec : 0;
+    if (complete && region && p.ffmpegMove === true && !end) errors.push('Set ffmpegEndSec for a moving region.');
     if (end > 0 && end <= start) errors.push('ffmpegEndSec must be greater than ffmpegStartSec (or 0 for source end).');
   }
   if (id === 'scro:style-transfer' && complete) {

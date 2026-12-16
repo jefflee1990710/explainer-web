@@ -25,8 +25,8 @@ export function rejectUnboundedCharge(raw: unknown) {
 export async function checkCanvasBudget(raw: unknown, job: CanvasJob, jobs: Collection<CanvasJob>, session: ClientSession) {
   const { projectUsd, flowUsd, nodeUsd } = parseCanvasBudget(raw);
   if (projectUsd === undefined && flowUsd === undefined && nodeUsd === undefined) return;
-  // Auto Captions has a fixed charge despite producing text.
-  if (job.approvedTokenRates || (job.outputKind === 'text' && job.modelId !== 'scro:auto-captions')) rejectUnboundedCharge(raw);
+  // Captions and scene reports have fixed charges despite producing text.
+  if (job.approvedTokenRates || (job.outputKind === 'text' && job.modelId !== 'scro:auto-captions' && job.modelId !== 'ffmpeg:scene-detect')) rejectUnboundedCharge(raw);
   if (!amount.safeParse(job.chargedUsd).success) throw new CanvasBudgetError('無法確認任務收費，已依畫布預算停止提交。');
   const cost = toUsdUnits(job.chargedUsd);
   if (!cost) return;

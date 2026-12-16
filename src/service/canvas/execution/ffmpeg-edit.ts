@@ -1,6 +1,7 @@
 // Argument builders for the canvas edit nodes (cut, grade-free picture, sound, stills).
 // `buildCanvasFfmpegArgs` delegates here so each edit stays out of the concat/mux path.
 
+import { captionTimingsSchema } from "@/model/canvas";
 import { buildVideoCodecArgs } from "@/service/ffmpeg/video-encoder";
 import {
   cuesFromSubtitleText,
@@ -282,6 +283,9 @@ export function burnSubtitleAss(
   if (!font) throw new Error(MISSING_CJK_FONT);
   return cuesToAss(cues, local.targetWidth ?? 1080, local.targetHeight ?? 1920, font.family, {
     style: subtitleAssStyle(strParam(snapshot, "subtitleLook", "clean")),
+    mode: strParam(snapshot, "subtitleMode", "static"),
+    color: strParam(snapshot, "subtitleActiveColor", "#00FF88"),
+    timed: captionTimingsSchema.safeParse(snapshot.captionTimings).data,
     alignment: subtitleAlignment(strParam(snapshot, "ffmpegSubtitlePosition", "bottom")),
   });
 }

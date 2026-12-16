@@ -66,7 +66,10 @@ export function SequenceTracks({
   onSelect,
   onSeek,
   onChange,
+  region, onRegion,
 }: {
+  region?: [number, number];
+  onRegion?: (region: [number, number]) => void;
   seq: CanvasSequence;
   placed: readonly PlacedClip[];
   totalSec: number;
@@ -111,7 +114,9 @@ export function SequenceTracks({
 
   return (
     <div className="nowheel relative min-w-max select-none">
-      {/* Ruler: click or drag to move the playhead. */}
+      {region && region[1] > region[0] && <div className="pointer-events-none absolute inset-y-0 z-10 border-x border-[#c6f24b] bg-[#c6f24b]/10"
+        style={{ left: LABEL_W + region[0] * pps, width: (region[1] - region[0]) * pps }} />}
+      {/* In Ask AI, drag the ruler to select a range. */}
       <div className="flex h-6 border-b border-white/8">
         <div className="sticky left-0 z-20 shrink-0 border-r border-white/8 bg-[#10141c]" style={{ width: LABEL_W }} />
         <div
@@ -120,7 +125,12 @@ export function SequenceTracks({
           onPointerDown={(e) => {
             seekFromEvent(e);
             const rect = e.currentTarget.getBoundingClientRect();
-            startDrag(e, pps, (d) => onSeek(Math.max(0, Math.min(totalSec, (e.clientX - rect.left) / pps + d))));
+            const anchor = Math.min(totalSec, Math.max(0, (e.clientX - rect.left) / pps));
+            startDrag(e, pps, (d) => {
+              const end = Math.max(0, Math.min(totalSec, anchor + d));
+              if (onRegion && end !== anchor) onRegion([Math.min(anchor, end), Math.max(anchor, end)]);
+              else onSeek(end);
+            });
           }}
         >
           {Array.from({ length: Math.floor(span / tick) + 1 }, (_, i) => (

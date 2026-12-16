@@ -33,6 +33,7 @@ const NOT_A_CHAIN_SOURCE = new Set([
 // These take no single `video` input to chain into.
 const NOT_A_CHAIN_STEP = new Set([
   "ffmpeg:concat",
+  "ffmpeg:layout",
   "ffmpeg:sequence",
   "ffmpeg:image-to-video",
   "ffmpeg:audio-trim",
@@ -40,7 +41,8 @@ const NOT_A_CHAIN_STEP = new Set([
 ]);
 
 function isFfmpegModel(node: GraphNode | undefined): node is GraphNode {
-  return node?.type === "model" && Boolean(node.data.modelId?.startsWith("ffmpeg:"));
+  // Scene reports run synchronously and never produce a worker file.
+  return node?.type === "model" && node.data.modelId !== "ffmpeg:scene-detect" && Boolean(node.data.modelId?.startsWith("ffmpeg:"));
 }
 
 export function canFeedChain(node: GraphNode | undefined): boolean {

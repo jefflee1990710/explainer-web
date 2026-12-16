@@ -10,7 +10,7 @@ test('Ask exposes only read tools and never creates an execution request or repa
     nodes: [], edges: [], catalog: [], assets: [], askOnly: true, planFirst: true,
     generate: async ({ tools }) => {
       assert.deepEqual(Object.keys(tools ?? {}).sort(), ['estimate_workflow_cost', 'get_canvas', 'get_execution_status',
-        'get_node_detail', 'inspect_output', 'list_assets', 'list_models', 'validate_workflow']);
+        'get_node_detail', 'inspect_output', 'list_assets', 'list_models', 'read_transcript', 'validate_workflow']);
       return { text: 'Read only', endedOnToolCalls: false };
     } });
   assert.deepEqual(result.ops, []);

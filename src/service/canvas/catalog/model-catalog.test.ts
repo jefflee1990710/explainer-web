@@ -64,8 +64,8 @@ describe("canvas model catalog", () => {
   it("contains Mentalok, every account OpenRouter media model, Scro, and FFmpeg models with unique IDs", () => {
     const openRouterCount =
       OPENROUTER_ACCOUNT_IMAGE_MODELS.length + OPENROUTER_ACCOUNT_VIDEO_MODELS.length;
-    // 16 Mentalok + account media + 7 Google media + 27 text + 4 audio + 1 ArgoLink video + 17 Scro + 26 FFmpeg.
-    assert.equal(STATIC_CANVAS_MODELS.length, 16 + openRouterCount + 7 + 27 + 4 + 1 + 17 + 26);
+    // 16 Mentalok + account media + 7 Google media + 27 text + 4 audio + 1 ArgoLink video + 17 Scro + 33 FFmpeg.
+    assert.equal(STATIC_CANVAS_MODELS.length, 16 + openRouterCount + 7 + 27 + 4 + 1 + 17 + 33);
     assert.deepEqual(
       STATIC_CANVAS_MODELS.filter((m) => m.provider === "google").map((m) => m.id),
       [
@@ -112,7 +112,7 @@ describe("canvas model catalog", () => {
       scro.filter((m) => m.hiddenInSidebar).map((m) => m.id),
       ["scro:explainer-frame", "scro:director-frame", "scro:swap", "scro:teleport", "scro:swap-render", "scro:teleport-render"],
     );
-    assert.equal(ffmpeg.length, 26);
+    assert.equal(ffmpeg.length, 33);
 
     for (const model of STATIC_CANVAS_MODELS) {
       assert.ok(model.presets.length > 0, `model ${model.id} must have presets`);

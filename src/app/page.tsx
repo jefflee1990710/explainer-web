@@ -41,6 +41,7 @@ export default async function HomePage() {
         "@type": "Organization",
         "@id": `${siteUrl}/#organization`,
         name: "Scro",
+        slogan: messages.landing.hero.title,
         url: siteUrl,
         logo: `${siteUrl}/icon.svg`,
         contactPoint: [

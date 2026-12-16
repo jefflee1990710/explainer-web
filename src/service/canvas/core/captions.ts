@@ -1,6 +1,7 @@
 // Auto captions for the canvas: ElevenLabs Scribe word times become an editable SRT,
 // and the burn node turns that SRT into ASS for FFmpeg libass.
 
+import { subtitleEvents, type DynamicOptions } from "./dynamic-captions";
 import { mulUsd } from "@/service/billing/usd";
 import { type SubtitleAssStyle, subtitleAssStyle } from "@/service/canvas/core/subtitle-look-styles";
 
@@ -10,7 +11,7 @@ export const SCRIBE_USD_PER_HOUR = 0.2;
 export const CAPTION_LANGUAGES = ["auto", "yue", "zh", "en"] as const;
 export type CaptionLanguage = (typeof CAPTION_LANGUAGES)[number];
 
-export type CaptionCue = { start: number; end: number; text: string };
+export type CaptionCue = import("@/model/canvas").CanvasCaptionCue;
 
 export type ScribeWord = {
   text?: string;
@@ -52,8 +53,8 @@ export function cuesFromScribeWords(words: readonly ScribeWord[]): CaptionCue[] 
       if (last) last.text += text;
       continue;
     }
-    const start = Number(word.start ?? 0);
-    const end = Math.max(start, Number(word.end ?? start));
+    const start = Number.isFinite(word.start) ? Math.max(0, word.start!) : 0;
+    const end = Number.isFinite(word.end) ? Math.max(start, word.end!) : start;
     tokens.push({ start, end, text });
   }
 
@@ -61,10 +62,14 @@ export function cuesFromScribeWords(words: readonly ScribeWord[]): CaptionCue[] 
   let buf = "";
   let start = 0;
   let end = 0;
+  let spans: NonNullable<CaptionCue["words"]> = [];
   const flush = () => {
     const text = buf.trim();
+    const offset = buf.length - buf.trimStart().length;
+    const words = spans.map(w => ({ ...w, from: w.from - offset, to: w.to - offset }));
+    spans = [];
     if (!text) return;
-    cues.push({ start, end: Math.max(end, start + 0.2), text });
+    cues.push({ start, end: Math.max(end, start + 0.2), text, words });
   };
 
   for (const token of tokens) {
@@ -86,6 +91,11 @@ export function cuesFromScribeWords(words: readonly ScribeWord[]): CaptionCue[] 
         buf = joined;
         end = token.end;
       }
+    }
+    const from = buf.length - token.text.trimStart().length;
+    const to = buf.trimEnd().length;
+    if (to > from && token.end > token.start) {
+      spans.push({ start: token.start, end: token.end, from, to });
     }
     if (/[。！？!?]$/.test(buf.trim()) && buf.trim().length >= 4) {
       flush();
@@ -163,7 +173,7 @@ export function cuesToAss(
   width: number,
   height: number,
   fontFamily: string,
-  options?: { style?: SubtitleAssStyle; alignment?: 2 | 5 | 8 },
+  options?: DynamicOptions & { style?: SubtitleAssStyle; alignment?: 2 | 5 | 8 },
 ): string {
   const style = options?.style ?? subtitleAssStyle("clean");
   const alignment = options?.alignment ?? 2;
@@ -174,12 +184,7 @@ export function cuesToAss(
   const marginX = Math.max(40, Math.round(playResX * 0.04));
   const marginV = Math.max(24, Math.round(playResY * 0.08));
   const flag = (on: boolean | undefined) => (on ? -1 : 0);
-  const events = cues
-    .map(
-      (cue) =>
-        `Dialogue: 0,${assStamp(cue.start)},${assStamp(cue.end)},Default,,0,0,0,,${assText(cue.text)}`,
-    )
-    .join("\n");
+  const events = subtitleEvents(cues, options, style.primary, assText, assStamp);
   return [
     "[Script Info]",
     "ScriptType: v4.00+",

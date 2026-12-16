@@ -14,7 +14,7 @@ import { affectedModelNodes } from './affected-nodes';
 export type CanvasAgentEditIssue = { nodeId: string; modelName: string; field: string; message: string };
 
 // Edits that only change sound fail on a source with no audio track.
-const NEEDS_SOUND = new Set(["ffmpeg:volume", "ffmpeg:audio-fade", "ffmpeg:extract-audio", "scro:auto-captions"]);
+const NEEDS_SOUND = new Set(["ffmpeg:volume", "ffmpeg:audio-enhance", "ffmpeg:audio-fade", "ffmpeg:extract-audio", "scro:auto-captions"]);
 
 function num(node: CanvasNode, key: string): number | undefined {
   const raw = node.data.toolParams?.[key];
@@ -54,6 +54,14 @@ export function findCanvasAgentEditIssues(g: CanvasAgentWorkingGraph): CanvasAge
       if (end > 0 && end <= start) add("ffmpegEndSec", `ends at ${sec(end)}, before its start ${sec(start)}`);
     }
 
+    if (["ffmpeg:motion", "ffmpeg:blur", "ffmpeg:callout"].includes(modelId)) {
+      pastEnd("ffmpegStartSec", "effect starts", num(node, "ffmpegStartSec") ?? 0);
+    }
+    if (modelId === "ffmpeg:loop" && duration !== undefined) {
+      const seconds = expectedNodeMedia(g, node.id)?.durationSec;
+      if (node.data.toolParams?.ffmpegLoopMode === "boomerang" && duration > 15) add("video", "trim to at most 15s for boomerang");
+      if (seconds !== undefined && (seconds > 600 || seconds > duration * 20)) add("video", "loop output exceeds 600s or 20 plays");
+    }
     if (modelId === "ffmpeg:keep-ranges") {
       const raw = node.data.toolParams?.ffmpegRanges;
       const text = typeof raw === "string" ? raw : "";

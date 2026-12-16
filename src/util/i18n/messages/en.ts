@@ -18,9 +18,11 @@ import { postEn } from "@/util/i18n/messages/workspace/post.en";
 import { productsEn } from "@/util/i18n/messages/workspace/products.en";
 import { wardrobeEn } from "@/util/i18n/messages/workspace/wardrobe.en";
 
+const slogan = "One Canvas. Infinite Reels.";
+
 export const en: Messages = {
   meta: {
-    title: "Scro Canvas — One Simple Canvas for AI Video, Voice & Media | Scro",
+    title: `Scro — ${slogan}`,
     description:
       "Scro Canvas puts every AI media workflow on one simple canvas. Pick a ready-made template or ask the free AI Assistant, then generate 1080p talking-head reels, animated explainers, character swaps, scene teleports, voiceovers, and auto-assembled videos.",
   },
@@ -140,7 +142,7 @@ export const en: Messages = {
   landing: {
     hero: {
       kicker: "Scro Canvas · The Visual AI Video Canvas",
-      title: "Connect Blocks on One Canvas. Get a Finished Reel.",
+      title: slogan,
       subtitle:
         "Drop in a script, a character, and a voice, or ask the AI Assistant to set it up. Hit Run and Scro renders the finished short.",
       ctaStart: "Start Creating Free",

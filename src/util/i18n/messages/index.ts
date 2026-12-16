@@ -31,6 +31,11 @@ const LOCALE_OVERRIDES: Record<LocaleId, Partial<Messages>> = {
 export function getMessages(locale: LocaleId): Messages {
   const override = LOCALE_OVERRIDES[locale] ?? en;
   const merged = locale === "en" ? en : mergeMessages(en, override);
+  // Keep the brand slogan in English while localizing the surrounding copy.
+  if (locale !== "en") {
+    merged.meta = { ...merged.meta, title: en.meta.title };
+    merged.landing = { ...merged.landing, hero: { ...merged.landing.hero, title: en.landing.hero.title } };
+  }
   return applyDirectorLocale(locale, merged);
 }
 

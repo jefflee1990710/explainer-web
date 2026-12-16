@@ -8,6 +8,8 @@ import { coversFrame, overlayAt, textMotionAt } from '@/service/canvas/core/sequ
 import type { CanvasSequence } from "@/model/canvas-sequence";
 import type { PlacedClip } from "@/service/canvas/core/sequence";
 import type { SequenceSource } from "./use-sequence-sources";
+import { previewEffects } from '@/service/canvas/core/sequence/effects';
+import { sequenceFrameSize } from '@/service/canvas/core/sequence/timeline';
 import { previewClipFrames } from "./sequence-preview-model";
 import { SequencePreviewCaptions } from "./sequence-preview-captions";
 import { useSequencePreview } from "./use-sequence-preview";
@@ -29,6 +31,7 @@ export function SequencePreview(props: {
   placed: readonly PlacedClip[];
   sources: Record<string, SequenceSource>;
   captionsText: string;
+  captionTimings?: readonly import('@/model/canvas').CanvasCaptionCue[];
   totalSec: number;
   time: number;
   playing: boolean;
@@ -47,9 +50,12 @@ export function SequencePreview(props: {
   }, [onStop]);
   const frames = previewClipFrames(placed, Math.min(time, Math.max(0, totalSec - 0.001)));
   const [aw, ah] = seq.aspectRatio.split(":").map(Number);
+  const { transform, regions } = previewEffects(seq.effects, time);
+  const pixel = 100 / sequenceFrameSize(seq).width;
   return (
     <div ref={playbackRoot} data-canvas-playback-group className="flex h-full items-center justify-center bg-black/60 p-2" style={{ containerType: 'size' }}>
       <div className="relative shrink-0 overflow-hidden rounded-md bg-black" style={{ width: `min(100cqw, ${100 * aw / ah}cqh)`, aspectRatio: `${aw} / ${ah}`, containerType: 'size' }}>
+        <div className="absolute inset-0 origin-top-left overflow-hidden" style={{ transform }}>
         {placed.map((p) => {
           const source = sources[p.clip.ref];
           const url = source?.previewUrl ?? source?.url;
@@ -80,6 +86,15 @@ export function SequencePreview(props: {
             <video key={`${layer.id}:${url}`} ref={media(`layer:${layer.id}`)} src={url} muted playsInline preload="auto" className="pointer-events-none absolute h-auto" style={style} />
           );
         })}
+        </div>
+        {regions.map(({ id, kind, ...bounds }) => (
+          <div aria-hidden key={id} className="pointer-events-none absolute" style={{
+            ...bounds,
+            backdropFilter: kind === 'blur' ? `blur(${16 * pixel}cqw)` : undefined,
+            boxShadow: kind === 'spotlight' ? '0 0 0 100vmax rgb(0 0 0 / 60%)'
+              : kind === 'callout' ? `inset 0 0 0 ${4 * pixel}cqw yellow` : undefined,
+          }} />
+        ))}
         {seq.tracks.overlay.filter((layer) => layer.kind === "text").map((layer) => {
           const end = layer.endSec ?? totalSec;
           if (time < layer.startSec || time >= end || !layer.text?.trim()) return null;
@@ -91,7 +106,7 @@ export function SequencePreview(props: {
             </div>
           );
         })}
-        <SequencePreviewCaptions text={captionsText} settings={seq.tracks.captions} time={time} totalSec={totalSec} />
+        <SequencePreviewCaptions text={captionsText} timed={props.captionTimings} settings={seq.tracks.captions} time={time} totalSec={totalSec} />
         {props.safeArea && SAFE_AREAS[props.safeArea] ? (
           <div aria-hidden data-safe-area={props.safeArea} className="pointer-events-none absolute z-20 border border-dashed border-[#c6f24b]"
             style={{ inset: SAFE_AREAS[props.safeArea], boxShadow: '0 0 0 100vmax rgb(0 0 0 / 35%)' }} />

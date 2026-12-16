@@ -94,7 +94,8 @@ export const SEQUENCE_TOOL_SCHEMAS = {
     layers: z.array(layerSchema).max(SEQUENCE_LIMITS.overlays).optional().describe("Replaces every text / image / video layer."),
     audio: z.array(audioSchema).max(SEQUENCE_LIMITS.audioItems).optional().describe("Replaces every music / voice item."),
     captions: z
-      .object({ look: z.enum(SUBTITLE_LOOK_IDS).optional(), position: z.enum(["bottom", "middle", "top"]).optional() })
+      .object({ look: z.enum(SUBTITLE_LOOK_IDS).optional(), position: z.enum(["bottom", "middle", "top"]).optional(),
+        mode: z.enum(['static', 'active-word', 'karaoke']).optional(), activeColor: z.string().regex(/^#[0-9a-f]{6}$/i).optional() })
       .optional()
       .describe("Caption look; the SRT text comes from a node wired to the prompt port."),
   }),

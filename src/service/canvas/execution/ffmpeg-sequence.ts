@@ -4,6 +4,8 @@
 import { motionPoints, coversFrame, textMotion } from '@/service/canvas/core/sequence/variants';
 import type { SequenceLayer } from '@/model/canvas-sequence';
 import type { CanvasSequence, SequenceTransition } from "@/model/canvas-sequence";
+import { orderedEffects } from '../core/sequence/effects';
+import { sequenceVisualGraph } from './ffmpeg-visual';
 import { escapeFfmpegFilterPath } from "@/service/canvas/core/captions";
 import {
   audioItemSec,
@@ -191,6 +193,13 @@ export function buildSequenceFfmpegArgs(seq: CanvasSequence, local: SequenceLoca
       `[${video}][ov${j}]overlay=x=${x}:y=${y}:enable='gte(t,${n(start)})*lt(t,${n(end)})':eof_action=pass[lv${j}]`,
     );
     video = `lv${j}`;
+  });
+
+  // Apply effects to the assembled picture before drawing text and captions.
+  orderedEffects(seq.effects).forEach((effect, index) => {
+    const prefix = `fx${index}_`;
+    filters.push(sequenceVisualGraph(effect, video, prefix));
+    video = `${prefix}out`;
   });
 
   // 4. Text layers, then the caption track, drawn by libass.

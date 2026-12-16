@@ -36,7 +36,12 @@ import { useSequenceSources } from "@/app/app/canvas/timeline/use-sequence-sourc
 
 const ZOOMS = [8, 15, 25, 40, 60, 90];
 
+import { SequenceEffectsPanel } from './sequence-effects-panel';
+import { SequenceAiPanel } from './sequence-ai-panel';
+
 type DrawerProps = {
+  canvasId: string;
+  flushSave: () => Promise<void>;
   nodeId: string;
   onClose: () => void;
   onCopyFormat?: (id: string, aspect: CanvasSequence['aspectRatio']) => void;
@@ -47,13 +52,15 @@ export function SequenceTimelineDrawer(props: DrawerProps) {
   return <SequenceTimelineEditor key={props.nodeId} {...props} />;
 }
 
-function SequenceTimelineEditor({ nodeId, onClose, onCopyFormat }: DrawerProps) {
+function SequenceTimelineEditor({ canvasId, flushSave, nodeId, onClose, onCopyFormat }: DrawerProps) {
+  const [region, setRegion] = useState<[number, number]>();
+  const [preview, setPreview] = useState<{ base: string; seq: CanvasSequence }>();
   const [safeArea, setSafeArea] = useState('');
   const { nodes, edges, catalog, locale, isFlowRunning, onUpdateNodeData, onRunNode, onGenerateBrollCandidates } = useCanvasNodeActions();
   const isZh = locale === "zh-Hant" || locale === "zh-Hans";
   const t = (zh: string, en: string) => (isZh ? zh : en);
   const [expanded, setExpanded] = useState(false);
-  const [panel, setPanel] = useState<"inspector" | "sources" | "transcript" | "broll">("inspector");
+  const [panel, setPanel] = useState<"inspector" | "sources" | "transcript" | "broll" | "effects" | "ai">("inspector");
   const [history, setHistory] = useState<{ past: CanvasSequence[]; future: CanvasSequence[] }>({ past: [], future: [] });
   const node = nodes.find((n) => n.id === nodeId);
   const toolParams = node?.data.toolParams;
@@ -119,7 +126,8 @@ function SequenceTimelineEditor({ nodeId, onClose, onCopyFormat }: DrawerProps) 
 
   if (!node) return null;
 
-  const captionsText = seq.captionOverride ?? resolveNodeInputs(nodeId, nodes, edges, catalog).inputs.prompt ?? node.data.prompt ?? "";
+  const captionInputs = resolveNodeInputs(nodeId, nodes, edges, catalog).inputs;
+  const captionsText = seq.captionOverride ?? captionInputs.prompt ?? node.data.prompt ?? "";
   const captionsWired = edges.some((e) => e.target === nodeId && e.targetHandle === "prompt");
   const running = node.data.status === "queued" || node.data.status === "running";
 
@@ -264,6 +272,7 @@ function SequenceTimelineEditor({ nodeId, onClose, onCopyFormat }: DrawerProps) 
             safeArea={safeArea}
             seq={seq}
             captionsText={captionsText}
+            captionTimings={captionInputs.captionTimings}
             placed={placed}
             sources={sources}
             totalSec={totalSec}

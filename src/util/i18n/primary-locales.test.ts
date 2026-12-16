@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  LOCALE_IDS,
   LOCALE_OPTIONS,
   PRIMARY_LOCALE_IDS,
   isPrimaryLocaleId,
@@ -23,14 +24,20 @@ test("Japanese and Korean cover Features nav and AI Influencer marketing SEO", (
   assert.match(ja.nav.features, /動画/);
   assert.match(ja.nav.featuresAiInfluencer, /魂|経験|soul/i);
   assert.match(ja.aiInfluencerPage.seo.title, /AI Influencer|魂/);
-  assert.match(ja.landing.hero.title, /魂|AI/);
   assert.ok(ja.landing.ip?.title);
 
   assert.match(ko.nav.features, /영상/);
   assert.match(ko.nav.featuresAiInfluencer, /영혼|경험|soul/i);
   assert.match(ko.aiInfluencerPage.seo.title, /AI Influencer|영혼/);
-  assert.match(ko.landing.hero.title, /영혼|AI/);
   assert.ok(ko.landing.ip?.title);
+});
+
+test("homepage keeps the Scro slogan across locales", () => {
+  for (const locale of LOCALE_IDS) {
+    const messages = getMessages(locale);
+    assert.equal(messages.landing.hero.title, "One Canvas. Infinite Reels.", locale);
+    assert.equal(messages.meta.title, "Scro — One Canvas. Infinite Reels.", locale);
+  }
 });
 
 test("all primary locales translate Wardrobe (衣櫥) and Post", () => {

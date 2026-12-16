@@ -155,8 +155,9 @@ export function insertEdit(g: CanvasAgentWorkingGraph, h: EditToolHandlers, inpu
 // Reorders a join node's clips. `order` lists edge ids or source ids ("node" or "node:video-b").
 export function reorderClips(g: CanvasAgentWorkingGraph, input: { nodeId: string; order: string[] }): CanvasAgentToolResult {
   const node = g.nodes.find((n) => n.id === input.nodeId);
-  const port = node?.data.modelId === "ffmpeg:audio-concat" ? "audios" : node?.data.modelId === "ffmpeg:concat" ? "videos" : undefined;
-  if (!node || !port) return { error: `"${input.nodeId}" is not an ffmpeg:concat or ffmpeg:audio-concat node.` };
+  const model = node?.data.modelId;
+  const port = model === "ffmpeg:audio-concat" ? "audios" : model === "ffmpeg:concat" || model === "ffmpeg:layout" ? "videos" : undefined;
+  if (!node || !port) return { error: `"${input.nodeId}" is not an ffmpeg:concat, ffmpeg:layout or ffmpeg:audio-concat node.` };
   const current = g.edges.filter((e) => e.target === node.id && e.targetHandle === port);
   const remaining = [...current];
   const picked: CanvasEdge[] = [];
@@ -259,7 +260,7 @@ export const EDIT_TOOL_SCHEMAS = {
   }),
   split_clip: z.object({ ...source, atSec: z.number().positive() }),
   reorder_clips: z.object({
-    nodeId: z.string().describe("ffmpeg:concat or ffmpeg:audio-concat node."),
+    nodeId: z.string().describe("ffmpeg:concat, ffmpeg:layout or ffmpeg:audio-concat node."),
     order: z.array(z.string()).min(1).describe('Edge ids or source ids ("node" or "node:video-b"), first clip first; unlisted clips keep their order after them.'),
   }),
   add_bgm: z.object({
@@ -286,6 +287,8 @@ export const EDIT_TOOL_SCHEMAS = {
     ...source,
     language: z.enum(["yue", "zh", "en", "auto"]).optional(),
     look: z.string().optional().describe("subtitleLook id, e.g. clean, bold, neon."),
+    mode: z.enum(["static", "active-word", "karaoke"]).optional(),
+    activeColor: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
     position: z.enum(["bottom", "middle", "top"]).optional(),
   }),
   export_video: z.object({
@@ -361,7 +364,10 @@ export const EDIT_TOOL_HANDLERS = {
     addCaptions(g, h, {
       ...pick(input),
       language: input.language,
-      toolParams: defined({ subtitleLook: input.look, ffmpegSubtitlePosition: input.position }),
+      toolParams: defined({
+        subtitleLook: input.look, ffmpegSubtitlePosition: input.position,
+        subtitleMode: input.mode, subtitleActiveColor: input.activeColor,
+      }),
     }),
   export_video: (g: CanvasAgentWorkingGraph, h: EditToolHandlers, input: In<"export_video">) =>
     insertEdit(g, h, {
@@ -386,7 +392,7 @@ export const EDIT_TOOL_DESCRIPTIONS: Record<keyof typeof EDIT_TOOL_SCHEMAS, stri
   cut_ranges: "Keep only, or cut out, time ranges of a clip in place.",
   split_clip:
     'Split a clip in two at atSec. In a concat both halves take its slot in order; elsewhere part A replaces it. Part B is sourcePort "video-b".',
-  reorder_clips: "Reorder the clips of an ffmpeg:concat (or tracks of an ffmpeg:audio-concat).",
+  reorder_clips: "Reorder clips in ffmpeg:concat, screen positions in ffmpeg:layout, or tracks in ffmpeg:audio-concat.",
   add_bgm: "Mix background music under a video, ducked under speech by default.",
   add_text: "Draw a title or caption line on a video in place.",
   add_captions:

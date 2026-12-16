@@ -24,7 +24,7 @@ export function canWireSettings(
   if (spec.inputs.some((port) => port.type === "text")) return true;
   if (spec.toolParams?.some((field) => field.kind === "string")) return true;
   // Auto captions stores an editable transcript on the node.
-  return spec.output.type === "text";
+  return spec.output.type === "text" && spec.id !== 'ffmpeg:scene-detect';
 }
 
 // Drops a Setting wire whose target has no text field. Prompt wires and text-field wires stay.

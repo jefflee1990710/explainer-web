@@ -2,6 +2,7 @@
 // wins; otherwise FFmpeg edit nodes are estimated from their wired source and toolParams.
 
 import type { CanvasEdge, CanvasNode } from "@/model/canvas";
+import { layoutSize } from '../catalog/ffmpeg-layout-model';
 import { complementRanges, mergeRanges, parseKeepRanges, totalRangeSec } from "@/service/canvas/core/edit-ranges";
 import { SPLIT_SECOND_HANDLE } from "@/service/canvas/core/extra-outputs";
 import { currentMediaMeta } from "@/service/canvas/core/media-meta";
@@ -54,6 +55,10 @@ const PASS_THROUGH = new Set([
   "ffmpeg:audio-fade",
   "ffmpeg:text",
   "ffmpeg:adjust",
+  "ffmpeg:motion",
+  "ffmpeg:callout",
+  "ffmpeg:blur",
+  "ffmpeg:audio-enhance",
 ]);
 
 // Output size of a 720p/1080p/4k pick on a frame of this shape (short side scaled).
@@ -108,6 +113,15 @@ function estimateEdit(g: Graph, node: CanvasNode, seen: Set<string>, handle?: st
     const size = w! < h! ? { width: short, height: even((short * h!) / w!) } : { width: even((short * w!) / h!), height: short };
     return { ...src, ...size, estimated: true };
   }
+  if (modelId === "ffmpeg:loop") {
+    const src = source();
+    if (!src) return undefined;
+    const mode = param(node, "ffmpegLoopMode");
+    const plays = mode === "boomerang" ? 2 : numParam(node, "ffmpegLoopCount", 2);
+    const durationSec = mode === "target" ? numParam(node, "ffmpegLoopTargetSec", 10)
+      : src.durationSec === undefined ? undefined : src.durationSec * plays;
+    return { ...src, durationSec, estimated: true };
+  }
   if (modelId === "ffmpeg:trim-speed") {
     const src = source();
     if (!src) return undefined;
@@ -151,6 +165,18 @@ function estimateEdit(g: Graph, node: CanvasNode, seen: Set<string>, handle?: st
   }
   if (modelId === "ffmpeg:image-to-video") {
     return { durationSec: Math.min(30, Math.max(1, numParam(node, "ffmpegDurationSec", 3))), hasAudio: true, estimated: true };
+  }
+  if (modelId === 'ffmpeg:layout') {
+    const clips = wiredEdges(g, node.id, 'videos').map(e => expectedNodeMedia(g, e.source, new Set(seen), e.sourceHandle));
+    if (clips.length < 2) return undefined;
+    const audio = param(node, 'ffmpegLayoutAudio');
+    const selected = audio === 'mix' ? clips : clips.slice(0, 1);
+    return {
+      ...layoutSize(param(node, 'ffmpegAspect')),
+      durationSec: clips.every(c => c?.durationSec !== undefined) ? Math.min(...clips.map(c => c!.durationSec!)) : undefined,
+      hasAudio: audio === 'mute' ? false : selected.some(c => c?.hasAudio) ? true : selected.every(c => c?.hasAudio === false) ? false : undefined,
+      estimated: true,
+    };
   }
   if (modelId === "ffmpeg:concat") {
     const clips = wiredEdges(g, node.id, "videos").map((e) => expectedNodeMedia(g, e.source, new Set(seen), e.sourceHandle));

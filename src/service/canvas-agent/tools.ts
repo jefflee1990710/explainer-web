@@ -455,25 +455,35 @@ export const CANVAS_AGENT_TOOL_HANDLERS = {
   },
 };
 
+import { BEAT_TOOL_SCHEMAS, BEAT_TOOL_DESCRIPTIONS, BEAT_TOOL_HANDLERS } from './beat-sync-tools';
+import { HIGHLIGHT_TOOL_SCHEMAS, HIGHLIGHT_TOOL_DESCRIPTIONS, HIGHLIGHT_TOOL_HANDLERS } from './highlight-tools';
+import { CUE_TOOL_SCHEMAS, CUE_TOOL_DESCRIPTIONS, CUE_TOOL_HANDLERS } from './cue-tools';
+import { PUNCH_TOOL_SCHEMAS, PUNCH_TOOL_DESCRIPTIONS, PUNCH_TOOL_HANDLERS } from './punch-tools';
+
 const empty = z.object({});
 const aspectRatio = canvasAspectRatioSchema.describe("Frame shape, e.g. 9:16 for vertical video.");
 
 // Edit tools (trim_clip, split_clip, add_bgm, ...) bound to one working graph.
 function buildEditTools(g: CanvasAgentWorkingGraph): ToolSet {
-  const schemas: Record<string, z.ZodType> = { ...EDIT_TOOL_SCHEMAS, ...SEQUENCE_TOOL_SCHEMAS, ...SMART_EDIT_TOOL_SCHEMAS };
-  const descriptions: Record<string, string> = {
-    ...EDIT_TOOL_DESCRIPTIONS,
-    ...SEQUENCE_TOOL_DESCRIPTIONS,
-    ...SMART_EDIT_TOOL_DESCRIPTIONS,
+  const schemas: Record<string, z.ZodType> = {
+    ...EDIT_TOOL_SCHEMAS, ...SEQUENCE_TOOL_SCHEMAS, ...SMART_EDIT_TOOL_SCHEMAS,
+    ...HIGHLIGHT_TOOL_SCHEMAS, ...PUNCH_TOOL_SCHEMAS, ...CUE_TOOL_SCHEMAS, ...BEAT_TOOL_SCHEMAS,
   };
-  const handlers: Record<string, unknown> = { ...EDIT_TOOL_HANDLERS, ...SEQUENCE_TOOL_HANDLERS, ...SMART_EDIT_TOOL_HANDLERS };
+  const descriptions: Record<string, string> = {
+    ...EDIT_TOOL_DESCRIPTIONS, ...SEQUENCE_TOOL_DESCRIPTIONS, ...SMART_EDIT_TOOL_DESCRIPTIONS,
+    ...HIGHLIGHT_TOOL_DESCRIPTIONS, ...PUNCH_TOOL_DESCRIPTIONS, ...CUE_TOOL_DESCRIPTIONS, ...BEAT_TOOL_DESCRIPTIONS,
+  };
+  const handlers: Record<string, unknown> = {
+    ...EDIT_TOOL_HANDLERS, ...SEQUENCE_TOOL_HANDLERS, ...SMART_EDIT_TOOL_HANDLERS,
+    ...HIGHLIGHT_TOOL_HANDLERS, ...PUNCH_TOOL_HANDLERS, ...CUE_TOOL_HANDLERS, ...BEAT_TOOL_HANDLERS,
+  };
   const entries = Object.keys(schemas).map((name) => [
     name,
     tool({
       description: descriptions[name],
       inputSchema: schemas[name] as z.ZodType<Record<string, unknown>>,
       execute: async (input: Record<string, unknown>) =>
-        (handlers[name] as (g: CanvasAgentWorkingGraph, h: typeof CANVAS_AGENT_TOOL_HANDLERS, i: unknown) => CanvasAgentToolResult)(
+        (handlers[name] as (g: CanvasAgentWorkingGraph, h: typeof CANVAS_AGENT_TOOL_HANDLERS, i: unknown) => CanvasAgentToolResult | Promise<CanvasAgentToolResult>)(
           g,
           CANVAS_AGENT_TOOL_HANDLERS,
           input,

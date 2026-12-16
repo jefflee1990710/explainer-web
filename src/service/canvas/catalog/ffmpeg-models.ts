@@ -2,6 +2,10 @@
 // newer edit nodes live in ffmpeg-edit-models.ts and are appended at the end.
 // Each spec lists its toolParams so the assistant allowlist and prompt stay in sync.
 
+import { VISUAL_MODELS } from "./ffmpeg-visual-models";
+import { PLAYBACK_MODELS } from "./ffmpeg-playback-models";
+import { LAYOUT_MODEL } from "./ffmpeg-layout-model";
+import { SCENE_MODEL } from "./ffmpeg-scene-model";
 import type { CanvasModelSpec } from "@/model/canvas-model";
 import { SUBTITLE_LOOK_IDS } from "@/model/subtitle-look-id";
 import { flag, num, oneOf, text } from "@/service/canvas/catalog/tool-param-specs";
@@ -338,8 +342,14 @@ export const FFMPEG_STATIC_MODELS: CanvasModelSpec[] = [
     agentHint: "Burns SRT text from its prompt port (wire scro:auto-captions there) into the video.",
     toolParams: [
       oneOf("subtitleLook", SUBTITLE_LOOK_IDS, "default clean"),
+      oneOf("subtitleMode", ["static", "active-word", "karaoke"], "Dynamic modes estimate word times for edited or pasted SRT"),
+      text("subtitleActiveColor", "Dynamic highlight #RRGGBB, default #00FF88"),
       oneOf("ffmpegSubtitlePosition", ["bottom", "middle", "top"]),
     ],
   },
   ...FFMPEG_EDIT_MODELS,
+  ...VISUAL_MODELS,
+  ...PLAYBACK_MODELS,
+  LAYOUT_MODEL,
+  SCENE_MODEL,
 ];

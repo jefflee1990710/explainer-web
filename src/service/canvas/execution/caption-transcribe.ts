@@ -63,7 +63,7 @@ export type TranscribeCaptionDeps = {
 export async function transcribeCaptionVideo(
   input: { videoUrl: string; language: CaptionLanguage; pathname: string },
   deps?: Partial<TranscribeCaptionDeps>,
-): Promise<{ srt: string; outputUrl: string; durationSec: number }> {
+): Promise<{ srt: string; outputUrl: string; durationSec: number; captionTimings: ReturnType<typeof cuesFromScribeWords> }> {
   const resolved: TranscribeCaptionDeps = {
     downloadToFile: async (url, dest) => {
       assertAllowedCanvasMediaUrl(url);
@@ -84,10 +84,11 @@ export async function transcribeCaptionVideo(
     const durationSec = durationFromProbe(await ffmpegStderr(dir, ["-i", "speech.mp3"])) ?? durationFromProbe(probed) ?? 1;
     const audio = await readFile(join(dir, "speech.mp3"));
     const spoken = await scribeAudio(audio, input.language);
-    const cues = cuesFromScribeWords(spoken.words).map((cue) => ({
-      ...cue,
-      text: applyCaptionScript(cue.text, input.language),
-    }));
+    const cues = cuesFromScribeWords(spoken.words).map((cue) => {
+      const text = applyCaptionScript(cue.text, input.language);
+      // A length-changing conversion invalidates word offsets for this cue only.
+      return { ...cue, text, words: text.length === cue.text.length ? cue.words : undefined };
+    });
     const srt =
       cues.length > 0
         ? cuesToSrt(cues)
@@ -96,7 +97,7 @@ export async function transcribeCaptionVideo(
           : "";
     if (!srt.trim()) throw new Error("沒有偵測到語音");
     const outputUrl = await resolved.persistSrt(Buffer.from(srt, "utf8"), input.pathname);
-    return { srt, outputUrl, durationSec };
+    return { srt, outputUrl, durationSec, captionTimings: cues };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

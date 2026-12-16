@@ -86,7 +86,10 @@ export const scroProvider: CanvasProviderAdapter = {
       return completedResult(ctx, {
         outputUrl: out.outputUrl,
         outputKind: "text",
-        extraNodePatch: { text: out.srt },
+        extraNodePatch: {
+          text: out.srt,
+          outputMeta: { url: out.outputUrl, captionTimings: out.captionTimings },
+        },
       });
     }
 

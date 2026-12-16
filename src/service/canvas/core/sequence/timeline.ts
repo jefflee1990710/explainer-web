@@ -100,5 +100,6 @@ export function sequenceRenderLimitError(seq: CanvasSequence, totalSec: number):
   if (seq.tracks.video.length === 0) return "時間線沒有影片片段";
   if (totalSec > SEQUENCE_LIMITS.maxTotalSec) return `時間線最長 ${SEQUENCE_LIMITS.maxTotalSec / 60} 分鐘`;
   if (seq.resolution === "4k" && totalSec > SEQUENCE_LIMITS.max4kSec) return `4K 時間線最長 ${SEQUENCE_LIMITS.max4kSec / 60} 分鐘`;
+  if (seq.effects?.some(effect => effect.endSec > totalSec)) return "效果結束時間超出時間線";
   return null;
 }

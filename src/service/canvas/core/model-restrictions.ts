@@ -1,6 +1,7 @@
 // Pure planning constraints shared by cards, graph tools and execution preflight.
 import type { CanvasEdge, CanvasNode, CanvasResolution } from '@/model/canvas';
 import type { CanvasModelSpec } from '@/model/canvas-model';
+import { layoutIssue } from '../catalog/ffmpeg-layout-model';
 import { toolConstraintIssues } from './tool-constraints';
 import { seedVideoCapabilities } from '@/service/argolink/seed-capabilities';
 import { OPENROUTER_ACCOUNT_IMAGE_MODELS, OPENROUTER_ACCOUNT_VIDEO_MODELS } from '@/service/openrouter/account-media-models';
@@ -42,6 +43,7 @@ export function connectionRestrictionIssue(node: CanvasNode, edges: readonly Pic
   const id = node.data.modelId ?? '';
   const rules = modelRestrictions({ id, providerModelId: id.replace(/^[^:]+:/, ''), category: 'video' });
   const handles = edges.filter(e => e.target === node.id).map(e => e.targetHandle);
+  if (id === 'ffmpeg:layout') return layoutIssue(node.data.toolParams ?? {}, handles.filter(h => h === 'videos').length, false);
   const hasFrames = handles.some(h => h === 'startImage' || h === 'endImage');
   const hasRefs = handles.some(h => ['refImages', 'video', 'refVideo', 'refAudio'].includes(h));
   if (rules.exclusiveFrames && hasFrames && hasRefs) {
@@ -54,7 +56,9 @@ export function connectionRestrictionIssue(node: CanvasNode, edges: readonly Pic
 export function nodeRestrictionIssues(node: CanvasNode, edges: readonly CanvasEdge[], spec: CanvasModelSpec, catalog?: readonly CanvasModelSpec[], complete = true): string[] {
   const rules = modelRestrictions(spec);
   const issues: string[] = toolConstraintIssues(node, edges, catalog, complete);
-  const conflict = connectionRestrictionIssue(node, edges);
+  const conflict = spec.id === 'ffmpeg:layout'
+    ? layoutIssue(node.data.toolParams ?? {}, edges.filter(e => e.target === node.id && e.targetHandle === 'videos').length, complete)
+    : connectionRestrictionIssue(node, edges);
   if (conflict) issues.push(conflict);
   const handles = edges.filter(e => e.target === node.id).map(e => e.targetHandle);
   if (rules.seed && handles.includes('endImage') && !handles.includes('startImage')) issues.push('Seedance endImage requires startImage. Connect a start image or remove the end image.');

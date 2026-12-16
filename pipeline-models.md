@@ -1,6 +1,22 @@
 # Scro Pipeline 與全導演模型對照表
 
+### Sequence 原生剪輯與 AI 草稿
+
+- 每條時間軸可加 12 個 Motion、Blur、Callout、Spotlight 效果。影片和媒體疊層合成後先運鏡再套用區域效果，最後疊文字和字幕。瀏覽器即時預覽，匯出共用一次 FFmpeg 工作。字幕支援 static、active-word、karaoke 與高亮色。沿用 Auto Captions 逐字時間，修改或貼上後估算，單段超過 1,024 UTF-16 code units 維持靜態。
+- Timeline Ask AI 與 Auto Editor 共用 Canvas Assistant 的 Gemini 4 Hydrogen，使用者規劃費用為零。依已接線素材分析字幕、最多兩個影片區間（每段最多 120 秒、3 幀，影片上限 32 MiB）與一條音軌節拍。取樣與節拍按使用者、畫布、節點、來源版本在程序內快取 5 分鐘。每次重新驗權。
+- 選區只追加區間內效果、標題、B-roll 和音效。全片 Auto 可另選精華保留或節拍剪接，不能混用，含轉場時停用裁剪。草稿通過伺服器及本機驗證後預覽，Apply 一次寫入，輸出仍須另行確認。
+
 最後更新日期：2026-12-16
+
+**Canvas Assistant 智能剪輯（2026-12-16）**　沿用 Gemini 4 Hydrogen 及現有執行報價流程。`read_transcript` 每頁最多讀取 12,000 個 UTF-16 碼元，限已接線的 Auto Captions。Ask 僅可讀取。Plan 和 Agent 可用 `create_highlights` 建立 1–10 條互不重疊的 9:16 Sequence，可裁切及平移字幕時間。`auto_punch` 每次插入 1–8 個 FFmpeg Motion 節點。`smart_broll` 與 `sound_design` 可使用現有素材或建立待確認的 Seedream 5.5 圖片與 Seed Audio 1.0 音效，沿用各模型費率。`beat_sync` 在伺服器用 FFmpeg 及本機節拍分析讀取最多 32 MiB 音樂的前 120 秒，將 2–30 段不同影片按節拍剪入新 Sequence，原片音軌靜音。工具本身不觸發付費生成。
+
+**Canvas FFmpeg 剪輯（2026-12-16）**　共 33 項。以下七個新節點與字幕燒錄的使用者單價均為 $0，無新增外部生成模型。除場景分析外，影音輸出沿用 `canvas_ffmpeg` worker。
+
+- `ffmpeg:motion` 支援推近、縮放、四向平移。`ffmpeg:callout` 支援聚光、框線、箭頭、底線。`ffmpeg:blur` 支援區域模糊或馬賽克。使用秒數範圍和百分比座標，標示及模糊可在指定起點與終點間直線移動，不含自動追蹤。
+- `ffmpeg:audio-enhance` 需要原片音軌，使用高通、降噪、EQ、壓縮與響度標準化，Natural 為 −18 LUFS，Clear、Podcast 為 −16 LUFS。`ffmpeg:loop` 支援重播、填滿指定秒數與正反往返，最多播放 20 次、輸出 600 秒。往返模式以 30 fps 處理，來源最多 15 秒且受解碼像素量限制。
+- `ffmpeg:layout` 依接線順序提供左右、上下、畫中畫（2 段）及 2×2 格（2–4 段），30 fps，1280×720、720×1280 或 1080×1080。裁切或留黑邊，取最短片長，音軌可選第一段、混合或靜音。
+- `ffmpeg:scene-detect` 在伺服器以 FFmpeg `select` 分析硬切，輸出秒數區間文字，可沿用來源建立可編輯 Sequence，受現有時間軸上限約束。
+- `scro:auto-captions` 沿用 ElevenLabs `scribe_v3`（$0.20／來源小時），保留逐字時間。`ffmpeg:burn-subtitles` 預設靜態，可選逐字高亮或卡拉 OK 與 `#RRGGBB` 高亮色。未改動的字幕優先使用原時間，修改或匯入的 SRT 缺少逐字時間時按句內字詞平均分配，由 ASS/libass 燒錄。預設高亮色為 `#00FF88`。單段超過 1,024 個 UTF-16 碼元時改用靜態字幕。Sequence 預覽與匯出共用逐字計時。
 
 > **Canvas Assistant 模型更新（2026-12-16）**：使用 `gemini-4-hydrogen`（Gemini 4 Hydrogen），聊天與 `inspect_output` 共用 Google AI Studio Interactions API（`GOOGLE_GENERATIVE_AI_API_KEY`），透過 `@ai-sdk/google` 序列化文字、圖片、PDF 及工具呼叫，續接保留供應商簽章。保留 Zod 工具參數驗證、12 步主回合／6 步修復限制及人工執行確認；`ask_user`／`request_execution` 立即停止工具回合。供應商費率沿用本文 Hydrogen 費率，助手對話、規劃與輸出檢查目前不扣使用者 credits，供應商成本由 Scro 承擔；使用者確認後執行的生成節點仍按原有規則收費。
 

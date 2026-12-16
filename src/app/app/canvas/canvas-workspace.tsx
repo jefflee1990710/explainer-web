@@ -987,7 +987,7 @@ function CanvasWorkspaceInner({
                   />
                 </ReactFlow>
                 <CanvasCollaborators canvasId={activeProjectId} pane={paneRootRef} avatars={avatarSlot} isZh={isZh} />
-                {timelineNodeId ? <SequenceTimelineDrawer nodeId={timelineNodeId} onClose={closeTimeline} onCopyFormat={copyFormat} /> : null}
+                {timelineNodeId ? <SequenceTimelineDrawer canvasId={activeProjectId} flushSave={() => withAgentSave(async () => undefined)} nodeId={timelineNodeId} onClose={closeTimeline} onCopyFormat={copyFormat} /> : null}
               </CanvasGroupActionsContext.Provider>
               </PlanLockProvider>
             </CanvasNodeActionsContext.Provider>

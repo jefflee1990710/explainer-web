@@ -272,6 +272,19 @@ export function FfmpegEditFields({
   if (modelId === "ffmpeg:burn-subtitles") {
     return (
       <div className="flex flex-col gap-1">
+        {toolParams.subtitleMode === "active-word" || toolParams.subtitleMode === "karaoke" ? (
+          <>
+            <label className="flex items-center justify-between text-[11px] text-white/80">
+              {isZh ? "高亮顏色" : "Highlight color"}
+              <input type="color" className="nodrag h-6 w-12 cursor-pointer bg-transparent"
+                value={String(toolParams.subtitleActiveColor ?? "#00FF88")}
+                onChange={(event) => onToolParam("subtitleActiveColor", event.target.value)} />
+            </label>
+            <p className="text-[10px] text-white/50">
+              {isZh ? "自動字幕使用逐詞時間。貼上或修改的字幕會估算時間。" : "Auto Captions uses word times. Pasted or edited cues use estimated timing."}
+            </p>
+          </>
+        ) : null}
         <Label>{isZh ? "字幕稿（沒有連線時使用）" : "Subtitle text (used when unwired)"}</Label>
         <CanvasTextDialogField
           value={promptWired ? "" : (prompt ?? "")}

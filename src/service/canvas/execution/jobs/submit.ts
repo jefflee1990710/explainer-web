@@ -397,6 +397,7 @@ export async function submitCanvasNodeJob(
     // Freeze provider settings: collaborators may edit the node while a paid job waits.
     executionNodeData: structuredClone(node.data),
     ...(activeInputs.prompt ? { prompt: activeInputs.prompt } : {}),
+    ...(activeInputs.captionTimings ? { captionTimings: activeInputs.captionTimings } : {}),
     ...(negativePrompt ? { negativePrompt } : {}),
     ...(typeof node.data.seed === "number" ? { seed: node.data.seed } : {}),
     ...(node.data.aspectRatio ? { aspectRatio: node.data.aspectRatio } : {}),

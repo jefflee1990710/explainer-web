@@ -85,6 +85,30 @@ describe("canvas agent edit tools", () => {
     assert.match(String(E.reorder_clips(g, H, { nodeId: concatId, order: ["nope"] }).error), /not wired/);
   });
 
+  it("can swap layout positions and estimate duration through visual edits", () => {
+    const { g } = joined();
+    const layout = H.add_model_node(g, { modelId: "ffmpeg:layout", wires: ["c1", "c2"].map(sourceId => ({ sourceId, targetPort: "videos" })) });
+    assert.equal(layout.error, undefined);
+    const nodeId = layout.nodeId as string;
+    assert.equal(E.reorder_clips(g, H, { nodeId, order: ["c2"] }).error, undefined);
+    assert.deepEqual(order(g, nodeId), ["c2", "c1"]);
+    let sourceId = "c1";
+    for (const modelId of ["ffmpeg:motion", "ffmpeg:blur", "ffmpeg:callout", "ffmpeg:audio-enhance"]) {
+      const added = H.add_model_node(g, { modelId, wires: [{ sourceId, targetPort: "video" }] });
+      assert.equal(added.error, undefined);
+      sourceId = added.nodeId as string;
+      assert.equal(expectedNodeMedia(g, sourceId)?.durationSec, 6);
+    }
+  });
+
+  it("estimates playback for each loop mode", () => {
+    const { g } = joined();
+    for (const [mode, seconds] of [["repeat", 18], ["boomerang", 12], ["target", 10]] as const) {
+      const added = H.add_model_node(g, { modelId: "ffmpeg:loop", toolParams: { ffmpegLoopMode: mode, ffmpegLoopCount: 3 }, wires: [{ sourceId: "c1", targetPort: "video" }] });
+      assert.equal(expectedNodeMedia(g, added.nodeId as string)?.durationSec, seconds);
+    }
+  });
+
   it("cut_ranges in remove mode estimates the remaining length", () => {
     const { g } = joined();
     const res = E.cut_ranges(g, H, { sourceId: "c2", ranges: "2-4", mode: "remove" });
@@ -103,7 +127,10 @@ describe("canvas agent edit tools", () => {
 
   it("add_captions adds Auto Captions feeding a burn node and names the cost", () => {
     const { g } = joined();
-    const res = E.add_captions(g, H, { sourceId: "c1", language: "yue", look: "neon" });
+    const res = E.add_captions(g, H, { sourceId: "c1", language: "yue", look: "neon", mode: "karaoke", activeColor: "#22AAFF" });
+    const burn = g.nodes.find((n) => n.id === res.nodeId)!;
+    assert.equal(burn.data.toolParams?.subtitleMode, "karaoke");
+    assert.equal(burn.data.toolParams?.subtitleActiveColor, "#22AAFF");
     assert.equal(res.error, undefined);
     const captions = g.nodes.find((n) => n.id === res.captionsNodeId)!;
     assert.equal(captions.data.toolParams?.captionLanguage, "yue");

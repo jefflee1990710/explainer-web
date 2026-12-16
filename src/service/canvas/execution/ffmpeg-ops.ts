@@ -17,6 +17,9 @@ import {
   markJobCompleted,
   markJobFailed,
 } from "@/service/canvas/execution/job-ledger";
+import { buildVisualArgs } from "./ffmpeg-visual";
+import { buildPlaybackArgs } from "./ffmpeg-playback";
+import { buildLayoutArgs } from "./ffmpeg-layout";
 import { buildVideoCodecArgs } from "@/service/ffmpeg/video-encoder";
 import { persistBuffer } from "@/service/higgsfield/persist";
 import { applyJutsuColorGradeBuffer, DEFAULT_JUTSU_COLOR_SETTINGS } from "@/service/jutsu/color-grade";
@@ -70,6 +73,8 @@ export { parseMediaProbe };
 // Nodes whose filters need each input's length; an unreadable length fails instead of guessing.
 const NEEDS_DURATION = new Set([
   "ffmpeg:concat",
+  "ffmpeg:loop",
+  "ffmpeg:layout",
   "ffmpeg:keep-ranges",
   "ffmpeg:audio-fade",
   "ffmpeg:fade",
@@ -102,7 +107,10 @@ export function buildCanvasFfmpegArgs(
 ): string[] {
   const edited =
     buildEditFfmpegArgs(modelId, snapshot, localInputs, outputFile) ??
-    buildMoreEditFfmpegArgs(modelId, snapshot, localInputs, outputFile);
+    buildMoreEditFfmpegArgs(modelId, snapshot, localInputs, outputFile) ??
+    buildVisualArgs(modelId, snapshot, localInputs, outputFile) ??
+    buildPlaybackArgs(modelId, snapshot, localInputs, outputFile) ??
+    buildLayoutArgs(modelId, snapshot, localInputs, outputFile);
   if (edited) return edited;
   const codecArgs = buildVideoCodecArgs({ pixFmt: "yuv420p" });
 
