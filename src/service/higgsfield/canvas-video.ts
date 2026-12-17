@@ -83,16 +83,21 @@ export function assertHiggsfieldCanvasStatusUrl(raw: string): string {
   return url.toString();
 }
 
-function normalizeResponse(body: V2Response & { error?: string }): GenerationSubmitResult {
-  if (!body.request_id || !["queued", "in_progress", "completed", "failed", "nsfw"].includes(body.status)) {
+function normalizeResponse(body: Omit<V2Response, 'status'> & { status: V2Response['status'] | 'canceled'; error?: string }, polledUrl?: string): GenerationSubmitResult {
+  // The public schema also lists canceled, which the current SDK type omits.
+  const status = body.status === 'canceled' ? 'failed' : body.status;
+  if (!body.request_id || !["queued", "in_progress", "completed", "failed", "nsfw"].includes(status)) {
     throw new Error("Higgsfield 回傳無效的任務狀態");
+  }
+  const statusUrl = body.status_url ? assertHiggsfieldCanvasStatusUrl(body.status_url) : higgsfieldCanvasStatusUrl(body.request_id);
+  const expectedPath = new URL(higgsfieldCanvasStatusUrl(body.request_id)).pathname;
+  if (new URL(statusUrl).pathname !== expectedPath || (polledUrl && new URL(polledUrl).pathname !== expectedPath)) {
+    throw new Error('Higgsfield 任務識別碼不符');
   }
   return {
     request_id: body.request_id,
-    status: body.status,
-    status_url: body.status_url
-      ? assertHiggsfieldCanvasStatusUrl(body.status_url)
-      : higgsfieldCanvasStatusUrl(body.request_id),
+    status,
+    status_url: statusUrl,
     ...(body.video?.url ? { video: { url: body.video.url } } : {}),
     ...(typeof body.error === "string" ? { error: body.error } : {}),
   };
@@ -125,5 +130,5 @@ export async function fetchHiggsfieldCanvasVideo(
     signal: AbortSignal.timeout(30_000),
   });
   if (!response.ok) throw new Error(`Higgsfield 狀態查詢失敗（${response.status}）`);
-  return normalizeResponse(await response.json());
+  return normalizeResponse(await response.json(), url);
 }
