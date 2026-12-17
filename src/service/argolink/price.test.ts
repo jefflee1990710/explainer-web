@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { LEGACY_ARGOLINK_KLING_JOB_SPEC } from '@/service/canvas/catalog/argolink-models';
 import { findCanvasModel } from "@/service/canvas/catalog/model-catalog";
 import { estimateCanvasModelCostUsd } from "@/service/canvas/catalog/pricing";
 import { argolinkVideoUserUsd } from "@/service/argolink/price";
@@ -8,8 +9,8 @@ test("unpriced ArgoLink models cannot borrow MAGI-2 pricing", () => {
   assert.throws(() => argolinkVideoUserUsd("argolink:unknown"), /no verified video price/);
 });
 
-test("Kling 4.5 quotes full 1080p at $0.2837 per second through 45 seconds", () => {
-  const spec = findCanvasModel("argolink:kling-4.5-preview");
+test("previously queued ArgoLink Kling jobs retain the original rates", () => {
+  const spec = LEGACY_ARGOLINK_KLING_JOB_SPEC;
   assert.ok(spec);
   assert.equal(spec.provider, "argolink");
   assert.deepEqual(spec.inputs.map(port => port.id), ["prompt", "startImage", "endImage"]);

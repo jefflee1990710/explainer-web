@@ -4,6 +4,7 @@ import { buildResearchTools } from './research-tools';
 test('prompt library returns the exact guide by catalog ID only', async () => {
   const search = buildResearchTools().search_prompt_library;
   for (const [query, slug] of [
+    ['higgsfield:kling-video/v4.5-preview', 'kling-4-5-preview'],
     ['argolink:kling-4.5-preview', 'kling-4-5-preview'],
     ['openrouter:bytedance/seedance-2.5', 'seedance-2-5'],
     ['openrouter:bytedance-seed/seedream-5-5', 'seedream-5-5'],

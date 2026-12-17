@@ -5,7 +5,7 @@ import { guidedWriterPrompt } from '@/service/canvas/model-prompt-skill';
 
 it('guides scene writers independently and follows the current target without altering the brief', async () => {
   const { g, create } = setup();
-  const scene = await create({ ...jim, videoModelId: 'argolink:kling-4.5-preview' });
+  const scene = await create({ ...jim, videoModelId: 'higgsfield:kling-video/v4.5-preview' });
   assert.equal(scene.error, undefined);
   const writer = g.nodes.find(n => n.id === scene.videoWriterNodeId)!;
   const still = g.nodes.find(n => n.id === scene.imageWriterNodeId)!;

@@ -4,6 +4,7 @@ import type { CanvasEdge, CanvasNode } from '@/model/canvas';
 
 // Only verified catalog IDs may select files. Never infer compatibility from a family name.
 const guides = new Map([
+  ['higgsfield:kling-video/v4.5-preview', 'kling-4-5-preview'],
   ['argolink:kling-4.5-preview', 'kling-4-5-preview'],
   ['openrouter:bytedance/seedance-2.5', 'seedance-2-5'],
   ['openrouter:bytedance-seed/seedream-5-5', 'seedream-5-5'],

@@ -10,8 +10,8 @@ export const MAGI_2_CANVAS_MODEL_ID = `argolink:${ARGOLINK_MAGI_2}`;
 
 export const KLING_4_5_CANVAS_MODEL_ID = `argolink:${ARGOLINK_KLING_4_5}`;
 
-export const ARGOLINK_STATIC_MODELS: CanvasModelSpec[] = [
-  {
+// Preserve the original contract only for jobs already charged on ArgoLink.
+export const LEGACY_ARGOLINK_KLING_JOB_SPEC: CanvasModelSpec = {
     id: KLING_4_5_CANVAS_MODEL_ID,
     provider: "argolink",
     providerModelId: ARGOLINK_KLING_4_5,
@@ -27,7 +27,9 @@ export const ARGOLINK_STATIC_MODELS: CanvasModelSpec[] = [
     supportsAspectRatio: true,
     available: true,
     agentHint: "Kling 4.5 Preview via ArgoLink: 1080p, 4–45 whole seconds, generated soundtrack. Text-to-video or optional startImage/endImage; endImage requires startImage. No reference images/video/audio. Fixed aspect ratio crops frames. Draft/upgrade mode is not exposed.",
-  },
+};
+
+export const ARGOLINK_STATIC_MODELS: CanvasModelSpec[] = [
   {
     id: MAGI_2_CANVAS_MODEL_ID,
     provider: "argolink",

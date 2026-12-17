@@ -10,6 +10,7 @@ import type { CanvasJob, CanvasNode } from "@/model/canvas";
 import { markJobFailed } from "@/service/canvas/execution/job-ledger";
 import type { CanvasOutfitRef, ResolvedCanvasInputs } from "@/service/canvas/core/graph";
 import type { CanvasModelSpec } from "@/service/canvas/catalog/model-catalog";
+import { LEGACY_ARGOLINK_KLING_JOB_SPEC } from '@/service/canvas/catalog/argolink-models';
 import { findCanvasModel } from "@/service/canvas/catalog/model-catalog";
 import {
   resolveDeps,
@@ -83,7 +84,10 @@ export async function dispatchQueuedCanvasJobById(
   }
   const node = project?.nodes.find((n) => n.id === job.nodeId);
   const catalog = await resolved.getCatalog();
-  const spec = findCanvasModel(job.modelId, catalog);
+  // A queued job must use the provider that was quoted at submission.
+  const spec = job.provider === 'argolink' && job.providerModelId === LEGACY_ARGOLINK_KLING_JOB_SPEC.providerModelId
+    ? LEGACY_ARGOLINK_KLING_JOB_SPEC
+    : findCanvasModel(job.modelId, catalog);
   if (!project || !node || !spec) {
     return settleFailedJob(job, "找不到畫布節點或模型規格", resolved);
   }

@@ -12,6 +12,8 @@ describe("canvas USD pricing", () => {
   it('prices Higgsfield full renders by whole seconds at supplier cost × 1.8', () => {
     const model = findCanvasModel('higgsfield:kling-video/v4.5-preview')!;
     assert.equal(model.provider, 'higgsfield');
+    assert.equal(findCanvasModel('argolink:kling-4.5-preview'), model);
+    assert.equal(findCanvasModel('kling-4.5-preview'), model);
     assert.equal(model.basePriceUsd, 1.773);
     assert.equal(estimateCanvasModelCostUsd(model), 1.773);
     assert.equal(estimateCanvasModelCostUsd(model, { durationSeconds: 3 }), 1.0638);

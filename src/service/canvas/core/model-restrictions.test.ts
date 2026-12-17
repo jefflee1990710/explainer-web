@@ -14,7 +14,7 @@ const issues = (modelId: string, handles: string[], data: CanvasNode['data'] = {
 };
 
 test('Kling 4.5 validates frame dependency, whole seconds and full-render resolution', () => {
-  const id = 'argolink:kling-4.5-preview';
+  const id = 'higgsfield:kling-video/v4.5-preview';
   assert.match(issues(id, ['endImage']).join(' '), /endImage requires startImage/);
   assert.match(issues(id, ['refImages']).join(' '), /does not support reference/);
   assert.match(issues(id, [], { durationSeconds: 4.5 }).join(' '), /duration/);
@@ -36,7 +36,7 @@ test('Higgsfield Kling 4.5 permits 3 seconds and shares frame and resolution che
 });
 
 test('frame ratio behavior is shared by cards and assistant model guidance', () => {
-  for (const id of ['argolink:kling-4.5-preview', 'openrouter:bytedance/seedance-2.5']) {
+  for (const id of ['higgsfield:kling-video/v4.5-preview', 'openrouter:bytedance/seedance-2.5']) {
     const spec = STATIC_CANVAS_MODELS.find(s => s.id === id)!;
     const rules = modelRestrictions(spec);
     assert.equal(rules.adaptiveFramesOnly, true, id);

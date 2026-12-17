@@ -11,7 +11,7 @@ import type {
   CanvasPortSpec,
   CanvasPortType,
 } from "@/model/canvas-model";
-import { HIGGSFIELD_STATIC_MODELS } from './higgsfield-models';
+import { HIGGSFIELD_KLING_45_ID, HIGGSFIELD_STATIC_MODELS } from './higgsfield-models';
 import { AUDIO_STATIC_MODELS } from "@/service/canvas/catalog/audio-models";
 import { ARGOLINK_STATIC_MODELS } from "@/service/canvas/catalog/argolink-models";
 import { FFMPEG_STATIC_MODELS } from "@/service/canvas/catalog/ffmpeg-models";
@@ -74,7 +74,10 @@ export function findCanvasModel(
   id: string,
   catalog: readonly CanvasModelSpec[] = STATIC_CANVAS_MODELS,
 ): CanvasModelSpec | undefined {
-  const canonical = MINIMAX_CANVAS_LEGACY_IDS[id] ?? id;
+  // Saved Kling nodes use the current provider for new quotes and submissions.
+  const canonical = id === 'argolink:kling-4.5-preview' || id === 'kling-4.5-preview'
+    ? HIGGSFIELD_KLING_45_ID
+    : MINIMAX_CANVAS_LEGACY_IDS[id] ?? id;
   return (
     catalog.find((model) => model.id === canonical) ??
     catalog.find((model) => model.providerModelId === canonical || model.providerModelId === id)

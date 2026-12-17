@@ -6,11 +6,12 @@ import { endImagePort, promptPort, startImagePort, videoOutput } from './ports';
 // Full renders only; Higgsfield bills draft generation and finalization separately.
 export const HIGGSFIELD_KLING_4_5_SUPPLIER_USD_PER_SECOND = 0.197;
 export const HIGGSFIELD_KLING_4_5_USER_USD_PER_SECOND = mulUsd(HIGGSFIELD_KLING_4_5_SUPPLIER_USD_PER_SECOND, MODEL_MARKUP);
+export const HIGGSFIELD_KLING_45_ID = 'higgsfield:kling-video/v4.5-preview';
 export const HIGGSFIELD_STATIC_MODELS: CanvasModelSpec[] = [{
-  id: 'higgsfield:kling-video/v4.5-preview',
+  id: HIGGSFIELD_KLING_45_ID,
   provider: 'higgsfield',
   providerModelId: 'kling-video/v4.5-preview',
-  name: 'Kling 4.5 Preview (Higgsfield)',
+  name: 'Kling 4.5 Preview',
   category: 'video',
   inputs: [promptPort(true), startImagePort(), endImagePort()],
   output: videoOutput(),
