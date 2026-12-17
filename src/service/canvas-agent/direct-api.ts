@@ -1,18 +1,7 @@
 import { generateText, streamText, type ModelMessage } from 'ai';
 import { z } from 'zod';
-import { canvasChatModels } from './model';
-import { APICallError, TypeValidationError, JSONParseError } from 'ai';
+import { canvasAgentModel } from './model';
 import type { CanvasAgentGenerate } from './loop';
-
-// Only retry the inference step. Tool execution stays outside this boundary.
-function recoverable(error: unknown) {
-  // Invalid provider output is safe to retry: no tools from this inference ran yet.
-  if (TypeValidationError.isInstance(error) || JSONParseError.isInstance(error)) return true;
-  if (APICallError.isInstance(error)) return error.isRetryable || [408, 429, 500, 502, 503, 504].includes(error.statusCode ?? 0) ||
-    (error.statusCode === 400 && /no available accounts|Missing required parameter: 'input\[\d+\]\.id'|Unable to download content from the provided URL before the timeout/i.test(error.message));
-  return error instanceof Error && (['TimeoutError', 'AbortError', 'AI_NoOutputGeneratedError'].includes(error.name) ||
-    /timeout|timed out|stream interrupted|upstream_error|server_error|fetch failed|terminated|ECONNRESET/i.test(error.message));
-}
 
 // Keep execution under our control so approval tools stop the turn immediately.
 export const directGenerate: CanvasAgentGenerate = async ({ system, messages, tools = {}, maxSteps, onText, onProgress, signal }) => {
@@ -25,13 +14,12 @@ export const directGenerate: CanvasAgentGenerate = async ({ system, messages, to
     void _execute;
     return [name, declaration];
   }));
-  const models = canvasChatModels();
-  let index = 0;
-  const infer = async (remaining: number) => {
+  const model = canvasAgentModel();
+  const infer = async () => {
       const options = {
-        model: models[index], system, messages: history, tools: definitions,
+        model, system, messages: history, tools: definitions,
         maxRetries: 0, maxOutputTokens: 16_384,
-        abortSignal: signal, timeout: { totalMs: remaining },
+        abortSignal: signal, timeout: { totalMs: 300_000 },
       };
       if (!onText) return generateText(options);
       onText('');
@@ -55,28 +43,20 @@ export const directGenerate: CanvasAgentGenerate = async ({ system, messages, to
             onText(text);
           }
         }
-        return { text: await stream.text, toolCalls: await stream.toolCalls,
+        return { text: await stream.text, toolCalls: await stream.toolCalls, finishReason: await stream.finishReason,
           response: { messages: await stream.responseMessages } };
       } finally {
         clearTimeout(timer);
       }
   };
   for (let step = 0; step < maxSteps; step++) {
-    const deadline = Date.now() + 300_000;
-    let result: Awaited<ReturnType<typeof infer>>;
-    for (;;) {
-      signal?.throwIfAborted();
-      try {
-        result = await infer(Math.max(1, deadline - Date.now()));
-        break;
-      } catch (error) {
-        signal?.throwIfAborted();
-        if (!recoverable(error) || index + 1 >= models.length || Date.now() >= deadline) throw error;
-        console.warn('[canvas-agent] fallback', models[index].modelId, models[index + 1].modelId);
-        index++;
-      }
-    }
+    signal?.throwIfAborted();
+    const result = await infer();
     if (!result.toolCalls.length) return { text: result.text.trim(), endedOnToolCalls: false };
+    // Gemini may emit partial tool calls before a stream fails or is truncated.
+    if (result.finishReason !== 'tool-calls' && result.finishReason !== 'stop') {
+      throw new Error('Incomplete assistant tool response');
+    }
     // Preserve provider metadata, including signed thought and function-call parts.
     history.push(...result.response.messages);
     for (const call of result.toolCalls) {

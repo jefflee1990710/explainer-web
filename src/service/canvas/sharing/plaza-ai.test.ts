@@ -21,7 +21,7 @@ function fixture(reply = '{"title":" Moon ","description":" Film "}', graph = no
     model: () => canvasAgentModel({ apiKey: 'test', fetch: async (_, init) => {
       bodies.push(String(init?.body));
       if (reply === 'failure') return new Response('private provider error', { status: 503 });
-      return Response.json({ id: 'resp_test', created_at: 1, model: 'gpt-6.3-astra', output: [{ id: 'msg_test', type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: reply, annotations: [] }] }] });
+      return Response.json({ candidates: [{ content: { role: 'model', parts: [{ text: reply }] } }] });
     } }),
   };
   return { deps, bodies };

@@ -22,7 +22,7 @@ function fixture(request?: typeof fetch) {
   const calls: string[] = [], bodies: string[] = [];
   const model = canvasAgentModel({ apiKey: 'fake', fetch: async (_, init) => {
     bodies.push(String(init?.body));
-    return Response.json({ id: 'resp_test', created_at: 0, model: 'gpt-6.3-astra', output: [{ id: 'msg_test', type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: 'Visible evidence.', annotations: [] }] }] });
+    return Response.json({ candidates: [{ content: { role: 'model', parts: [{ text: 'Visible evidence.' }] } }] });
   } });
   const tools = buildMediaReviewTools(graph, { model: () => model, fetch: async (url, init) => {
     assert.equal(init?.redirect, 'error');
@@ -35,7 +35,8 @@ function fixture(request?: typeof fetch) {
   return { tools, graph, calls, bodies };
 }
 function images(body: string) {
-  return Array.from(body.matchAll(/data:image\/jpeg;base64,([A-Za-z0-9+/=]+)/g), m => Buffer.from(m[1], 'base64'));
+  const parts: { inlineData?: { mimeType: string; data: string } }[] = JSON.parse(body).contents.at(-1).parts;
+  return parts.flatMap(p => p.inlineData?.mimeType === 'image/jpeg' ? [Buffer.from(p.inlineData.data, 'base64')] : []);
 }
 
 test('streams a >32 MiB MP4 and sends a real private sheet in requested order', async () => {

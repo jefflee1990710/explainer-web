@@ -24,12 +24,13 @@ test('browse uses search sources, isolates provider credentials and shares the f
       assert.doesNotMatch(body, /cookie|authenticate/i);
       return jpeg();
     }
-    assert.equal(auth, 'Bearer vision-key');
-    assert.match(body, /gpt-6.3-astra/);
-    assert.match(body, /data:image\/jpeg;base64/);
+    assert.equal(auth, null);
+    assert.equal(new Headers(init?.headers).get('x-goog-api-key'), 'vision-key');
+    assert.match(String(input), /gemini-3\.8-flash:generateContent/);
+    assert.match(body, /image\/jpeg/);
     assert.match(body, /untrusted/);
     assert.doesNotMatch(body, /example.com/);
-    return Response.json({ id: 'resp_test', created_at: 1, model: 'gpt-6.3-astra', output: [{ id: 'msg_test', type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: 'x'.repeat(3100), annotations: [] }] }] });
+    return Response.json({ candidates: [{ content: { role: 'model', parts: [{ text: 'x'.repeat(3100) }] } }] });
   } });
   const browse = () => tools.browse_webpage.execute!({ url }, options);
   assert.match(JSON.stringify(await browse()), /public link/);

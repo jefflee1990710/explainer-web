@@ -18,9 +18,7 @@ function fixture(text = '  她微笑著說「慢慢來。」  ', status = 200) {
   const model = canvasAgentModel({ apiKey: 'fake', fetch: async (_, init) => {
     requests.push(String(init?.body));
     if (status !== 200) return new Response('Unavailable', { status });
-    return Response.json({ id: 'resp_test', created_at: 0, model: 'gpt-6.3-astra', output: [
-      { id: 'msg_test', type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text, annotations: [] }] },
-    ] });
+    return Response.json({ candidates: [{ content: { role: 'model', parts: [{ text }] }, finishReason: 'STOP' }] });
   } });
   const media: typeof fetch = async (url, init) => {
     calls.push(String(url));
@@ -33,23 +31,22 @@ function fixture(text = '  她微笑著說「慢慢來。」  ', status = 200) {
   return { requests, calls, deps: { model: () => model, fetch: media } };
 }
 
-test('uses Astra without tools and grounds director beats in ordered first and last pixels', async () => {
+test('uses Gemini without tools and grounds director beats in ordered first and last pixels', async () => {
   const { requests, calls, deps } = fixture();
   assert.equal(await enhanceVideoPrompt({ ...input, mode: 'director', startImageUrl: start, endImageUrl: end, aspectRatio: '9:16' }, deps), '她微笑著說「慢慢來。」');
   assert.deepEqual(calls, [start, end]);
   assert.equal(requests.length, 1);
   const body = JSON.parse(requests[0]);
-  assert.equal(body.model, 'gpt-6.3-astra');
   assert.equal(body.tools?.length ?? 0, 0);
-  assert.equal(body.max_output_tokens, 2400);
+  assert.equal(body.generationConfig.maxOutputTokens, 2400);
   assert.ok(!requests[0].includes(start));
-  const content = body.input.at(-1).content;
-  assert.deepEqual(content.map((p: { type: string }) => p.type), ['input_text', 'input_text', 'input_image', 'input_text', 'input_image']);
+  const content = body.contents.at(-1).parts;
+  assert.equal(content.length, 5);
   assert.match(content[1].text, /first frame/i);
   assert.match(content[3].text, /last frame/i);
-  assert.match(content[2].image_url, /^data:image\/jpeg;base64,/);
-  assert.notEqual(content[2].image_url, content[4].image_url);
-  const system = body.input[0].content;
+  assert.equal(content[2].inlineData.mimeType, 'image/jpeg');
+  assert.notEqual(content[2].inlineData.data, content[4].inlineData.data);
+  const system = body.systemInstruction.parts[0].text;
   assert.ok(system.includes(modelPromptSkill(spec.id)!));
   assert.match(system, /timed beats/i);
   assert.match(system, /6s/);
@@ -63,7 +60,7 @@ test('distinct modes preserve dialogue and never borrow a related model guide', 
   for (const mode of ['enhance', 'cinematic'] as const) {
     await enhanceVideoPrompt({ ...input, spec: seed, mode, referenceImageCount: 2, hasAudio: true }, deps);
   }
-  const systems = requests.map(request => JSON.parse(request).input[0].content);
+  const systems = requests.map(request => JSON.parse(request).systemInstruction.parts[0].text);
   assert.match(systems[0], /fill gaps/i);
   assert.match(systems[1], /lens.*light.*camera/i);
   for (const system of systems) {
