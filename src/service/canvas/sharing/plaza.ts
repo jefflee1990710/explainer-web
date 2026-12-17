@@ -93,6 +93,17 @@ export async function listPlaza(cursor?: string) {
   return { items, cursor: rows.length > 24 ? rows[23].version.toHexString() : undefined };
 }
 
+// Share crawlers only need the public listing, never the saved graph.
+export async function readPlazaPreview(id: string) {
+  const parsed = objectId.safeParse(id);
+  if (!parsed.success) return null;
+  return (await plazaCollection()).aggregate<Pick<CanvasPublication, 'title' | 'description' | 'coverUrl'>>([
+    { $match: { _id: parsed.data } },
+    { $project: { title: 1, description: 1, coverUrl: 1 } },
+    ...liveSource,
+  ]).next();
+}
+
 export async function readPublication(id: string) {
   return (await plazaCollection()).aggregate<CanvasPublication>([{ $match: { _id: objectId.parse(id) } }, ...liveSource]).next();
 }

@@ -380,6 +380,10 @@ function ffmpegOutputFile(modelId: string, snapshot: Record<string, unknown>): {
     return { file: "output.mp3", kind: "audio", contentType: "audio/mpeg", ext: "mp3" };
   }
   if (modelId === "ffmpeg:frame-grab") {
+    // Keep existing grabs JPEG unless the next shot needs a lossless frame.
+    if (strParam(snapshot, "ffmpegFrameFormat", "jpg") === "png") {
+      return { file: "output.png", kind: "image", contentType: "image/png", ext: "png" };
+    }
     return { file: "output.jpg", kind: "image", contentType: "image/jpeg", ext: "jpg" };
   }
   return { file: "output.mp4", kind: "video", contentType: "video/mp4", ext: "mp4" };
@@ -614,7 +618,7 @@ async function settleCanvasFfmpegStep(
   resolved: ExecuteCanvasFfmpegDeps,
 ): Promise<string> {
   const snapshot = job.inputSnapshot ?? {};
-  const slug = job.modelId === "ffmpeg:export" ? exportFileSlug(snapshot) : "";
+  const slug = job.modelId === "ffmpeg:export" || job.modelId === "ffmpeg:frame-grab" ? exportFileSlug(snapshot) : "";
   const pathname = `canvas/${job.clerkUserId}/${job._id.toHexString()}${slug ? `-${slug}` : ""}.${produced.ext}`;
   // Split's part B is saved first, at the path its edges derive from the main URL.
   if (job.modelId === "ffmpeg:split") {

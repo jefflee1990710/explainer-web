@@ -271,12 +271,23 @@ describe("canvas ffmpeg ops — post-only nodes", () => {
         selfie = opts?.handheldSelfie;
         return buf;
       },
-      persistBuffer: async () => "https://blob.example/out.mp4",
+      persistBuffer: async (_, path, mime) => {
+        if (modelId === "ffmpeg:frame-grab") calls.push(path, mime);
+        return "https://blob.example/out.mp4";
+      },
       updateCanvasJob: async () => {},
       updateCanvasNodeState: async () => {},
     });
     return { res, calls, selfie };
   }
+
+  it("persists named lossless tail frames and keeps JPEG as the default", async () => {
+    const png = await runPostOnly("ffmpeg:frame-grab", { ffmpegFramePick: "end", ffmpegFrameFormat: "png", ffmpegFileName: "CD_S001_LAST" });
+    assert.match(png.calls[0]!, /-CD_S001_LAST\.png$/);
+    assert.equal(png.calls[1], "image/png");
+    const jpg = await runPostOnly("ffmpeg:frame-grab", {});
+    assert.equal(jpg.calls[1], "image/jpeg");
+  });
 
   it("runs the talking-head selfie grade", async () => {
     const out = await runPostOnly("ffmpeg:color-grade", { gradeLook: "talking-head-selfie" });

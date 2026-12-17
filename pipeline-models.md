@@ -1,5 +1,7 @@
 # Scro Pipeline 與全導演模型對照表
 
+Canvas `ffmpeg:frame-grab` 預設 JPEG，可設定 `ffmpegFrameFormat: "png"` 無損擷取，`ffmpegFramePick: "end"` 取最後解碼畫格。`ffmpegFileName` 作為 job ID 後的檔名後綴。
+
 ### Canvas 廣場 AI 填寫（2026-12-17）
 
 擁有者手動請求後，沿用 Canvas Assistant 的 ArgoLink Responses API（`gpt-6.3-astra`，`ARGOLINK_API_KEY`）。取已儲存畫布前 40 個節點的類型、清理後標籤（最多 60）及提示文字（最多 320），另附最多 80 條以序號表示的連線。無媒體、工具參數或聊天紀錄。依介面語言回傳繁中或英文標題（最多 120）及描述（最多 2,000），長度均按 UTF-16 碼元計。僅供編輯，不自動發佈。上限 3,200 輸出 tokens、30 秒，無重試或備援。供應商每百萬輸入／輸出 tokens $2／$10，由 Scro 承擔，不扣使用者額度。
