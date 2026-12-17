@@ -27,6 +27,7 @@ const nextConfig: NextConfig = {
     "/*": [
       "./.cursor/skills/scdl-authoring/SKILL.md",
       "./.cursor/skills/video-prompt-authoring/SKILL.md",
+      "./.cursor/skills/*-prompt/SKILL.md",
       "./node_modules/undici/package.json",
       "./node_modules/undici/index.js",
       "./node_modules/undici/lib/**/*",

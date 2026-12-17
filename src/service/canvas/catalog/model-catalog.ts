@@ -11,6 +11,7 @@ import type {
   CanvasPortSpec,
   CanvasPortType,
 } from "@/model/canvas-model";
+import { HIGGSFIELD_STATIC_MODELS } from './higgsfield-models';
 import { AUDIO_STATIC_MODELS } from "@/service/canvas/catalog/audio-models";
 import { ARGOLINK_STATIC_MODELS } from "@/service/canvas/catalog/argolink-models";
 import { FFMPEG_STATIC_MODELS } from "@/service/canvas/catalog/ffmpeg-models";
@@ -63,6 +64,7 @@ export const STATIC_CANVAS_MODELS: readonly CanvasModelSpec[] = [
   ...TEXT_STATIC_MODELS,
   ...AUDIO_STATIC_MODELS,
   ...ARGOLINK_STATIC_MODELS,
+  ...HIGGSFIELD_STATIC_MODELS,
   ...SCRO_STATIC_MODELS,
   ...FFMPEG_STATIC_MODELS,
 ];

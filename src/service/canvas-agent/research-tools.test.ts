@@ -1,6 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildResearchTools } from './research-tools';
+test('prompt library returns the exact guide by catalog ID only', async () => {
+  const search = buildResearchTools().search_prompt_library;
+  for (const [query, slug] of [
+    ['argolink:kling-4.5-preview', 'kling-4-5-preview'],
+    ['openrouter:bytedance/seedance-2.5', 'seedance-2-5'],
+    ['openrouter:bytedance-seed/seedream-5-5', 'seedream-5-5'],
+    ['openrouter:alibaba/wan-3.0', 'wan-3-0'],
+  ]) {
+    const result = await search.execute!({query}, options);
+    assert.ok(JSON.stringify(result).includes(`learn/${slug}-prompt-guide`), query);
+    assert.deepEqual(await search.execute!({query: `${query}-flash`}, options), []);
+  }
+});
+
 const options = {toolCallId:'test',messages:[],context:{}};
 
 test('stock sources are limited to provider links with attribution and no API keys', async () => {

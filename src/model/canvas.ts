@@ -335,6 +335,7 @@ export const canvasModelProviderSchema = z.enum([
   "google",
   "minimax",
   "argolink",
+  "higgsfield",
   "scro",
   "ffmpeg",
 ]);

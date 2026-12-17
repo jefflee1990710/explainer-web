@@ -24,7 +24,7 @@
 
 > **Canvas Assistant 品質檢查（2026-12-17）**：`extract_video_frames`、`compare_media`、`analyze_reference_video`、`evaluate_generation` 共用每回合 4 次，每次 60 秒。影片上限 128 MiB，FFmpeg 抽 6 幀（拆解 12 幀，指定時間最多 12 幀），區間上限 120 秒。圖片上限 8 MiB。Astra 讀取圖片及接觸表，最多 2,400 輸出 tokens。確認卡可在本次對話中排入一次 Ask 檢查，最多 4 個新圖片或影片輸出。`analyze_audio` 每回合 2 次，每次 45 秒，32 MiB、120 秒。FFmpeg 量測響度、峰值與靜音，Google AI Studio `gemini-3.8-flash` 以單聲道、影片 6 fps 預覽估計語速、情緒、遮蔽和粗略同步，最多 2,000 輸出 tokens。模型費率同聊天 Astra 及 Flash 條目，Scro 承擔。
 >
-> `browse_webpage` 與下方網頁工具共用 4 次額度，Cloudflare Browser Run（`CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_BROWSER_API_TOKEN`）擷取 1440×1200 JPEG，最多 4 MiB，Astra 分析首屏，最多 1,200 輸出 tokens，整體 45 秒。`search_stock_media` 以 Pexels、Pixabay、Unsplash API 查來源與授權頁，每回合 4 次，每次最多 6 筆。第三方按實際方案計費，Scro 承擔。`search_prompt_library` 本機檢索，無額外模型。
+> `browse_webpage` 與下方網頁工具共用 4 次額度，Cloudflare Browser Run（`CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_BROWSER_API_TOKEN`）擷取 1440×1200 JPEG，最多 4 MiB，Astra 分析首屏，最多 1,200 輸出 tokens，整體 45 秒。`search_stock_media` 以 Pexels、Pixabay、Unsplash API 查來源與授權頁，每回合 4 次，每次最多 6 筆。第三方按實際方案計費，Scro 承擔。`search_prompt_library` 本機檢索，無額外模型。依完整 ID 查詢 Kling 4.5 Preview、Seedance 2.5、Seedream 5.5 或 Wan 3.0 的專屬指引。提交符合 Assistant 標準輸出指令且只連到一個有效 prompt 目標的文字 writer 時，將對應指引加入輸入並依原本 token 費率計費。其餘七份 Pika Academy 指引未啟用，不跨版本套用。
 
 > **Canvas Assistant 網頁工具（2026-12-17）**：Ask、Plan、Agent 共用每回合 4 次查詢。Google AI Studio `gemini-3.8-flash` generateContent（`GOOGLE_GENERATIVE_AI_API_KEY` 或 `GOOGLE_API_KEY`）透過 Google Search 提供 `web_search` 最多 6 個來源，透過 URL Context 提供 `web_fetch` 當前訊息或搜尋來源的頁面摘要，核對網址與成功狀態。每次 30 秒、3,000 輸出 tokens、摘要上限 8,000 UTF-16 單位。模型費率見 Flash 條目，搜尋及擷取依 Google 實際計費，由 Scro 承擔，不扣使用者 credits。
 

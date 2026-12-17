@@ -1,4 +1,5 @@
 import { tool } from 'ai';
+import { modelPromptSkill } from '@/service/canvas/model-prompt-skill';
 import { z } from 'zod';
 
 // Production notes derived from Scro's video-prompt-authoring workflow.
@@ -21,6 +22,8 @@ export function buildResearchTools(env:NodeJS.ProcessEnv = process.env, request 
       description:'Search Scro production guidance and examples by short model or topic keywords (e.g. Kling impact, Seedance camera, identity, still). Adapt to live catalog.',
       inputSchema:z.object({query:z.string().trim().min(1).max(120)}),
       execute:async ({query}) => {
+        const guide = modelPromptSkill(query);
+        if (guide) return [{ topic: query, guidance: guide, score: 1 }];
         const terms = query.toLowerCase().split(/[\s,]+/);
         return library.map(([topic, guidance]) => ({topic,guidance,score:terms.filter(t => t && topic.toLowerCase().includes(t)).length}))
           .filter(r => r.score).sort((a,b) => b.score-a.score).slice(0,4);

@@ -1,6 +1,27 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { BSON } from 'mongodb';
+import { guidedWriterPrompt } from '@/service/canvas/model-prompt-skill';
+
+it('guides scene writers independently and follows the current target without altering the brief', async () => {
+  const { g, create } = setup();
+  const scene = await create({ ...jim, videoModelId: 'argolink:kling-4.5-preview' });
+  assert.equal(scene.error, undefined);
+  const writer = g.nodes.find(n => n.id === scene.videoWriterNodeId)!;
+  const still = g.nodes.find(n => n.id === scene.imageWriterNodeId)!;
+  const target = g.nodes.find(n => n.id === scene.videoNodeId)!;
+  const brief = writer.data.prompt!;
+  const run = () => guidedWriterPrompt(brief, writer.id, g.nodes, g.edges);
+  assert.match(run(), /kling-4-5-preview-prompt-guide[\s\S]*Connected media: startImage/);
+  assert.match(guidedWriterPrompt(still.data.prompt!, still.id, g.nodes, g.edges), /seedream-5-5-prompt-guide/);
+  assert.equal(guidedWriterPrompt('Translate', writer.id, g.nodes, g.edges), 'Translate');
+  target.data.modelId = 'openrouter:alibaba/wan-3.0';
+  assert.match(run(), /wan-3-0-prompt-guide/);
+  assert.doesNotMatch(run(), /kling-4-5-preview-prompt-guide/);
+  target.data.modelId = 'openrouter:alibaba/wan-3.0-prime';
+  assert.equal(run(), brief);
+  assert.equal(writer.data.prompt, brief);
+});
 import { editorGraphSchema } from '@/service/canvas/use-cases/graph-edit';
 import { matchesCommittedEdit } from './commit-check';
 import { graphDelta } from './reconcile';

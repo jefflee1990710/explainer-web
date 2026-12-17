@@ -20,6 +20,7 @@ export type CanvasModelProvider =
   | "google"
   | "minimax"
   | "argolink"
+  | "higgsfield"
   | "scro"
   | "ffmpeg";
 

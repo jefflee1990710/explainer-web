@@ -60,7 +60,7 @@ Look: style, light, color, texture and material motion.
 Rules: one continuous shot, no cuts. Follow through changes of place. If cuts are explicitly requested, replace this rule with cuts only at marked beat boundaries. Preserve identity, wardrobe, prop count, scale, lighting and screen direction.
 Avoid: only the few essential exclusions, last in the same prompt.`,
     still && 'Use unlabeled prose.',
-    'Preserve requested legible wording and placement. Exclude added people, props, extra limbs, deformation, unrequested text, logos and watermarks. Omit audio directions. Do not invent model controls.',
+    'Preserve requested legible wording and placement. Exclude added people, props, extra limbs, deformation, unrequested text, logos and watermarks. Omit audio directions for stills and unless explicitly requested and supported for video. Do not invent model controls.',
     'Output only the final generation prompt in English, with concrete, detailed visual directions appropriate to this model and this shot. No explanation, Markdown fences, JSON, alternatives or instructions to the user. Preserve any explicitly requested visible text or dialogue verbatim in its original language. Do not add speech to a visual-only prompt.',
   ].filter(Boolean).join('\n');
 }

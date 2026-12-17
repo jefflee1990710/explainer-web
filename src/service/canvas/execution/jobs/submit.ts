@@ -10,6 +10,7 @@ import { CanvasBudgetError } from './budget';
 import { executionSettings } from '@/service/canvas-agent/execution-approval';
 import { canvasTextUserRates } from '@/service/canvas/catalog/text-token-price';
 import type { CanvasJob, CanvasNode, CanvasProject } from "@/model/canvas";
+import { guidedWriterPrompt } from '@/service/canvas/model-prompt-skill';
 import { applyCompletedJobOutputs, modelPromptVars, resolveNodeInputs } from "@/service/canvas/core/graph";
 import { fillToolParams } from "@/service/canvas/core/settings/fill";
 import { renderPromptTemplate } from "@/service/canvas/core/settings/template";
@@ -203,6 +204,9 @@ export async function submitCanvasNodeJob(
   // Keep the Scro tool on the canvas and dispatch the chosen image model's job.
   let activeSpec = spec;
   let activeInputs = inputCheck.inputs;
+  if (spec.category === 'text' && activeInputs.prompt) {
+    activeInputs = { ...activeInputs, prompt: guidedWriterPrompt(activeInputs.prompt, node.id, projectNodes, project.edges) };
+  }
   let activeAdapter = adapter;
   if (spec.id === STYLE_TRANSFER_MODEL_ID || spec.id === SKETCH_TO_IMAGE_MODEL_ID) {
     if (spec.id === SKETCH_TO_IMAGE_MODEL_ID && activeInputs.refImages.some(url => !isAllowedCanvasMediaUrl(url))) {

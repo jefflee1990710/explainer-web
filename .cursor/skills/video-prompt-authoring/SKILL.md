@@ -52,7 +52,7 @@ Pass this format to every video writer, including during repairs. For create_sce
 
 ### Directing and troubleshooting
 
-- Set duration, aspect ratio and resolution on the node. Use time in the output only for beats. Follow Scro's live catalog over Pika settings. For Kling 4.5 Preview in Scro use 4–45 whole seconds at 1080p. No 480p draft upgrade or end-only input. If pacing drifts, redistribute beats across the selected duration.
+- Set duration, aspect ratio and resolution on the node. Use time in the output only for beats. Follow Scro's live catalog over Pika settings. Look up the exact target model ID with search_prompt_library when available. Apply its guidance to the brief, including repairs. Keep the exact output contract below so the writer receives its model guide at execution. If pacing drifts, redistribute beats across the selected duration.
 - A start frame supplies the opening appearance. Describe motion, camera path and ending without redrawing it. With both frames, describe the transition and finish “as in the last frame”. For models that support an end frame alone, plan backwards from it. Keep reference identity distinct from a fixed first frame.
 - For impacts, specify target, contact and recoil while staying on one side of the action. For crowds, give count, synchronized movement and camera start/end positions. For performance, time visible eye and mouth changes, listening and pauses in a steady close-up. Include sound or dialogue only when requested and supported. Keep separate narration out of visual prompts.
 
