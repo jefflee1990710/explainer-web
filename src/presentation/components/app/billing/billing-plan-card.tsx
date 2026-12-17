@@ -1,92 +1,39 @@
 "use client";
 
+import Image from "next/image";
 import { useI18n } from "@/presentation/components/i18n-provider";
 import type { PlanDefinition } from "@/service/billing/plans";
+import { payPercent } from "@/service/billing/promo";
 import { formatUsd } from "@/service/billing/usd";
-import type { PlanId } from "@/model/subscription";
-import { CheckoutButton } from "@/presentation/components/app/billing/billing-actions";
+import { CheckoutButton } from "./billing-actions";
 
-export const PLAN_CARD_ART: Record<PlanId, string> = {
-  starter: "/pricing/starter-scro.png",
-  pro: "/pricing/pro-scro.png",
-  studio: "/pricing/studio-scro.png",
-  scale: "/pricing/scale-scro.png",
-};
-
-export function BillingPlanCard({
-  plan,
-  className = "",
-}: {
+export function BillingPlanCard({ plan, discountPercent, subscribed, current }: {
   plan: PlanDefinition;
-  className?: string;
+  discountPercent: number;
+  subscribed: boolean;
+  current: boolean;
 }) {
-  const { t, locale } = useI18n();
-  const id = plan.id as PlanId;
-  const planName = t(`plans.${id}.name`);
-  const refillNote =
-    locale === "en"
-      ? `${formatUsd(plan.monthlyCreditUsd)} USD Credit · Refills monthly`
-      : locale === "zh-Hans"
-        ? `${formatUsd(plan.monthlyCreditUsd)} USD Credit · 每月重置补满`
-        : `${formatUsd(plan.monthlyCreditUsd)} USD Credit · 每月重置補滿`;
+  const { t } = useI18n();
+  const planName = t(`plans.${plan.id}.name`);
+  const price = plan.amountUsd * payPercent(discountPercent) / 100;
+  const featured = current || (!subscribed && plan.highlight);
 
   return (
-    <article
-      className={`flex flex-col overflow-hidden rounded-[1.5rem] border transition ${
-        plan.highlight
-          ? "border-[#c6f24b] bg-[#12141c] text-white"
-          : "border-[var(--studio-line)] bg-[var(--studio-panel)] text-[var(--studio-ink)]"
-      } ${className}`}
-    >
-      <div className="relative aspect-[16/9] w-full shrink-0 overflow-hidden border-b border-[var(--studio-line)] bg-[#12141c]">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={PLAN_CARD_ART[id]}
-          alt={planName}
-          loading="lazy"
-          className="h-full w-full object-cover object-center transition duration-300 hover:scale-105"
-        />
-        {plan.highlight ? (
-          <span className="absolute top-3 left-3 inline-flex items-center rounded-full bg-[#c6f24b] px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-[#12141c] shadow-sm">
-            {t("common.popular")}
-          </span>
-        ) : null}
+    <article className={`flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-[var(--studio-panel)] ${featured ? "border-[var(--studio-teal)]" : "border-[var(--studio-line)]"}`}>
+      <div className="relative aspect-[5/2] bg-[#12141c]">
+        <Image src={`/pricing/${plan.id}-scro.png`} alt="" fill sizes="(max-width: 540px) 100vw, (max-width: 1200px) 50vw, 290px" className="object-cover" />
+        {featured && <span className="absolute left-3 top-3 rounded-full bg-lime px-3 py-1 text-xs font-bold text-[#12141c]">{current ? t("billing.currentPlanLabel") : t("common.popular")}</span>}
       </div>
-
-      <div className="flex flex-1 flex-col p-6">
-        <h2 className="font-display text-xl font-bold">{planName}</h2>
-        <p className="mt-2 font-display text-3xl font-bold">
-          {formatUsd(plan.amountUsd)}
-          <span
-            className={`text-base font-medium ${
-              plan.highlight ? "text-white/70" : "text-muted"
-            }`}
-          >
-            {" "}
-            {t("common.perMonth")}
-          </span>
-        </p>
-        <p
-          className={`mt-2 flex-1 text-sm ${
-            plan.highlight ? "text-white/80" : "text-muted"
-          }`}
-        >
-          {t(`plans.${id}.blurb`)}
-        </p>
-        <p
-          className={`mt-2 text-xs font-semibold ${
-            plan.highlight ? "text-[#c6f24b]" : "text-muted"
-          }`}
-        >
-          {refillNote}
-        </p>
-        <div className="mt-5">
-          <CheckoutButton
-            planId={plan.id}
-            label={t("billing.subscribePlan", { plan: planName })}
-            variant={plan.highlight ? "lime" : "accent"}
-          />
+      <div className="flex flex-1 flex-col gap-3 p-5">
+        <h3 className="font-display text-xl font-bold">{planName}</h3>
+        <p className="flex-1 text-sm text-muted">{t(`plans.${plan.id}.blurb`)}</p>
+        <div>
+          {discountPercent > 0 && <p className="mb-1 text-sm text-muted"><s>{formatUsd(plan.amountUsd)}</s> · −{discountPercent}%</p>}
+          <p><strong className="text-2xl tracking-tight">{formatUsd(price)}</strong> <span className="text-sm text-muted">{t("common.perMonth")}</span></p>
+          <p className="mt-1 text-sm font-medium">{formatUsd(plan.monthlyCreditUsd)} USD Credit</p>
         </div>
+        {/* Existing subscriptions are managed through Billing, not a second checkout. */}
+        {!subscribed && <CheckoutButton planId={plan.id} label={t("billing.subscribePlan", { plan: planName })} variant={featured ? "lime" : "accent"} />}
       </div>
     </article>
   );

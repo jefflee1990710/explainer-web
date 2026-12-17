@@ -594,7 +594,10 @@ export function CanvasAgentDock({
                   }} />}
               />
               {message.proposal && <CanvasAgentProposal proposal={message.proposal} isZh={isZh} disabled={locked} applying={applyingProposalId===message.id} note={notes.get(message.id)} onDecision={selected=>void decide(message.id,selected)} />}
-              {message.executionQuote ? <CanvasAgentExecutionConfirmation onConfirm={async (id, quote) => {
+              {message.executionQuote ? <CanvasAgentExecutionConfirmation nodes={contextNodes} onReview={ids => {
+                turnQueue.queue.enqueue({canvasId, threadId, language, askOnly:true, planFirst:false,
+                  text: (isZh ? '自動品質檢查。請用 evaluate_generation 依照原始要求及各節點提示詞檢查以下輸出，列出證據和修正建議。' : 'Automatic quality review. Use evaluate_generation against the brief and node prompts. Report evidence and suggested corrections for these outputs. ') + JSON.stringify(ids)});
+              }} onConfirm={async (id, quote) => {
                 setExecuting(true);
                 try { return await onConfirmExecution(id, quote, threadId); } finally { setExecuting(false); }
               }} messageId={message.id} quote={message.executionQuote} confirmed={message.executionConfirmed} disabled={locked} isZh={isZh} /> : null}

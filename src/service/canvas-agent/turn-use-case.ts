@@ -1,3 +1,5 @@
+import { readAgentRevision } from '@/service/canvas/history/restore';
+import { verificationFailures, type ChangeReviewContext } from './change-review';
 import { requireAgentThread } from './threads';
 import { messageThreadFilter, normalizedThreadId, threadUndoId } from './thread-scope';
 import { turnKey, withTurnControl, type TurnControl } from './turn-control';
@@ -142,7 +144,13 @@ async function processTurn(
     edges: project.edges,
     groups: canvasGroupsForProject(nodes, project.groups),
   };
+  const currentVersion = (project as typeof project & {historyVersion?:number}).historyVersion ?? 1;
+  const changeReview: ChangeReviewContext = {
+    currentVersion, checks: [],
+    read: version => readAgentRevision(userId, input.canvasId, currentVersion, version),
+  };
   const turn = await runCanvasAgentTurn({
+    changeReview,
     ...base,
     ...creative,
     planFirst:input.planFirst,
@@ -180,6 +188,9 @@ async function processTurn(
     characters: library.characterOptions,
   });
   assertNoNewDirectors(base.nodes, turn.nodes);
+  if (turn.ops.length && verificationFailures(turn, changeReview.checks).length) {
+    return {ok:false as const,error:retryEdit[input.language]};
+  }
   const common = {
     ...(threadId ? { threadId } : {}),
     canvasId: project._id,
@@ -212,6 +223,7 @@ async function processTurn(
     const proposal = makeProposal(base, turn);
     if (proposal.groups.length) {
       reply.proposal = {...proposal, userMessageId:user._id,
+        ...(changeReview.checks.length ? {checks:changeReview.checks} : {}),
         ...(turn.memory ? {memory:turn.memory} : {}),
         ...(turn.plan !== undefined ? {plan:turn.plan} : {}),
         ...(turn.executionRequest ? {executionRequest:turn.executionRequest} : {})};
@@ -230,9 +242,8 @@ async function processTurn(
         appliedNodeIds:[] as string[],ops:[],conflicts:0,undoId:threadUndoId(current, userId, threadId),fitViewNodeIds:undefined,
         graph:{nodes:current.nodes,edges:current.edges,groups:canvasGroupsForProject(current.nodes,current.groups)}};
     }
-    delete reply.ops;
-    turn.ops = [];
-    turn.fitViewNodeIds = undefined;
+    // A draft whose operations cancel out must not be presented as a saved proposal.
+    return {ok:false as const,error:retryEdit[input.language]};
   }
   // The graph and its inverse share one CAS; never save the model's stale full snapshot.
   const client = await getClientPromise();
@@ -250,7 +261,9 @@ async function processTurn(
         : null;
       if (turn.ops.length && !committed) throw new Error("Canvas not found");
       // Never persist a partial scene, a misleading success message or an invalid checkpoint.
-      if (committed && (committed.conflicts || !matchesCommittedEdit(committed.project, delta))) {
+      if (committed && (!committed.applied || committed.conflicts ||
+          committed.project.agentUndo?.messageId !== reply._id.toHexString() ||
+          !matchesCommittedEdit(committed.project, delta) || verificationFailures(committed.project, changeReview.checks).length)) {
         throw new IncompleteCanvasEdit();
       }
       reply.conflicts = committed?.conflicts ?? 0;

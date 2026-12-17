@@ -9,8 +9,10 @@ test('Ask exposes only read tools and never creates an execution request or repa
   const result = await runCanvasAgentTurn({ language: 'en', message: 'edit and run', history: [],
     nodes: [], edges: [], catalog: [], assets: [], askOnly: true, planFirst: true,
     generate: async ({ tools }) => {
-      assert.deepEqual(Object.keys(tools ?? {}).sort(), ['estimate_workflow_cost', 'get_canvas', 'get_execution_status',
-        'get_node_detail', 'inspect_output', 'list_assets', 'list_models', 'read_scdl', 'read_transcript', 'validate_workflow']);
+      assert.deepEqual(Object.keys(tools ?? {}).sort(), ['analyze_audio', 'analyze_reference_video', 'browse_webpage', 'canvas_history_diff', 'compare_media',
+        'estimate_workflow_cost', 'evaluate_generation', 'extract_video_frames', 'get_canvas', 'get_execution_status',
+        'get_node_detail', 'inspect_output', 'list_assets', 'list_models', 'read_scdl', 'read_transcript',
+        'search_prompt_library', 'search_stock_media', 'validate_workflow', 'verify_canvas_changes', 'web_fetch', 'web_search']);
       return { text: 'Read only', endedOnToolCalls: false };
     } });
   assert.deepEqual(result.ops, []);

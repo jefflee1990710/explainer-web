@@ -6,6 +6,11 @@
 import type { ToolSet } from "ai";
 import { nameAddedNodes } from './node-label';
 import { directGenerate } from './direct-api';
+import { buildMediaReviewTools } from './media-review';
+import { buildAudioReviewTools } from './audio-review';
+import { buildChangeReviewTools, type ChangeReviewContext } from './change-review';
+import { buildResearchTools } from './research-tools';
+import { buildWebTools } from './web-tools';
 import { creativeContext } from './creative-tools';
 import { checkWorkflow } from './workflow-tools';
 import type { CanvasAgentMessage, CanvasEdge, CanvasGroup, CanvasNode } from "@/model/canvas";
@@ -68,6 +73,7 @@ export async function runCanvasAgentTurn(input: CreativeContext & {
   askOnly?: boolean;
   language: CanvasAgentLanguage;
   message: string;
+  changeReview?: ChangeReviewContext;
   history: readonly CanvasAgentHistoryMessage[];
   nodes: CanvasNode[];
   edges: CanvasEdge[];
@@ -133,8 +139,15 @@ export async function runCanvasAgentTurn(input: CreativeContext & {
   const first = await generate({
     system,
     messages,
-    tools: input.askOnly ? { get_canvas, get_node_detail, get_execution_status, list_models,
-      list_assets, inspect_output, read_scdl, read_transcript, validate_workflow, estimate_workflow_cost } : tools,
+    tools: {
+      ...(input.askOnly ? { get_canvas, get_node_detail, get_execution_status, list_models,
+        list_assets, inspect_output, read_scdl, read_transcript, validate_workflow, estimate_workflow_cost } : tools),
+      ...buildWebTools(input.message),
+      ...buildMediaReviewTools(graph),
+      ...buildAudioReviewTools(graph),
+      ...buildChangeReviewTools(graph, input),
+      ...buildResearchTools(),
+    },
     maxSteps: CANVAS_AGENT_MAX_STEPS,
     onText: input.onText,
   });

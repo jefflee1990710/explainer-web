@@ -2,30 +2,25 @@
 
 import Link from "next/link";
 import { useEffect } from "react";
+import { ArrowUpRight, CreditCard, ReceiptText, Wallet } from "lucide-react";
 import type { PlanId } from "@/model/subscription";
 import { track } from "@/presentation/components/analytics/track";
-import { AddCreditButton } from "@/presentation/components/app/billing/add-credit-modal";
-import { BillingPlanCard } from "@/presentation/components/app/billing/billing-plan-card";
-import { BuyCreditsSection } from "@/presentation/components/app/billing/buy-credits-section";
-import { PayAsYouGoCard } from "@/presentation/components/app/billing/pay-as-you-go-card";
+import { BillingPlanCard } from "./billing-plan-card";
+import { BuyCreditsSection } from "./buy-credits-section";
 import { useI18n } from "@/presentation/components/i18n-provider";
-import { EnterpriseCta } from "@/presentation/components/pricing/enterprise-cta";
-import { creditProgressUsd } from "@/service/billing/credit-balance";
+import { creditsUsedUsd } from "@/service/billing/credit-balance";
 import type { PlanDefinition } from "@/service/billing/plans";
-import { addUsd, formatUsd, subUsd, toUsdUnits } from "@/service/billing/usd";
+import { addUsd, formatUsd } from "@/service/billing/usd";
 
-/**
- * Dedicated Usage & USD Credit page (`/app/usage`):
- * - Top section shows current plan and a clean remaining USD credit progress bar.
- * - Middle section renders One-Time USD Credit Top-up packs ($10–$1,000) localized by selected language.
- * - Bottom section renders Monthly Subscription plans in a horizontal scrolling strip with Seedream 5.0 Pro artwork.
- */
+const linkStyle = "inline-flex min-h-11 items-center gap-2 rounded-xl border border-[var(--studio-line)] px-4 text-sm font-semibold transition-colors hover:bg-[var(--studio-fill)]";
+
 export function UsageView({
   checkoutSuccess,
   creditUsd,
   creditLimitUsd,
   monthlyCreditUsd,
   bonusCreditUsd,
+  discountPercent,
   periodEnd,
   subscribed,
   activePlanId,
@@ -38,6 +33,7 @@ export function UsageView({
   creditLimitUsd: number;
   monthlyCreditUsd: number;
   bonusCreditUsd: number;
+  discountPercent: number;
   periodEnd?: Date;
   subscribed: boolean;
   activePlanId?: PlanId;
@@ -51,7 +47,6 @@ export function UsageView({
   };
 }) {
   const { locale, t } = useI18n();
-  const isEn = locale === "en";
 
   useEffect(() => {
     if (!purchase?.sessionId) return;
@@ -66,186 +61,65 @@ export function UsageView({
     });
   }, [purchase]);
 
-  const dateLocale =
-    locale === "zh-Hant" ? "zh-TW" : locale === "zh-Hans" ? "zh-CN" : locale;
-
-  const combinedCapacity = addUsd(monthlyCreditUsd, bonusCreditUsd);
-  const totalCapacity = Math.max(creditLimitUsd, combinedCapacity, creditUsd);
-  const { remaining, ratio } = creditProgressUsd(creditUsd, totalCapacity);
-  const percent = Math.round(ratio * 100);
-  const used = Math.max(0, subUsd(totalCapacity, remaining));
-  const hasBonus = toUsdUnits(bonusCreditUsd) > 0;
-  const hasMonthly = toUsdUnits(monthlyCreditUsd) > 0;
-
-  const planLabel =
-    subscribed && activePlanId
-      ? t("billing.currentPlanBadge", {
-          plan: t(`plans.${activePlanId}.name`),
-          status: subscriptionStatus || "",
-        })
-      : t("billing.payAsYouGoPlan");
-
-  const headerTitle =
-    locale === "zh-Hant"
-      ? "用量與儲值 Usage"
-      : locale === "zh-Hans"
-        ? "用量与充值 Usage"
-        : "Usage & USD Credit";
-
-  const headerSubtitle =
-    locale === "zh-Hant"
-      ? "查看你的剩餘 USD Credit 餘額，並在下方隨時單次加值（永久保留）或訂閱每月重置方案。"
-      : locale === "zh-Hans"
-        ? "查看你的剩余 USD Credit 余额，并在下方随时单次充值（永久保留）或订阅每月重置方案。"
-        : "View your remaining USD Credit balance, buy never-expiring top-up packs, or subscribe to a monthly refill plan below.";
-
-  const billingBtnLabel =
-    locale === "zh-Hant"
-      ? "信用卡與付款設定 →"
-      : locale === "zh-Hans"
-        ? "信用卡与付款设置 →"
-        : "Billing & Card →";
-
-  const invoicesBtnLabel =
-    locale === "zh-Hant"
-      ? "帳單紀錄 Invoices →"
-      : locale === "zh-Hans"
-        ? "账单记录 Invoices →"
-        : "Invoices & Receipts →";
+  // Older wallets can predate the stored period limit.
+  const { used, remaining, limit, ratio } = creditsUsedUsd(
+    creditUsd, Math.max(creditLimitUsd, addUsd(monthlyCreditUsd, bonusCreditUsd)),
+  );
+  const planLabel = subscribed && activePlanId
+    ? t("billing.currentPlanBadge", { plan: t(`plans.${activePlanId}.name`), status: subscriptionStatus || "" })
+    : t("billing.payAsYouGoPlan");
+  const title = locale === "zh-Hant" ? "用量與儲值" : locale === "zh-Hans" ? "用量与充值" : locale === "en" ? "Usage & credits" : t("billing.title");
+  const usedLabel = locale === "zh-Hant" ? "已使用" : locale === "zh-Hans" ? "已使用" : "Used";
 
   return (
-    <div className="space-y-8 pb-12">
-      {/* Header & Sub-navigation */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-3xl font-bold">{headerTitle}</h1>
-          <p className="mt-1.5 max-w-2xl text-sm text-muted">{headerSubtitle}</p>
-        </div>
+    <div className="@container mx-auto max-w-6xl space-y-6 pb-12 tabular-nums">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-display text-3xl font-bold">{title}</h1>
+        <nav className="flex flex-wrap gap-2">
+          <Link href="/app/billing" className={linkStyle}><CreditCard size={16} aria-hidden />{t("billing.billingPortal")}</Link>
+          <Link href="/app/invoices" className={linkStyle}><ReceiptText size={16} aria-hidden />{t("billing.invoicesPortal")}</Link>
+        </nav>
+      </header>
+      {checkoutSuccess && <p role="status" className="rounded-xl bg-[var(--studio-cyan-soft)] px-4 py-3 text-sm">{t("billing.checkoutSuccess")}</p>}
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/app/billing"
-            className="rounded-full border border-[var(--studio-line)] bg-[var(--studio-panel)] px-4 py-2 text-xs font-bold text-foreground transition hover:border-[#c6f24b]"
-          >
-            {billingBtnLabel}
-          </Link>
-          <Link
-            href="/app/invoices"
-            className="rounded-full border border-[var(--studio-line)] bg-[var(--studio-panel)] px-4 py-2 text-xs font-bold text-foreground transition hover:border-[#c6f24b]"
-          >
-            {invoicesBtnLabel}
-          </Link>
-        </div>
-      </div>
-
-      {checkoutSuccess ? (
-        <p className="rounded-[1rem] border border-[var(--studio-line)] bg-lime/50 px-4 py-3 text-sm font-medium">
-          {t("billing.checkoutSuccess")}
-        </p>
-      ) : null}
-
-      {/* Top Plan & Remaining Bar Card */}
-      <section className="rounded-[1.5rem] border border-[var(--studio-line)] bg-[var(--studio-panel)] p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--studio-line)] pb-4">
+      <div className="grid gap-4 @min-[820px]:grid-cols-[2fr_3fr]">
+        <section className="flex min-w-0 flex-col justify-between gap-6 rounded-3xl bg-[#171a22] p-5 text-[#f4f4f6] sm:p-7">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-sm font-medium"><Wallet size={18} aria-hidden />{t("billing.currentBalanceLabel")}</h2>
+            <span className="rounded-full bg-white/10 px-3 py-1 text-xs">{planLabel}</span>
+          </div>
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">
-              {t("billing.currentPlanLabel")}
-            </p>
-            <div className="mt-1 flex flex-wrap items-baseline gap-2.5">
-              <p className="font-display text-lg font-bold">{planLabel}</p>
-              {periodEnd ? (
-                <span className="text-xs text-muted">
-                  ·{" "}
-                  {t("billing.periodEndsStandalone", {
-                    date: periodEnd.toLocaleDateString(dateLocale),
-                  })}
-                </span>
-              ) : null}
+            <p className="flex flex-wrap items-baseline gap-x-3"><strong className="break-all text-4xl tracking-tight sm:text-5xl">{formatUsd(remaining)}</strong><span className="text-sm text-slate-300">USD Credit</span></p>
+            <div className="mt-5 flex justify-between gap-2 text-sm text-slate-300">
+              <span>{usedLabel} {formatUsd(used)} / {formatUsd(limit)}</span>
+              <span>{Math.round(ratio * 100)}%</span>
+            </div>
+            <div role="progressbar" aria-label={usedLabel} aria-valuenow={Math.round(ratio * 100)} aria-valuetext={`${formatUsd(used)} / ${formatUsd(limit)}`} className="mt-2 h-2 overflow-hidden rounded-full bg-white/15">
+              <div className="h-full rounded-full bg-[var(--studio-teal)]" style={{ width: `${ratio * 100}%` }} />
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <AddCreditButton />
-            <a
-              href="#monthly-plans"
-              className="inline-flex min-h-[44px] items-center rounded-full border border-[var(--studio-line)] bg-[var(--studio-fill)] px-4 text-sm font-semibold text-foreground transition hover:border-[#c6f24b]"
-            >
-              {t("billing.seeCreditPlans")}
-            </a>
+          <div className="space-y-2 border-t border-white/15 pt-4 text-sm text-slate-300">
+            <p>{subscribed || bonusCreditUsd > 0 ? t("billing.usageMonthlyDetail", { monthly: formatUsd(monthlyCreditUsd), bonus: formatUsd(bonusCreditUsd) }) : t("billing.payAsYouGoFooter")}</p>
+            {periodEnd && <p>{t("billing.periodEndsStandalone", { date: periodEnd.toLocaleDateString(locale) })}</p>}
+            <a href="#monthly-plans" className="inline-flex min-h-11 items-center gap-1 font-semibold text-[#c6f24b] hover:underline">{t("billing.seeCreditPlans")}<ArrowUpRight size={16} aria-hidden /></a>
           </div>
-        </div>
+        </section>
+        <BuyCreditsSection />
+      </div>
 
-        {/* Clean Remaining Progress Bar */}
-        <div className="mt-5">
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
-            <span className="text-sm font-bold text-foreground">
-              {isEn
-                ? `Remaining: ${formatUsd(remaining)} / ${formatUsd(totalCapacity)} USD Credit (${percent}%)`
-                : locale === "zh-Hans"
-                  ? `剩余可用：${formatUsd(remaining)} / ${formatUsd(totalCapacity)} USD Credit (${percent}%)`
-                  : `剩餘可用：${formatUsd(remaining)} / ${formatUsd(totalCapacity)} USD Credit (${percent}%)`}
-            </span>
-            <span className="text-muted">
-              {isEn
-                ? `Used: ${formatUsd(used)}`
-                : locale === "zh-Hans"
-                  ? `已使用：${formatUsd(used)}`
-                  : `已使用：${formatUsd(used)}`}
-            </span>
-          </div>
-          <div
-            className="h-3.5 overflow-hidden rounded-full bg-[var(--studio-fill)]"
-            role="progressbar"
-            aria-label={t("billing.remainingAria")}
-            aria-valuemin={0}
-            aria-valuemax={toUsdUnits(totalCapacity)}
-            aria-valuenow={toUsdUnits(remaining)}
-          >
-            <div
-              className="h-full rounded-full bg-[var(--studio-teal)] transition-[width] duration-200 motion-reduce:transition-none"
-              style={{ width: `${percent}%` }}
-            />
-          </div>
-          {hasMonthly || hasBonus ? (
-            <p className="mt-2.5 text-xs font-medium text-foreground/80">
-              {isEn
-                ? `${hasMonthly ? `Monthly refill: ${formatUsd(monthlyCreditUsd)}/mo` : ""}${hasMonthly && hasBonus ? " · " : ""}${hasBonus ? `Permanent top-up balance: ${formatUsd(bonusCreditUsd)}` : ""}`
-                : locale === "zh-Hans"
-                  ? `${hasMonthly ? `每月重置额度：${formatUsd(monthlyCreditUsd)}/月` : ""}${hasMonthly && hasBonus ? " · " : ""}${hasBonus ? `单次充值永久余额：${formatUsd(bonusCreditUsd)}` : ""}`
-                  : `${hasMonthly ? `每月重置額度：${formatUsd(monthlyCreditUsd)}/月` : ""}${hasMonthly && hasBonus ? " · " : ""}${hasBonus ? `單次加值永久餘額：${formatUsd(bonusCreditUsd)}` : ""}`}
-            </p>
-          ) : null}
+      <section id="monthly-plans" className="scroll-mt-8 pt-2">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-display text-2xl font-bold">{t("billing.monthlyPlansTitle")}</h2>
+          {subscribed && <Link href="/app/billing" className={linkStyle}>{t("billing.manageSubscription")}<ArrowUpRight size={16} aria-hidden /></Link>}
+        </div>
+        <div className="mt-4 grid gap-4 @min-[470px]:grid-cols-2 @min-[960px]:grid-cols-4">
+          {plans.map(plan => <BillingPlanCard key={plan.id} plan={plan} discountPercent={discountPercent} subscribed={subscribed} current={activePlanId === plan.id} />)}
         </div>
       </section>
-
-      {/* Middle: One-Time Top-Up Packs ($10 to $1,000) */}
-      <BuyCreditsSection />
-
-      {/* Bottom: Subscribe to Monthly Plans (Horizontal Scrolling Strip with Seedream 5.0 Pro Art) */}
-      <section id="monthly-plans" className="scroll-mt-8">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <h2 className="font-display text-2xl font-bold">{t("billing.monthlyPlansTitle")}</h2>
-            <p className="mt-1 text-sm text-muted">{t("billing.monthlyPlansSubtitle")}</p>
-          </div>
-        </div>
-        <div className="mt-4 flex snap-x snap-mandatory gap-4 overflow-x-auto pb-4 pt-1">
-          {!subscribed ? (
-            <PayAsYouGoCard className="w-[290px] shrink-0 snap-start sm:w-[310px]" />
-          ) : null}
-          {plans.map((plan) => (
-            <BillingPlanCard
-              key={plan.id}
-              plan={plan}
-              className="w-[290px] shrink-0 snap-start sm:w-[310px]"
-            />
-          ))}
-          <EnterpriseCta
-            compact
-            imageSrc="/pricing/enterprise-scro.png"
-            className="w-[290px] shrink-0 snap-start sm:w-[310px]"
-          />
-        </div>
-      </section>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--studio-line)] pt-5">
+        <div><h2 className="font-bold">{t("landing.enterprise.cardLabel")}</h2><p className="mt-1 text-sm text-muted">{t("landing.enterprise.body")}</p></div>
+        <Link href="/contact" className={linkStyle}>{t("landing.enterprise.cta")}<ArrowUpRight size={16} aria-hidden /></Link>
+      </div>
     </div>
   );
 }

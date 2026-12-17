@@ -4,6 +4,7 @@ import { canvasAgentMessagesCollection, canvasProjectsCollection } from '@/dao';
 import { getClientPromise } from '@/dao/mongo';
 import { canvasGroupsForProject } from '@/service/canvas/core/groups';
 import { canvasMemberFilter } from '@/service/canvas/sharing/access';
+import { verificationFailures } from './change-review';
 import { commitGraphEdit } from '@/service/canvas/use-cases/graph-edit';
 import { IncompleteCanvasEdit, matchesCommittedEdit } from './commit-check';
 import { quoteCanvasAgentExecution } from './execution-confirmation';
@@ -48,6 +49,8 @@ export async function resolveProposal(userId:string, canvasId:string, decision:{
       if (!committed?.applied || committed.conflicts || !matchesCommittedEdit(committed.project,choice.delta)) throw new IncompleteCanvasEdit();
       current = committed.project;
       full = choice.full;
+      // Partial approval only promises the selected delta, not the entire draft.
+      if (full && verificationFailures(current, proposal.checks ?? []).length) throw new IncompleteCanvasEdit();
       reply.ops = proposalOps(choice.delta);
       if (full && proposal.memory) reply.memory = proposal.memory;
       if (full && proposal.plan !== undefined) reply.plan = proposal.plan;

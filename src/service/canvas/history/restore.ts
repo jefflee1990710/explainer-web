@@ -56,6 +56,14 @@ async function loadPlan(userId: string, canvasId: string, version: number, deps:
   return { ok: true, project, graph: plan.graph, view: revisionViewFromGraph(version, currentVersion, plan.graph) };
 }
 
+// Bind assistant history to the authorized turn snapshot. Never apply a historical graph here.
+export async function readAgentRevision(userId: string, canvasId: string, currentVersion: number, version: number, deps = defaults) {
+  if (!Number.isSafeInteger(version) || version < 1 || version >= currentVersion) return null;
+  const plan = await loadPlan(userId, canvasId, version, deps, 'preview');
+  if (!plan.ok || (plan.project.historyVersion ?? 1) !== currentVersion) return null;
+  return { previous: plan.graph, current: plan.project };
+}
+
 export async function previewCanvasRevision(userId: string, canvasId: string, version: number, deps: CanvasHistoryDeps = defaults): Promise<{ ok: true; view: CanvasRevisionView } | { ok: false; reason: CanvasRevisionFailure }> {
   const plan = await loadPlan(userId, canvasId, version, deps, 'preview');
   return plan.ok ? { ok: true, view: plan.view } : plan;

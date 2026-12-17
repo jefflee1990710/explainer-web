@@ -6,6 +6,7 @@ import { IncompleteCanvasEdit } from './commit-check';
 
 export type ProposalMessage = CanvasAgentMessage & {
   proposal?: ReturnType<typeof makeProposal> & Pick<CanvasAgentMessage, 'memory' | 'plan'> & {
+    checks?: import('./change-review').CanvasAssertions[];
     userMessageId: CanvasAgentMessage['_id'];
     executionRequest?: CanvasAgentExecutionRequest;
   };

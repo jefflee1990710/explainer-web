@@ -45,10 +45,10 @@ export function CheckoutButton({
         type="button"
         onClick={() => void onClick()}
         disabled={pending}
-        className={`rounded-full px-4 py-2 text-sm font-semibold disabled:opacity-60 ${
+        className={`min-h-11 w-full cursor-pointer rounded-xl px-3 py-2 text-sm font-semibold transition-colors disabled:cursor-wait disabled:opacity-60 ${
           variant === "lime"
-            ? "bg-lime text-accent-ink shadow-[3px_3px_0_0_rgba(255,77,46,0.9)]"
-            : "bg-accent text-white shadow-[3px_3px_0_0_#12141c]"
+            ? "bg-lime text-[#12141c] hover:bg-[var(--studio-teal-hover)]"
+            : "border border-[var(--studio-line)] bg-[var(--studio-fill)] hover:border-current"
         }`}
       >
         {pending ? t("billing.goingToCheckout") : label}

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { ObjectId, type ClientSession } from 'mongodb';
 import type { CanvasProject } from '@/model/canvas';
 import { historyDiff } from '@/service/canvas/history/diff';
-import { previewCanvasRevision, restoreCanvasRevision, type CanvasHistoryDeps } from '@/service/canvas/history/restore';
+import { readAgentRevision, previewCanvasRevision, restoreCanvasRevision, type CanvasHistoryDeps } from '@/service/canvas/history/restore';
 import type { RevisionStep } from '@/service/canvas/history/reconstruct';
 
 const base = {
@@ -32,6 +32,22 @@ function harness(doc: CanvasProject & { historyVersion?: number }, steps: Revisi
   };
   return { deps, writes, session };
 }
+
+test('assistant reads only a prior revision, rejects stale versions and rechecks membership', async () => {
+  const {deps,writes} = harness(base,[{version:2,changes:historyDiff({...base,title:'Old'},base)}]);
+  const read = (current = 2) => readAgentRevision('owner',String(base._id),current,1,deps);
+  assert.equal((await read())?.previous.title,'Old');
+  assert.equal(await read(1),null);
+  assert.equal(await read(3),null);
+  let calls = 0;
+  deps.projects = async () => ({findOne:async filter => {
+    assert.deepEqual(filter,{_id:base._id,$or:[{clerkUserId:'owner'},{editorUserIds:'owner'}]});
+    return ++calls === 1 ? base : null;
+  }});
+  assert.equal(await read(),null);
+  assert.equal(calls,2);
+  assert.equal(writes.length,0);
+});
 
 test('a running parallel group blocks revision restore even between waves', async () => {
   const flowRunId = 'parallel-12345678-1234-4123-8123-123456789abc';

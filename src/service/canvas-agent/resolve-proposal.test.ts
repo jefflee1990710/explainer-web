@@ -57,6 +57,12 @@ test('full approval obtains a separate quote only after consumption',async()=>{
   const result=await decide([0,1]);assert.ok(result.ok);
   assert.equal(result.reply.executionQuote?.id,'quote');assert.deepEqual(calls,['commit','consume','quote']);
 });
+test('failed postconditions block full approval before consumption and quoting',async()=>{
+  const {decide,calls,draft}=setup();
+  draft.proposal!.checks=[{nodes:[{nodeId:'missing'}]}];
+  assert.equal((await decide([0,1])).ok,false);
+  assert.deepEqual(calls,['commit']);
+});
 test('revocation blocks both decision paths',async()=>{
   const {decide,calls,deps}=setup();
   deps.projects=async()=>({findOne:async()=>null} as unknown as Awaited<ReturnType<typeof deps.projects>>);

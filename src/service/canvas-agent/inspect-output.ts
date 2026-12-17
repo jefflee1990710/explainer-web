@@ -19,7 +19,7 @@ const schema = z.strictObject({
 });
 
 // Resolve explicit chips and inline mentions only, never IDs inside context snippets.
-function inspectionScope(g: CanvasAgentWorkingGraph) {
+export function inspectionScope(g: CanvasAgentWorkingGraph) {
   const context = g.userMessage.match(/^\[Context\]\r?\n[\s\S]*?(?:\r?\n\r?\n|$)/)?.[0] ?? '';
   const refs = [...context.matchAll(/^- (node|group) (\S+)/gm),
     ...g.userMessage.slice(context.length).matchAll(/\[(node|group):([^\]\r\n]+)\]/g)];
