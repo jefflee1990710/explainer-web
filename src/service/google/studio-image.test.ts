@@ -57,6 +57,52 @@ test("Nano Banana 2.1 request asks Google AI Studio for the project ratio and si
   );
 });
 
+test("Nano Banana 3 submits to its Google AI Studio endpoint with ordered references and each Canvas size", async () => {
+  const previous = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+  process.env.GOOGLE_GENERATIVE_AI_API_KEY = "studio-test";
+  try {
+    for (const resolution of ["1k", "2k", "4k"] as const) {
+      const result = await submitGoogleStudioImage({
+        model: "google:gemini-nano-banana-3",
+        prompt: "Replace the chair; keep the room unchanged.",
+        aspectRatio: "3:4",
+        resolution,
+        referenceImageUrls: ["data:image/png;base64,YQ==", "data:image/png;base64,Yg=="],
+      }, {
+        fetch: (async (url, init) => {
+          assert.equal(String(url), "https://generativelanguage.googleapis.com/v1beta/models/gemini-nano-banana-3:generateContent");
+          assert.equal(new Headers(init?.headers).get("x-goog-api-key"), "studio-test");
+          const request = JSON.parse(String(init?.body));
+          assert.deepEqual(request.generationConfig.imageConfig, { aspectRatio: "3:4", imageSize: resolution.toUpperCase() });
+          assert.deepEqual(request.contents[0].parts.slice(1), [
+            { inlineData: { mimeType: "image/png", data: "YQ==" } },
+            { inlineData: { mimeType: "image/png", data: "Yg==" } },
+          ]);
+          return Response.json({
+            responseId: "nano-3",
+            candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: "Yw==" } }] } }],
+          });
+        }) as typeof fetch,
+      });
+      assert.equal(result.model, "gemini-nano-banana-3");
+      assert.equal(result.images?.[0]?.url, "data:image/png;base64,Yw==");
+    }
+  } finally {
+    if (previous === undefined) delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+    else process.env.GOOGLE_GENERATIVE_AI_API_KEY = previous;
+  }
+});
+
+test("Nano Banana 3 caps references at fourteen", () => {
+  const request = googleStudioImageRequest({
+    model: "google:gemini-nano-banana-3",
+    prompt: "Combine the references",
+    aspectRatio: "1:1",
+    referenceImages: Array.from({ length: 15 }, (_, i) => ({ mimeType: "image/png", data: String(i) })),
+  });
+  assert.equal(request.contents[0].parts.length, 15);
+});
+
 test("Nano Banana 2 Lite keeps its only supported 1K resolution for saved higher sizes", () => {
   for (const resolution of ["1k", "2k", "4k"] as const) {
     const request = googleStudioImageRequest({

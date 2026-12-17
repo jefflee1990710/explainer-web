@@ -5,6 +5,7 @@ import type { CanvasModelProvider } from "@/model/canvas-model";
 import { argolinkProvider } from "@/service/canvas/execution/providers/argolink";
 import { ffmpegProvider } from "@/service/canvas/execution/providers/ffmpeg";
 import { googleProvider } from "@/service/canvas/execution/providers/google";
+import { higgsfieldProvider } from "@/service/canvas/execution/providers/higgsfield";
 import { mentalokProvider } from "@/service/canvas/execution/providers/mentalok";
 import { minimaxProvider } from "@/service/canvas/execution/providers/minimax";
 import { openRouterProvider } from "@/service/canvas/execution/providers/openrouter";
@@ -17,6 +18,7 @@ export const CANVAS_PROVIDER_ADAPTERS: Record<CanvasModelProvider, CanvasProvide
   mentalok: mentalokProvider,
   openrouter: openRouterProvider,
   google: googleProvider,
+  higgsfield: higgsfieldProvider,
   minimax: minimaxProvider,
   argolink: argolinkProvider,
   scro: scroProvider,

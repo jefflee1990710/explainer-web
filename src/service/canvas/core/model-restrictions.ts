@@ -13,7 +13,8 @@ export function modelRestrictions(spec: Pick<CanvasModelSpec, 'id' | 'providerMo
   const minimax = /^(MiniMax-H3(?:-Max)?|minimax\/hailuo-3(?:-max)?)$/.test(id);
   const omni = spec.id.startsWith('google:') && /^gemini-omni-/.test(id) && spec.category === 'video';
   const account = spec.category === 'video' ? OPENROUTER_ACCOUNT_VIDEO_MODELS.find(m => m.id === id) : OPENROUTER_ACCOUNT_IMAGE_MODELS.find(m => m.id === id);
-  const kling45 = id === 'kling-4.5-preview';
+  const higgsfieldKling45 = id === 'kling-video/v4.5-preview';
+  const kling45 = id === 'kling-4.5-preview' || higgsfieldKling45;
   const resolutions = kling45 ? ['1080p'] : seed?.resolutions ?? account?.resolutions.map(r => r.toLowerCase());
   const defaultResolution = resolutions?.find(r => r === '720p') ?? resolutions?.find(r => r === '2k') ?? resolutions?.find(r => ['1k', '2k', '4k', '480p', '720p', '1080p'].includes(r));
   const durations = spec.category === 'video' && account && 'durations' in account ? account.durations : undefined;
@@ -33,7 +34,7 @@ export function modelRestrictions(spec: Pick<CanvasModelSpec, 'id' | 'providerMo
   const hints = [
     ...(toolHints[spec.id] ? [toolHints[spec.id]!] : []),
     ...(exclusiveFrames ? ['startImage/endImage OR refImages/video/refAudio; never mix frame and reference modes'] : []),
-    ...(kling45 ? ['endImage requires startImage; no reference assets; 4–45 whole seconds; 1080p full renders only'] : []),
+    ...(kling45 ? [`endImage requires startImage; no reference assets; ${higgsfieldKling45 ? 3 : 4}–45 whole seconds; 1080p full renders only`] : []),
     ...(adaptiveFramesOnly ? ['with startImage, aspect ratio follows the first frame automatically; fixed ratio applies only without a first frame'] : []),
     ...(seed ? ['endImage requires startImage', ...(!seed.audioOnly ? ['audio reference requires an image or video reference'] : [])] : []),
     ...(omni ? ['6 images total across startImage, endImage, refImages; both frames limit duration to 10s'] : []),

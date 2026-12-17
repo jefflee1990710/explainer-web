@@ -9,6 +9,15 @@ import {
 } from "@/service/canvas/catalog/pricing";
 
 describe("canvas USD pricing", () => {
+  it('prices Higgsfield full renders by whole seconds at supplier cost × 1.8', () => {
+    const model = findCanvasModel('higgsfield:kling-video/v4.5-preview')!;
+    assert.equal(model.provider, 'higgsfield');
+    assert.equal(model.basePriceUsd, 1.773);
+    assert.equal(estimateCanvasModelCostUsd(model), 1.773);
+    assert.equal(estimateCanvasModelCostUsd(model, { durationSeconds: 3 }), 1.0638);
+    assert.equal(estimateCanvasModelCostUsd(model, { durationSeconds: 45 }), 15.957);
+    assert.equal(estimateCanvasModelCostUsd(model, { durationSeconds: 100 }), 15.957);
+  });
   it("uses flat Lyria prices and the maximum Seed Audio reservation regardless of requested duration", () => {
     for (const [id, price] of [
       ["google:lyria-4", 0.18],

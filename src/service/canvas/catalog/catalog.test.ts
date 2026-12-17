@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { CANVAS_HEYGEN_MAX_VIDEO_SECONDS } from "@/model/canvas-model";
+import { HIGGSFIELD_STATIC_MODELS } from './higgsfield-models';
 import { AUDIO_STATIC_MODELS } from "@/service/canvas/catalog/audio-models";
 import { ARGOLINK_STATIC_MODELS } from "@/service/canvas/catalog/argolink-models";
 import { FFMPEG_STATIC_MODELS } from "@/service/canvas/catalog/ffmpeg-models";
@@ -54,6 +55,7 @@ describe("service/canvas/catalog modular split", () => {
       TEXT_STATIC_MODELS.length +
       AUDIO_STATIC_MODELS.length +
       ARGOLINK_STATIC_MODELS.length +
+      HIGGSFIELD_STATIC_MODELS.length +
       SCRO_STATIC_MODELS.length +
       FFMPEG_STATIC_MODELS.length;
     assert.equal(STATIC_CANVAS_MODELS.length, expectedTotal);

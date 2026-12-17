@@ -4,6 +4,7 @@ import { MODEL_MARKUP } from "@/service/billing/pricing-policy";
 
 export const GOOGLE_STUDIO_PRICE_MARKUP = MODEL_MARKUP;
 
+export const GOOGLE_STUDIO_NANO_BANANA_3 = "gemini-nano-banana-3";
 export const GOOGLE_STUDIO_NANO_BANANA_2_1 = "gemini-nano-banana-2.1";
 export const GOOGLE_STUDIO_NANO_BANANA_2 = "gemini-3.1-flash-image";
 export const GOOGLE_STUDIO_NANO_BANANA_2_LITE = "gemini-3.1-flash-lite-image";
@@ -29,6 +30,12 @@ type ImagePrice = {
 };
 
 const IMAGE_PRICES: Record<string, ImagePrice> = {
+  // Nano Banana 3: $30 / 1M image tokens; Canvas exposes 1K–4K only (verified 2026-12-17).
+  [GOOGLE_STUDIO_NANO_BANANA_3]: {
+    byResolution: { "1K": 0.0336, "2K": 0.0504, "4K": 0.1134 },
+    resolutions: ["1k", "2k", "4k"],
+    referenceImages: 14,
+  },
   // $30 / 1M image tokens. 1K = 1120, 2K = 1680, 4K = 3780.
   [GOOGLE_STUDIO_NANO_BANANA_2_1]: {
     byResolution: { "1K": 0.0336, "2K": 0.0504, "4K": 0.1134 },
@@ -79,6 +86,7 @@ export type GoogleStudioVideoModel = {
 };
 
 export const GOOGLE_STUDIO_IMAGE_MODELS: GoogleStudioImageModel[] = [
+  { id: GOOGLE_STUDIO_NANO_BANANA_3, name: "Nano Banana 3", resolutions: ["1k", "2k", "4k"], referenceImages: 14 },
   { id: GOOGLE_STUDIO_NANO_BANANA_2_1, name: "Nano Banana 2.1", resolutions: ["1k", "2k", "4k"], referenceImages: 14 },
   { id: GOOGLE_STUDIO_NANO_BANANA_2, name: "Nano Banana 2", resolutions: ["1k", "2k", "4k"], referenceImages: 14 },
   { id: GOOGLE_STUDIO_NANO_BANANA_2_LITE, name: "Nano Banana 2 Lite", resolutions: ["1k"], referenceImages: 14 },

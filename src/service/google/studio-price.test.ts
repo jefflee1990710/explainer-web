@@ -20,6 +20,9 @@ test("unpriced Google models cannot borrow Nano Banana or Omni pricing", () => {
 });
 
 test("Gemini image models use the published Google still price plus 80 percent", () => {
+  assert.equal(googleStudioImageUserUsd("gemini-nano-banana-3"), 0.0605);
+  assert.equal(googleStudioImageUserUsd("google:gemini-nano-banana-3", { resolution: "2k" }), 0.0907);
+  assert.equal(googleStudioImageUserUsd("google/gemini-nano-banana-3", { resolution: "4k" }), 0.2041);
   assert.equal(googleStudioImageUserUsd("gemini-nano-banana-2.1"), 0.0605);
   assert.equal(googleStudioImageUserUsd("google:gemini-nano-banana-2.1", { resolution: "2k" }), 0.0907);
   assert.equal(googleStudioImageUserUsd("google/gemini-nano-banana-2.1", { resolution: "4k" }), 0.2041);

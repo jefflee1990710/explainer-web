@@ -212,6 +212,7 @@ export function CanvasSidebar({
       openrouter: 2,
       minimax: 2,
       argolink: 2,
+      higgsfield: 2,
       mentalok: 3,
     };
     const openRouterCategories = new Set(

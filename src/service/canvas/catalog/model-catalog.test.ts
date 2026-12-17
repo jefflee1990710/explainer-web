@@ -39,6 +39,19 @@ describe("canvas model catalog", () => {
       assert.ok(model.agentHint);
     }
   });
+  it("exposes Nano Banana 3 as a Google image node with fourteen optional references", () => {
+    const spec = findCanvasModel("google:gemini-nano-banana-3")!;
+    assert.equal(spec.name, "Nano Banana 3");
+    assert.equal(spec.provider, "google");
+    assert.equal(spec.providerModelId, "gemini-nano-banana-3");
+    assert.equal(spec.category, "image");
+    assert.equal(spec.available, true);
+    assert.equal(spec.inputs.find((port) => port.id === "prompt")?.required, true);
+    assert.equal(spec.inputs.find((port) => port.id === "refImages")?.maxConnections, 14);
+    assert.equal(spec.supportsResolution, true);
+    assert.equal(spec.basePriceUsd, 0.0605);
+  });
+
   it("hides unsupported FLUX edit duration and geometry controls", () => {
     const flux = findCanvasModel("openrouter:black-forest-labs/flux-video-edit")!;
     assert.equal(flux.supportsDuration, false);
@@ -64,11 +77,13 @@ describe("canvas model catalog", () => {
   it("contains Mentalok, every account OpenRouter media model, Scro, and FFmpeg models with unique IDs", () => {
     const openRouterCount =
       OPENROUTER_ACCOUNT_IMAGE_MODELS.length + OPENROUTER_ACCOUNT_VIDEO_MODELS.length;
-    // 16 Mentalok + account media + 7 Google media + 28 text + 4 audio + 2 ArgoLink video + 18 Scro + 33 FFmpeg.
-    assert.equal(STATIC_CANVAS_MODELS.length, 16 + openRouterCount + 7 + 28 + 4 + 2 + 18 + 33);
+    // Include separately registered Higgsfield models alongside the provider totals.
+    const higgsfieldCount = STATIC_CANVAS_MODELS.filter((model) => model.provider === "higgsfield").length;
+    assert.equal(STATIC_CANVAS_MODELS.length, 16 + openRouterCount + 8 + 28 + 4 + 2 + higgsfieldCount + 18 + 33);
     assert.deepEqual(
       STATIC_CANVAS_MODELS.filter((m) => m.provider === "google").map((m) => m.id),
       [
+        "google:gemini-nano-banana-3",
         "google:gemini-nano-banana-2.1",
         "google:gemini-3.1-flash-image",
         "google:gemini-3.1-flash-lite-image",

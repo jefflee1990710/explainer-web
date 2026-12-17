@@ -23,6 +23,7 @@ import {
   submitScroAsyncNode,
 } from "@/service/canvas/execution/scro-dispatch";
 import { persistBuffer, persistMedia } from "@/service/higgsfield/persist";
+import { hasHiggsfieldKey, submitHiggsfieldCanvasVideo, fetchHiggsfieldCanvasVideo } from "@/service/higgsfield/canvas-video";
 import { scheduleCanvasNodeWorkerTask } from "@/service/worker/schedule";
 import { enqueueWorkerTask } from "@/service/worker/task-queue";
 import {
@@ -117,6 +118,10 @@ export type CanvasExecutorDeps = {
   hasMinimaxKey: () => boolean;
   hasGoogleStudioKey: () => boolean;
   hasArgolinkKey: () => boolean;
+  // Optional for existing harnesses; production always resolves all Higgsfield functions.
+  hasHiggsfieldKey?: typeof hasHiggsfieldKey;
+  submitHiggsfieldCanvasVideo?: typeof submitHiggsfieldCanvasVideo;
+  fetchHiggsfieldCanvasVideo?: typeof fetchHiggsfieldCanvasVideo;
   settleCanvasTextCharge: typeof settleCanvasTextCharge;
   // Optional overrides preserve existing executor harnesses; production always supplies these.
   generateGoogleStudioMusic?: typeof generateGoogleStudioMusic;
@@ -310,6 +315,9 @@ function createDefaultDeps(): CanvasExecutorDeps {
     hasMinimaxKey: () => Boolean(minimaxApiKey()),
     hasGoogleStudioKey: () => hasGoogleStudioKey(),
     hasArgolinkKey: () => hasArgolinkKey(),
+    hasHiggsfieldKey,
+    submitHiggsfieldCanvasVideo: (input) => submitHiggsfieldCanvasVideo(input),
+    fetchHiggsfieldCanvasVideo: (statusUrl) => fetchHiggsfieldCanvasVideo(statusUrl),
     consumeCreditUsd,
     refundCreditUsd,
     getUserCreditUsd: readUserCreditUsd,

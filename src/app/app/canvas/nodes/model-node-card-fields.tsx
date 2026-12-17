@@ -104,7 +104,7 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
           <AspectRatioSelect label={isZh?'比例':'Ratio'} disabled={followsFrameRatio}
             value={followsFrameRatio?'adaptive':data.aspectRatio??'16:9'}
             display={followsFrameRatio?(isZh?'跟隨首幀':'Match first frame'):undefined}
-            options={seedModel || spec.provider==='google' || spec.provider==='argolink'?spec.presets:ASPECT_OPTIONS}
+            options={seedModel || spec.provider==='google' || spec.provider==='argolink' || spec.provider==='higgsfield'?spec.presets:ASPECT_OPTIONS}
             onChange={ratio=>onUpdateNodeData(id,{aspectRatio:ratio as CanvasNodeData['aspectRatio']})} />
         </div>
       ) : null}

@@ -5,7 +5,7 @@ description: Use when drafting or repairing Kling 4.5 Preview prompts for long t
 
 # Kling 4.5 Preview
 
-Direct visible changes. Keep short shots concise and give longer takes a beat for every meaningful change. Scro’s catalog overrides [Pika Academy](https://pika.art/learn/kling-4-5-preview-prompt-guide). Set 4–45 whole seconds and 1080p on the node. No draft upgrade, end-only input or reference images, audio or video. Use an image model first for a new opening composition based on identity references.
+Direct visible changes. Keep short shots concise and give longer takes a beat for every meaningful change. Scro’s catalog overrides [Pika Academy](https://pika.art/learn/kling-4-5-preview-prompt-guide). Set 4–45 whole seconds via ArgoLink or 3–45 via Higgsfield, and 1080p on the node. No draft upgrade, end-only input or reference images, audio or video. Use an image model first for a new opening composition based on identity references.
 
 ## Quick reference
 

@@ -23,6 +23,18 @@ test('Kling 4.5 validates frame dependency, whole seconds and full-render resolu
   assert.deepEqual(issues(id, ['startImage', 'endImage'], { durationSeconds: 45, resolution: '1080p', aspectRatio: '21:9' }), []);
 });
 
+test('Higgsfield Kling 4.5 permits 3 seconds and shares frame and resolution checks', () => {
+  const id = 'higgsfield:kling-video/v4.5-preview';
+  assert.deepEqual(issues(id, [], { durationSeconds: 3, resolution: '1080p' }), []);
+  for (const durationSeconds of [2, 3.5, 46]) assert.match(issues(id, [], { durationSeconds }).join(' '), /duration/);
+  assert.match(issues(id, ['endImage']).join(' '), /requires startImage/);
+  assert.match(issues(id, ['refAudio']).join(' '), /does not support reference/);
+  assert.match(issues(id, [], { resolution: '480p' }).join(' '), /resolution/);
+  const spec = STATIC_CANVAS_MODELS.find(s => s.id === id)!;
+  assert.equal(modelRestrictions(spec).adaptiveFramesOnly, true);
+  assert.match(modelRestrictions(spec).hints.join(' '), /3–45/);
+});
+
 test('frame ratio behavior is shared by cards and assistant model guidance', () => {
   for (const id of ['argolink:kling-4.5-preview', 'openrouter:bytedance/seedance-2.5']) {
     const spec = STATIC_CANVAS_MODELS.find(s => s.id === id)!;

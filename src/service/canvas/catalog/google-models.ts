@@ -1,4 +1,4 @@
-// Google AI Studio image (Nano Banana 2.1, Gemini image) and Omni video specs for Canvas.
+// Google AI Studio image (Nano Banana 3 and earlier) and Omni video specs for Canvas.
 
 import type { CanvasModelSpec } from "@/model/canvas-model";
 import {

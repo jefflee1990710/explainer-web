@@ -164,6 +164,10 @@ export function estimateCanvasModelCostUsd(
     }
   }
 
+  if (spec.provider === 'higgsfield' && spec.providerModelId === 'kling-video/v4.5-preview') {
+    return mulUsd(HIGGSFIELD_KLING_4_5_USER_USD_PER_SECOND, canvasVideoSeconds(spec, params?.durationSeconds));
+  }
+
   // ArgoLink bills whole output seconds; reference stills and audio are free.
   if (spec.provider === "argolink" && spec.category === "video") {
     return argolinkVideoUserUsd(spec.providerModelId, {
