@@ -187,6 +187,8 @@ export type CanvasProject = {
   outputLocks?: import('./canvas-review').OutputLock[];
   _id: ObjectId;
   clerkUserId: string;
+  // Revocable read-only link, never part of editor or library DTOs.
+  publicLinkKey?: string;
   // Accepted collaborators only; pending invitations never grant access.
   editorUserIds?: string[];
   // Server-only grants, issued when an authorized member selects a private resource.

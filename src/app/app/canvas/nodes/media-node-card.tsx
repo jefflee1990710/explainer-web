@@ -2,6 +2,7 @@
 
 // Media node card: displays uploaded or library Image / Video / Audio and exposes a typed output handle.
 
+import { EmptyMediaInput } from './empty-media-input';
 import { NodeImagePreview } from './node-image-preview';
 import { NodeVideoPreview } from './node-video-preview';
 import { NodeTitle } from "./node-title";
@@ -133,9 +134,7 @@ export function MediaNodeCard({
             </div>
           )
         ) : (
-          <div className="grid h-24 place-items-center rounded-[10px] border border-dashed border-white/15 text-xs text-white/45">
-            No media
-          </div>
+          <EmptyMediaInput id={id} kind={kind} />
         )}
 
         <div className="mt-2 flex items-center justify-between text-[10.5px] text-white/50">

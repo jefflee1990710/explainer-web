@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Loader2, X } from "lucide-react";
 import { toast } from "sonner";
+import { CanvasPublicLinkPanel } from './canvas-public-link-panel';
 import { CanvasReviewPanel } from './canvas-review-panel';
 import { CanvasInviteForm } from "./canvas-invite-form";
 import type { CanvasSharingDto, CanvasSharingErrorCode } from "@/model/canvas-sharing";
@@ -76,6 +77,7 @@ export function CanvasShareDialog({ canvasId, isZh, onClose }: { canvasId: strin
         {error ? <p role="alert" className="mt-3 text-xs text-rose-300">{error}</p> : null}
         {!sharing && !error ? <Loader2 className="mx-auto my-6 animate-spin" aria-label="Loading" /> : null}
         {sharing?.role === "owner" ? <>
+          <CanvasPublicLinkPanel canvasId={canvasId} isZh={isZh} />
           <CanvasReviewPanel key={canvasId} canvasId={canvasId} isZh={isZh} sharing />
           <CanvasInviteForm isZh={isZh} busy={busy} email={email} onEmail={setEmail} onSubmit={() => { void mutate(() => inviteCanvasEditorAction(canvasId, email.trim()), true); }} />
           <h3 className="mt-5 text-xs font-semibold text-white/60">{isZh ? "成員" : "Members"}</h3>
