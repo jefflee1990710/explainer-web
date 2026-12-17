@@ -1,3 +1,4 @@
+import { canvasWebhook } from './canvas-webhook';
 import type { V2Response } from "@higgsfield/client/v2";
 import type { GenerationSubmitResult } from "@/service/alicloud/generate";
 import { assertHiggsfieldConfigured, getHiggsfieldCredentials } from "@/service/higgsfield/client";
@@ -8,6 +9,7 @@ const RATIOS = new Set(["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]);
 
 export type HiggsfieldCanvasVideoInput = {
   model: string;
+  finalizeDraftId?: string;
   prompt?: string;
   aspectRatio?: string;
   durationSeconds?: number;
@@ -19,6 +21,10 @@ export type HiggsfieldCanvasVideoInput = {
   audioUrl?: string;
 };
 
+export function isKlingDraftId(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(value);
+}
+
 export function hasHiggsfieldKey(): boolean {
   return Boolean(getHiggsfieldCredentials());
 }
@@ -26,12 +32,17 @@ export function hasHiggsfieldKey(): boolean {
 // Validate again at the provider boundary, including calls outside canvas preflight.
 export function higgsfieldCanvasVideoRequest(input: HiggsfieldCanvasVideoInput) {
   if (input.model !== HIGGSFIELD_KLING_45_MODEL) throw new Error("不支援的 Higgsfield 影片模型");
+  // Higgsfield uses the completed draft request UUID and rejects extra fields.
+  if (input.finalizeDraftId !== undefined) {
+    if (!isKlingDraftId(input.finalizeDraftId)) throw new Error('無效的 Kling 草稿識別碼');
+    return { endpoint: `${input.model}/finalize-draft`, input: { draft_id: input.finalizeDraftId } };
+  }
   const duration = input.durationSeconds ?? 5;
   if (!Number.isInteger(duration) || duration < 3 || duration > 45) {
     throw new Error("Kling 4.5 Preview 影片長度必須為 3–45 整數秒");
   }
-  if (input.resolution !== undefined && input.resolution !== "1080p") {
-    throw new Error("Kling 4.5 Preview 僅支援 1080p");
+  if (input.resolution !== undefined && input.resolution !== '480p' && input.resolution !== "1080p") {
+    throw new Error("Kling 4.5 Preview 僅支援 480p 草稿或 1080p");
   }
   const start = input.startImageUrl?.trim();
   const end = input.endImageUrl?.trim();
@@ -47,9 +58,9 @@ export function higgsfieldCanvasVideoRequest(input: HiggsfieldCanvasVideoInput) 
   return {
     endpoint: `${HIGGSFIELD_KLING_45_MODEL}/${start ? "image-to-video" : "text-to-video"}`,
     input: {
-      draft: false,
+      draft: input.resolution === '480p',
       duration,
-      resolution: "1080p",
+      resolution: input.resolution ?? '1080p',
       ...(prompt ? { prompt } : {}),
       ...(start ? { image_url: start, ...(end ? { end_image_url: end } : {}) } : { aspect_ratio: ratio }),
     },
@@ -90,10 +101,12 @@ function normalizeResponse(body: V2Response & { error?: string }): GenerationSub
 export async function submitHiggsfieldCanvasVideo(
   input: HiggsfieldCanvasVideoInput,
   deps = { getClient: assertHiggsfieldConfigured },
+  canvasJobId?: string,
 ): Promise<GenerationSubmitResult> {
   const request = higgsfieldCanvasVideoRequest(input);
   const response = await deps.getClient().subscribe(request.endpoint, {
     input: request.input,
+    webhook: canvasJobId ? canvasWebhook(canvasJobId) : undefined,
     withPolling: false,
   });
   return normalizeResponse(response);

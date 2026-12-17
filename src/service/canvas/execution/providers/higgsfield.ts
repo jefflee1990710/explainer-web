@@ -36,7 +36,12 @@ export const higgsfieldProvider: CanvasProviderAdapter = {
   },
   dispatch: async (ctx) => {
     if (!ctx.resolved.submitHiggsfieldCanvasVideo) throw new Error("Higgsfield 影片提交服務尚未設定");
-    const response = await ctx.resolved.submitHiggsfieldCanvasVideo(videoInput(ctx.spec, ctx.node, ctx.inputs));
+    // The source request ID is set only by the server-side finalization path.
+    const draftId = ctx.initialJob?.inputSnapshot?.finalizeDraftId;
+    const request = typeof draftId === 'string'
+      ? { model: ctx.spec.providerModelId, finalizeDraftId: draftId }
+      : videoInput(ctx.spec, ctx.node, ctx.inputs);
+    const response = await ctx.resolved.submitHiggsfieldCanvasVideo(request, undefined, ctx.jobIdHex);
     return settleVideoSubmitResponse(ctx, "Higgsfield", response);
   },
   poll: async (job, resolved) => {

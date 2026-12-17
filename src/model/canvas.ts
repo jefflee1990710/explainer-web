@@ -51,6 +51,10 @@ export type CanvasMediaMeta = {
   proxyUrl?: string;
 };
 
+// Keep the saved values and the public type in sync.
+export const videoPromptModeSchema = z.enum(['raw', 'enhance', 'cinematic', 'director']);
+export type VideoPromptMode = z.infer<typeof videoPromptModeSchema>;
+
 // Serializable payload stored on each node in the Interactive Node Canvas Editor.
 export type CanvasNodeData = {
   label?: string;
@@ -71,6 +75,7 @@ export type CanvasNodeData = {
   aspectRatio?: CanvasAspectRatio;
   resolution?: CanvasResolution;
   durationSeconds?: number;
+  videoPromptMode?: VideoPromptMode;
   seed?: number;
   toolParams?: Record<string, unknown>;
   // Execution state cached on node for instant reload
@@ -80,6 +85,8 @@ export type CanvasNodeData = {
   outputKind?: CanvasOutputKind;
   lastError?: string;
   lastCostUsd?: number;
+  // Display hint only. Finalization always looks up the original paid job.
+  klingDraft?: { jobId: string; seconds: number };
   // ISO time an input change cleared this preview; older outputs must not come back.
   outputClearedAt?: string;
   // outputUrl that was made before an input changed; equal to outputUrl means "old version".
@@ -389,6 +396,7 @@ export const canvasNodeDataSchema: z.ZodType<CanvasNodeData> = z.preprocess((val
   aspectRatio: canvasAspectRatioSchema.optional(),
   resolution: canvasResolutionSchema.optional(),
   durationSeconds: z.number().finite().positive().optional(),
+  videoPromptMode: videoPromptModeSchema.optional(),
   seed: z.number().int().optional(),
   toolParams: z.record(z.string(), z.unknown()).optional(),
   status: canvasNodeStatusSchema.optional(),
@@ -397,6 +405,7 @@ export const canvasNodeDataSchema: z.ZodType<CanvasNodeData> = z.preprocess((val
   outputKind: canvasOutputKindSchema.optional(),
   lastError: z.string().optional(),
   lastCostUsd: z.number().finite().nonnegative().optional(),
+  klingDraft: z.object({ jobId: z.string().regex(/^[a-f0-9]{24}$/), seconds: z.number().int().min(3).max(45) }).optional(),
   outputClearedAt: z.string().optional(),
   staleOutputUrl: z.string().optional(),
   outputMeta: canvasMediaMetaSchema.optional(),

@@ -89,6 +89,7 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
           status: job.status,
           lastJobId: job.id,
           lastCostUsd: job.chargedUsd,
+          ...(job.klingDraft ? {klingDraft:job.klingDraft} : {}),
           ...(outputUrl ? { outputUrl } : {}),
           ...(outputKind ? { outputKind } : {}),
           ...(job.status === "failed" && job.error ? { lastError: job.error } : {}),
@@ -166,7 +167,7 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
   }, [hasActiveJobs, activeProjectIdRef, applyJobUpdates, syncWallet, nodesRef, viewportRef]);
 
   const onRunNode = useCallback(
-    async (nodeId: string) => {
+    async (nodeId: string, finalizeDraft?: {jobId: string; confirmedUsd: number}) => {
       const canvasId = activeProjectIdRef.current;
       const runKey = `${canvasId}:${nodeId}`;
       if (planLockRef.current.nodeIds.has(nodeId) || pendingRuns.current.has(runKey)) return;
@@ -185,6 +186,7 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
       );
       try {
         const res = await runCanvasNodeAction({
+          finalizeDraft,
           // Intent is relative to the last acknowledged server graph, not a stale full replacement.
           before: getBeforeGraph(),
           canvasId,

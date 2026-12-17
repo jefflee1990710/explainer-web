@@ -61,6 +61,7 @@ import { stopCanvasFlowRun } from "@/service/canvas/execution/worker-runner";
 export type UploadCanvasMediaActionResult = UploadCanvasMediaResult;
 
 export type RunCanvasNodeActionInput = {
+  finalizeDraft?: { jobId: string; confirmedUsd: number };
   canvasId: string;
   nodeId: string;
   flowRunId?: string;
@@ -233,6 +234,7 @@ export async function runCanvasNodeAction(
 ): Promise<RunCanvasNodeActionResult> {
   const user = await requireAppUser();
   const result = await runCanvasNodeWithPreSave({
+    finalizeDraft: input.finalizeDraft,
     clerkUserId: user.clerkUserId,
     canvasId: input.canvasId,
     nodeId: input.nodeId,

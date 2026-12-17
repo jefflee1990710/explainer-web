@@ -19,7 +19,8 @@ test('Kling 4.5 validates frame dependency, whole seconds and full-render resolu
   assert.match(issues(id, ['refImages']).join(' '), /does not support reference/);
   assert.match(issues(id, [], { durationSeconds: 4.5 }).join(' '), /duration/);
   assert.match(issues(id, [], { durationSeconds: 46 }).join(' '), /duration/);
-  assert.match(issues(id, [], { resolution: '480p' }).join(' '), /resolution/);
+  assert.deepEqual(issues(id, [], { resolution: '480p' }), []);
+  assert.match(issues(id, [], { resolution: '720p' }).join(' '), /resolution/);
   assert.deepEqual(issues(id, ['startImage', 'endImage'], { durationSeconds: 45, resolution: '1080p', aspectRatio: '21:9' }), []);
 });
 
@@ -29,7 +30,8 @@ test('Higgsfield Kling 4.5 permits 3 seconds and shares frame and resolution che
   for (const durationSeconds of [2, 3.5, 46]) assert.match(issues(id, [], { durationSeconds }).join(' '), /duration/);
   assert.match(issues(id, ['endImage']).join(' '), /requires startImage/);
   assert.match(issues(id, ['refAudio']).join(' '), /does not support reference/);
-  assert.match(issues(id, [], { resolution: '480p' }).join(' '), /resolution/);
+  assert.deepEqual(issues(id, [], { resolution: '480p' }), []);
+  assert.match(issues(id, [], { resolution: '720p' }).join(' '), /resolution/);
   const spec = STATIC_CANVAS_MODELS.find(s => s.id === id)!;
   assert.equal(modelRestrictions(spec).adaptiveFramesOnly, true);
   assert.match(modelRestrictions(spec).hints.join(' '), /3–45/);

@@ -7,6 +7,22 @@ import React, { act } from 'react';
 import { JSDOM } from 'jsdom';
 import type { SendCanvasAgentMessageInput } from '@/presentation/actions/canvas-agent';
 import { canvasAgentCopy } from './canvas-agent-copy';
+import { renderToStaticMarkup } from 'react-dom/server';
+import type { CanvasNodeData } from '@/model/canvas';
+
+test('review is available before generation, while continuity requires a current video', async () => {
+  Object.assign(globalThis, { React });
+  const { CanvasVideoReviewActions } = await import('./canvas-video-review-actions');
+  const { STATIC_CANVAS_MODELS } = await import('@/service/canvas/catalog/model-catalog');
+  const modelId = STATIC_CANVAS_MODELS.find(spec => spec.category === 'video' && spec.output.type === 'video')!.id;
+  const render = (data: CanvasNodeData) => renderToStaticMarkup(<CanvasVideoReviewActions
+    node={{ id: 'clip', type: 'model', position: { x: 0, y: 0 }, data }} isZh disabled={false} onAsk={() => assert.fail()} />);
+  assert.match(render({ modelId }), /AI 影片提示詞審查/);
+  assert.doesNotMatch(render({ modelId }), /風格連貫性分析/);
+  assert.doesNotMatch(render({ modelId, outputUrl: 'old', staleOutputUrl: 'old' }), /風格連貫性分析/);
+  assert.doesNotMatch(render({ modelId, outputUrl: 'old', status: 'running' }), /風格連貫性分析/);
+  assert.equal(render({ outputKind: 'image', outputUrl: 'still' }), '');
+});
 
 test('dock scopes drafts, preserves mode on retry and recovers from a stopped stream', async () => {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost', pretendToBeVisual: true });
@@ -55,7 +71,10 @@ test('dock scopes drafts, preserves mode on retry and recovers from a stopped st
         id, role: 'assistant', language: 'en', text: '', createdAt: '2026-12-01T00:00:00Z',
         activity: { labels: ['get_node_detail', 'get_node_detail'], startedAt: 1000, finishedAt: 32000 },
         ops: [{ kind: 'remove_node', nodeId: id }],
-      }))} selectedIds={[]} contextNodes={[]} contextEdges={[]} contextRefs={[]} contextGroups={[]}
+      }))} selectedIds={['clip']} contextNodes={[
+        { id: 'clip', type: 'model', position: { x: 0, y: 0 }, data: { outputKind: 'video', prompt: 'Ink', outputUrl: 'https://example.org/video' } },
+        { id: 'other', type: 'prompt', position: { x: 0, y: 0 }, data: {} },
+      ]} contextEdges={[]} contextRefs={[]} contextGroups={[]}
       onContextConsumed={() => {}} onRemoveContext={() => {}} onSideChange={() => {}} runDisabled
       onUndo={async (id, thread) => { assert.deepEqual([id, thread], ['edit', 'default']); return true; }} onConfirmExecution={async () => assert.fail()} onRunAffected={async () => assert.fail()}
       onSendTurn={async (input, _text, progress) => {
@@ -83,7 +102,7 @@ test('dock scopes drafts, preserves mode on retry and recovers from a stopped st
       assert.ok(button(copy.modes[mode]).style.backgroundColor);
       assert.ok(host.textContent?.includes(copy.modes[mode]));
     }
-    await click(copy.suggestions[0]);
+    await click(copy.starters.video[0]);
     assert.equal(calls.length, 0);
     assert.equal(button('New chat').disabled, true);
     list().scrollTop = 50;
@@ -108,6 +127,17 @@ test('dock scopes drafts, preserves mode on retry and recovers from a stopped st
     assert.equal(calls[2].planFirst, true);
     await click('Skip');
     assert.equal(button('New chat').disabled, false);
+    await click(copy.modes.agent);
+    for (const label of ['AI Video Prompt Review', 'Style Continuity Analysis']) {
+      await click(label);
+      const input = calls.at(-1)!;
+      assert.equal(input.askOnly, true);
+      assert.equal(input.planFirst, false);
+      assert.match(input.text, /^\[node:clip\] /);
+      assert.match(input.text, label.startsWith('AI') ? /timeline.*style.*actionable fixes/ : /inspect_output.*continuity=true.*timestamps/);
+      assert.doesNotMatch(input.text, /node:other|https:/);
+      await click('Skip');
+    }
   } finally {
     await act(async () => root.unmount());
     dom.window.close();

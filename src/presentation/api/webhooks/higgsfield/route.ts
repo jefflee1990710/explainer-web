@@ -12,6 +12,13 @@ type HiggsfieldPayload = {
 
 export async function POST(request: Request) {
   const secret = process.env.HF_WEBHOOK_SECRET;
+  const params = new URL(request.url).searchParams;
+  if (params.has('canvasJob')) {
+    const { receiveCanvasWebhook } = await import('@/service/higgsfield/canvas-webhook');
+    const { pollSingleCanvasJobById } = await import('@/service/canvas/execution/jobs/poll');
+    const received = await receiveCanvasWebhook(params, secret, pollSingleCanvasJobById);
+    return NextResponse.json({ received }, { status: received ? 200 : 401 });
+  }
   const headerSecret =
     request.headers.get("x-higgsfield-secret") ||
     request.headers.get("x-webhook-secret");

@@ -117,6 +117,16 @@ test('successful confirmation installs one exact flow with the editor as payer',
  assert.equal(installed,1);
 });
 
+test('changing video prompt mode invalidates the quote and approved settings', () => {
+  const p = project();
+  p.nodes[0].data.videoPromptMode = 'raw';
+  const quote = executionFingerprint(p);
+  const settings = executionSettings(p.nodes, p.edges, ['n']);
+  p.nodes[0].data.videoPromptMode = 'director';
+  assert.notEqual(executionFingerprint(p), quote);
+  assert.notEqual(executionSettings(p.nodes, p.edges, ['n']), settings);
+});
+
 test('fingerprint invalidates edits; execution settings tolerate generated outputs only',()=>{
  const p=project();const fingerprint=executionFingerprint(p);const settings=executionSettings(p.nodes,p.edges,['n']);
  p.nodes[0].position.x=10;assert.equal(executionFingerprint(p),fingerprint);

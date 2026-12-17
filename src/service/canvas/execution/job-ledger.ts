@@ -345,6 +345,12 @@ export async function markJobCompleted(
 ): Promise<CanvasJob> {
   const resolved = resolveLedgerDeps(deps);
   const completedAt = resolved.now();
+  // Carry only the internal job ID and original seconds into the canvas.
+  const seconds = job.inputSnapshot?.durationSeconds;
+  if (job.provider === 'higgsfield' && job.inputSnapshot?.resolution === '480p' && typeof seconds === 'number') {
+    completion = { ...completion, extraNodePatch: { ...completion.extraNodePatch,
+      klingDraft: { jobId: job._id.toHexString(), seconds } } };
+  }
   const jobSet: Partial<CanvasJob> = {
     status: "completed",
     ...(completion.externalJobId !== undefined

@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDeferredCanvasAssets } from './workspace/use-deferred-canvas-assets';
 import { handleCanvasMediaPlay } from './workspace/canvas-media-playback';
+import { appendVariationGraph, canVaryVideo, stageVideoVariations, variationScopeMatches, type VideoVariations } from './workspace/video-variations';
 import { CanvasRunPreview } from './canvas-run-preview';
 import { sameInputs } from './workspace/save-pair';
 import { useRouter } from "next/navigation";
@@ -196,6 +197,7 @@ function CanvasWorkspaceInner({
   const [nodeMenu, setNodeMenu] = useState<{ x: number; y: number; nodeId: string } | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
   const [previewRun, setPreviewRun] = useState(false);
+  const [variations, setVariations] = useState<(VideoVariations & { canvasId: string }) | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [isRefreshingModels, setIsRefreshingModels] = useState(false);
   // True while another canvas is opening, until this workspace unmounts.
@@ -758,6 +760,25 @@ function CanvasWorkspaceInner({
     return () => window.clearTimeout(timer);
   }, [replannedRunId, onRunNode]);
 
+  const confirmVariations = (ids: string[]) => {
+    if (!variations) return;
+    setVariations(null);
+    const live = toDomainNodes(nodesRef.current);
+    if (activeProjectIdRef.current !== variations.canvasId || isFlowRunning || isLayoutAnimating || planLockRef.current.nodeIds.size ||
+        !canVaryVideo(live.find(n => n.id === variations.sourceId), models) ||
+        !variationScopeMatches(variations, live, toDomainEdges(edgesRef.current), ids)) {
+      toast.error(isZh ? '畫布已變更或忙碌中，請重新預覽。' : 'Canvas changed or busy. Preview again.');
+      return;
+    }
+    // Append after consent and publish refs before the flow reads its graph.
+    const next = appendVariationGraph(nodesRef, edgesRef, toFlowNodes(variations.nodes),
+      toFlowEdges(variations.edges, [...live, ...variations.nodes], models));
+    setNodes(next.nodes);
+    setEdges(next.edges);
+    scheduleAutosave();
+    void startFlowRun(ids);
+  };
+
   const onGenerateBrollCandidates = useCallback(async (nodeId: string, request: BrollGenerationRequest) => {
     if (isFlowRunning || planLockRef.current.nodeIds.has(nodeId)) throw new Error("請等待目前生成或規劃完成。");
     const canvasId = activeProjectIdRef.current;
@@ -796,6 +817,7 @@ function CanvasWorkspaceInner({
       onDeleteNode,
     onCopyNode,
       onRunNode: requestRunNode,
+      onFinalizeDraft: onRunNode,
       onSwapModel,
       onReorderTargetEdges,
       onGenerateOutfit,
@@ -822,6 +844,7 @@ function CanvasWorkspaceInner({
       onDeleteNode,
     onCopyNode,
       requestRunNode,
+      onRunNode,
       setLightbox,
       onSwapModel,
       onReorderTargetEdges,
@@ -866,6 +889,11 @@ function CanvasWorkspaceInner({
         onRunFlow={() => setPreviewRun(true)}
         onStopFlow={handleStopFlow}
       />
+      {variations && variations.canvasId === activeProjectId && <CanvasRunPreview variations
+        nodes={variations.nodes} edges={variations.edges} models={models} locked={planLocks.nodeIds} isZh={isZh}
+        onClose={() => setVariations(null)}
+        onRun={confirmVariations}
+      />}
       {previewRun && !isFlowRunning && <CanvasRunPreview
         nodes={domainNodes} edges={domainEdges} models={models} locked={planLocks.nodeIds} isZh={isZh}
         onClose={() => setPreviewRun(false)}
@@ -1004,6 +1032,12 @@ function CanvasWorkspaceInner({
             {nodeMenu ? (
               <CanvasNodeMenu
                 generation={{ canvasId: activeProjectId, node: domainNodes.find(n => n.id === nodeMenu.nodeId), withAgentSave, acceptGraph }}
+                onVariations={!isFlowRunning && !isLayoutAnimating && !planLocks.nodeIds.size &&
+                  canVaryVideo(domainNodes.find(n => n.id === nodeMenu.nodeId), models) ? count => {
+                    setNodeMenu(null);
+                    const batch = stageVideoVariations(domainNodes, domainEdges, models, nodeMenu.nodeId, count);
+                    if (batch) setVariations({ ...batch, canvasId: activeProjectId });
+                  } : undefined}
                 x={nodeMenu.x}
                 y={nodeMenu.y}
                 isZh={isZh}
@@ -1100,6 +1134,7 @@ function CanvasWorkspaceInner({
           <CanvasAgentNavigationProvider>
             <CanvasAgentDock
               key={activeProjectId}
+              models={models}
               selectedIds={groupsApi.selectedIds}
               drawerTab={drawer==='assistant'||drawer==='conversation'?drawer:null}
               hidden={drawer!=='assistant'&&drawer!=='conversation'} onDrawerChange={setDrawer} onUnreadChange={setUnread}

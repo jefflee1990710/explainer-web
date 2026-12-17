@@ -18,6 +18,8 @@ import { ModelNodeFailedBanner } from "@/app/app/canvas/nodes/model-node-failed-
 import { SketchFields } from './sketch-fields';
 import { SKETCH_ID } from './sketch-options';
 import { ModelPromptField } from "@/app/app/canvas/nodes/model-prompt-field";
+import { VideoPromptModeField } from "./video-prompt-mode-field";
+import { supportsVideoPromptMode } from "@/service/canvas/core/video-prompt-mode";
 import { SwapLightLookField } from "@/app/app/canvas/nodes/swap-light-look-field";
 import { CaptionNodeFields } from "@/app/app/canvas/nodes/caption-node-fields";
 import { FfmpegEditFields } from "@/app/app/canvas/nodes/ffmpeg-edit-fields";
@@ -29,7 +31,10 @@ import {
   OutdatedBanner,
 } from "@/app/app/canvas/nodes/outdated-notice";
 import type { ModelNodeCardView } from "@/app/app/canvas/nodes/model-node-card-view";
-import { readConnectedPromptText } from "@/service/canvas/core/graph";
+import { extractMediaUrl, readConnectedPromptText } from "@/service/canvas/core/graph";
+import { HIGGSFIELD_KLING_45_ID } from '@/service/canvas/catalog/higgsfield-models';
+import { KlingDraftControls } from './kling-draft-controls';
+import { StartFrameRatio } from './start-frame-ratio';
 import { modelRestrictions } from "@/service/canvas/core/model-restrictions";
 
 import { AspectRatioSelect } from '@/presentation/components/aspect-ratio-select';
@@ -42,10 +47,14 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
   const { id, data, catalog, locale, nodes, edges, characterOptions, onUpdateNodeData, showAdvanced, setShowAdvanced, promptEditorOpen, setPromptEditorOpen, isZh, spec, isBusy, isFlowRunning, promptPort, isPromptWired, status, durationSeconds, activePreset, outdated, templateVars, toolParams, updateToolParam } = view;
   const seedModel = argolinkSeedModel(spec.providerModelId);
   const seedVideo = seedVideoCapabilities(spec.providerModelId);
-  // Frame-driven models lock the picker to the ratio used at submission.
-  const followsFrameRatio = modelRestrictions(spec).adaptiveFramesOnly && edges.some(
+  // Resolve the same media as submission without changing the saved text-mode ratio.
+  const frameEdge = modelRestrictions(spec).adaptiveFramesOnly ? edges.find(
     (edge) => edge.target === id && edge.targetHandle === "startImage",
-  );
+  ) : undefined;
+  const followsFrameRatio = Boolean(frameEdge);
+  const showStartFrame = frameEdge && spec.id === HIGGSFIELD_KLING_45_ID;
+  const source = showStartFrame && nodes.find(node => node.id === frameEdge.source);
+  const frameUrl = source ? extractMediaUrl(source, frameEdge.sourceHandle) : undefined;
   // Match Seed pickers to the provider while accepting saved legacy values.
   const resolutionOptions: readonly string[] = seedVideo?.resolutions ?? (seedModel ? ["1k", "2k"] : RESOLUTION_OPTIONS);
   const selectedResolution = data.resolution && resolutionOptions.includes(data.resolution)
@@ -76,6 +85,15 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
     />
   ) : null}
 
+  {supportsVideoPromptMode(spec) ? (
+    <VideoPromptModeField
+      value={data.videoPromptMode}
+      isZh={isZh}
+      disabled={isBusy || isFlowRunning}
+      onChange={(videoPromptMode) => onUpdateNodeData(id, { videoPromptMode })}
+    />
+  ) : null}
+
   {/* Provider-specific compact controls */}
   {spec.id === SKETCH_ID ? <SketchFields {...view} /> : spec.provider === "mentalok" ? (
     <div className="flex items-center justify-between gap-2">
@@ -101,15 +119,19 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
           <label className="text-[10px] text-white/50">
             {isZh ? "比例" : "Ratio"}
           </label>
-          <AspectRatioSelect label={isZh?'比例':'Ratio'} disabled={followsFrameRatio}
-            value={followsFrameRatio?'adaptive':data.aspectRatio??'16:9'}
-            display={followsFrameRatio?(isZh?'跟隨首幀':'Match first frame'):undefined}
-            options={seedModel || spec.provider==='google' || spec.provider==='argolink' || spec.provider==='higgsfield'?spec.presets:ASPECT_OPTIONS}
-            onChange={ratio=>onUpdateNodeData(id,{aspectRatio:ratio as CanvasNodeData['aspectRatio']})} />
+          {showStartFrame ? (
+            <StartFrameRatio key={frameUrl} src={frameUrl} isZh={isZh} />
+          ) : (
+            <AspectRatioSelect label={isZh?'比例':'Ratio'} disabled={followsFrameRatio}
+              value={followsFrameRatio?'adaptive':data.aspectRatio??'16:9'}
+              display={followsFrameRatio?(isZh?'跟隨首幀':'Match first frame'):undefined}
+              options={seedModel || spec.provider==='google' || spec.provider==='argolink' || spec.provider==='higgsfield'?spec.presets:ASPECT_OPTIONS}
+              onChange={ratio=>onUpdateNodeData(id,{aspectRatio:ratio as CanvasNodeData['aspectRatio']})} />
+          )}
         </div>
       ) : null}
 
-      {spec.supportsResolution ? (
+      {spec.id === HIGGSFIELD_KLING_45_ID ? <KlingDraftControls {...view} /> : spec.supportsResolution ? (
         <div className="flex flex-col gap-1">
           <label className="text-[10px] text-white/50">
             {isZh ? "解析度" : "Resolution"}

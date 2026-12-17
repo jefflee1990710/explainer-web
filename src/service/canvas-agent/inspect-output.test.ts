@@ -35,6 +35,19 @@ test('long media requires a bounded interval, sampled at absolute times within i
   assert.match(requests[0], /139s/);
 });
 
+test('continuity analysis compares nine timestamped samples without requesting execution', async () => {
+  const { stdout } = await promisify(execFile)(resolveFfmpegBinary(), ['-v','error','-f','lavfi','-i','testsrc2=size=64x48:rate=10:duration=12','-c:v','mpeg4','-movflags','frag_keyframe+empty_moov','-f','mp4','pipe:1'], {encoding:'buffer'});
+  const { execute, requests, graph } = fixture({ outputKind: 'video' }, async () => new Response(new Uint8Array(stdout)));
+  graph.userMessage = '[node:out] check style';
+  const result = await execute({ nodeId: 'out', continuity: true, startSec: 1, endSec: 11 }, options);
+  assert.ok('sampledSeconds' in result);
+  assert.equal(result.sampledSeconds?.length, 9);
+  assert.match(requests[0], /before\/after timestamps/);
+  assert.match(requests[0], /10\.5s/);
+  assert.deepEqual(graph.ops, []);
+  assert.equal(graph.executionRequest, undefined);
+});
+
 const options = { toolCallId: 'test', messages: [], context: {} };
 function fixture(data: CanvasNodeData = {}, media?: typeof fetch) {
   const graph = createWorkingGraph({ nodes: [

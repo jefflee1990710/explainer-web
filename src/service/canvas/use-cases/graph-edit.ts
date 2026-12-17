@@ -86,7 +86,7 @@ export async function commitGraphEdit(
       parsed.nodes = parsed.nodes.map((node) => {
         const saved = previous.get(node.id);
         const data = { ...node.data };
-        const keys = ['status', 'lastJobId', 'lastCostUsd', 'lastError', 'outputClearedAt'] as const;
+        const keys = ['status', 'lastJobId', 'lastCostUsd', 'lastError', 'outputClearedAt', 'klingDraft'] as const;
         for (const key of keys) delete data[key];
         if (saved) for (const key of keys) {
           if (saved.data[key] != null) Object.assign(data, { [key]: saved.data[key] });

@@ -27,9 +27,9 @@ export function generationIdentity(node: CanvasNode, nodes: readonly CanvasNode[
     return { sourceHandle, targetHandle, type: upstream?.type, mediaUrl: data?.mediaUrl, outputUrl: data?.outputUrl,
       characterId: data?.characterId, text: data?.text, settings: data?.settings };
   });
-  const { presetId, prompt, negativePrompt, aspectRatio, resolution, durationSeconds, seed, toolParams } = node.data;
+  const { presetId, prompt, negativePrompt, aspectRatio, resolution, durationSeconds, videoPromptMode, seed, toolParams } = node.data;
   const payload = { model: spec.id, provider: spec.provider, providerModel: spec.providerModelId, defaultPreset: spec.defaultPresetId,
-    kind, presetId, prompt, negativePrompt, aspectRatio, resolution, durationSeconds, seed, toolParams, wires,
+    kind, presetId, prompt, negativePrompt, aspectRatio, resolution, durationSeconds, videoPromptMode, seed, toolParams, wires,
     inputs: resolved.inputs, vars: modelPromptVars(node.id, nodes, edges, catalog) };
   const fingerprint = 'v1:' + createHash('sha256').update(JSON.stringify(payload, canonical)).digest('hex');
   return { fingerprint, modelId: spec.id, kind } as const;
@@ -46,6 +46,8 @@ export function restoreGenerationNodes(project: Pick<CanvasProject, '_id' | 'nod
       job.inputSnapshot?.generationFingerprint !== key.fingerprint) return null;
   const data = { ...node.data, outputUrl: job.outputUrl, outputKind: job.outputKind, status: 'completed' as const, lastJobId: job._id.toHexString() };
   for (const field of ['outputMeta', 'lastError', 'lastCostUsd', 'staleOutputUrl', 'outputClearedAt'] as const) delete data[field];
+  if (job.outputNodePatch?.klingDraft && job.nodeId === nodeId) data.klingDraft = job.outputNodePatch.klingDraft;
+  else delete data.klingDraft;
   const nodes = node.data.outputUrl === job.outputUrl ? project.nodes : markStaleOutputs(project.nodes, project.edges, [nodeId]).nodes;
   return nodes.map(n => n.id === nodeId ? { ...node, data } : n);
 }

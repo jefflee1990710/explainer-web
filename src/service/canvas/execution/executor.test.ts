@@ -18,6 +18,35 @@ import { STYLE_TRANSFER_PROMPT } from "@/service/canvas/core/style-transfer";
 import type { MentalokCreateJobPayload, MentalokJobRecord } from "@/service/mentalok/client";
 import type { GenerationSubmitResult } from "@/service/alicloud/generate";
 
+for (const mode of ['raw', 'cinematic', 'director'] as const) {
+  it(`dispatches the frozen ${mode} video prompt and refunds failed enhancement`, async () => {
+    const h = createHarness({ nodes: [{ id: 'clip', type: 'model', position: { x: 0, y: 0 },
+      data: { modelId: 'higgsfield:kling-video/v4.5-preview', prompt: 'A train', videoPromptMode: mode } }] });
+    const prompts: unknown[] = [];
+    const modes: string[] = [];
+    h.deps.hasHiggsfieldKey = () => true;
+    h.deps.enhanceVideoPrompt = async input => {
+      modes.push(input.mode);
+      if (input.mode === 'director') throw new Error('Frame analysis unavailable');
+      return `Tracking shot: ${input.prompt}`;
+    };
+    h.deps.submitHiggsfieldCanvasVideo = async input => {
+      prompts.push(input.prompt);
+      return { status: 'queued', request_id: 'mock' };
+    };
+    const queued = await submitCanvasNodeJob({ canvasId: h.project._id.toHexString(), clerkUserId: 'user_1',
+      nodeId: 'clip', queueToWorker: true, deferWorker: true }, h.deps);
+    assert.ok(queued.ok, JSON.stringify(queued));
+    h.project.nodes[0].data.videoPromptMode = 'enhance';
+    const job = await dispatchQueuedCanvasJobById(queued.job._id, { ...h.deps, findCanvasJobById: async () => queued.job });
+    assert.equal(queued.job.inputSnapshot?.prompt, 'A train');
+    assert.deepEqual(modes, mode === 'raw' ? [] : [mode]);
+    assert.deepEqual(prompts, mode === 'director' ? [] : [mode === 'raw' ? 'A train' : 'Tracking shot: A train']);
+    assert.equal(job?.status, mode === 'director' ? 'failed' : 'running');
+    assert.equal(h.refundCalls.length, mode === 'director' ? 1 : 0);
+  });
+}
+
 it('approved output lock rejects submission before charging and refunds queued dispatch without provider calls', async () => {
   const h = createHarness({nodes:[{id:'clip',type:'model',position:{x:0,y:0},data:{modelId:'openrouter:bytedance-seed/seedream-5-0-pro',prompt:'Tree',outputUrl:'old',outputKind:'image'}}],hasOpenRouterKey:true});
   let calls = 0;

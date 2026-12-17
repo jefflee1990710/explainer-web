@@ -54,6 +54,7 @@ export type CanvasNodeActionsContextValue = {
   onDeleteNode: (nodeId: string) => void;
   onCopyNode: (nodeId: string) => void;
   onRunNode: (nodeId: string) => void;
+  onFinalizeDraft?: (nodeId: string, confirmation: {jobId: string; confirmedUsd: number}) => void;
   // Swaps a model node to another model of the same kind, dropping wires the new model cannot take.
   onSwapModel: (nodeId: string, modelId: string) => void;
   // Reorders one incoming edge on a multi-connection handle, such as concat videos.

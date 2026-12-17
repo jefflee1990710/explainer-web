@@ -15,6 +15,8 @@ describe("canvas USD pricing", () => {
     assert.equal(findCanvasModel('argolink:kling-4.5-preview'), model);
     assert.equal(findCanvasModel('kling-4.5-preview'), model);
     assert.equal(model.basePriceUsd, 1.773);
+    assert.equal(estimateCanvasModelCostUsd(model, { resolution: '480p' }), 0.441);
+    assert.equal(estimateCanvasModelCostUsd(model, { resolution: '480p', durationSeconds: 45 }), 3.969);
     assert.equal(estimateCanvasModelCostUsd(model), 1.773);
     assert.equal(estimateCanvasModelCostUsd(model, { durationSeconds: 3 }), 1.0638);
     assert.equal(estimateCanvasModelCostUsd(model, { durationSeconds: 45 }), 15.957);

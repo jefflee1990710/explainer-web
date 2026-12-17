@@ -849,7 +849,7 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
           modelId: spec.id,
           presetId: spec.defaultPresetId,
           aspectRatio: spec.supportsAspectRatio ? "16:9" : undefined,
-          resolution: spec.supportsResolution ? "2k" : undefined,
+          resolution: spec.provider === 'higgsfield' ? '1080p' : spec.supportsResolution ? "2k" : undefined,
           durationSeconds: spec.defaultDurationSeconds,
           prompt: "",
           status: "idle",

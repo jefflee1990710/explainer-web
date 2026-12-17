@@ -10,6 +10,7 @@ import {
   canvasNodeTypeSchema,
   canvasOutputKindSchema,
   canvasResolutionSchema,
+  videoPromptModeSchema,
 } from '@/model/canvas';
 import type { CanvasHistoryChange, CanvasRevisionFailure, CanvasRevisionView, HistoryValue } from '@/model/canvas-history';
 import { SETTINGS_VAR_KEY } from '@/model/canvas-settings';
@@ -137,6 +138,8 @@ export function graphFromHistorySnapshot(snapshot: HistorySnapshot, groups: read
     if (outputKind.success) data.outputKind = outputKind.data;
     if (aspectRatio.success) data.aspectRatio = aspectRatio.data;
     if (resolution.success) data.resolution = resolution.data;
+    const mode = videoPromptModeSchema.safeParse(raw.videoPromptMode);
+    if (mode.success) data.videoPromptMode = mode.data;
     if (typeof raw.durationSeconds === 'number' && Number.isFinite(raw.durationSeconds) && raw.durationSeconds > 0) data.durationSeconds = raw.durationSeconds;
     if (typeof raw.seed === 'number' && Number.isInteger(raw.seed)) data.seed = raw.seed;
     const params = asBag(raw.toolParams);

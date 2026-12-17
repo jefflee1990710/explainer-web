@@ -9,7 +9,7 @@ import { assertAllowedCanvasMediaUrl } from '@/service/canvas/execution/media-ur
 import { resolveFfmpegBinary } from '@/service/ffmpeg/video-encoder';
 
 type Interval = { startSec: number; endSec: number };
-export type InspectionMedia = { url: string; kind: 'image' | 'video'; interval?: Interval };
+export type InspectionMedia = { url: string; kind: 'image' | 'video'; interval?: Interval; continuity?: boolean };
 export class InspectionRangeError extends Error {}
 export type Sample = { jpeg: Buffer; seconds?: number };
 
@@ -63,7 +63,9 @@ export async function sampleVideo(media: InspectionMedia, request: typeof fetch,
       (!requested && endSec - startSec > 120) || requested?.some(t => t < startSec || t >= endSec)) {
       throw new InspectionRangeError(`Video duration ${durationSec}s. Use times before the end or select startSec and endSec within this video, up to 120 seconds apart.`);
     }
-    const fractions = review ? Array.from({ length: review.count }, (_, i) => i / (review.count - 1) * 0.95) : [0, 0.5, 0.9];
+    // Denser continuity checks retain the standard inspection byte and time limits.
+    const count = review?.count ?? (media.continuity ? 9 : undefined);
+    const fractions = count ? Array.from({ length: count }, (_, i) => i / (count - 1) * 0.95) : [0, 0.5, 0.9];
     const times = requested ?? fractions.map(f => startSec + (endSec - startSec) * f);
     const samples: Sample[] = [];
     for (const seconds of times) {

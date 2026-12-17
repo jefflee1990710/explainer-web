@@ -47,6 +47,10 @@ export async function persistCanvasSubmission(job: CanvasJob, approvedGraph?: Ap
       const result = await projects.updateOne({
         _id:job.canvasId, ...canvasMemberFilter(job.clerkUserId),
         ...nodeClaimFilter(job.nodeId, job.clerkUserId, job.flowRunId, approvedGraph),
+        // An earlier tab may already have replaced this draft since the quote.
+        ...(typeof job.inputSnapshot?.sourceDraftJobId === 'string' ? {
+          $and: [{nodes: {$elemMatch: {id:job.nodeId, 'data.lastJobId':job.inputSnapshot.sourceDraftJobId}}}],
+        } : {}),
       }, {$set:{'nodes.$.data.status':'queued','nodes.$.data.lastJobId':job._id.toHexString(),'nodes.$.data.lastCostUsd':job.chargedUsd,updatedAt:job.updatedAt}}, {session});
       return result.modifiedCount === 1;
     },

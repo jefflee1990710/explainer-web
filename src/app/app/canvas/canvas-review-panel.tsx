@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import type { ReviewAction, ReviewPanelData } from '@/model/canvas-review';
 import { listCanvasRevisionsAction } from '@/presentation/actions/canvas-history';
 import { CanvasReviewComparison } from './canvas-review-comparison';
+import { VideoComparisonControls } from './video-comparison-controls';
 import { issueReviewLinkAction, loadReviewAction, revokeReviewLinkAction, updateReviewAction, setReviewLockAction, loadLockRevisionAction } from '@/presentation/actions/canvas-review';
 
 const button = 'rounded-lg border border-white/15 px-2 py-1.5 hover:bg-white/10 disabled:opacity-40';
@@ -27,6 +28,8 @@ export function CanvasReviewPanel({canvasId,isZh,sharing=false}:{canvasId:string
   const video = useRef<HTMLVideoElement>(null);
   const nodes = data?.nodes.filter(n=>!sharing || n.asset) ?? [];
   const node = nodes.find(n=>n.id===nodeId);
+  const baselineVideo = useRef<HTMLVideoElement>(null);
+  const previous = baseline?.nodes.find(n=>n.id===nodeId)?.asset;
   const lock = data?.outputLocks.find(item=>item.nodeId===nodeId);
   function toggleLock() {
     if (!data || !node) return;
@@ -102,8 +105,10 @@ export function CanvasReviewPanel({canvasId,isZh,sharing=false}:{canvasId:string
         // eslint-disable-next-line @next/next/no-img-element -- Review the original Blob asset.
         <img src={node.asset.url} alt={node.label} className="max-h-40 w-full object-contain"/>)}
       </div>
-      {baseline && <CanvasReviewComparison baseline={baseline} nodeId={nodeId} isZh={isZh}/>}
+      {baseline && <CanvasReviewComparison baseline={baseline} nodeId={nodeId} isZh={isZh} videoRef={baselineVideo}/>}
       </div>
+      {node?.asset?.kind==='video' && previous?.kind==='video' && <VideoComparisonControls
+        key={JSON.stringify([nodeId,node.asset.url,previous.url,baseline?.version])} left={video} right={baselineVideo} isZh={isZh}/>}
       {sharing ? <>
         <p>{t('只分享所選公開 Blob 圖片或影片及此版本的審批狀態。新連結取代舊連結，7 天後到期。撤銷無法收回已複製的媒體網址。','Shares one public Blob output and version status. Replaces the prior link for this canvas and expires in 7 days. Copied media URLs remain accessible.')}</p>
         {data && !node && <p>{t('此版本沒有可分享的輸出。','No eligible output for this version.')}</p>}

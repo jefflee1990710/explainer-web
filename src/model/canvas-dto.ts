@@ -61,6 +61,7 @@ export type CanvasProjectDto = {
 };
 
 export type CanvasJobDto = {
+  klingDraft?: import('./canvas').CanvasNodeData['klingDraft'];
   id: string;
   canvasId: string;
   nodeId: string;

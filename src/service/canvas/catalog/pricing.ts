@@ -1,7 +1,7 @@
 // Server-authoritative USD credit pricing for Interactive Node Canvas models.
 // Uses integer-scaled arithmetic from `src/service/billing/usd.ts` to avoid floating-point drift.
 
-import { HIGGSFIELD_KLING_4_5_USER_USD_PER_SECOND } from './higgsfield-models';
+import { HIGGSFIELD_KLING_4_5_USER_USD_PER_SECOND, KLING_DRAFT_USER_USD_PER_SECOND } from './higgsfield-models';
 import { MODEL_MARKUP } from "@/service/billing/pricing-policy";
 import { formatUsd, mulUsd, roundUsd4, addUsd } from "@/service/billing/usd";
 import {
@@ -165,7 +165,7 @@ export function estimateCanvasModelCostUsd(
   }
 
   if (spec.provider === 'higgsfield' && spec.providerModelId === 'kling-video/v4.5-preview') {
-    return mulUsd(HIGGSFIELD_KLING_4_5_USER_USD_PER_SECOND, canvasVideoSeconds(spec, params?.durationSeconds));
+    return mulUsd(params?.resolution === '480p' ? KLING_DRAFT_USER_USD_PER_SECOND : HIGGSFIELD_KLING_4_5_USER_USD_PER_SECOND, canvasVideoSeconds(spec, params?.durationSeconds));
   }
 
   // ArgoLink bills whole output seconds; reference stills and audio are free.

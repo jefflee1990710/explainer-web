@@ -5,7 +5,7 @@ import { SETTINGS_VAR_KEY } from '@/model/canvas-settings';
 type RecordValue = Record<string, unknown>;
 const record = (value: unknown): RecordValue => value && typeof value === 'object' && !Array.isArray(value) ? value as RecordValue : {};
 const groupParamKeys = ['characterId', 'language', 'skillSlug', 'durationPreset', 'aspectRatio', 'framing'];
-const dataKeys = ['label','mediaKind','mediaUrl','fileName','characterId','text','modelId','presetId','prompt','negativePrompt','aspectRatio','resolution','durationSeconds','seed','outputUrl','outputKind'];
+const dataKeys = ['label','mediaKind','mediaUrl','fileName','characterId','text','modelId','presetId','prompt','negativePrompt','aspectRatio','resolution','durationSeconds','videoPromptMode','seed','outputUrl','outputKind'];
 // Only editable data is projected; server receipts and unknown metadata never enter history.
 const privateKey = /secret|token|password|credential|api.?key|authorization|grant|cookie|session|planStatus|planError|planningWith|plannerVideoId|progress|messages|chatHistory|conversation/i;
 function clean(value: unknown): HistoryValue | undefined {

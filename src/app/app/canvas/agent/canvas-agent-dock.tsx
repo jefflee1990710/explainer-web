@@ -26,6 +26,7 @@ import {
 import { CanvasAgentClearDialog } from "@/app/app/canvas/agent/canvas-agent-clear-dialog";
 import { CanvasAgentContextChips } from "@/app/app/canvas/agent/canvas-agent-context-chips";
 import { CanvasAgentThreads } from './canvas-agent-threads';
+import { CanvasVideoReviewActions } from './canvas-video-review-actions';
 import { CanvasAgentPins } from './canvas-agent-pins';
 import { CanvasAgentProgress } from './canvas-agent-progress';
 import { useAgentActivity } from './use-agent-activity';
@@ -84,6 +85,7 @@ export function CanvasAgentDock({
   contextEdges,
   contextRefs,
   contextNodes,
+  models,
   selectedIds,
   contextGroups,
   onRemoveContext,
@@ -113,6 +115,7 @@ export function CanvasAgentDock({
   runDisabled: boolean;
   contextEdges: readonly CanvasEdge[];
   contextRefs: readonly CanvasAgentContextRef[];
+  models?: readonly import('@/model/canvas-model').CanvasModelSpec[];
   selectedIds: readonly string[];
   contextNodes: readonly CanvasNode[];
   contextGroups: readonly CanvasGroup[];
@@ -657,6 +660,9 @@ export function CanvasAgentDock({
         </div>}
       </CanvasAgentPins>
           <CanvasAgentQueuedTurns turns={turnQueue.waiting} paused={failed !== null} isZh={isZh} nodes={contextNodes} groups={contextGroups} onRemove={id => turnQueue.queue.remove(id)} />
+          <CanvasVideoReviewActions models={models} isZh={isZh} disabled={locked}
+            node={selectedIds.length === 1 ? contextNodes.find(node => node.id === selectedIds[0]) : undefined}
+            onAsk={text => turnQueue.queue.enqueue({ canvasId, threadId, language, text, askOnly: true, planFirst: false })} />
           <CanvasAgentComposer
             key={threadId} nodes={contextNodes} groups={contextGroups}
             insert={tab === 'assistant' && !collapsed && !hidden && !switching && shortcut?.seq !== previousShortcut && shortcut?.target === 'assistant' ? shortcut : null}

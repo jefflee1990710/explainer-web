@@ -3,6 +3,7 @@
 // Provider-specific requests live in execution/providers/.
 
 import { ObjectId } from "mongodb";
+import { supportsVideoPromptMode } from '../../core/video-prompt-mode';
 import { lockedOutputMessage } from '@/service/canvas/review';
 import { rejectUnboundedCharge } from './budget';
 import { canvasJobsCollection } from "@/dao";
@@ -146,8 +147,27 @@ export async function executeDispatchedCanvasJob(
   try {
     // A style-transfer node becomes the selected video model's existing job.
     const prepared = await retargetVideoStyleTransferJob(ctx, resolved);
+    // Rewrite only the outgoing copy, after approval and before any video submission.
+    const { spec, node, inputs } = prepared;
+    const mode = node.data.videoPromptMode;
+    let outgoing = inputs;
+    if (mode && mode !== 'raw' && supportsVideoPromptMode(spec) && inputs.prompt?.trim() &&
+        !initialJob.inputSnapshot?.finalizeDraftId) {
+      const enhance = resolved.enhanceVideoPrompt ?? (await import('../../video-prompt-engine')).enhanceVideoPrompt;
+      const prompt = await enhance({
+        mode, spec, prompt: inputs.prompt,
+        durationSeconds: node.data.durationSeconds,
+        aspectRatio: node.data.aspectRatio ?? (/^\d+:\d+$/.test(prepared.presetId) ? prepared.presetId : undefined),
+        startImageUrl: inputs.startImage, endImageUrl: inputs.endImage,
+        referenceImageCount: inputs.refImages.length,
+        hasVideo: Boolean(inputs.video || inputs.videos.length),
+        hasAudio: Boolean(inputs.refAudio || inputs.audios?.length),
+      });
+      outgoing = { ...inputs, prompt };
+    }
     return await dispatchAdapterFor(prepared.spec.provider).dispatch({
       ...prepared,
+      inputs: outgoing,
       clerkUserId,
       canvasIdHex: initialJob.canvasId.toHexString(),
       jobIdHex: initialJob._id.toHexString(),

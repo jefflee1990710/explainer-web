@@ -3,7 +3,7 @@ import type { CanvasAgentGraph } from '@/model/canvas-agent';
 import {canvasNodeSchema,canvasEdgeSchema,canvasGroupSchema} from '@/model/canvas';
 
 // Only authorable fields cross the document boundary, never jobs, credits or previews.
-export const fields = new Set('label mediaKind mediaUrl fileName characterId text modelId presetId prompt negativePrompt aspectRatio resolution durationSeconds seed toolParams settings'.split(' '));
+export const fields = new Set('label mediaKind mediaUrl fileName characterId text modelId presetId prompt negativePrompt aspectRatio resolution durationSeconds videoPromptMode seed toolParams settings'.split(' '));
 export const protectedParams = new Set(['planStatus','plannerVideoId','expandedNodeIds','planError','planningWith']);
 const esc=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll('\r','&#13;');
 const attrs=(o:Record<string,string>)=>Object.entries(o).map(([k,v])=>` ${k}="${esc(v).replaceAll('\n','&#10;').replaceAll('\t','&#9;')}"`).join('');

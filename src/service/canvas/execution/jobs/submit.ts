@@ -150,6 +150,18 @@ export async function submitCanvasNodeJob(
     };
   }
 
+  if (input.finalizeDraft !== undefined) {
+    const { prepareKlingFinalization } = await import('./kling-finalize');
+    const job = await prepareKlingFinalization(input, node, spec, resolved);
+    if (!job) return { ok: false, code: 'INVALID_INPUTS', error: '無法確認草稿或定稿費用，請重新整理並確認原草稿。' };
+    const error = canvasProviderAdapter(spec.provider)?.credentialError?.(spec, resolved);
+    if (error) return { ok:false, code:'PROVIDER_UNAVAILABLE', error };
+    if (preview) preview.prepared(job.chargedUsd);
+    return persistAndDispatch(job, input, resolved, () => executeDispatchedCanvasJob({
+      initialJob: job, node, spec, inputs: {refImages:[], videos:[]}, presetId: job.presetId ?? spec.defaultPresetId,
+    }, resolved));
+  }
+
   const restrictions = nodeRestrictionIssues(node, project.edges, spec, catalog);
   if (restrictions.length) return { ok: false, code: 'INVALID_INPUTS', error: restrictions.join(' | ') };
 
@@ -290,6 +302,9 @@ export async function submitCanvasNodeJob(
     spec.id === "scro:explainer"
       ? durationPresetSec ?? node.data.durationSeconds
       : node.data.durationSeconds ?? durationPresetSec;
+
+  // Freeze the exact duration sent to Kling, including the default on older cards.
+  if (spec.provider === 'higgsfield') resolvedDurationSeconds = node.data.durationSeconds ?? spec.defaultDurationSeconds ?? 5;
 
   // Every HeyGen avatar (Avatar IV, Avatar 6, Avatar 6 Turbo) runs as long as its wired audio.
   const isHeyGen = spec.provider === "openrouter" && isOpenRouterHeyGenAvatarModel(spec.providerModelId);
@@ -494,8 +509,20 @@ export async function submitCanvasNodeJob(
     updatedAt: now,
   };
 
+  return persistAndDispatch(initialJob, input, resolved, () => executeDispatchedCanvasJob({
+    initialJob, spec: activeSpec, inputs: activeInputs, presetId,
+    node: resolvedDurationSeconds !== undefined
+      ? { ...node, data: { ...node.data, durationSeconds: resolvedDurationSeconds } } : node,
+  }, resolved), approval ? {nodes:project.nodes,edges:project.edges,approval} : undefined);
+}
+
+// Both generation and finalization share the atomic claim, budget check and debit.
+async function persistAndDispatch(initialJob: CanvasJob, input: SubmitCanvasNodeJobInput,
+  resolved: CanvasExecutorDeps, dispatch: () => Promise<SubmitCanvasNodeJobResult>,
+  approvedGraph?: import('./flow-claim').ApprovedGraph): Promise<SubmitCanvasNodeJobResult> {
+  const { _id: jobId, chargedUsd: costUsd } = initialJob;
   try {
-    if (!await resolved.persistCanvasSubmission(initialJob, approval ? {nodes:project.nodes,edges:project.edges,approval} : undefined)) {
+    if (!await resolved.persistCanvasSubmission(initialJob, approvedGraph)) {
       return { ok: false, code: 'INVALID_INPUTS', error: '節點正在執行或畫布權限已變更，請重新整理' };
     }
   } catch (error) {
@@ -514,18 +541,5 @@ export async function submitCanvasNodeJob(
     return { ok: true, job: initialJob, creditUsd };
   }
 
-  return executeDispatchedCanvasJob(
-    {
-      initialJob,
-      spec: activeSpec,
-      // Same as the worker path: submit the length that was priced.
-      node:
-        resolvedDurationSeconds !== undefined
-          ? { ...node, data: { ...node.data, durationSeconds: resolvedDurationSeconds } }
-          : node,
-      inputs: activeInputs,
-      presetId,
-    },
-    resolved,
-  );
+  return dispatch();
 }

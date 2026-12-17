@@ -3,7 +3,9 @@ import { MODEL_MARKUP } from '@/service/billing/pricing-policy';
 import { mulUsd } from '@/service/billing/usd';
 import { endImagePort, promptPort, startImagePort, videoOutput } from './ports';
 
-// Full renders only; Higgsfield bills draft generation and finalization separately.
+// Finalization is a separate full-price job for the original draft duration.
+export const KLING_DRAFT_SUPPLIER_USD_PER_SECOND = 0.049;
+export const KLING_DRAFT_USER_USD_PER_SECOND = mulUsd(KLING_DRAFT_SUPPLIER_USD_PER_SECOND, MODEL_MARKUP);
 export const HIGGSFIELD_KLING_4_5_SUPPLIER_USD_PER_SECOND = 0.197;
 export const HIGGSFIELD_KLING_4_5_USER_USD_PER_SECOND = mulUsd(HIGGSFIELD_KLING_4_5_SUPPLIER_USD_PER_SECOND, MODEL_MARKUP);
 export const HIGGSFIELD_KLING_45_ID = 'higgsfield:kling-video/v4.5-preview';
@@ -24,5 +26,6 @@ export const HIGGSFIELD_STATIC_MODELS: CanvasModelSpec[] = [{
   supportsDuration: true,
   supportsAspectRatio: true,
   available: true,
-  agentHint: 'Kling 4.5 Preview via Higgsfield: full 1080p, 3–45 whole seconds. Text-to-video or optional startImage/endImage; endImage requires startImage. With a first frame, dimensions follow that image. No reference assets or draft/finalize controls.',
+  supportsResolution: true,
+  agentHint: 'Kling 4.5 Preview via Higgsfield: default 1080p or 480p draft, 3–45 whole seconds. Text-to-video or optional startImage/endImage; endImage requires startImage. With a first frame, dimensions follow that image. No reference assets. Finalizing a draft is a separate paid action on the card.',
 }];

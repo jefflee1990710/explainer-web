@@ -22,6 +22,7 @@ export type ModelNodeCardView = {
   onUpdateNodeData: CanvasNodeActionsContextValue["onUpdateNodeData"];
   onDeleteNode: CanvasNodeActionsContextValue["onDeleteNode"];
   onRunNode: CanvasNodeActionsContextValue["onRunNode"];
+  onFinalizeDraft?: CanvasNodeActionsContextValue['onFinalizeDraft'];
   onSwapModel: CanvasNodeActionsContextValue["onSwapModel"];
   onOpenLightbox: CanvasNodeActionsContextValue["onOpenLightbox"];
   showAdvanced: boolean;

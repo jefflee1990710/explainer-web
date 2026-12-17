@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { VideoComparisonControls } from "./video-comparison-controls";
 import { X } from "lucide-react";
 import { DialogBackdrop } from "@/presentation/components/dialog-backdrop";
 import { formatUsd } from "@/service/billing/usd";
@@ -15,6 +16,9 @@ export function CanvasCompareDialog({ items, models, isZh, onAdd, onClose }: {
   onAdd: (addition: CompareAddition) => void;
   onClose: () => void;
 }) {
+  const left = useRef<HTMLVideoElement>(null);
+  const right = useRef<HTMLVideoElement>(null);
+  const videoPair = items.length === 2 && items.every(item => item.kind === 'video');
   const [scope, setScope] = useState("");
   const [modelId, setModelId] = useState("");
   const inputs = scope ? items.filter(item => item.node.id === scope) : items;
@@ -38,10 +42,10 @@ export function CanvasCompareDialog({ items, models, isZh, onAdd, onClose }: {
         <button autoFocus type="button" aria-label={isZh ? "關閉" : "Close"} onClick={onClose} className="rounded-lg border border-white/15 p-1.5 hover:bg-white/10"><X size={16} /></button>
       </header>
       <div className="flex gap-3 overflow-x-auto p-4">
-        {items.map((item, index) => <article key={item.node.id} className="min-w-[min(19rem,75vw)] flex-1 rounded-xl border border-white/10 bg-white/5 p-3">
+        {items.map((item, index) => <article key={item.node.id} className={`${videoPair ? 'min-w-0' : 'min-w-[min(19rem,75vw)]'} flex-1 rounded-xl border border-white/10 bg-white/5 p-3`}>
           <h3 className="truncate text-sm font-semibold" title={item.title}>{index + 1}. {item.title}</h3>
           <div className="my-3 grid h-[clamp(10rem,38vh,28rem)] grid-cols-1 grid-rows-1 place-items-center overflow-hidden rounded-lg bg-black/60">
-            {item.kind === "video" ? <video controls playsInline preload="metadata" className="h-full w-full object-contain" src={item.url} />
+            {item.kind === "video" ? <video ref={videoPair ? (index === 0 ? left : right) : undefined} controls playsInline preload="metadata" className="h-full w-full object-contain" src={item.url} />
               : item.kind === "audio" ? <audio controls preload="metadata" className="w-full" src={item.url} />
               // eslint-disable-next-line @next/next/no-img-element -- Canvas media URLs are dynamic.
               : <img loading="lazy" className="h-full w-full object-contain" src={item.url} alt={item.title} />}
@@ -52,6 +56,8 @@ export function CanvasCompareDialog({ items, models, isZh, onAdd, onClose }: {
             onClick={() => add(selectOutput(items, item, isZh))}>{isZh ? "選為新媒體節點" : "Select as new media node"}</button>
         </article>)}
       </div>
+      {videoPair && <VideoComparisonControls key={JSON.stringify(items.map(item => [item.node.id, item.url]))}
+        left={left} right={right} isZh={isZh} />}
       <footer className="grid gap-3 border-t border-white/10 p-4 text-xs sm:grid-cols-[1fr_1fr_auto] sm:items-start">
         <label className="flex min-w-0 flex-col gap-1 text-[10px] text-white/50">{isZh ? "分析範圍" : "Analyze"}
           <select value={scope} onChange={event => setScope(event.target.value)} className="rounded-lg border border-white/10 bg-[#0b0e14] px-2 py-1 text-[11px] text-white/90">

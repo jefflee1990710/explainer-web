@@ -24,6 +24,7 @@ export type RememberedJobOutput = {
   status: CanvasNodeStatus;
   lastJobId: string;
   lastCostUsd?: number;
+  klingDraft?: CanvasNodeData['klingDraft'];
   outputUrl?: string;
   outputKind?: CanvasOutputKind;
   lastError?: string;

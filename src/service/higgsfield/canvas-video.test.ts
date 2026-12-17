@@ -20,6 +20,20 @@ test("Kling 4.5 full-quality T2V uses verified fields, default five seconds and 
   }
 });
 
+test('draft requests use 480p and finalization sends only the original request ID', () => {
+  for (const startImageUrl of [undefined, 'https://cdn.example/start.jpg']) {
+    const request = higgsfieldCanvasVideoRequest({ ...base, startImageUrl, resolution: '480p' });
+    assert.ok('draft' in request.input);
+    assert.equal(request.input.draft, true);
+    assert.equal(request.input.resolution, '480p');
+    assert.equal(request.endpoint, `${base.model}/${startImageUrl ? 'image' : 'text'}-to-video`);
+  }
+  const finalizeDraftId = 'b4ccfb38-71fa-409c-9b74-59b10acf5997';
+  assert.deepEqual(higgsfieldCanvasVideoRequest({ ...base, finalizeDraftId }), {
+    endpoint: `${base.model}/finalize-draft`, input: { draft_id: finalizeDraftId },
+  });
+});
+
 test("I2V sends documented end_image_url and omits aspect ratio, with optional prompt", () => {
   const result = higgsfieldCanvasVideoRequest({
     model: base.model, startImageUrl: "https://cdn.example/start.jpg", endImageUrl: "https://cdn.example/end.jpg",
@@ -35,9 +49,11 @@ test("provider boundary rejects unsupported duration, quality, refs, models and 
   for (const durationSeconds of [0, 2, 46, 3.5, NaN]) {
     assert.throws(() => higgsfieldCanvasVideoRequest({ ...base, durationSeconds }), /整數秒/);
   }
-  assert.equal(higgsfieldCanvasVideoRequest({ ...base, durationSeconds: 3 }).input.duration, 3);
+  const { input } = higgsfieldCanvasVideoRequest({ ...base, durationSeconds: 3 });
+  assert.ok('duration' in input);
+  assert.equal(input.duration, 3);
   for (const input of [
-    { ...base, model: "other" }, { ...base, resolution: "480p" },
+    { ...base, model: "other" }, { ...base, resolution: "720p" },
     { ...base, referenceImageUrls: ["https://cdn.example/ref.jpg"] },
     { ...base, videoUrl: "https://cdn.example/ref.mp4" }, { ...base, audioUrl: "https://cdn.example/ref.mp3" },
     { ...base, endImageUrl: "https://cdn.example/end.jpg" }, { ...base, aspectRatio: "3:2" },
@@ -84,6 +100,14 @@ test("status guard rejects credential leakage, spoofed hosts, non-status paths a
   });
   assert.equal(result.status, "completed");
   assert.equal(result.status_url, statusUrl);
+});
+
+test('polling treats cancellation as terminal and rejects another job’s output', async () => {
+  const poll = (request_id: string, status: string) => fetchHiggsfieldCanvasVideo(statusUrl, {
+    getCredentials: () => 'mock', fetch: async () => Response.json({request_id, status}),
+  });
+  assert.equal((await poll('request-123','canceled')).status, 'failed');
+  await assert.rejects(poll('different','completed'), /任務識別碼/);
 });
 
 test("polling rejects missing credentials, HTTP failures and malformed statuses with injected fetch", async () => {

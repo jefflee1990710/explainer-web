@@ -68,6 +68,7 @@ import { settleCanvasAudioCharge } from '@/service/canvas/execution/audio-settle
 import type { ClipStageSource } from "@/service/clip-stage";
 
 export type CanvasExecutorDeps = {
+  enhanceVideoPrompt?: typeof import('../../video-prompt-engine').enhanceVideoPrompt;
   ownsCanvasResource: typeof ownsCanvasResource;
   findCanvasFrameProject: (videoId: ObjectId, canvasId: ObjectId) => Promise<Pick<ClipStageSource, 'skillSlug' | 'styleId' | 'styleIds' | 'phaseA'> | null>;
   persistCanvasSubmission: typeof persistCanvasSubmission;
@@ -196,6 +197,7 @@ export type CanvasExecutorDeps = {
 };
 
 export type SubmitCanvasNodeJobInput = {
+  finalizeDraft?: { jobId: string; confirmedUsd: number };
   clerkUserId: string;
   canvasId: string;
   nodeId: string;
@@ -316,7 +318,7 @@ function createDefaultDeps(): CanvasExecutorDeps {
     hasGoogleStudioKey: () => hasGoogleStudioKey(),
     hasArgolinkKey: () => hasArgolinkKey(),
     hasHiggsfieldKey,
-    submitHiggsfieldCanvasVideo: (input) => submitHiggsfieldCanvasVideo(input),
+    submitHiggsfieldCanvasVideo,
     fetchHiggsfieldCanvasVideo: (statusUrl) => fetchHiggsfieldCanvasVideo(statusUrl),
     consumeCreditUsd,
     refundCreditUsd,

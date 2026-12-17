@@ -22,7 +22,10 @@ export function mergeCanvasNodeSnapshots(
     const previous = previousById.get(node.id);
     const merged = mergeOneNode(previous, node);
     if (!previous || previous.type !== merged.type) return merged;
-    const data = carryMediaMeta(previous.data, merged.data, merged.type);
+    // Preserve the draft hint when an older autosave catches up with a completed job.
+    const draft = previous.data.klingDraft;
+    const data = carryMediaMeta(previous.data, draft && draft.jobId === merged.data.lastJobId && previous.data.outputUrl === merged.data.outputUrl
+      ? { ...merged.data, klingDraft: draft } : merged.data, merged.type);
     return data === merged.data ? merged : { ...merged, data };
   });
 }

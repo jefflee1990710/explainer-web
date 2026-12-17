@@ -31,7 +31,10 @@ function parsePatch(g: CanvasAgentWorkingGraph, node: CanvasNode, xml: string) {
   if (node.type === 'model' && spec && !isPlanningModel(spec.id)) {
     for (const key of ['prompt', 'negativePrompt', 'seed', 'resolution', 'toolParams']) allowed.add(key);
     if (spec.supportsAspectRatio) allowed.add('aspectRatio');
-    if (spec.output.type === 'video' && spec.supportsDuration !== false) allowed.add('durationSeconds');
+    if (spec.output.type === 'video') {
+      allowed.add('videoPromptMode');
+      if (spec.supportsDuration !== false) allowed.add('durationSeconds');
+    }
   }
   if (!Object.keys(patch).length) throw Error('No editable fields');
   for (const key of Object.keys(patch)) {

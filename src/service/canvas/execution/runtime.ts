@@ -41,6 +41,7 @@ import { shouldUseWorkerQueueOnly } from "@/service/worker/task-queue";
 export { readUserCreditUsd };
 
 export type RunCanvasNodeRuntimeInput = {
+  finalizeDraft?: { jobId: string; confirmedUsd: number };
   clerkUserId: string;
   canvasId: string;
   nodeId: string;
@@ -159,6 +160,11 @@ export async function runCanvasNodeWithPreSave(
     }
   }
 
+  // A completed draft already has all of its inputs, even if the graph has since changed.
+  if (input.finalizeDraft !== undefined) {
+    return resolved.submitCanvasNodeJob({ clerkUserId: input.clerkUserId, canvasId: input.canvasId,
+      nodeId: input.nodeId, flowRunId: input.flowRunId, finalizeDraft: input.finalizeDraft, queueToWorker: true });
+  }
   if (!input.flowRunId) {
     const waiting = await resolved.startCanvasNodeAfterUpstream({
       clerkUserId: input.clerkUserId,

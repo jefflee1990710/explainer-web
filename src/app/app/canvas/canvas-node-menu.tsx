@@ -2,6 +2,7 @@
 
 // Right-click menu on a canvas node: add that node, or its whole group, to the agent chat.
 
+import { variationCounts } from './workspace/video-variations';
 import { useEffect } from "react";
 import { CanvasGenerationMatches, type GenerationMenuContext } from './canvas-generation-matches';
 import type { ContextMenuChoice } from "@/service/canvas-agent/context-block";
@@ -14,7 +15,9 @@ export function CanvasNodeMenu({
   onPick,
   onClose,
   generation,
+  onVariations,
 }: {
+  onVariations?: (count: number) => void;
   generation?: GenerationMenuContext;
   x: number;
   y: number;
@@ -67,6 +70,15 @@ export function CanvasNodeMenu({
               : "Add this group to chat"}
         </button>
       ))}
+      {onVariations && <div className="border-t border-white/10 px-2.5 py-2 text-xs font-semibold text-white/90">
+        {isZh ? '生成影片變體' : 'Generate variations'}
+        <div className="mt-2 flex gap-1">
+          {variationCounts.map(count => <button key={count} role="menuitem" type="button"
+            aria-label={isZh ? `預覽 ${count} 個變體的費用` : `Preview cost for ${count} variations`}
+            className="flex-1 cursor-pointer rounded-md bg-white/5 py-1.5 hover:bg-white/15"
+            onClick={() => onVariations(count)}>{count}×</button>)}
+        </div>
+      </div>}
       {generation && <CanvasGenerationMatches key={generation.node?.id} {...generation} isZh={isZh} onClose={onClose} />}
     </div>
   );
