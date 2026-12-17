@@ -42,7 +42,7 @@ describe("service/canvas/catalog modular split", () => {
     assert.equal(spec.minDurationSeconds, 4);
     assert.equal(spec.maxDurationSeconds, 30);
     assert.equal(spec.defaultDurationSeconds, 5);
-    assert.equal(spec.basePriceUsd, 0.6);
+    assert.equal(spec.basePriceUsd, 0.72);
   });
 
   it("composes STATIC_CANVAS_MODELS in exact provider order and resolves legacy MiniMax IDs", () => {

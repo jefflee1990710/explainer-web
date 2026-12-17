@@ -73,7 +73,7 @@ export function officialMinimaxCanvasModel(openRouterOrOfficialId: string): stri
   );
 }
 
-// Pricing stays on the existing OpenRouter SKU table (provider cost × 1.5).
+// Pricing stays on the existing OpenRouter SKU table with the shared markup.
 export function minimaxCanvasBillingSlug(officialOrSlug: string): string {
   return BILLING_SLUG_BY_OFFICIAL[officialOrSlug] ?? officialOrSlug;
 }

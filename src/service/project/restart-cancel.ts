@@ -21,8 +21,19 @@ export async function cancelRestartImageJobs(video: Project) {
     .toArray();
   for (const job of active) {
     const claimed = await claimFailure(job._id, "已重新開始，這張圖已取消並退回 USD Credit");
-    if (claimed) {
-      await refundCreditUsd(video.clerkUserId, restartRefundFor(video, job, FRAME_COST_USD));
+    if (claimed && !video.skipBilling) {
+      const clipNumber = job.clipIndex + 1;
+      const frame = job.kind === "frame"
+        ? video.frames?.find((row) => row.clipNumber === clipNumber && row.position === job.framePosition)
+        : undefined;
+      const plate = job.kind === "subtitlePlate"
+        ? video.subtitlePlates?.find((row) => row.clipNumber === clipNumber)
+        : undefined;
+      await refundCreditUsd(
+        video.clerkUserId,
+        frame?.stillQuote?.chargedUsd ?? restartRefundFor(video, job, FRAME_COST_USD),
+        frame?.spendKey ?? plate?.spendKey,
+      );
     }
   }
 }

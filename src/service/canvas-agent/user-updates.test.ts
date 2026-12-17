@@ -145,7 +145,7 @@ describe("user changes frame image models", () => {
     const g = explainer();
     const before = findCanvasModel(NANO_BANANA_CANVAS_MODEL_ID)!;
     const after = findCanvasModel(LITE)!;
-    assert.equal(estimateCanvasModelCostUsd(before), 0.0504);
+    assert.equal(estimateCanvasModelCostUsd(before), 0.0605);
     assert.equal(estimateCanvasModelCostUsd(after), 0.0525);
 
     // Lite remains readable for pricing but is unavailable for new nodes.

@@ -11,10 +11,10 @@ import {
 describe("canvas USD pricing", () => {
   it("uses flat Lyria prices and the maximum Seed Audio reservation regardless of requested duration", () => {
     for (const [id, price] of [
-      ["google:lyria-4", 0.15],
-      ["google:lyria-3.5", 0.12],
-      ["google:lyria-3-clip-preview", 0.06],
-      ["argolink:seed-audio-1.0", 0.36],
+      ["google:lyria-4", 0.18],
+      ["google:lyria-3.5", 0.144],
+      ["google:lyria-3-clip-preview", 0.072],
+      ["argolink:seed-audio-1.0", 0.432],
     ] as const) {
       const model = findCanvasModel(id);
       assert.ok(model, id);
@@ -23,20 +23,20 @@ describe("canvas USD pricing", () => {
       for (const durationSeconds of [0, 1, 30, 120, 300]) {
         assert.equal(estimateCanvasModelCostUsd(model, { durationSeconds, markup: 2 }), price);
       }
-      assert.equal(formatCanvasModelCostUsd(model), `$${price.toFixed(2)}`);
+      assert.equal(formatCanvasModelCostUsd(model), `$${price}`);
     }
   });
   it("prices FLUX edits by source seconds outside generation slider bounds", () => {
     const flux = findCanvasModel("openrouter:black-forest-labs/flux-video-edit")!;
-    assert.equal(estimateCanvasModelCostUsd(flux, { durationSeconds: 2 }), 0.09);
-    assert.equal(estimateCanvasModelCostUsd(flux, { durationSeconds: 28 }), 1.26);
+    assert.equal(estimateCanvasModelCostUsd(flux, { durationSeconds: 2 }), 0.108);
+    assert.equal(estimateCanvasModelCostUsd(flux, { durationSeconds: 28 }), 1.512);
   });
-  it("resolves Mentalok markup with 1.5 default and ignores invalid env values", () => {
+  it("resolves Mentalok markup with 1.8 default and ignores invalid env values", () => {
     assert.equal(CANVAS_MIN_CHARGE_USD, 0.005);
-    assert.equal(canvasMentalokMarkup(undefined), 1.5);
-    assert.equal(canvasMentalokMarkup(""), 1.5);
-    assert.equal(canvasMentalokMarkup("-2"), 1.5);
-    assert.equal(canvasMentalokMarkup("not-a-number"), 1.5);
+    assert.equal(canvasMentalokMarkup(undefined), 1.8);
+    assert.equal(canvasMentalokMarkup(""), 1.8);
+    assert.equal(canvasMentalokMarkup("-2"), 1.8);
+    assert.equal(canvasMentalokMarkup("not-a-number"), 1.8);
     assert.equal(canvasMentalokMarkup("2.0"), 2.0);
   });
 
@@ -60,7 +60,7 @@ describe("canvas USD pricing", () => {
     assert.equal(estimateCanvasModelCostUsd(wan, { markup: 2 }), 0.16);
   });
 
-  it("prices OpenRouter image models at provider price × 1.5", () => {
+  it("preserves Seedream prices across routes", () => {
     const seedream = findCanvasModel("openrouter:bytedance-seed/seedream-5-0-pro");
     const seedreamLite = findCanvasModel("openrouter:bytedance-seed/seedream-5-0-lite");
     assert.ok(seedream && seedreamLite);
@@ -76,38 +76,37 @@ describe("canvas USD pricing", () => {
     const seedance = findCanvasModel("openrouter:bytedance/seedance-2.0");
     assert.ok(hailuo && seedance);
 
-    // Hailuo 3 is $0.13/s → $0.195/s, clamped to the model's 5-15s.
-    assert.equal(estimateCanvasModelCostUsd(hailuo), 0.975);
-    assert.equal(estimateCanvasModelCostUsd(hailuo, { durationSeconds: 2 }), 0.975);
-    assert.equal(estimateCanvasModelCostUsd(hailuo, { durationSeconds: 10 }), 1.95);
-    assert.equal(estimateCanvasModelCostUsd(hailuo, { durationSeconds: 15 }), 2.925);
-    // Seedance 2.0 at 720p is $0.2268/s, and 30s clamps to the model's 15s max.
-    assert.equal(estimateCanvasModelCostUsd(seedance, { durationSeconds: 30 }), 3.402);
+    assert.equal(estimateCanvasModelCostUsd(hailuo), 1.17);
+    assert.equal(estimateCanvasModelCostUsd(hailuo, { durationSeconds: 2 }), 1.17);
+    assert.equal(estimateCanvasModelCostUsd(hailuo, { durationSeconds: 10 }), 2.34);
+    assert.equal(estimateCanvasModelCostUsd(hailuo, { durationSeconds: 15 }), 3.51);
+    // Seedance 2.0 at 720p is $0.3024/s, and 30s clamps to the model's 15s max.
+    assert.equal(estimateCanvasModelCostUsd(seedance, { durationSeconds: 30 }), 4.536);
   });
 
-  it("prices Google AI Studio Gemini image and Omni video at the published price × 1.5", () => {
+  it("prices Google AI Studio Gemini image and Omni video at the published price × 1.8", () => {
     const pro = findCanvasModel("google:gemini-3-pro-image");
     const lite = findCanvasModel("google:gemini-3.1-flash-lite-image");
     const omni = findCanvasModel("google:gemini-omni-1.2-flash");
     assert.ok(pro && lite && omni);
-    assert.equal(estimateCanvasModelCostUsd(pro, { resolution: "2k" }), 0.201);
-    assert.equal(estimateCanvasModelCostUsd(pro, { resolution: "4k", referenceImages: 1 }), 0.3617);
-    assert.equal(estimateCanvasModelCostUsd(lite, { resolution: "4k" }), 0.0504);
-    assert.equal(estimateCanvasModelCostUsd(omni), 1.043);
-    assert.equal(estimateCanvasModelCostUsd(omni, { durationSeconds: 3 }), 0.3129);
-    assert.equal(estimateCanvasModelCostUsd(omni, { durationSeconds: 20 }), 1.5645);
+    assert.equal(estimateCanvasModelCostUsd(pro, { resolution: "2k" }), 0.2412);
+    assert.equal(estimateCanvasModelCostUsd(pro, { resolution: "4k", referenceImages: 1 }), 0.434);
+    assert.equal(estimateCanvasModelCostUsd(lite, { resolution: "4k" }), 0.0605);
+    assert.equal(estimateCanvasModelCostUsd(omni), 1.251);
+    assert.equal(estimateCanvasModelCostUsd(omni, { durationSeconds: 3 }), 0.3753);
+    assert.equal(estimateCanvasModelCostUsd(omni, { durationSeconds: 20 }), 1.8765);
   });
 
-  it("prices OpenRouter HeyGen Avatar IV at $0.075/s clamped to 5-120s", () => {
+  it("prices OpenRouter HeyGen Avatar IV at $0.09/s clamped to 5-120s", () => {
     const avatar = findCanvasModel("openrouter:heygen/avatar-iv");
     assert.ok(avatar);
 
-    assert.equal(estimateCanvasModelCostUsd(avatar, { durationSeconds: 2 }), 0.375);
-    assert.equal(estimateCanvasModelCostUsd(avatar, { durationSeconds: 5 }), 0.375);
-    assert.equal(estimateCanvasModelCostUsd(avatar, { durationSeconds: 10 }), 0.75);
-    assert.equal(estimateCanvasModelCostUsd(avatar, { durationSeconds: 90 }), 6.75);
-    assert.equal(estimateCanvasModelCostUsd(avatar, { durationSeconds: 120 }), 9);
-    assert.equal(estimateCanvasModelCostUsd(avatar, { durationSeconds: 200 }), 9);
+    assert.equal(estimateCanvasModelCostUsd(avatar, { durationSeconds: 2 }), 0.45);
+    assert.equal(estimateCanvasModelCostUsd(avatar, { durationSeconds: 5 }), 0.45);
+    assert.equal(estimateCanvasModelCostUsd(avatar, { durationSeconds: 10 }), 0.9);
+    assert.equal(estimateCanvasModelCostUsd(avatar, { durationSeconds: 90 }), 8.1);
+    assert.equal(estimateCanvasModelCostUsd(avatar, { durationSeconds: 120 }), 10.8);
+    assert.equal(estimateCanvasModelCostUsd(avatar, { durationSeconds: 200 }), 10.8);
   });
 
   it("prices the Director Frame like one Seedream 2K still", () => {
@@ -122,7 +121,7 @@ describe("canvas USD pricing", () => {
     assert.ok(flux && seedream);
 
     assert.equal(formatCanvasModelCostUsd(flux, { markup: 1.5 }), "$0.005");
-    assert.equal(formatCanvasModelCostUsd(seedream), "$0.07");
+    assert.equal(formatCanvasModelCostUsd(seedream), "$0.0675");
   });
 
   it("prices Scro tools and FFmpeg utility nodes accurately", () => {
@@ -138,14 +137,14 @@ describe("canvas USD pricing", () => {
 
     assert.equal(estimateCanvasModelCostUsd(concat), 0);
     assert.equal(estimateCanvasModelCostUsd(tts), 0.02);
-    assert.equal(estimateCanvasModelCostUsd(talking, { durationSeconds: 90 }), 6.75);
-    assert.equal(estimateCanvasModelCostUsd(swap, { durationSeconds: 6 }), 1.305);
-    assert.equal(estimateCanvasModelCostUsd(teleport, { durationSeconds: 6 }), 1.305);
+    assert.equal(estimateCanvasModelCostUsd(talking, { durationSeconds: 90 }), 8.1);
+    assert.equal(estimateCanvasModelCostUsd(swap, { durationSeconds: 6 }), 1.539);
+    assert.equal(estimateCanvasModelCostUsd(teleport, { durationSeconds: 6 }), 1.539);
     assert.equal(estimateCanvasModelCostUsd(life), 0.135);
     assert.equal(estimateCanvasModelCostUsd(poster), 0.135);
     assert.equal(estimateCanvasModelCostUsd(findCanvasModel("scro:character")!), 0.135);
-    // 30s explainer = 5 Nano Banana 1K stills × $0.0504 + 30s × $0.195/s.
-    assert.equal(estimateCanvasModelCostUsd(explainer, { durationSeconds: 30 }), 6.102);
+    // 30s explainer = 5 Nano Banana 1K stills + 30s of video.
+    assert.equal(estimateCanvasModelCostUsd(explainer, { durationSeconds: 30 }), 7.3225);
   });
 
   it("prices the style-transfer row like one still; the job bills the chosen image model", () => {
@@ -159,7 +158,7 @@ describe("canvas USD pricing", () => {
     const frame = findCanvasModel("scro:explainer-frame");
     assert.ok(frame);
     assert.equal(frame.hiddenInSidebar, true);
-    assert.equal(estimateCanvasModelCostUsd(frame), 0.0504);
+    assert.equal(estimateCanvasModelCostUsd(frame), 0.0605);
   });
 
   it("prices swap-render like Swap and teleport-render without the plate image", () => {
@@ -168,9 +167,9 @@ describe("canvas USD pricing", () => {
     assert.ok(swapRender && teleportRender);
     assert.equal(swapRender.hiddenInSidebar, true);
     assert.equal(teleportRender.hiddenInSidebar, true);
-    assert.equal(estimateCanvasModelCostUsd(swapRender, { durationSeconds: 6 }), 1.305);
-    assert.equal(estimateCanvasModelCostUsd(teleportRender, { durationSeconds: 6 }), 1.17);
-    assert.equal(estimateCanvasModelCostUsd(teleportRender, { durationSeconds: 20 }), 2.925);
-    assert.equal(estimateCanvasModelCostUsd(teleportRender, { durationSeconds: 1 }), 0.39);
+    assert.equal(estimateCanvasModelCostUsd(swapRender, { durationSeconds: 6 }), 1.539);
+    assert.equal(estimateCanvasModelCostUsd(teleportRender, { durationSeconds: 6 }), 1.404);
+    assert.equal(estimateCanvasModelCostUsd(teleportRender, { durationSeconds: 20 }), 3.51);
+    assert.equal(estimateCanvasModelCostUsd(teleportRender, { durationSeconds: 1 }), 0.468);
   });
 });

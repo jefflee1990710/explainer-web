@@ -4,8 +4,8 @@ import {
   getStripe,
 } from "@/service/billing/stripe";
 import { invoiceRefillCreditUsd, isPlanId, planByPriceId, PLANS } from "@/service/billing/plans";
-import { grantPackCreditUsd, resetMonthlyCreditUsd } from "@/service/billing/credits";
-import { resolveUserUsdBalance } from "@/service/billing/credit-balance";
+import { grantPackCreditUsd, resetMonthlyCreditUsd, walletConcurrencyFilter } from "@/service/billing/credits";
+import { applyMonthlyRefillUsd, resolveUserUsdBalance } from "@/service/billing/credit-balance";
 import { adhocBonusPercent, packCreditUsdWithBonus } from "@/service/billing/promo";
 import { CREDIT_PACKS, isPackId } from "@/service/billing/packs";
 import { toUsdUnits } from "@/service/billing/usd";
@@ -42,6 +42,7 @@ function resolvePlan(
 
 export async function syncStripeSubscription(
   subscription: Stripe.Subscription,
+  options?: { skipInitialRefill: boolean },
 ) {
   const clerkUserId =
     subscription.metadata.clerkUserId ||
@@ -127,7 +128,7 @@ export async function syncStripeSubscription(
     }
   }
 
-  if (status === "active" || status === "trialing") {
+  if (!options?.skipInitialRefill && (status === "active" || status === "trialing")) {
     const current = await users.findOne({ _id: user._id });
     if (current && toUsdUnits(resolveUserUsdBalance(current).creditUsd) === 0) {
       await resetMonthlyCreditUsd(user.clerkUserId, invoiceRefillCreditUsd(plan.id));
@@ -150,16 +151,34 @@ export async function grantCreditsFromInvoice(invoice: Stripe.Invoice) {
 
   const stripe = getStripe();
   const subscription = await stripe.subscriptions.retrieve(subscriptionId);
-  await syncStripeSubscription(subscription);
+  await syncStripeSubscription(subscription, { skipInitialRefill: true });
 
   const prices = await getOrCreateStripePrices();
   const plan = resolvePlan(subscription, prices);
-  // Live catalog allowance for this paid invoice.
   const creditUsd = invoiceRefillCreditUsd(plan.id);
-  await resetMonthlyCreditUsd(user.clerkUserId, creditUsd);
+  const eventKey = `invoice:${invoice.id || `${subscriptionId}:${invoice.created}`}`;
+  // Claim the invoice in the same update as the refill. A retry can still finish commission work.
+  for (let attempt = 0; ; attempt++) {
+    const current = await users.findOne({ _id: user._id });
+    if (!current) return;
+    if (current.processedInvoiceIds?.includes(eventKey)) break;
+    if (attempt >= 6) throw new Error("Concurrent invoice refill failed");
+    const next = applyMonthlyRefillUsd({
+      monthlyCreditUsd: creditUsd,
+      bonusCreditUsd: resolveUserUsdBalance(current).bonusCreditUsd,
+    });
+    const now = new Date();
+    const result = await users.updateOne({
+      ...walletConcurrencyFilter(current), processedInvoiceIds: { $ne: eventKey },
+    }, {
+      $set: { ...next, creditMigratedAt: current.creditMigratedAt ?? now, updatedAt: now },
+      $addToSet: { processedInvoiceIds: eventKey },
+    });
+    if (result.matchedCount) break;
+  }
 
   // Commission + USD FIFO lot from the paid invoice amount.
-  const amountPaidCents = invoice.amount_paid || Math.round(plan.amountUsd * 100);
+  const amountPaidCents = invoice.amount_paid ?? 0;
   await recordPurchaseCommission({
     buyerClerkUserId: user.clerkUserId,
     amountPaidCents,
@@ -170,7 +189,7 @@ export async function grantCreditsFromInvoice(invoice: Stripe.Invoice) {
       creditUsd,
       amountPaidCents,
     },
-    eventKey: `invoice:${invoice.id || `${subscriptionId}:${invoice.created}`}`,
+    eventKey,
   });
 }
 
@@ -184,10 +203,7 @@ export async function grantPackFromCheckout(session: Stripe.Checkout.Session) {
   const grantedUsd = packCreditUsdWithBonus(pack.creditUsd, adhocBonusPercent());
   await grantPackCreditUsd(clerkUserId, grantedUsd, session.id);
 
-  const amountPaidCents =
-    typeof session.amount_total === "number"
-      ? session.amount_total
-      : Math.round(pack.amountUsd * 100);
+  const amountPaidCents = session.amount_total ?? 0;
   await recordPurchaseCommission({
     buyerClerkUserId: clerkUserId,
     amountPaidCents,

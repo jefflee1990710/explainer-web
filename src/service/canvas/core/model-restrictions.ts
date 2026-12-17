@@ -1,6 +1,7 @@
 // Pure planning constraints shared by cards, graph tools and execution preflight.
 import type { CanvasEdge, CanvasNode, CanvasResolution } from '@/model/canvas';
 import type { CanvasModelSpec } from '@/model/canvas-model';
+import { openRouterMediaPricingIssue } from '@/service/openrouter/media-price';
 import { layoutIssue } from '../catalog/ffmpeg-layout-model';
 import { toolConstraintIssues } from './tool-constraints';
 import { seedVideoCapabilities } from '@/service/argolink/seed-capabilities';
@@ -63,6 +64,10 @@ export function connectionRestrictionIssue(node: CanvasNode, edges: readonly Pic
 export function nodeRestrictionIssues(node: CanvasNode, edges: readonly CanvasEdge[], spec: CanvasModelSpec, catalog?: readonly CanvasModelSpec[], complete = true): string[] {
   const rules = modelRestrictions(spec);
   const issues: string[] = toolConstraintIssues(node, edges, catalog, complete);
+  if (spec.provider === 'openrouter' && (spec.category === 'image' || spec.category === 'video')) {
+    const issue = openRouterMediaPricingIssue(spec.providerModelId, spec.category);
+    if (issue) issues.push(issue);
+  }
   const conflict = spec.id === 'ffmpeg:layout'
     ? layoutIssue(node.data.toolParams ?? {}, edges.filter(e => e.target === node.id && e.targetHandle === 'videos').length, complete)
     : connectionRestrictionIssue(node, edges);

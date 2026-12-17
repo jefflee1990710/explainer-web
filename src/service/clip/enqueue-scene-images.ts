@@ -66,9 +66,9 @@ export async function enqueueSceneImagesForNewVideo(projectId: ObjectId) {
         { $addToSet: { autoVideoClips: { $each: autoClips } }, $set: { updatedAt: new Date() } },
       );
     }
-    await enqueueClipFrameJobs(project, plan.frames);
+    await enqueueClipFrameJobs(project, plan.frames, spendKey);
     // One plate per clip; the plan cost above already includes them.
-    await enqueueSubtitlePlateJobs(project);
+    await enqueueSubtitlePlateJobs(project, undefined, { spendKey });
   } catch (error) {
     if (!skipBilling && spendKey) {
       await refundCreditUsd(project.clerkUserId, plan.cost, spendKey);

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { IMAGE_COST_USD } from "@/service/credit-costs";
 import { inferUxEventCategory, sanitizeUxParams } from "@/model/ux-event";
 import {
   buildRetrospectiveFunnel,
@@ -144,7 +145,7 @@ describe("User Stuck Stage Classifier & Funnel", () => {
     const exactEnough = classifyUserStuckStage({
       ...baseSnapshot,
       hasAcceptedLegal: true,
-      credits: 0.1 + 0.05,
+      credits: IMAGE_COST_USD - Number.EPSILON,
       videoCount: 1,
       storyboardReadyCount: 1,
       keyframeReadyCount: 1,
@@ -155,7 +156,7 @@ describe("User Stuck Stage Classifier & Funnel", () => {
     const justBelow = classifyUserStuckStage({
       ...baseSnapshot,
       hasAcceptedLegal: true,
-      credits: 0.1499,
+      credits: IMAGE_COST_USD - 0.0001,
       videoCount: 1,
       storyboardReadyCount: 1,
       keyframeReadyCount: 1,

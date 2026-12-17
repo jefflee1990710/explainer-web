@@ -1,10 +1,11 @@
+import { PACK_CREDIT_BONUS_PERCENT, SIGNUP_PAY_PERCENT } from "./pricing-policy";
 import { roundUsd4 } from "@/service/billing/usd";
 
 // Signup offer and one-time pack bonus. Both are env-controlled.
 // A discount locked onto a user at creation stays after the flag is turned off.
 
 // 85 means 八五折: the customer pays 85% of the list price.
-export const DEFAULT_SIGNUP_PROMO_FOLD = 85;
+export const DEFAULT_SIGNUP_PROMO_FOLD = SIGNUP_PAY_PERCENT;
 
 function readEnv(name: string) {
   return process.env[name];
@@ -43,7 +44,7 @@ export function signupDiscountPercent() {
 // Extra USD credit on an adhoc pack, as a whole percent. Current default is 5.
 export function adhocBonusPercent() {
   const raw = readEnv("ADHOC_CREDIT_BONUS_PERCENT");
-  if (raw == null || raw.trim() === "") return 5;
+  if (raw == null || raw.trim() === "") return PACK_CREDIT_BONUS_PERCENT;
   const value = Number(raw);
   if (!Number.isFinite(value) || value <= 0) return 0;
   return Math.min(100, Math.round(value));

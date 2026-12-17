@@ -44,21 +44,16 @@ export function legacyCreditsToUsd(credits: number): number {
   return roundUsd4(credits * LEGACY_CREDIT_TO_USD_RATE);
 }
 
-// Formats a USD credit amount: 2 decimals for >= $0.01 or $0.00; up to 4 decimals for sub-cent non-zero prices.
+// Show fractional cents so multiplying a displayed rate reproduces the wallet debit.
 export function formatUsd(amount: number): string {
   const safe = Number.isFinite(amount) ? roundUsd4(amount) : 0;
   const negative = safe < 0;
   const abs = Math.abs(safe);
   const sign = negative ? "-" : "";
 
-  if (abs === 0) return "$0.00";
-  if (abs < 0.01) {
-    const trimmed = abs.toFixed(4).replace(/0+$/, "");
-    return `${sign}$${trimmed}`;
-  }
   return `${sign}$${abs.toLocaleString("en-US", {
     minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    maximumFractionDigits: 4,
   })}`;
 }
 

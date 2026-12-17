@@ -63,6 +63,14 @@ describe("submitExplainerFrame", () => {
     assert.equal(writes, 1);
   });
 
+  it("does not render a different SKU if the backing storyboard changed after payment", async () => {
+    await assert.rejects(submitExplainerFrame(
+      { clerkUserId: "u1", node, prompt: "edited", chargedUsd: 0.0605 },
+      { findVideo: async () => video(), stillBlocker: async () => null,
+        storeStartPrompt: async () => assert.fail("no writes on stale quote") },
+    ), /報價/);
+  });
+
   it("refuses another user's video and blocked locks", async () => {
     await assert.rejects(
       submitExplainerFrame({ clerkUserId: "u2", node, prompt: "x" }, { findVideo: async () => null }),

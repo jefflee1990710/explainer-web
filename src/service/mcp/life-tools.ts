@@ -30,7 +30,7 @@ import {
   saveEditedLifeShotAction,
   searchLifeScenesAction,
 } from "@/service/character/life";
-import { formatUsd } from "@/service/billing/usd";
+import { formatUsd } from "@/service/mcp/prices";
 import { FRAME_COST_USD } from "@/service/production-plan";
 import { unwrap, wrapTool } from "@/service/mcp/wrap-tool";
 
@@ -60,7 +60,7 @@ export function registerLifeTools({ server, user, apiKey }: Ctx) {
         "Bootstrap the Life desk: ready characters (with presets) and recent life shots.",
       inputSchema: {},
     },
-    wrapTool(user, apiKey, "list_life_page", 0, async () => {
+    wrapTool(user, apiKey, "list_life_page", async () => {
       return listLifePage(user.clerkUserId);
     }),
   );
@@ -72,7 +72,7 @@ export function registerLifeTools({ server, user, apiKey }: Ctx) {
       description: "List recent life shots. Poll while status is generating.",
       inputSchema: {},
     },
-    wrapTool(user, apiKey, "list_life_shots", 0, async () => {
+    wrapTool(user, apiKey, "list_life_shots", async () => {
       return unwrap(await listLifeShotsAction()).shots;
     }),
   );
@@ -95,7 +95,7 @@ export function registerLifeTools({ server, user, apiKey }: Ctx) {
           .describe('Require tags such as "athletic", "pickleball", "casual", "cafe".'),
       },
     },
-    wrapTool(user, apiKey, "list_life_post_templates", 0, async ({ categoryId, tags }) => {
+    wrapTool(user, apiKey, "list_life_post_templates", async ({ categoryId, tags }) => {
       const required = (tags ?? []).map((tag) => tag.trim().toLowerCase()).filter(Boolean);
       const templates = (categoryId
         ? LIFE_POST_TEMPLATES.filter((item) => item.categoryId === categoryId)
@@ -136,7 +136,7 @@ export function registerLifeTools({ server, user, apiKey }: Ctx) {
         limit: z.number().int().positive().max(120).optional().describe("Max rows (default 40)."),
       },
     },
-    wrapTool(user, apiKey, "list_life_poses", 0, async (args) => {
+    wrapTool(user, apiKey, "list_life_poses", async (args) => {
       const limit = args.limit ?? 40;
       const required = (args.tags ?? []).map((tag) => tag.trim().toLowerCase()).filter(Boolean);
       const poses = (args.group
@@ -172,7 +172,7 @@ export function registerLifeTools({ server, user, apiKey }: Ctx) {
         interest: z.string().max(40).optional(),
       },
     },
-    wrapTool(user, apiKey, "search_life_scenes", 0, async (args) => {
+    wrapTool(user, apiKey, "search_life_scenes", async (args) => {
       return unwrap(await searchLifeScenesAction(args)).hits;
     }),
   );
@@ -220,7 +220,7 @@ export function registerLifeTools({ server, user, apiKey }: Ctx) {
         remarks: z.array(lifeRemarkSchema).max(10).optional(),
       },
     },
-    wrapTool(user, apiKey, "generate_life_shot", FRAME_COST_USD, async (args) => {
+    wrapTool(user, apiKey, "generate_life_shot", async (args) => {
       return unwrap(
         await generateLifeShotAction({
           characterId: args.characterId,
@@ -251,7 +251,7 @@ export function registerLifeTools({ server, user, apiKey }: Ctx) {
         language: z.enum(["yue", "zh", "en"]).optional().describe("Default yue (Cantonese)."),
       },
     },
-    wrapTool(user, apiKey, "generate_life_caption", 0, async (args) => {
+    wrapTool(user, apiKey, "generate_life_caption", async (args) => {
       const { caption } = unwrap(await generateLifeCaptionAction(args));
       return { caption };
     }),
@@ -269,7 +269,7 @@ export function registerLifeTools({ server, user, apiKey }: Ctx) {
         filterLabel: z.string().min(1).max(30),
       },
     },
-    wrapTool(user, apiKey, "save_edited_life_shot", 0, async (args) => {
+    wrapTool(user, apiKey, "save_edited_life_shot", async (args) => {
       return unwrap(await saveEditedLifeShotAction(args)).shot;
     }),
   );

@@ -26,6 +26,8 @@ export type AppUser = {
   signupDiscountPercent?: number;
   creditLimit?: number;
   processedCheckoutIds?: string[];
+  // Invoice retries must not count as permanent top-up eligibility.
+  processedInvoiceIds?: string[];
   // Operator switch. Only true accounts see and use Affiliate.
   affiliateEnabled?: boolean;
   // Affiliate: direct referrer and upline chain [L1, L2, L3].
@@ -74,6 +76,7 @@ export const appUserSchema: z.ZodType<AppUser> = z.object({
   signupDiscountPercent: z.number().optional(),
   creditLimit: z.number().optional(),
   processedCheckoutIds: z.array(z.string()).optional(),
+  processedInvoiceIds: z.array(z.string()).optional(),
   affiliateEnabled: z.boolean().optional(),
   referredByUserId: objectIdSchema.optional(),
   uplineUserIds: z.array(objectIdSchema).optional(),

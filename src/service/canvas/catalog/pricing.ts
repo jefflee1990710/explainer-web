@@ -1,6 +1,7 @@
 // Server-authoritative USD credit pricing for Interactive Node Canvas models.
 // Uses integer-scaled arithmetic from `src/service/billing/usd.ts` to avoid floating-point drift.
 
+import { MODEL_MARKUP } from "@/service/billing/pricing-policy";
 import { formatUsd, mulUsd, roundUsd4, addUsd } from "@/service/billing/usd";
 import {
   CANVAS_HEYGEN_MAX_VIDEO_SECONDS,
@@ -34,7 +35,7 @@ import { canvasTextUserRates, textTokenCostUsd } from "@/service/canvas/catalog/
 
 // Minimum USD charge per Mentalok execution ($0.005).
 export const CANVAS_MIN_CHARGE_USD = 0.005;
-export const DEFAULT_CANVAS_MENTALOK_MARKUP = 1.5;
+export const DEFAULT_CANVAS_MENTALOK_MARKUP = MODEL_MARKUP;
 export { CANVAS_HEYGEN_MAX_VIDEO_SECONDS };
 export const CANVAS_TTS_COST_USD = 0.02;
 
@@ -51,7 +52,7 @@ export function explainerEstimatedCostUsd(durationSeconds: number): number {
   return addUsd(mulUsd(EXPLAINER_STILL_COST_USD, clips), mulUsd(VIDEO_COST_PER_SECOND_USD, clamped));
 }
 
-// Reads Mentalok pricing markup from `CANVAS_MENTALOK_MARKUP`, defaulting to 1.5x.
+// Reads Mentalok pricing markup from `CANVAS_MENTALOK_MARKUP`, defaulting to the shared model markup.
 export function canvasMentalokMarkup(
   envValue: string | undefined = process.env.CANVAS_MENTALOK_MARKUP,
 ): number {
@@ -170,6 +171,8 @@ export function estimateCanvasModelCostUsd(
   }
 
   if ((spec.provider === "openrouter" || spec.provider === "minimax") && spec.providerModelId) {
+    // Unpriced legacy nodes stay readable. Execution validates pricing separately.
+    if (spec.provider === "openrouter" && spec.available === false && spec.basePriceUsd === 0) return 0;
     const pricedId = spec.provider === "minimax"
       ? minimaxCanvasBillingSlug(spec.providerModelId)
       : spec.providerModelId;

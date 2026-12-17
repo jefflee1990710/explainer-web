@@ -26,7 +26,7 @@ import {
   setDefaultVersionAction,
   suggestCharacterVoiceAction,
 } from "@/service/character/actions";
-import { formatUsd } from "@/service/billing/usd";
+import { formatUsd } from "@/service/mcp/prices";
 import { applyWardrobeToCharacter } from "@/service/mcp/apply-wardrobe";
 import { BLUEPRINT_COST_USD, FRAME_COST_USD } from "@/service/production-plan";
 import { unwrap, wrapTool } from "@/service/mcp/wrap-tool";
@@ -43,14 +43,6 @@ const wardrobePickFields = {
 
 type ChargedCharacter = { character: unknown; costUsd: number };
 
-function chargedCostUsd(result: unknown) {
-  if (result && typeof result === "object" && "costUsd" in result) {
-    const value = (result as ChargedCharacter).costUsd;
-    return typeof value === "number" ? value : 0;
-  }
-  return 0;
-}
-
 // Fitting room (My Room), presets, voice, persona, and character lifecycle beyond create/list/get.
 export function registerCharacterTools({ server, user, apiKey }: Ctx) {
   server.registerTool(
@@ -60,7 +52,7 @@ export function registerCharacterTools({ server, user, apiKey }: Ctx) {
       description: "Advance in-flight blueprint jobs and return the latest character.",
       inputSchema: { characterId: z.string() },
     },
-    wrapTool(user, apiKey, "refresh_character", 0, async ({ characterId }) => {
+    wrapTool(user, apiKey, "refresh_character", async ({ characterId }) => {
       return unwrap(await refreshCharacterAction(characterId)).character;
     }),
   );
@@ -75,7 +67,7 @@ export function registerCharacterTools({ server, user, apiKey }: Ctx) {
         name: z.string().min(1).max(40),
       },
     },
-    wrapTool(user, apiKey, "rename_character", 0, async ({ characterId, name }) => {
+    wrapTool(user, apiKey, "rename_character", async ({ characterId, name }) => {
       return unwrap(await renameCharacterAction(characterId, name)).character;
     }),
   );
@@ -88,7 +80,7 @@ export function registerCharacterTools({ server, user, apiKey }: Ctx) {
       inputSchema: { characterId: z.string() },
       annotations: { destructiveHint: true },
     },
-    wrapTool(user, apiKey, "delete_character", 0, async ({ characterId }) => {
+    wrapTool(user, apiKey, "delete_character", async ({ characterId }) => {
       unwrap(await deleteCharacterAction(characterId));
       return { ok: true, characterId };
     }),
@@ -105,7 +97,7 @@ export function registerCharacterTools({ server, user, apiKey }: Ctx) {
         editInstruction: z.string().min(1).max(1200),
       },
     },
-    wrapTool(user, apiKey, "edit_character_version", chargedCostUsd, async (args) => {
+    wrapTool(user, apiKey, "edit_character_version", async (args) => {
       const current = unwrap(await getCharacterAction(args.characterId)).character;
       const version = current.versions.find((item) => item.id === args.versionId);
       if (!version) throw new Error("版本不存在");
@@ -133,7 +125,7 @@ export function registerCharacterTools({ server, user, apiKey }: Ctx) {
         note: z.string().max(400).optional().describe("Optional free-text styling note."),
       },
     },
-    wrapTool(user, apiKey, "apply_character_wardrobe", chargedCostUsd, async (args) => {
+    wrapTool(user, apiKey, "apply_character_wardrobe", async (args) => {
       return applyWardrobeToCharacter({
         clerkUserId: user.clerkUserId,
         characterId: args.characterId,
@@ -154,7 +146,7 @@ export function registerCharacterTools({ server, user, apiKey }: Ctx) {
         versionId: z.string(),
       },
     },
-    wrapTool(user, apiKey, "retry_character_version", chargedCostUsd, async (args) => {
+    wrapTool(user, apiKey, "retry_character_version", async (args) => {
       const current = unwrap(await getCharacterAction(args.characterId)).character;
       const version = current.versions.find((item) => item.id === args.versionId);
       if (!version) throw new Error("版本不存在");
@@ -177,7 +169,7 @@ export function registerCharacterTools({ server, user, apiKey }: Ctx) {
         styleId: z.string(),
       },
     },
-    wrapTool(user, apiKey, "add_character_style", BLUEPRINT_COST_USD, async (args) => {
+    wrapTool(user, apiKey, "add_character_style", async (args) => {
       return unwrap(await addCharacterStyleAction(args.characterId, args.styleId)).character;
     }),
   );
@@ -192,7 +184,7 @@ export function registerCharacterTools({ server, user, apiKey }: Ctx) {
         versionId: z.string(),
       },
     },
-    wrapTool(user, apiKey, "set_default_character_version", 0, async (args) => {
+    wrapTool(user, apiKey, "set_default_character_version", async (args) => {
       return unwrap(await setDefaultVersionAction(args.characterId, args.versionId)).character;
     }),
   );
@@ -208,7 +200,7 @@ export function registerCharacterTools({ server, user, apiKey }: Ctx) {
         name: z.string().min(1).max(60),
       },
     },
-    wrapTool(user, apiKey, "save_character_preset", 0, async (args) => {
+    wrapTool(user, apiKey, "save_character_preset", async (args) => {
       return unwrap(
         await saveCharacterPresetAction(args.characterId, args.versionId, args.name),
       ).character;
@@ -226,7 +218,7 @@ export function registerCharacterTools({ server, user, apiKey }: Ctx) {
       },
       annotations: { destructiveHint: true },
     },
-    wrapTool(user, apiKey, "delete_character_preset", 0, async (args) => {
+    wrapTool(user, apiKey, "delete_character_preset", async (args) => {
       return unwrap(await deleteCharacterPresetAction(args.characterId, args.presetId)).character;
     }),
   );
@@ -243,7 +235,7 @@ export function registerCharacterTools({ server, user, apiKey }: Ctx) {
           .describe("Persona object, or null to clear."),
       },
     },
-    wrapTool(user, apiKey, "save_character_persona", 0, async (args) => {
+    wrapTool(user, apiKey, "save_character_persona", async (args) => {
       return unwrap(await saveCharacterPersonaAction(args.characterId, args.persona)).character;
     }),
   );
@@ -262,7 +254,7 @@ export function registerCharacterTools({ server, user, apiKey }: Ctx) {
           ),
       },
     },
-    wrapTool(user, apiKey, "save_character_voice", 0, async (args) => {
+    wrapTool(user, apiKey, "save_character_voice", async (args) => {
       return unwrap(await saveCharacterVoiceAction(args.characterId, args.voice)).character;
     }),
   );
@@ -274,7 +266,7 @@ export function registerCharacterTools({ server, user, apiKey }: Ctx) {
       description: "Infer a voice lock from the character blueprint (free, rate-limited).",
       inputSchema: { characterId: z.string() },
     },
-    wrapTool(user, apiKey, "suggest_character_voice", 0, async ({ characterId }) => {
+    wrapTool(user, apiKey, "suggest_character_voice", async ({ characterId }) => {
       return unwrap(await suggestCharacterVoiceAction(characterId)).character;
     }),
   );

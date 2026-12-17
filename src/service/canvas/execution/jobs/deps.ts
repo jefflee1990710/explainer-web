@@ -64,9 +64,11 @@ import { generateGoogleStudioMusic } from '@/service/google/studio-music';
 import { generateArgolinkAudio } from '@/service/argolink/audio';
 import { settleCanvasAudioCharge } from '@/service/canvas/execution/audio-settlement';
 
+import type { ClipStageSource } from "@/service/clip-stage";
+
 export type CanvasExecutorDeps = {
   ownsCanvasResource: typeof ownsCanvasResource;
-  frameBelongsToCanvas: (videoId: ObjectId, canvasId: ObjectId) => Promise<boolean>;
+  findCanvasFrameProject: (videoId: ObjectId, canvasId: ObjectId) => Promise<Pick<ClipStageSource, 'skillSlug' | 'styleId' | 'styleIds' | 'phaseA'> | null>;
   persistCanvasSubmission: typeof persistCanvasSubmission;
   claimCanvasNode?: (canvasId: ObjectId, clerkUserId: string, nodeId: string, jobId: string, flowRunId?: string) => Promise<boolean>;
   releaseCanvasNodeClaim?: (canvasId: ObjectId, nodeId: string, jobId: string) => Promise<void>;
@@ -249,7 +251,10 @@ function createDefaultDeps(): CanvasExecutorDeps {
     settleCanvasAudioCharge,
     persistAudio: (data, pathname, mimeType) => persistBuffer(Buffer.from(data), pathname, mimeType),
     ownsCanvasResource,
-    frameBelongsToCanvas: async (videoId, canvasId) => Boolean(await (await videosCollection()).findOne({ _id: videoId, canvasId })),
+    findCanvasFrameProject: async (videoId, canvasId) => (await videosCollection()).findOne(
+      { _id: videoId, canvasId },
+      { projection: { skillSlug: 1, styleId: 1, styleIds: 1, phaseA: 1 } },
+    ),
     findCanvasProject: async (canvasId, clerkUserId) => {
       const projects = await canvasProjectsCollection();
       return projects.findOne({ _id: canvasId, ...canvasMemberFilter(clerkUserId) });

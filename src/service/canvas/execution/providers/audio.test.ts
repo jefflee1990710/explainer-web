@@ -26,7 +26,7 @@ function context(modelId: string) {
         calls.push('persist'); return 'https://blob/audio.mp3';
       },
       settleCanvasAudioCharge: async (_job: unknown, cost: number) => {
-        assert.equal(cost, 0.033); calls.push('settle'); return 'spend';
+        assert.equal(cost, 0.0396); calls.push('settle'); return 'spend';
       },
       updateCanvasNodeState: async () => { calls.push('node'); },
       updateCanvasJob: async () => { calls.push('job'); },
@@ -51,7 +51,7 @@ it('stores Seed audio and settles measured seconds before completion', async () 
   const { ctx, calls } = context('argolink:seed-audio-1.0');
   const result = await argolinkProvider.dispatch(ctx);
   assert.ok(result.ok);
-  assert.equal(result.job.chargedUsd, 0.033);
+  assert.equal(result.job.chargedUsd, 0.0396);
   assert.deepEqual(calls, ['argolink', 'persist', 'settle', 'node', 'job']);
 });
 

@@ -6,30 +6,16 @@ import { addUsd, mulUsd } from "@/service/billing/usd";
 import {
   SUBTITLE_PLATE_COST_USD,
   MIN_VIDEO_COST_USD,
-  MIN_VIDEO_SECONDS,
-  talkingHeadVideoCostUsd,
-  videoCostUsd,
 } from "@/service/credit-costs";
 import { usesTalkingHeadSubtitleOverlay } from "@/service/director/subtitle-plate";
-import { TALKING_HEAD_SKILL_SLUG } from "@/service/director/talking-head";
-import { resolveClipProject } from "@/service/clip/clip-context";
-import { resolveVoiceSwapId } from "@/service/voice/voice-swap-target";
+import { clipVideoQuote } from "@/service/clip-stage";
 
 export * from "@/service/credit-costs";
+export { clipStillQuote } from "@/service/clip-stage";
 
 // Video USD credit cost for one storyboard clip, from its planned duration.
 export function clipVideoCost(project: ClipStageSource, clipNumber: number) {
-  const clipProj = resolveClipProject(project, clipNumber);
-  const row = project.phaseA?.clips.find((clip) => clip.clipNumber === clipNumber);
-  const seconds = row?.durationSeconds ?? MIN_VIDEO_SECONDS;
-  if (clipProj.skillSlug === TALKING_HEAD_SKILL_SLUG) return talkingHeadVideoCostUsd(seconds);
-  return videoCostUsd(
-    seconds,
-    clipProj.styleId,
-    Boolean(resolveVoiceSwapId(clipProj)),
-    undefined,
-    clipProj.videoQualityTier,
-  );
+  return clipVideoQuote(project, clipNumber).chargedUsd;
 }
 
 // Scene-image USD credit cost. Talking-head clips pay for their start; the last clip pays for its end too.

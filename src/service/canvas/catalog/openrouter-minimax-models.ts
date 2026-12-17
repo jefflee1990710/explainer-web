@@ -26,6 +26,7 @@ import {
   defaultOpenRouterImageResolution,
   defaultOpenRouterVideoResolution,
   openRouterImageUserUsd,
+  openRouterMediaPricingIssue,
   openRouterVideoUserUsd,
 } from "@/service/openrouter/media-price";
 
@@ -70,6 +71,8 @@ function ratioPresets(aspects: readonly string[], fallback: string): string[] {
 // Turns the usable-account snapshot into canvas specs. 403 models are already absent.
 function buildOpenRouterAccountModels(): CanvasModelSpec[] {
   const images = OPENROUTER_ACCOUNT_IMAGE_MODELS.map((model): CanvasModelSpec => {
+    const pricingIssue = openRouterMediaPricingIssue(model.id, "image");
+    const available = !pricingIssue && isAvailableSeedImageModel(model.id);
     const presets = argolinkSeedModel(model.id) ? [...model.aspects] : ratioPresets(model.aspects, "1:1");
     const supportsResolution = model.resolutions.some(
       (value) => value === "1K" || value === "2K" || value === "4K",
@@ -86,17 +89,19 @@ function buildOpenRouterAccountModels(): CanvasModelSpec[] {
       output: imageOutput(),
       presets,
       defaultPresetId: presets.includes("16:9") ? "16:9" : presets[0],
-      basePriceUsd: openRouterImageUserUsd(model.id, {
+      basePriceUsd: pricingIssue ? 0 : openRouterImageUserUsd(model.id, {
         resolution: defaultOpenRouterImageResolution(model.id),
       }),
       supportsAspectRatio: model.aspects.length > 0,
       ...(supportsResolution ? { supportsResolution: true } : {}),
-      available: isAvailableSeedImageModel(model.id),
-      ...(!isAvailableSeedImageModel(model.id) ? { hiddenInSidebar: true } : {}),
+      available,
+      ...(!available ? { hiddenInSidebar: true } : {}),
+      ...(pricingIssue ? { agentHint: pricingIssue } : {}),
     };
   });
 
   const videos = OPENROUTER_ACCOUNT_VIDEO_MODELS.map((model): CanvasModelSpec => {
+    const pricingIssue = openRouterMediaPricingIssue(model.id, "video");
     const seed = seedVideoCapabilities(model.id);
     const muse = model.id === "meta/muse-video-2";
     const presets = seed || muse ? [...model.aspects] : ratioPresets(model.aspects, "16:9");
@@ -145,7 +150,8 @@ function buildOpenRouterAccountModels(): CanvasModelSpec[] {
       output: videoOutput(),
       presets,
       defaultPresetId,
-      basePriceUsd: openRouterVideoUserUsd(model.id, {
+      // Disabled legacy nodes remain readable without generating a billable quote.
+      basePriceUsd: pricingIssue ? 0 : openRouterVideoUserUsd(model.id, {
         durationSeconds: defaultDurationSeconds,
         resolution: defaultOpenRouterVideoResolution(model.id),
       }),
@@ -156,7 +162,8 @@ function buildOpenRouterAccountModels(): CanvasModelSpec[] {
       ...(durations.length === 0 ? { supportsDuration: false } : {}),
       ...(model.id === "black-forest-labs/flux-video-edit" ? { supportsResolution: false } : {}),
       supportsAspectRatio: model.aspects.length > 0,
-      available: true,
+      available: !pricingIssue,
+      ...(pricingIssue ? { hiddenInSidebar: true, agentHint: pricingIssue } : {}),
     };
   });
 

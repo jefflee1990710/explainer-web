@@ -24,7 +24,7 @@ import {
   recommendCombinationsForWardrobePicks,
 } from "@/service/character/wardrobe-combinations";
 import { IG_POST_SETTINGS } from "@/model/wardrobe-combination";
-import { formatUsd } from "@/service/billing/usd";
+import { formatUsd } from "@/service/mcp/prices";
 import { BLUEPRINT_COST_USD, FRAME_COST_USD } from "@/service/production-plan";
 import { unwrap, wrapTool } from "@/service/mcp/wrap-tool";
 
@@ -48,16 +48,6 @@ const imageInputFields = {
     .describe("Mime type for raw base64 (image/jpeg, image/png, image/webp). Optional for data URLs."),
 };
 
-type ChargedResult = { costUsd: number };
-
-function chargedCostUsd(result: unknown) {
-  if (result && typeof result === "object" && "costUsd" in result) {
-    const value = (result as ChargedResult).costUsd;
-    return typeof value === "number" ? value : 0;
-  }
-  return 0;
-}
-
 // Built-in wardrobe catalog + custom wardrobe library (fitting-room cloth / hair picks).
 export function registerWardrobeTools({ server, user, apiKey }: Ctx) {
   server.registerTool(
@@ -78,7 +68,7 @@ export function registerWardrobeTools({ server, user, apiKey }: Ctx) {
           ),
       },
     },
-    wrapTool(user, apiKey, "list_wardrobe_catalog", 0, async (args) => {
+    wrapTool(user, apiKey, "list_wardrobe_catalog", async (args) => {
       return listWardrobeCatalogOptions(args);
     }),
   );
@@ -127,7 +117,7 @@ export function registerWardrobeTools({ server, user, apiKey }: Ctx) {
         limit: z.number().int().positive().max(64).optional().describe("Max combinations (default 20)."),
       },
     },
-    wrapTool(user, apiKey, "list_wardrobe_combinations", 0, async (args) => {
+    wrapTool(user, apiKey, "list_wardrobe_combinations", async (args) => {
       if (args.recommendForPicks && Object.values(args.recommendForPicks).some(Boolean)) {
         return recommendCombinationsForWardrobePicks(args.recommendForPicks, args.limit ?? 10);
       }
@@ -152,7 +142,7 @@ export function registerWardrobeTools({ server, user, apiKey }: Ctx) {
         category: categorySchema.optional().describe("Limit to classic, stylized, or extreme."),
       },
     },
-    wrapTool(user, apiKey, "list_hair_styles", 0, async (args) => {
+    wrapTool(user, apiKey, "list_hair_styles", async (args) => {
       return listWardrobeCatalogOptions({ part: "hair", category: args.category });
     }),
   );
@@ -190,7 +180,7 @@ export function registerWardrobeTools({ server, user, apiKey }: Ctx) {
         limit: z.number().int().positive().max(50).optional().describe("Max hits (default 20)."),
       },
     },
-    wrapTool(user, apiKey, "search_looks", 0, async (args) => {
+    wrapTool(user, apiKey, "search_looks", async (args) => {
       const includeStyles = args.includeStyles ?? !args.part;
       const includeCustom = args.includeCustom ?? true;
       const [styles, custom] = await Promise.all([
@@ -223,7 +213,7 @@ export function registerWardrobeTools({ server, user, apiKey }: Ctx) {
         limit: z.number().int().positive().max(50).optional(),
       },
     },
-    wrapTool(user, apiKey, "search_styles", 0, async (args) => {
+    wrapTool(user, apiKey, "search_styles", async (args) => {
       const styles = await listPublicStyles();
       return searchStyles(styles, { query: args.query, limit: args.limit });
     }),
@@ -239,7 +229,7 @@ export function registerWardrobeTools({ server, user, apiKey }: Ctx) {
         part: wardrobePartSchema.optional(),
       },
     },
-    wrapTool(user, apiKey, "list_custom_wardrobe", 0, async ({ part }) => {
+    wrapTool(user, apiKey, "list_custom_wardrobe", async ({ part }) => {
       const result = await listCustomWardrobeItemsAction();
       if (!result.ok) throw new Error("讀取自訂造型庫失敗");
       return part ? result.items.filter((item) => item.part === part) : result.items;
@@ -255,7 +245,7 @@ export function registerWardrobeTools({ server, user, apiKey }: Ctx) {
         "Upload an image from base64 or a public URL into this account's blob storage. Returns an https URL for analyze_custom_wardrobe, extract_cloth_for_character, or create_character.referenceImageUrl.",
       inputSchema: imageInputFields,
     },
-    wrapTool(user, apiKey, "upload_image", 0, async (args) => {
+    wrapTool(user, apiKey, "upload_image", async (args) => {
       const image = await loadAgentImage(args);
       const stored = await persistAgentImage(user.clerkUserId, image);
       return { url: stored.url, contentType: stored.type, bytes: stored.buffer.length };
@@ -275,7 +265,7 @@ export function registerWardrobeTools({ server, user, apiKey }: Ctx) {
           .describe("Force the wardrobe part when the photo is ambiguous."),
       },
     },
-    wrapTool(user, apiKey, "analyze_custom_wardrobe", 0, async (args) => {
+    wrapTool(user, apiKey, "analyze_custom_wardrobe", async (args) => {
       const image = await loadAgentImage(args);
       const form = new FormData();
       form.set("file", imageToFormFile(image, "wardrobe"));
@@ -306,7 +296,7 @@ export function registerWardrobeTools({ server, user, apiKey }: Ctx) {
           .describe("Generate a 1:1 studio preview (default true)."),
       },
     },
-    wrapTool(user, apiKey, "create_custom_wardrobe_item", 0, async (args) => {
+    wrapTool(user, apiKey, "create_custom_wardrobe_item", async (args) => {
       return unwrap(await createCustomWardrobeItemAction(args)).item;
     }),
   );
@@ -340,7 +330,7 @@ export function registerWardrobeTools({ server, user, apiKey }: Ctx) {
         note: z.string().max(400).optional().describe("Optional styling note when applying."),
       },
     },
-    wrapTool(user, apiKey, "extract_cloth_for_character", chargedCostUsd, async (args) => {
+    wrapTool(user, apiKey, "extract_cloth_for_character", async (args) => {
       const image = await loadAgentImage(args);
       const form = new FormData();
       form.set("file", imageToFormFile(image, "wardrobe"));
@@ -406,7 +396,7 @@ export function registerWardrobeTools({ server, user, apiKey }: Ctx) {
       },
       annotations: { destructiveHint: true },
     },
-    wrapTool(user, apiKey, "delete_custom_wardrobe_item", 0, async ({ id }) => {
+    wrapTool(user, apiKey, "delete_custom_wardrobe_item", async ({ id }) => {
       unwrap(await deleteCustomWardrobeItemAction(id));
       return { ok: true, id };
     }),

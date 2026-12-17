@@ -4,7 +4,7 @@ import { COVER_SAFE_AREA_IDS } from "@/model/project";
 import type { McpApiKey } from "@/model/mcp";
 import type { AppUser } from "@/model/user";
 import { videoEditSchema } from "@/model/video-edit";
-import { formatUsd } from "@/service/billing/usd";
+import { formatUsd } from "@/service/mcp/prices";
 import { FRAME_COST_USD } from "@/service/production-plan";
 import { importBrandAsset } from "@/service/project/reference-image-import";
 import { composeReelAction } from "@/service/reel/actions";
@@ -35,7 +35,7 @@ export function registerReelEditTools({ server, user, apiKey }: Ctx) {
       description: "Concatenate every finished clip into the reel. All clips must already be video-ready.",
       inputSchema: { videoId: z.string() },
     },
-    wrapTool(user, apiKey, "compose_reel", 0, async ({ videoId }) => {
+    wrapTool(user, apiKey, "compose_reel", async ({ videoId }) => {
       return unwrap(await composeReelAction(videoId)).project;
     }),
   );
@@ -51,7 +51,7 @@ export function registerReelEditTools({ server, user, apiKey }: Ctx) {
         safeAreas: z.array(z.enum(COVER_SAFE_AREA_IDS)).optional(),
       },
     },
-    wrapTool(user, apiKey, "generate_reel_cover", FRAME_COST_USD, async (args) => {
+    wrapTool(user, apiKey, "generate_reel_cover", async (args) => {
       return unwrap(await generateReelCoverAction(args.videoId, args.extraPrompt, args.safeAreas)).project;
     }),
   );
@@ -66,7 +66,7 @@ export function registerReelEditTools({ server, user, apiKey }: Ctx) {
         safeAreas: z.array(z.enum(COVER_SAFE_AREA_IDS)),
       },
     },
-    wrapTool(user, apiKey, "save_cover_safe_areas", 0, async (args) => {
+    wrapTool(user, apiKey, "save_cover_safe_areas", async (args) => {
       return unwrap(await saveCoverSafeAreasAction(args.videoId, args.safeAreas)).project;
     }),
   );
@@ -81,7 +81,7 @@ export function registerReelEditTools({ server, user, apiKey }: Ctx) {
         url: z.string().url(),
       },
     },
-    wrapTool(user, apiKey, "import_brand_asset", 0, async ({ url }) => {
+    wrapTool(user, apiKey, "import_brand_asset", async ({ url }) => {
       return importBrandAsset(url, user.clerkUserId);
     }),
   );
@@ -98,7 +98,7 @@ export function registerReelEditTools({ server, user, apiKey }: Ctx) {
         edit: videoEditSchema,
       },
     },
-    wrapTool(user, apiKey, "update_video_edit", 0, async ({ videoId, edit }) => {
+    wrapTool(user, apiKey, "update_video_edit", async ({ videoId, edit }) => {
       return unwrap(await updateVideoEditAction(videoId, edit)).project;
     }),
   );
@@ -110,7 +110,7 @@ export function registerReelEditTools({ server, user, apiKey }: Ctx) {
       description: "List finished opening or ending clips this account can attach as an intro or outro.",
       inputSchema: { slot: z.enum(["intro", "outro"]) },
     },
-    wrapTool(user, apiKey, "list_bookend_videos", 0, async ({ slot }) => {
+    wrapTool(user, apiKey, "list_bookend_videos", async ({ slot }) => {
       return unwrap(await listBookendVideosAction(slot)).videos;
     }),
   );
@@ -122,7 +122,7 @@ export function registerReelEditTools({ server, user, apiKey }: Ctx) {
       description: "Render the branded cut (layers, intro, outro, transitions) once the reel is current.",
       inputSchema: { videoId: z.string() },
     },
-    wrapTool(user, apiKey, "export_final_video", 0, async ({ videoId }) => {
+    wrapTool(user, apiKey, "export_final_video", async ({ videoId }) => {
       return unwrap(await exportFinalVideoAction(videoId)).project;
     }),
   );
@@ -134,7 +134,7 @@ export function registerReelEditTools({ server, user, apiKey }: Ctx) {
       description: "List saved video-edit templates for this account.",
       inputSchema: {},
     },
-    wrapTool(user, apiKey, "list_edit_templates", 0, async () => {
+    wrapTool(user, apiKey, "list_edit_templates", async () => {
       return unwrap(await listTemplatesAction()).templates;
     }),
   );
@@ -146,7 +146,7 @@ export function registerReelEditTools({ server, user, apiKey }: Ctx) {
       description: "Copy a template onto a video. Later edits stay on that video.",
       inputSchema: { videoId: z.string(), templateId: z.string() },
     },
-    wrapTool(user, apiKey, "apply_edit_template", 0, async (args) => {
+    wrapTool(user, apiKey, "apply_edit_template", async (args) => {
       return unwrap(await applyTemplateAction(args.videoId, args.templateId)).project;
     }),
   );
@@ -158,7 +158,7 @@ export function registerReelEditTools({ server, user, apiKey }: Ctx) {
       description: "Save the video's current edit as a new named template.",
       inputSchema: { videoId: z.string(), name: z.string().min(1).max(60) },
     },
-    wrapTool(user, apiKey, "save_edit_template", 0, async (args) => {
+    wrapTool(user, apiKey, "save_edit_template", async (args) => {
       const result = unwrap(await saveTemplateAction(args.videoId, args.name));
       return { project: result.project, template: result.template };
     }),
@@ -171,7 +171,7 @@ export function registerReelEditTools({ server, user, apiKey }: Ctx) {
       description: "Overwrite the template this video was applied from. Other videos keep their copies.",
       inputSchema: { videoId: z.string(), templateId: z.string() },
     },
-    wrapTool(user, apiKey, "overwrite_edit_template", 0, async (args) => {
+    wrapTool(user, apiKey, "overwrite_edit_template", async (args) => {
       return unwrap(await overwriteTemplateAction(args.videoId, args.templateId)).template;
     }),
   );
@@ -183,7 +183,7 @@ export function registerReelEditTools({ server, user, apiKey }: Ctx) {
       description: "Rename a saved edit template.",
       inputSchema: { templateId: z.string(), name: z.string().min(1).max(60) },
     },
-    wrapTool(user, apiKey, "rename_edit_template", 0, async (args) => {
+    wrapTool(user, apiKey, "rename_edit_template", async (args) => {
       return unwrap(await renameTemplateAction(args.templateId, args.name)).template;
     }),
   );
@@ -195,7 +195,7 @@ export function registerReelEditTools({ server, user, apiKey }: Ctx) {
       description: "Delete a template. Videos that already copied it keep their edit.",
       inputSchema: { templateId: z.string() },
     },
-    wrapTool(user, apiKey, "delete_edit_template", 0, async ({ templateId }) => {
+    wrapTool(user, apiKey, "delete_edit_template", async ({ templateId }) => {
       unwrap(await deleteTemplateAction(templateId));
       return { deleted: true, templateId };
     }),

@@ -1,11 +1,15 @@
 import { mediaSrc } from "@/util/media-src";
 import { normalizeProjectStatus } from "@/service/project-status";
 import {
+  billedVideoSeconds,
+  MAX_VIDEO_SECONDS,
+  TALKING_HEAD_MAX_VIDEO_SECONDS,
   MIN_VIDEO_SECONDS,
-  stillCostUsd,
+  directorStillQuote,
   talkingHeadVideoCostUsd,
   videoCostUsd,
 } from "@/service/credit-costs";
+import { usesSimpleRef2Va, usesStoryRef2Va } from "@/service/comfy/simple-ref2va";
 import { resolveClipProject } from "@/service/clip/clip-context";
 import { inheritsPreviousEnd } from "@/service/director/clip-continuity";
 import { TALKING_HEAD_SKILL_SLUG, talkingHeadFramesCost } from "@/service/director/talking-head";
@@ -58,8 +62,13 @@ export type ClipStageSource = {
   status: ProjectStatus | LegacyProjectStatus;
   skillSlug?: string;
   styleId?: string;
+  styleIds?: string[];
+  uploadedVoUrl?: string;
+  uploadedVoDurationSeconds?: number;
   videoQualityTier?: VideoQualityTier;
+  videoEngine?: string;
   phaseA?: {
+    hookStrategy?: string;
     characterLock?: string;
     clips: Array<
       Partial<StoryboardRow> & { clipNumber: number; durationSeconds?: number; editedAt?: string }
@@ -122,6 +131,19 @@ function isLater(a?: string, b?: string) {
   return Boolean(a && b && a > b);
 }
 
+// Single-frame redraws and bulk plans share the same clip overrides and style rotation.
+export function clipStillQuote(project: Pick<ClipStageSource, "skillSlug" | "styleId" | "styleIds" | "phaseA">, clipNumber: number) {
+  const styles = project.styleIds;
+  const styleId = styles?.length ? styles[(clipNumber - 1) % styles.length] : project.styleId;
+  const clip = resolveClipProject({ ...project, styleId }, clipNumber);
+  return directorStillQuote(clip.skillSlug, clip.styleId);
+}
+
+export function frameRefundUsd(project: ClipStageSource, clipNumber: number, position?: ClipFrame["position"]) {
+  const frame = project.frames?.find((f) => f.clipNumber === clipNumber && f.position === position);
+  return frame?.stillQuote?.chargedUsd ?? clipStillQuote(project, clipNumber).chargedUsd;
+}
+
 // One still when the clip draws no end of its own; otherwise the talking-head pair rule.
 export function clipFrameCost(
   project: {
@@ -132,8 +154,27 @@ export function clipFrameCost(
   clipNumber: number,
 ) {
   const clipProj = resolveClipProject(project, clipNumber);
-  if (clipDrawsNoEndStill(project, clipNumber)) return stillCostUsd(clipProj.skillSlug);
+  if (clipDrawsNoEndStill(project, clipNumber)) return clipStillQuote(project, clipNumber).chargedUsd;
   return talkingHeadFramesCost(clipProj.skillSlug, clipNumber);
+}
+
+// Avatar IV follows the audio. Use the matching upload only, never another clip's duration.
+export function clipVideoQuote(project: ClipStageSource, clipNumber: number) {
+  const clip = resolveClipProject(project, clipNumber);
+  const row = project.phaseA?.clips.find((item) => item.clipNumber === clipNumber);
+  const avatar = clip.skillSlug === TALKING_HEAD_SKILL_SLUG;
+  const uploaded = row?.uploadedVoUrl ? row.uploadedVoDurationSeconds
+    : clipNumber === 1 && project.uploadedVoUrl ? project.uploadedVoDurationSeconds : undefined;
+  const seconds = avatar && uploaded && Number.isFinite(uploaded) && uploaded > 0
+    ? Math.ceil(uploaded) : row?.durationSeconds ?? MIN_VIDEO_SECONDS;
+  // Single-shot H3 clamps its latent frame count to ten seconds. One-take uses a chain.
+  const singleH3 = usesStoryRef2Va(clip.skillSlug) ||
+    (usesSimpleRef2Va(project) && clip.skillSlug !== "one-take-director");
+  const durationSeconds = billedVideoSeconds(seconds,
+    avatar ? TALKING_HEAD_MAX_VIDEO_SECONDS : singleH3 ? 10 : MAX_VIDEO_SECONDS);
+  const chargedUsd = avatar ? talkingHeadVideoCostUsd(durationSeconds)
+    : videoCostUsd(durationSeconds, clip.styleId, Boolean(resolveVoiceSwapId(clip)), undefined, clip.videoQualityTier);
+  return { durationSeconds, chargedUsd, avatar };
 }
 
 export function clipStateFor(project: ClipStageSource, clipNumber: number): ClipState {
@@ -191,16 +232,7 @@ export function clipStateFor(project: ClipStageSource, clipNumber: number): Clip
     stage,
     stale,
     wait: waitKind(waitItems),
-    videoCost:
-      clipProj.skillSlug === TALKING_HEAD_SKILL_SLUG
-        ? talkingHeadVideoCostUsd(row?.durationSeconds ?? MIN_VIDEO_SECONDS)
-        : videoCostUsd(
-            row?.durationSeconds ?? MIN_VIDEO_SECONDS,
-            clipProj.styleId,
-            Boolean(resolveVoiceSwapId(clipProj)),
-            undefined,
-            clipProj.videoQualityTier,
-          ),
+    videoCost: clipVideoQuote(project, clipNumber).chargedUsd,
     frameCost: clipFrameCost(project, clipNumber),
     // Cancel is only offered before the provider has the request.
     videoUnsent: stage === "video_generating" && clip?.status === "queued" && clip.unsent === true,

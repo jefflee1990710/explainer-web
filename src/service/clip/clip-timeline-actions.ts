@@ -753,7 +753,7 @@ async function queueNewClipFrames(
     spendKey = await consumeCreditUsd(clerkUserId, cost);
     chargedCost = cost;
 
-    await enqueueClipFrameJobs(saved, clipNumbers);
+    await enqueueClipFrameJobs(saved, clipNumbers, spendKey);
   } catch (error) {
     console.error("[clip-append] new clip frame enqueue failed", { videoId, error });
     if (spendKey && chargedCost > 0) {
@@ -778,7 +778,7 @@ async function queueNewClipPlates(clerkUserId: string, videoId: ObjectId, clipNu
     const videos = await videosCollection();
     const saved = await videos.findOne({ _id: videoId });
     if (!saved) throw new Error("專案不存在");
-    await enqueueSubtitlePlateJobs(saved, clipNumbers);
+    await enqueueSubtitlePlateJobs(saved, clipNumbers, { spendKey });
   } catch (error) {
     console.error("[subtitle-plate] new clip enqueue failed", { videoId, error });
     await refundCreditUsd(clerkUserId, cost, spendKey);

@@ -4,15 +4,11 @@ import Link from "next/link";
 import { useI18n } from "@/presentation/components/i18n-provider";
 import {
   BUY_RATES,
-  CONSUME_RATES,
+  maxStackPct,
   PAYOUT_MIN_CENTS,
   REFERRAL_COOKIE_DAYS,
 } from "@/service/affiliate/rates";
 import type { AffiliateTier } from "@/model/affiliate";
-
-function pct(rate: number) {
-  return String(Math.round(rate * 1000) / 10);
-}
 
 // Public pitch for creator mentors. Rates come from the live commission table.
 export function AffiliateIntro({ signedIn }: { signedIn: boolean }) {
@@ -83,6 +79,7 @@ export function AffiliateIntro({ signedIn }: { signedIn: boolean }) {
           </h2>
           <p className="mx-auto mt-3 max-w-xl text-center text-zinc-600">
             {t("affiliatePage.ratesBody", {
+              max: String(maxStackPct()),
               days: String(REFERRAL_COOKIE_DAYS),
               min: String(PAYOUT_MIN_CENTS / 100),
             })}
@@ -104,8 +101,7 @@ export function AffiliateIntro({ signedIn }: { signedIn: boolean }) {
                   }`}
                 >
                   {t("affiliatePage.levelBody", {
-                    buy: pct(BUY_RATES[level.tier]),
-                    spend: pct(CONSUME_RATES[level.tier]),
+                    buy: String(BUY_RATES[level.tier] * 100),
                   })}
                 </p>
               </article>

@@ -27,7 +27,7 @@ import { isInheritedTalkingHeadStart } from "@/service/director/talking-head";
 import { clipDrawsNoEndStill } from "@/service/director/steady-stills";
 import { clipKeyframeUrls } from "@/service/higgsfield/clip-keyframes";
 import { failUnsubmittedFrames, regenerateFrame } from "@/service/higgsfield/pipeline";
-import { stillCostUsd } from "@/service/production-plan";
+import { clipStillQuote } from "@/service/clip-stage";
 import { isProductionLike } from "@/service/project-status";
 
 type FramePromptResult =
@@ -282,13 +282,14 @@ export async function regenerateFramePromptAction(
       return { ok: false, error: "起始畫格還沒有圖，請先完成起始畫格" };
     }
 
-    const frameCost = stillCostUsd(project.skillSlug);
+    const frameCost = clipStillQuote(project, target.clipNumber).chargedUsd;
     await assertCanSpendCreditUsd(user, frameCost);
     const spendKey = await consumeCreditUsd(user.clerkUserId, frameCost);
     const attemptStartedAt = new Date();
     try {
       await regenerateFrame(project, target.clipNumber, target.position, undefined, {
         useStoredPrompt: true,
+        spendKey,
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : "分鏡圖送出失敗";

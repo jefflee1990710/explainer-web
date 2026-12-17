@@ -249,7 +249,7 @@ export async function appendSimpleClipAction(
     after(async () => {
       try {
         if (newFrame.status === "queued") {
-          await enqueueClipFrameJobs(updatedProject, [insertAt]);
+          await enqueueClipFrameJobs(updatedProject, [insertAt], spendKey);
         } else {
           await queueAutoClipVideos(project._id);
         }

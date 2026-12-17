@@ -86,7 +86,7 @@ function plateLook(project: Project) {
 export async function enqueueSubtitlePlateJobs(
   project: Project,
   clipNumbers?: number[],
-  options?: { skipOverlayCheck?: boolean },
+  options?: { skipOverlayCheck?: boolean; spendKey?: string },
 ): Promise<void> {
   if (!project.phaseA) return;
   // OpenCut can still ask for a plate. Talking-head scene overlay no longer queues one.
@@ -108,6 +108,7 @@ export async function enqueueSubtitlePlateJobs(
     status: "queued",
     submittedAt,
     chargedUsd: SUBTITLE_PLATE_COST_USD,
+    ...(options?.spendKey ? { spendKey: options.spendKey } : {}),
     // The line this plate is drawn for; a later edit makes it stale.
     line: clip.englishVo?.trim() || undefined,
   }));
@@ -266,7 +267,7 @@ async function failPlate(
   if (claimed.matchedCount === 0) return;
   if (project.skipBilling) return;
   const plate = project.subtitlePlates?.find((item) => item.clipNumber === clipNumber);
-  await refundCreditUsd(project.clerkUserId, refundUsd ?? subtitlePlateRefundUsd(plate));
+  await refundCreditUsd(project.clerkUserId, refundUsd ?? subtitlePlateRefundUsd(plate), plate?.spendKey);
 }
 
 // Mirror a subtitlePlate job onto the project's plate row. Frames and clip video are untouched.

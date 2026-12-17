@@ -119,18 +119,6 @@ export function fitOffscreenVoiceDuration({
   return Math.round(voiceSpan * 1000) / 1000;
 }
 
-// Whiteboard submit length: if VO overruns the storyboard, ask Hailuo for enough seconds.
-export function whiteboardSubmitDurationSeconds(
-  storyboardSeconds: number,
-  voSeconds?: number | null,
-): number {
-  const storyboard = Math.min(12, Math.max(5, Math.round(storyboardSeconds)));
-  if (voSeconds == null || !Number.isFinite(voSeconds) || voSeconds <= storyboard + VO_OVERSHOOT_SECONDS) {
-    return storyboard;
-  }
-  return Math.min(12, Math.max(5, Math.ceil(voSeconds)));
-}
-
 export function clauseAlignedVoiceFilter(
   clauses: ClauseAlignmentWindow[],
   durationSeconds = 5,

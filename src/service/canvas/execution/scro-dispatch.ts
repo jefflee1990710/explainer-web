@@ -418,6 +418,7 @@ export type ScroAsyncSubmitDeps = {
 export async function submitScroAsyncNode(
   params: {
     clerkUserId: string;
+    chargedUsd?: number;
     canvasIdHex: string;
     jobIdHex: string;
     modelId: string;
@@ -436,7 +437,7 @@ export async function submitScroAsyncNode(
   if (modelId === "scro:explainer-frame" || modelId === "scro:director-frame") {
     const prompt = inputs.prompt?.trim();
     if (!prompt) throw new Error("分鏡靜幀需要提示詞");
-    return submitExplainerFrame({ clerkUserId, canvasId: params.canvasIdHex, node, prompt });
+    return submitExplainerFrame({ clerkUserId, canvasId: params.canvasIdHex, node, prompt, chargedUsd: params.chargedUsd });
   }
 
   if (modelId === "scro:swap" || modelId === "scro:swap-render") {

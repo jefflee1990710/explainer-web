@@ -25,7 +25,7 @@ import { isProductionLike } from "@/service/project-status";
 import {
   clipVideoCost,
   planGenerateAllVideos,
-  stillCostUsd,
+  clipStillQuote,
   planGenerateAllScenes,
   planRemaining,
   planSelected,
@@ -137,7 +137,7 @@ export async function generateClipFramesAction(
     try {
       // One frames write + one jobs insert: start goes out now, end is queued
       // as its own task and released when the start file lands.
-      await enqueueClipFrameJobs(project, [clipNumber]);
+      await enqueueClipFrameJobs(project, [clipNumber], spendKey);
     } catch (error) {
       // Refund whatever never got a job (a frame with no job would sit
       // `queued` forever); a frame that did get one is reconciliation's.
@@ -153,7 +153,7 @@ export async function generateClipFramesAction(
         skipEnd ? { strict: true } : {},
       );
       if (missed > 0) {
-        await refundCreditUsd(user.clerkUserId, mulUsd(missed, stillCostUsd(project.skillSlug)), spendKey);
+        await refundCreditUsd(user.clerkUserId, mulUsd(missed, clipStillQuote(project, clipNumber).chargedUsd), spendKey);
       }
       throw error;
     }
@@ -403,7 +403,7 @@ export async function generateAllSceneImagesAction(
     await assertCanSpendCreditUsd(user, plan.cost);
     const spendKey = await consumeCreditUsd(user.clerkUserId, plan.cost);
     try {
-      await enqueueClipFrameJobs(loaded.project, plan.frames);
+      await enqueueClipFrameJobs(loaded.project, plan.frames, spendKey);
     } catch (error) {
       // Nothing was queued, so the whole spend (frames + plates) comes back.
       await refundCreditUsd(user.clerkUserId, plan.cost, spendKey);
@@ -411,7 +411,7 @@ export async function generateAllSceneImagesAction(
     }
     try {
       // The plan cost already includes one plate per clip (overlay projects only).
-      await enqueueSubtitlePlateJobs(loaded.project);
+      await enqueueSubtitlePlateJobs(loaded.project, undefined, { spendKey });
     } catch (error) {
       // Frames are queued and keep their credits; only the plate share returns.
       const plateCost = subtitlePlateCost(loaded.project);

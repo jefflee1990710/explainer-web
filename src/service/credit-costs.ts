@@ -10,7 +10,7 @@ import {
 } from "@/service/openrouter/media-price";
 
 // Canonical USD credit pricing per action ($0.0001 precision).
-// OpenRouter provider price × 1.5. Seedream 5.0 Pro at 2K is the $0.09 high-resolution SKU.
+// Seedream retains its × 1.5 rate. The 2K SKU costs $0.09 before markup.
 export const IMAGE_COST_USD = openRouterImageUserUsd(SEEDREAM_5_PRO_IMAGE_MODEL, { resolution: "2k" });
 export const FRAME_COST_USD = IMAGE_COST_USD;
 export const FRAMES_COST_USD = mulUsd(FRAME_COST_USD, 2);
@@ -43,9 +43,14 @@ const DIAGRAM_EXPLAINER_SKILLS = new Set([
   "papercraft-diorama-director",
 ]);
 
-// One storyboard still. Diagram explainers draw Nano Banana 2.1; every other still is Seedream 2K.
-export function stillCostUsd(skillSlug?: string): number {
-  return DIAGRAM_EXPLAINER_SKILLS.has(skillSlug ?? "") ? EXPLAINER_STILL_COST_USD : FRAME_COST_USD;
+// The same public style choice controls both the quote and the provider request.
+export function directorStillQuote(skillSlug?: string, styleId?: string) {
+  const nano = DIAGRAM_EXPLAINER_SKILLS.has(skillSlug ?? "");
+  const resolution = !nano || styleId === "realistic" || styleId === "cinematic-realistic" ? "2k" : "1k";
+  const chargedUsd = nano
+    ? openRouterImageUserUsd(NANO_BANANA_2_1_IMAGE_MODEL, { resolution })
+    : FRAME_COST_USD;
+  return { resolution, chargedUsd } as const;
 }
 export const MIN_VIDEO_COST_USD = mulUsd(VIDEO_COST_PER_SECOND_USD, MIN_VIDEO_SECONDS);
 
@@ -61,7 +66,7 @@ export function videoCostPerSecondUsd(styleId?: string, videoQualityTier?: Video
   return VIDEO_COST_PER_SECOND_USD;
 }
 
-// Standard non-talking-head clip cost in USD (5-15s, Hailuo 3 × 1.5).
+// Standard non-talking-head clip cost in USD (5-15s, Hailuo 3 × 1.8).
 export function videoCostUsd(
   seconds: number,
   styleId?: string,
@@ -74,7 +79,7 @@ export function videoCostUsd(
   return mulUsd(perSecond, billedVideoSeconds(seconds, maxSeconds));
 }
 
-// Sitting talking-head clip cost in USD: HeyGen Avatar IV × 1.5, up to 120s, voice included.
+// Sitting talking-head clip cost in USD: HeyGen Avatar IV × 1.8, up to 120s, voice included.
 export function talkingHeadVideoCostUsd(seconds: number): number {
   return mulUsd(
     TALKING_HEAD_COST_PER_SECOND_USD,

@@ -209,7 +209,15 @@ export type CanvasProject = {
   updatedAt: Date;
 };
 
-export type CanvasTextTokenRates = { inputUsdPerMillion: number; outputUsdPerMillion: number };
+// Keep both tiers in the approved quote until measured usage is available.
+const tokenRateSchema = z.object({
+  inputUsdPerMillion: z.number().finite().nonnegative(),
+  outputUsdPerMillion: z.number().finite().nonnegative(),
+});
+const canvasTextTokenRatesSchema = tokenRateSchema.extend({
+  longContext: tokenRateSchema.extend({ aboveInputTokens: z.number().int().positive() }).optional(),
+});
+export type CanvasTextTokenRates = z.infer<typeof canvasTextTokenRatesSchema>;
 
 // Execution audit trail & billing record in the `canvas_jobs` collection.
 export type CanvasJob = {
@@ -421,7 +429,7 @@ export const canvasViewportSchema: z.ZodType<CanvasViewport> = z.object({
 export const canvasFlowRunStateSchema: z.ZodType<CanvasFlowRunState> = z.object({
   flowRunId: z.string().min(1),
   runnerUserId: z.string().min(1).optional(),
-  assistantApproval: z.object({settings:z.string(),costs:z.record(z.string(),z.number().nullable()),tokenRates:z.record(z.string(),z.object({inputUsdPerMillion:z.number().finite().nonnegative(),outputUsdPerMillion:z.number().finite().nonnegative()})).optional()}).optional(),
+  assistantApproval: z.object({settings:z.string(),costs:z.record(z.string(),z.number().nullable()),tokenRates:z.record(z.string(),canvasTextTokenRatesSchema).optional()}).optional(),
   status: z.enum(["running", "completed", "failed", "stopped"]),
   currentWave: z.number().int().min(0),
   totalWaves: z.number().int().min(0),

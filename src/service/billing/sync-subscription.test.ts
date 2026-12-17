@@ -173,8 +173,61 @@ test("missing buyer email or user preserves grant and commission without claimin
   }
 });
 
-test("missing payment total retains the existing pack price fallback", async () => {
+test("missing payment total cannot generate a list-price commission", async () => {
   const f = fixture();
   await f.grant(f.session({ amount_total: null }));
-  assert.equal(f.notices[0]?.amountUsd, 10);
+  assert.equal(f.notices[0]?.amountUsd, 0);
+});
+
+test("invoice retries preserve spent balances and forward only actual cash, including zero", async () => {
+  const user = { _id: "user", clerkUserId: "buyer", stripeCustomerId: "cus", creditUsd: 0, processedInvoiceIds: [] as string[] };
+  const payments: number[] = [];
+  const subscription = {
+    id: "sub", metadata: { planId: "starter" }, customer: "cus", status: "active",
+    items: { data: [{ price: { id: "price" } }] }, start_date: 123,
+  };
+  const dependencies = {
+    "@/service/billing/stripe": {
+      getStripe: () => ({ subscriptions: { retrieve: async () => subscription } }),
+      getOrCreateStripePrices: async () => ({}),
+    },
+    "@/service/billing/plans": {
+      isPlanId: () => true, PLANS: { starter: { id: "starter", amountUsd: 59 } }, invoiceRefillCreditUsd: () => 59,
+    },
+    "@/service/notify/operator-notice": { paidPlanNotice: () => ({ action: "skip" }) },
+    "@/service/billing/credits": { walletConcurrencyFilter: () => ({ clerkUserId: user.clerkUserId }) },
+    "@/service/billing/credit-balance": {
+      resolveUserUsdBalance: () => ({ bonusCreditUsd: 0 }),
+      applyMonthlyRefillUsd: ({ monthlyCreditUsd }: { monthlyCreditUsd: number }) => ({ creditUsd: monthlyCreditUsd }),
+    },
+    "@/dao": {
+      subscriptionsCollection: async () => ({ findOne: async () => null, updateOne: async () => ({}) }),
+      usersCollection: async () => ({
+        findOne: async () => user,
+        updateOne: async (_filter: unknown, update: { $addToSet: { processedInvoiceIds: string }; $set: { creditUsd: number } }) => {
+          user.processedInvoiceIds.push(update.$addToSet.processedInvoiceIds);
+          user.creditUsd = update.$set.creditUsd;
+          return { matchedCount: 1 };
+        },
+      }),
+    },
+    "@/service/affiliate/engine": {
+      recordPurchaseCommission: async (input: { amountPaidCents: number; lot: { amountPaidCents: number } }) => {
+        assert.equal(input.amountPaidCents, input.lot.amountPaidCents);
+        payments.push(input.amountPaidCents);
+      },
+    },
+  };
+  const exports = {} as typeof import("./sync-subscription");
+  runInNewContext(compiled, { exports, require: (id: keyof typeof dependencies) => dependencies[id] ?? {} });
+  for (const amount_paid of [0, 1250]) {
+    const invoice = { id: `in_${amount_paid}`, customer: "cus", amount_paid, parent: { subscription_details: { subscription: "sub" } } } as Stripe.Invoice;
+    await exports.grantCreditsFromInvoice(invoice);
+    assert.equal(user.creditUsd, 59);
+    user.creditUsd = 0;
+    await exports.grantCreditsFromInvoice(invoice);
+    assert.equal(user.creditUsd, 0);
+  }
+  assert.deepEqual(user.processedInvoiceIds, ["invoice:in_0", "invoice:in_1250"]);
+  assert.deepEqual(payments, [0, 0, 1250, 1250]);
 });

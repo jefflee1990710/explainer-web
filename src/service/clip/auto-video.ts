@@ -6,6 +6,7 @@ import { hasUnlimitedCredits } from "@/service/billing/unlimited-credits";
 import { toUsdUnits } from "@/service/billing/usd";
 import { insertPendingJob, kickJob } from "@/service/generation/task-store";
 import { settledAutoVideoClips } from "@/service/clip/auto-video-list";
+import { clipVideoQuote } from "@/service/clip-stage";
 import { resolveClipProject } from "@/service/clip/clip-context";
 import { hasJobSince } from "@/service/higgsfield/job-attempts";
 import { videoKeyframeUrls } from "@/service/higgsfield/clip-keyframes";
@@ -89,8 +90,9 @@ export async function claimAndStartClipVideo(
 
   const skipBilling = Boolean(project.skipBilling);
   const submittedAt = new Date().toISOString();
-  // Billed per second of the storyboard duration; stored on the clip for refunds.
-  const cost = skipBilling ? 0 : clipVideoCost(project, clipNumber);
+  // Freeze the approved provider seconds before Phase B or any speech synthesis.
+  const quote = clipVideoQuote(project, clipNumber);
+  const cost = skipBilling ? 0 : quote.chargedUsd;
   const existing = project.clips.find((clip) => clip.clipNumber === clipNumber);
   const stuck = existing ? await isStuckClaim(project._id, clipNumber, existing) : false;
   if (existing && !stuck && IN_FLIGHT.has(existing.status)) {
@@ -111,7 +113,7 @@ export async function claimAndStartClipVideo(
           $set: {
             "clips.$.status": "queued",
             "clips.$.submittedAt": submittedAt,
-            "clips.$.durationSeconds": row.durationSeconds,
+            "clips.$.durationSeconds": quote.durationSeconds,
             "clips.$.chargedUsd": cost,
             // Empty prompt makes the sender run Phase B for this attempt.
             "clips.$.prompt": "",
@@ -120,7 +122,10 @@ export async function claimAndStartClipVideo(
             updatedAt: new Date(),
           },
           $unset: {
+            "clips.$.spendKey": "",
             "clips.$.creditsCharged": "",
+            "clips.$.voUrl": "",
+            "clips.$.voOnsetSeconds": "",
             "clips.$.error": "",
             "clips.$.blobUrl": "",
             "clips.$.outputUrl": "",
@@ -144,7 +149,7 @@ export async function claimAndStartClipVideo(
           $push: {
             clips: {
               clipNumber,
-              durationSeconds: row.durationSeconds,
+              durationSeconds: quote.durationSeconds,
               prompt: "",
               status: "queued" as const,
               submittedAt,
@@ -157,11 +162,12 @@ export async function claimAndStartClipVideo(
       );
   if (!claimed) return { ok: false, error: "這段正在生成中", retry: true };
   // Taking over a stuck claim settles it: its charge had no job, so hand it back.
-  if (stuck && !skipBilling) await refundCreditUsd(clerkUserId, chargedClipUsd(existing));
+  if (stuck && !skipBilling) await refundCreditUsd(clerkUserId, chargedClipUsd(existing), existing?.spendKey);
 
+  let spendKey: string | undefined;
   if (!skipBilling) {
     try {
-      await consumeCreditUsd(clerkUserId, cost);
+      spendKey = await consumeCreditUsd(clerkUserId, cost);
     } catch (error) {
       await projects.updateOne(
         { _id: project._id },
@@ -172,7 +178,7 @@ export async function claimAndStartClipVideo(
             updatedAt: new Date(),
           },
         },
-        { arrayFilters: [{ "clip.clipNumber": clipNumber }] },
+        { arrayFilters: [{ "clip.clipNumber": clipNumber, "clip.submittedAt": submittedAt }] },
       );
       return {
         ok: false,
@@ -182,6 +188,14 @@ export async function claimAndStartClipVideo(
   }
 
   try {
+    // Persist the debit before a worker or cancellation can see the job.
+    if (spendKey) {
+      const saved = await projects.updateOne(
+        { _id: project._id, clips: { $elemMatch: { clipNumber, status: "queued", submittedAt } } },
+        { $set: { "clips.$.spendKey": spendKey, updatedAt: new Date() } },
+      );
+      if (!saved.matchedCount) throw new Error("這段影片的排程已變更");
+    }
     // Old video jobs would outrank the new claim in reconcile; replace them and delete old blobs.
     const jobs = await generationJobsCollection();
     const oldVideoJobs = await jobs
@@ -201,7 +215,7 @@ export async function claimAndStartClipVideo(
   } catch (error) {
     // No job owns the charge: refund it here.
     const message = error instanceof Error ? error.message : "產片排程失敗";
-    await compensateClipVideo(project, clipNumber, message, cost);
+    await compensateClipVideo(project, clipNumber, message, cost, submittedAt, spendKey);
     return { ok: false, error: message };
   }
   return { ok: true };
@@ -214,9 +228,11 @@ async function compensateClipVideo(
   clipNumber: number,
   message: string,
   cost: number,
+  submittedAt: string,
+  spendKey?: string,
 ) {
   if (!project.skipBilling && cost > 0) {
-    await refundCreditUsd(project.clerkUserId, cost);
+    await refundCreditUsd(project.clerkUserId, cost, spendKey);
   }
   const projects = await videosCollection();
   await projects.updateOne(
@@ -228,7 +244,7 @@ async function compensateClipVideo(
         updatedAt: new Date(),
       },
     },
-    { arrayFilters: [{ "clip.clipNumber": clipNumber }] },
+    { arrayFilters: [{ "clip.clipNumber": clipNumber, "clip.submittedAt": submittedAt }] },
   );
 }
 

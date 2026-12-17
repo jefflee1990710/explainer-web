@@ -276,7 +276,7 @@ describe("canvas text models", () => {
       getUserCreditUsd: async () => 20,
       now: () => ON_2026_11_27,
     } as unknown as CanvasExecutorDeps;
-    const result = await argolinkProvider.dispatch({
+    const ctx = {
       initialJob: {
         _id: jobId,
         clerkUserId: "user_1",
@@ -304,13 +304,14 @@ describe("canvas text models", () => {
       canvasIdHex: canvasId.toHexString(),
       jobIdHex: jobId.toHexString(),
       resolved,
-    } as CanvasDispatchContext);
+    } as CanvasDispatchContext;
+    const result = await argolinkProvider.dispatch(ctx);
     assert.equal(model, "claude-sonnet-5-5");
     const expected = textTokenCostUsd(canvasTextUserRates(spec.id, ON_2026_11_27), {
       inputTokens: 2_000_000,
       outputTokens: 500_000,
     });
-    assert.equal(expected, 4.725);
+    assert.equal(expected, 5.67);
     assert.deepEqual(charges, [expected]);
     assert.equal(result.ok, true);
     if (result.ok) {
@@ -318,6 +319,21 @@ describe("canvas text models", () => {
       assert.equal(result.job.chargedUsd, expected);
       assert.equal(result.job.outputUrl, "https://blob.example/claude.txt");
     }
+
+    // A quoted job settles both sides at the long rate once usage is reported.
+    const astra = findCanvasModel('argolink:gpt-6.3-astra')!;
+    const long = await argolinkProvider.dispatch({
+      ...ctx, spec: astra,
+      node: { ...ctx.node, data: { ...ctx.node.data, modelId: astra.id } },
+      initialJob: { ...ctx.initialJob, _id: new ObjectId(), modelId: astra.id,
+        providerModelId: astra.providerModelId, approvedTokenRates: canvasTextUserRates(astra.id) },
+      resolved: { ...resolved, generateCanvasText: async () => ({
+        text: 'Summary', usage: { inputTokens: 272_001, outputTokens: 1_000 },
+      }) },
+    });
+    assert.ok(long.ok);
+    assert.equal(long.job.chargedUsd, 1.9854);
+    assert.deepEqual(charges, [5.67, 1.9854]);
   });
 });
 

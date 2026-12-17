@@ -1,3 +1,5 @@
+import { MONTHLY_CREDIT_BONUS_PERCENT } from "./pricing-policy";
+import { mulUsd } from "./usd";
 import type { BillingSettings } from "@/model/billing-settings";
 import type { PlanId } from "@/model/subscription";
 import { typicalGrossMargin } from "@/service/billing/unit-economics";
@@ -22,30 +24,30 @@ export const PLAN_RANK: Record<PlanId, number> = {
   scale: 3,
 };
 
-// Monthly plans charge `amountUsd` and refill 1.1× that price in USD Credit.
+function monthlyPrice(amountUsd: number) {
+  return { amountUsd, monthlyCreditUsd: mulUsd(amountUsd, 1 + MONTHLY_CREDIT_BONUS_PERCENT / 100) };
+}
+
 export const PLANS: Record<PlanId, PlanDefinition> = {
   starter: {
     id: "starter",
     name: "Starter",
     nameZh: "入門",
-    monthlyCreditUsd: 64.9,
-    amountUsd: 59,
+    ...monthlyPrice(59),
     blurb: "適合先試用 Scro。",
   },
   pro: {
     id: "pro",
     name: "Pro",
     nameZh: "專業",
-    monthlyCreditUsd: 141.9,
-    amountUsd: 129,
+    ...monthlyPrice(129),
     blurb: "適合自己在做生意的人。",
   },
   studio: {
     id: "studio",
     name: "Studio",
     nameZh: "工作室",
-    monthlyCreditUsd: 273.9,
-    amountUsd: 249,
+    ...monthlyPrice(249),
     blurb: "適合用 Scro 接案賺錢的人。",
     highlight: true,
   },
@@ -53,8 +55,7 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
     id: "scale",
     name: "Scale",
     nameZh: "規模",
-    monthlyCreditUsd: 438.9,
-    amountUsd: 399,
+    ...monthlyPrice(399),
     blurb: "適合幫很多客戶做片的團隊。",
   },
 };

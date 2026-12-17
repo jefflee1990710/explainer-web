@@ -1,4 +1,6 @@
 // Shared synchronous audio dispatch: store permanent audio before completing the job.
+import { mulUsd } from '@/service/billing/usd';
+import { SEED_AUDIO_MAX_SECONDS, SEED_AUDIO_USD_PER_SECOND } from '@/service/canvas/catalog/audio-models';
 import { completedResult } from '@/service/canvas/execution/providers/shared';
 import type { CanvasDispatchContext } from '@/service/canvas/execution/providers/types';
 
@@ -29,8 +31,8 @@ export async function dispatchSyncAudio(ctx: CanvasDispatchContext) {
   if (spec.provider === 'argolink') {
     // Reserve the documented maximum up front, then refund unused seconds atomically.
     const seconds = result.billedSeconds;
-    if (!seconds || !Number.isFinite(seconds) || seconds > 120) throw new Error('無法確認音訊計費秒數');
-    const chargedUsd = Math.round(Math.ceil(seconds) * 0.003 * 10000) / 10000;
+    if (!seconds || !Number.isFinite(seconds) || seconds < 0 || seconds > SEED_AUDIO_MAX_SECONDS) throw new Error('無法確認音訊計費秒數');
+    const chargedUsd = mulUsd(SEED_AUDIO_USD_PER_SECOND, Math.ceil(seconds));
     if (!resolved.settleCanvasAudioCharge) throw new Error('音訊費用結算服務尚未設定');
     const spendEventKey = await resolved.settleCanvasAudioCharge(initialJob, chargedUsd);
     initialJob = { ...initialJob, chargedUsd, spendEventKey };

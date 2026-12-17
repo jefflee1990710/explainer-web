@@ -7,7 +7,7 @@ export const IMAGE_COGS_USD = 0.09;
 export const VIDEO_COGS_PER_SECOND_USD = 0.13;
 
 // Baseline provider COGS per $1.00 of USD credit spent on a typical 2-frame + 5s video clip.
-// A 50% markup means provider cost is two thirds of the charge.
+// Use the more expensive fallback for a conservative estimate, before acquisition costs.
 export const TYPICAL_COGS_PER_USD_CREDIT =
   (2 * IMAGE_COGS_USD + MIN_VIDEO_SECONDS * VIDEO_COGS_PER_SECOND_USD) /
   (FRAMES_COST_USD + MIN_VIDEO_COST_USD);

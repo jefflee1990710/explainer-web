@@ -1,5 +1,5 @@
-import { ObjectId, type OptionalId } from "mongodb";
-import { getClientPromise } from "@/dao/mongo";
+import type { ObjectId, OptionalId } from "mongodb";
+import { getClientPromise, getDb } from "@/dao/mongo";
 import {
   affiliateLedgerCollection,
   affiliatesCollection,
@@ -175,41 +175,18 @@ export async function bindReferralOnSignup(
   };
 }
 
-async function creditAffiliate(
-  affiliateClerkUserId: string,
-  amountCents: number,
-) {
-  if (amountCents === 0) return;
-  const affiliates = await affiliatesCollection();
-  await affiliates.updateOne(
-    { clerkUserId: affiliateClerkUserId },
-    {
-      $inc: {
-        pendingCents: amountCents,
-        lifetimeEarnedCents: amountCents > 0 ? amountCents : 0,
-      },
-      $set: { updatedAt: new Date() },
-    },
-  );
-}
+// FIFO receipts keep refunds independent of the affiliate earnings ledger.
+type FifoReceipt = {
+  _id: string;
+  clerkUserId: string;
+  allocatedUsd: number;
+  allocatedAmountCents: number;
+  refundedUnits: number;
+  refundedCents: number;
+};
 
-async function writeLedger(
-  entry: Omit<OptionalId<AffiliateLedgerEntry>, "createdAt"> & {
-    createdAt?: Date;
-  },
-) {
-  const ledger = await affiliateLedgerCollection();
-  await ledger.createIndex({ eventKey: 1 }, { unique: true }).catch(() => {});
-  try {
-    await ledger.insertOne({
-      ...entry,
-      createdAt: entry.createdAt || new Date(),
-    } as OptionalId<AffiliateLedgerEntry>);
-    return true;
-  } catch {
-    // Duplicate eventKey — already processed.
-    return false;
-  }
+async function fifoReceipts() {
+  return (await getDb()).collection<FifoReceipt>("affiliate_fifo_receipts");
 }
 
 async function uplineClerkIds(source: AppUser): Promise<
@@ -249,53 +226,45 @@ export async function recordPurchaseCommission(input: {
   const creditUsd = Math.max(0, roundUsd4(input.creditUsd));
   const ratePerUsd = cashCentsPerUsd(input.amountPaidCents, creditUsd);
 
-  // Create USD credit lot for FIFO consume pricing.
-  if (toUsdUnits(creditUsd) > 0) {
-    const lots = await creditLotsCollection();
-    await lots.createIndex({ sourceId: 1 }, { unique: true }).catch(() => {});
-    await lots.createIndex({ clerkUserId: 1, createdAt: 1 }).catch(() => {});
-    const doc: OptionalId<CreditLot> = {
-      clerkUserId: input.buyerClerkUserId,
-      source: input.lot.source,
-      sourceId: input.lot.sourceId,
-      creditUsdRemaining: creditUsd,
-      creditUsdOriginal: creditUsd,
-      cashCentsPerUsd: ratePerUsd,
-      amountPaidCents: input.amountPaidCents,
-      createdAt: new Date(),
-    };
-    try {
-      await lots.insertOne(doc);
-    } catch {
-      // Duplicate sourceId — lot already recorded.
+  const [client, lots, ledger, affiliates] = await Promise.all([
+    getClientPromise(), creditLotsCollection(), affiliateLedgerCollection(), affiliatesCollection(),
+  ]);
+  await lots.createIndex({ sourceId: 1 }, { unique: true });
+  await lots.createIndex({ clerkUserId: 1, createdAt: 1 });
+  await ledger.createIndex({ eventKey: 1 }, { unique: true });
+  const uplines = input.amountPaidCents > 0 ? await uplineClerkIds(buyer) : [];
+  // A committed lot marks the whole purchase, including any tier credits, as processed.
+  await client.withSession(session => session.withTransaction(async () => {
+    const createdAt = new Date();
+    if (toUsdUnits(creditUsd) > 0) {
+      const result = await lots.updateOne({ sourceId: input.lot.sourceId }, { $setOnInsert: {
+        clerkUserId: input.buyerClerkUserId, source: input.lot.source, sourceId: input.lot.sourceId,
+        creditUsdRemaining: creditUsd, creditUsdOriginal: creditUsd, cashCentsPerUsd: ratePerUsd,
+        amountPaidCents: input.amountPaidCents, createdAt,
+      } }, { session, upsert: true });
+      if (!result.upsertedCount) return;
     }
-  }
-
-  if (input.amountPaidCents <= 0) return;
-
-  const uplines = await uplineClerkIds(buyer);
-  for (const { tier, clerkUserId } of uplines) {
-    const rate = BUY_RATES[tier];
-    const amountCents = commissionCents(input.amountPaidCents, rate);
-    if (amountCents <= 0) continue;
-    const eventKey = `${input.eventKey}:buy:L${tier}`;
-    const inserted = await writeLedger({
-      affiliateClerkUserId: clerkUserId,
-      sourceClerkUserId: input.buyerClerkUserId,
-      tier,
-      kind: "buy",
-      amountCents,
-      rate,
-      baseAmountCents: input.amountPaidCents,
-      creditUsd,
-      cashCentsPerUsd: ratePerUsd,
-      eventKey,
-    });
-    if (inserted) await creditAffiliate(clerkUserId, amountCents);
-  }
+    for (const { tier, clerkUserId } of uplines) {
+      const rate = BUY_RATES[tier];
+      const amountCents = commissionCents(input.amountPaidCents, rate);
+      if (amountCents <= 0) continue;
+      const eventKey = `${input.eventKey}:buy:L${tier}`;
+      const result = await ledger.updateOne({ eventKey }, { $setOnInsert: {
+        affiliateClerkUserId: clerkUserId, sourceClerkUserId: input.buyerClerkUserId,
+        tier, kind: "buy", amountCents, rate, baseAmountCents: input.amountPaidCents,
+        creditUsd, cashCentsPerUsd: ratePerUsd, eventKey, createdAt,
+      } }, { session, upsert: true });
+      if (!result.upsertedCount) continue;
+      const credited = await affiliates.updateOne({ clerkUserId }, {
+        $inc: { pendingCents: amountCents, lifetimeEarnedCents: amountCents },
+        $set: { updatedAt: createdAt },
+      }, { session });
+      if (!credited.matchedCount) throw new Error("Missing affiliate wallet");
+    }
+  }));
 }
 
-// Deduct FIFO USD credit lots (retrying on optimistic-lock contention) and pay consume commissions to uplines.
+// Retain the billing hook for FIFO only. Spending never creates affiliate earnings.
 export async function recordConsumeCommission(
   spenderClerkUserId: string,
   creditUsd: number,
@@ -305,76 +274,38 @@ export async function recordConsumeCommission(
   const spend = Math.max(0, roundUsd4(creditUsd));
   if (toUsdUnits(spend) <= 0) return;
 
-  const users = await usersCollection();
-  const spender = await users.findOne({ clerkUserId: spenderClerkUserId });
-  if (!spender) return;
-
-  const lotsCol = await creditLotsCollection();
-  const { allocatedUsd, allocatedAmountCents } = await executeFifoLotDeductions({
-    spendUsd: spend,
-    loadLots: () =>
-      lotsCol
-        .find({
-          clerkUserId: spenderClerkUserId,
-          $or: [
-            { creditUsdRemaining: { $gt: 0 } },
-            { creditUsdRemaining: { $exists: false }, creditsRemaining: { $gt: 0 } },
-          ],
-        })
-        .sort({ createdAt: 1 })
-        .toArray(),
-    applySlice: async (lot, slice, nextRemaining) => {
-      if (!slice.isLegacy) {
-        const res = await lotsCol.updateOne(
-          { _id: new ObjectId(slice.lotId), creditUsdRemaining: lot.creditUsdRemaining },
-          { $set: { creditUsdRemaining: nextRemaining } },
-        );
-        return res.modifiedCount === 1;
-      }
-      const origUsd = legacyCreditsToUsd(lot.creditsOriginal ?? lot.creditsRemaining ?? 0);
-      const res = await lotsCol.updateOne(
-        {
-          _id: new ObjectId(slice.lotId),
-          creditUsdRemaining: { $exists: false },
-          ...(typeof lot.creditsRemaining === "number"
-            ? { creditsRemaining: lot.creditsRemaining }
-            : { creditsRemaining: { $exists: false } }),
-        },
-        {
+  const [client, receipts, lotsCol] = await Promise.all([
+    getClientPromise(), fifoReceipts(), creditLotsCollection(),
+  ]);
+  await client.withSession(session => session.withTransaction(async () => {
+    if (await receipts.findOne({ _id: eventKey }, { session })) return;
+    const allocation = await executeFifoLotDeductions({
+      spendUsd: spend,
+      loadLots: () => lotsCol.find({
+        clerkUserId: spenderClerkUserId,
+        $or: [
+          { creditUsdRemaining: { $gt: 0 } },
+          { creditUsdRemaining: { $exists: false }, creditsRemaining: { $gt: 0 } },
+        ],
+      }, { session }).sort({ createdAt: 1, _id: 1 }).toArray(),
+      applySlice: async (lot, slice, nextRemaining) => {
+        // The transaction protects this snapshot from concurrent writers.
+        const result = await lotsCol.updateOne({ _id: lot._id }, {
           $set: {
             creditUsdRemaining: nextRemaining,
-            creditUsdOriginal: origUsd,
-            cashCentsPerUsd: slice.cashCentsPerUsd,
+            ...(slice.isLegacy ? {
+              creditUsdOriginal: legacyCreditsToUsd(lot.creditsOriginal ?? lot.creditsRemaining ?? 0),
+              cashCentsPerUsd: slice.cashCentsPerUsd,
+            } : {}),
           },
-        },
-      );
-      return res.modifiedCount === 1;
-    },
-  });
-
-  if (allocatedAmountCents <= 0 || toUsdUnits(allocatedUsd) <= 0) return;
-
-  const effectiveRate = cashCentsPerUsd(allocatedAmountCents, allocatedUsd);
-  const uplines = await uplineClerkIds(spender);
-  for (const { tier, clerkUserId } of uplines) {
-    const rate = CONSUME_RATES[tier];
-    const amountCents = commissionCents(allocatedAmountCents, rate);
-    if (amountCents <= 0) continue;
-    const key = `${eventKey}:consume:L${tier}`;
-    const inserted = await writeLedger({
-      affiliateClerkUserId: clerkUserId,
-      sourceClerkUserId: spenderClerkUserId,
-      tier,
-      kind: "consume",
-      amountCents,
-      rate,
-      baseAmountCents: allocatedAmountCents,
-      creditUsd: allocatedUsd,
-      cashCentsPerUsd: effectiveRate,
-      eventKey: key,
+        }, { session });
+        return result.modifiedCount === 1;
+      },
     });
-    if (inserted) await creditAffiliate(clerkUserId, amountCents);
-  }
+    await receipts.insertOne({
+      _id: eventKey, clerkUserId: spenderClerkUserId, ...allocation, refundedUnits: 0, refundedCents: 0,
+    }, { session });
+  }));
 }
 
 // Reverse consume commissions for a failed generation refund and restore a FIFO USD lot.
@@ -388,6 +319,31 @@ export async function reverseConsumeCommission(
   if (options && !originalEventKey) throw new Error("Partial refunds require the original spend key");
   const refunded = Math.max(0, roundUsd4(creditUsd));
   if (toUsdUnits(refunded) <= 0) return;
+
+  if (originalEventKey) {
+    const [client, receipts, lots] = await Promise.all([
+      getClientPromise(), fifoReceipts(), creditLotsCollection(),
+    ]);
+    const restored = await client.withSession(session => session.withTransaction(async () => {
+      const receipt = await receipts.findOne({ _id: originalEventKey, clerkUserId: spenderClerkUserId }, { session });
+      if (!receipt) return false;
+      const total = toUsdUnits(receipt.allocatedUsd);
+      const refundedUnits = Math.min(total, receipt.refundedUnits + toUsdUnits(refunded));
+      if (refundedUnits <= receipt.refundedUnits) return true;
+      const refundedCents = Math.round(receipt.allocatedAmountCents * refundedUnits / total);
+      const usd = fromUsdUnits(refundedUnits - receipt.refundedUnits);
+      const base = refundedCents - receipt.refundedCents;
+      const sourceId = options ? `refund:${originalEventKey}:partial:${options.partialRefundEventKey}` : `refund:${originalEventKey}`;
+      if (await lots.findOne({ sourceId }, { session })) return true;
+      await receipts.updateOne({ _id: originalEventKey }, { $set: { refundedUnits, refundedCents } }, { session });
+      await lots.insertOne({
+        clerkUserId: spenderClerkUserId, source: "bonus", sourceId, creditUsdRemaining: usd,
+        creditUsdOriginal: usd, cashCentsPerUsd: cashCentsPerUsd(base, usd), amountPaidCents: base, createdAt: new Date(),
+      }, { session });
+      return true;
+    }));
+    if (restored) return;
+  }
 
   const ledger = await affiliateLedgerCollection();
   let originals =
@@ -404,7 +360,7 @@ export async function reverseConsumeCommission(
       : [];
 
   // Async refunds (webhook) may lack the spend key — reverse a matching recent consume by USD amount.
-  if (originals.length === 0 && !options) {
+  if (!originalEventKey && !options) {
     const recent = await ledger
       .find({
         sourceClerkUserId: spenderClerkUserId,

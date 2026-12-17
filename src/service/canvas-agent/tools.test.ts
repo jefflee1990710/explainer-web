@@ -40,7 +40,7 @@ describe("canvas agent tools", () => {
     assert.ok(line);
     assert.match(line, /refImages:imagex20/);
     assert.match(line, /refAudio:audio/);
-    assert.match(line, /\$0\.6\/5s/);
+    assert.match(line, /\$0\.72\/5s/);
     assert.match(line, /resolutions: 720p/);
     const source = T.add_media_node(g, { assetId: asset.id });
     const result = T.add_model_node(g, {

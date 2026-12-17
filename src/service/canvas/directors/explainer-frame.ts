@@ -4,6 +4,7 @@ import { ObjectId } from "mongodb";
 import { videosCollection } from "@/dao";
 import type { CanvasNode } from "@/model/canvas";
 import type { Project } from "@/model/project";
+import { clipStillQuote } from "@/service/clip-stage";
 import { regenerateFrame, stillBlocker } from "@/service/higgsfield/pipeline";
 
 export type ExplainerFrameDeps = {
@@ -65,7 +66,7 @@ function parseJobId(externalJobId: string) {
 }
 
 export async function submitExplainerFrame(
-  params: { canvasId?: string; clerkUserId: string; node: CanvasNode; prompt: string },
+  params: { canvasId?: string; clerkUserId: string; node: CanvasNode; prompt: string; chargedUsd?: number },
   deps?: Partial<ExplainerFrameDeps>,
 ): Promise<{ domainKind: "explainer_frame"; externalJobId: string }> {
   const resolved = { ...defaultDeps, ...deps };
@@ -81,6 +82,12 @@ export async function submitExplainerFrame(
   if (!project.phaseA.clips.some((clip) => clip.clipNumber === clipNumber)) {
     throw new Error("找不到這段分鏡，請刪除這組節點，再拖入 Explainer 重新建立");
   }
+  const verifyQuote = (video: Project) => {
+    if (params.chargedUsd !== undefined && params.chargedUsd !== clipStillQuote(video, clipNumber).chargedUsd) {
+      throw new Error("分鏡報價已變更，請重新確認後再生成");
+    }
+  };
+  verifyQuote(project);
   const blocker = await resolved.stillBlocker(project);
   if (blocker) throw new Error(blocker);
   const hasFrame = (project.frames || []).some(
@@ -89,6 +96,7 @@ export async function submitExplainerFrame(
   await resolved.storeStartPrompt(videoId, clipNumber, params.prompt, hasFrame);
   const fresh = await resolved.findVideo(videoId, params.clerkUserId, params.canvasId);
   if (!fresh) throw new Error("找不到這個解說的分鏡，請刪除這組節點，再拖入 Explainer 重新建立");
+  verifyQuote(fresh);
   await resolved.regenerateStart(fresh, clipNumber);
   return {
     domainKind: "explainer_frame",

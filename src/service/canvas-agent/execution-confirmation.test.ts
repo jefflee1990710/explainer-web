@@ -23,7 +23,7 @@ test('date-dependent token prices refresh confirmation even when quantity and ho
  const p=project();p.nodes[0].data.modelId='google:gemini-3.8-flash';
  const deps:typeof executionQuoteDeps={readProject:async()=>p,getCatalog:async()=>[...STATIC_CANVAS_MODELS],submit:async(_i,_d,preview)=>{preview!.prepared(0);throw new Error('unreachable');}};
  const saved=await quoteCanvasAgentExecution('editor',p._id.toHexString(),{nodeIds:['n'],mode:'run'},deps);
- assert.deepEqual(saved.nodes[0].tokenRates,{inputUsdPerMillion:1.125,outputUsdPerMillion:5.625});
+ assert.deepEqual(saved.nodes[0].tokenRates,{inputUsdPerMillion:1.35,outputUsdPerMillion:6.75});
  t.mock.timers.setTime(new Date('2027-01-01T00:00:00Z').getTime());
  const fresh=await quoteCanvasAgentExecution('editor',p._id.toHexString(),saved.request,deps);
  let refreshed=false;
@@ -32,7 +32,7 @@ test('date-dependent token prices refresh confirmation even when quantity and ho
   quote:async()=>fresh,startFlow:async()=>{assert.fail('new rates require another human click');},
  });
  assert.equal(result.ok,false);assert.equal(refreshed,true);assert.equal(saved.totalUsd,fresh.totalUsd);assert.equal(saved.unknownPrice,fresh.unknownPrice);
- assert.deepEqual(fresh.nodes[0].tokenRates,{inputUsdPerMillion:2.25,outputUsdPerMillion:11.25});
+ assert.deepEqual(fresh.nodes[0].tokenRates,{inputUsdPerMillion:2.7,outputUsdPerMillion:13.5});
 });
 
 test('rechecks Director policy against the live graph when preparing a quote',async()=>{

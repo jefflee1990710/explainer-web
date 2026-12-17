@@ -85,9 +85,11 @@ import {
 import { deleteExplainerBlobUrls } from "@/util/blob/delete-urls";
 import { trimClipSmoothSilence } from "@/service/voice/smooth-silence";
 import { voiceSwapVoiceId } from "@/model/character-voice-sample";
-import { probeAudioSeconds, speedNarrationMp3, stripVideoAudio, swapClipVoice } from "@/service/voice/voice-swap";
+import { speedNarrationMp3, stripVideoAudio, swapClipVoice } from "@/service/voice/voice-swap";
 import { EXPLAINER_NARRATION_TEMPO } from "@/service/director/speech-pace";
-import { whiteboardSubmitDurationSeconds } from "@/service/voice/voice-swap-args";
+import { fitQuotedAudio } from "@/service/generation/quoted-audio";
+import { blobStoreHost, isBrandAssetUrl } from "@/service/video-edit/edit-state";
+import { fetchBuffer } from "@/service/reel/concat";
 import { narratorVoiceId, resolveVoiceSwapId } from "@/service/voice/voice-swap-target";
 import {
   heyGenAvatarIvMotionPrompt,
@@ -97,7 +99,6 @@ import { withCurrentCharacterVoices } from "@/service/character/voice-cast";
 import { mediaSrc } from "@/util/media-src";
 import { isDualBeatSkill } from "@/service/director/dual-beat";
 import {
-   isDialogueQaSkill,
   isEditorialInterviewSkill,
   isSilentOutfitSkill,
   isTalkingBrollSkill,
@@ -133,8 +134,9 @@ import {
   TALKING_HEAD_SKILL_SLUG,
   withInheritedTalkingHeadStarts,
 } from "@/service/director/talking-head";
-import { chargedClipUsd, FRAME_COST_USD, MIN_VIDEO_SECONDS, STUCK_CLAIM_MS, stillCostUsd } from "@/service/production-plan";
-import { SUBMIT_LOCK_MS } from "@/service/generation/task-policy";
+import { billedVideoSeconds, chargedClipUsd, FRAME_COST_USD, MAX_VIDEO_SECONDS, STUCK_CLAIM_MS } from "@/service/production-plan";
+import { clipStillQuote, frameRefundUsd } from "@/service/clip-stage";
+import { PermanentJobError, SUBMIT_LOCK_MS } from "@/service/generation/task-policy";
 import { isSilentSpokenLine, lockDialogueSpeech } from "@/service/director/spoken-line";
 import { withCantonesePronunciation } from "@/service/voice/cantonese-pronunciation";
 import { toSent, type Sent } from "@/service/generation/sent";
@@ -357,7 +359,7 @@ export async function sendFrame(
     prompt: finalPrompt,
     aspectRatio: project.aspectRatio,
     quality: realistic ? "high" : skill.higgsfieldDefaults.imageQuality || "medium",
-    resolution: realistic ? "2k" : skill.higgsfieldDefaults.imageResolution || "1k",
+    resolution: (storedFrame?.stillQuote ?? clipStillQuote(project, clipNumber)).resolution,
     negativePrompt: sceneTextNegativePrompt(sceneText.enabled, sceneText.inWorldLabels),
     sceneTextLanguage: sceneText.language,
     skillSlug: project.skillSlug,
@@ -398,7 +400,7 @@ async function insertFrameJobs(
 // `production` until the jobs settle. `project` must carry the storyboard the
 // prompts should be built from, and the DB must hold the same storyboard and
 // revision since the sender rebuilds from it (re-fetch after editing a clip).
-export async function regenerateFrames(project: Project, targets: FrameTarget[]) {
+export async function regenerateFrames(project: Project, targets: FrameTarget[], spendKey?: string) {
   const drawable = targets.filter((target) => {
     const clipProj = resolveClipProject(project, target.clipNumber);
     return !isInheritedTalkingHeadStart(clipProj.skillSlug, target.clipNumber, target.position);
@@ -551,6 +553,8 @@ export async function regenerateFrames(project: Project, targets: FrameTarget[])
               frames: {
                 clipNumber: target.clipNumber,
                 position: target.position,
+                stillQuote: clipStillQuote(project, target.clipNumber),
+                ...(spendKey ? { spendKey } : {}),
                 status: "queued" as const,
                 submittedAt,
                 prompt,
@@ -566,6 +570,8 @@ export async function regenerateFrames(project: Project, targets: FrameTarget[])
           $set: {
             "frames.$[frame].status": "queued",
             "frames.$[frame].submittedAt": submittedAt,
+            "frames.$[frame].stillQuote": clipStillQuote(project, target.clipNumber),
+            ...(spendKey ? { "frames.$[frame].spendKey": spendKey } : {}),
             "frames.$[frame].prompt": prompt,
             status: "production",
             updatedAt: new Date(),
@@ -579,6 +585,7 @@ export async function regenerateFrames(project: Project, targets: FrameTarget[])
             "frames.$[frame].mergedSceneUrl": "",
             "frames.$[frame].mergedPlateUrl": "",
             "frames.$[frame].mergedAt": "",
+            ...(spendKey ? {} : { "frames.$[frame].spendKey": "" }),
             ...(useStored ? {} : { "frames.$[frame].promptEdited": "" }),
           },
         },
@@ -598,7 +605,7 @@ export async function regenerateFrames(project: Project, targets: FrameTarget[])
 
 // Queue every clip's start + end in one frames write and one jobs insert.
 // Ends without a start file are parked (`awaits: "start"`) until it lands.
-export async function enqueueClipFrameJobs(project: Project, clipNumbers: number[]) {
+export async function enqueueClipFrameJobs(project: Project, clipNumbers: number[], spendKey?: string) {
   if (clipNumbers.length === 0) return { deferred: [] as FrameTarget[] };
   const frames = withInheritedTalkingHeadStarts(
     await framesWithClipsReady(project, clipNumbers),
@@ -622,6 +629,12 @@ export async function enqueueClipFrameJobs(project: Project, clipNumbers: number
   });
   const jobs = await generationJobsCollection();
   const projects = await videosCollection();
+  for (const frame of frames) {
+    if (!clipNumbers.includes(frame.clipNumber)) continue;
+    frame.stillQuote = clipStillQuote(project, frame.clipNumber);
+    if (spendKey) frame.spendKey = spendKey;
+    else delete frame.spendKey;
+  }
   const clipIndices = clipNumbers.map((clipNumber) => clipNumber - 1);
   const removableVideoClips = clipNumbers.filter((clipNumber) => {
     const existing = project.clips.find((clip) => clip.clipNumber === clipNumber);
@@ -745,11 +758,11 @@ export async function regenerateFrame(
   clipNumber: number,
   position: FramePosition,
   revision?: FrameRevision,
-  options?: { useStoredPrompt?: boolean },
+  options?: { useStoredPrompt?: boolean; spendKey?: string },
 ) {
   await regenerateFrames(project, [
     { clipNumber, position, revision, useStoredPrompt: options?.useStoredPrompt },
-  ]);
+  ], options?.spendKey);
 }
 
 // ---------- video clips ----------
@@ -836,9 +849,7 @@ export async function sendClipVideo(
   // Other voiced directors keep the ElevenLabs track and mux it after the video returns.
   const directUploadedVoUrl =
     clipRow?.uploadedVoUrl || (clipNumber === 1 ? project.uploadedVoUrl : undefined);
-  const directUploadedVoDuration =
-    clipRow?.uploadedVoDurationSeconds ??
-    (clipNumber === 1 ? project.uploadedVoDurationSeconds : undefined);
+  const claim = project.clips.find((item) => item.clipNumber === clipNumber);
 
   let referenceAudioUrl: string | undefined = directUploadedVoUrl;
   const hasSpokenLine = Boolean(spokenLine?.trim() && !isSilentSpokenLine(spokenLine));
@@ -852,18 +863,23 @@ export async function sendClipVideo(
         narratorVoiceId(project.language, project.voiceGender)
       : null;
   const voOnsetSeconds = usesLipSync && !audioFirstTalkingHead ? DEFAULT_SPEECH_ONSET_SECONDS : 0;
-  const expandVideoToVo =
-    isDualBeatSkill(project.skillSlug) ||
-    editorialInterviewBroll ||
-    project.skillSlug === "story-short-director";
-  let durationSeconds = prompt.durationSeconds;
+  // Off-screen overruns are covered by local last-frame padding after generation.
+  const durationSeconds = billedVideoSeconds(claim?.durationSeconds ?? prompt.durationSeconds,
+    audioFirstTalkingHead ? TALKING_HEAD_MAX_SECONDS : MAX_VIDEO_SECONDS);
+  if (audioFirstTalkingHead !== (project.skillSlug === TALKING_HEAD_SKILL_SLUG)) {
+    throw new PermanentJobError("導演與報價不符，請重新產片");
+  }
 
-  if (directUploadedVoUrl && audioFirstTalkingHead) {
-    if (typeof directUploadedVoDuration === "number" && directUploadedVoDuration > 0) {
-      durationSeconds = Math.min(
-        TALKING_HEAD_MAX_SECONDS,
-        Math.max(MIN_VIDEO_SECONDS, Math.ceil(directUploadedVoDuration)),
-      );
+  const story = usesStoryRef2Va(project.skillSlug);
+  if (directUploadedVoUrl && (audioFirstTalkingHead || story)) {
+    if (!isBrandAssetUrl(directUploadedVoUrl, project.clerkUserId, blobStoreHost(process.env.BLOB_READ_WRITE_TOKEN))) {
+      throw new PermanentJobError("請重新上傳旁白音訊");
+    }
+    const upload = await fetchBuffer(directUploadedVoUrl, "旁白", 30_000);
+    const fitted = await fitQuotedAudio(upload, durationSeconds, audioFirstTalkingHead);
+    if (fitted !== upload) {
+      referenceAudioUrl = await persistBuffer(fitted,
+        `explainer/${project._id.toHexString()}/vo/clip-${clipNumber}-${Date.now()}.mp3`, "audio/mpeg");
     }
     const avatarIvPrompt = heyGenAvatarIvMotionPrompt(project.talkingHeadPoseId, {
       spokenScript: spokenLine,
@@ -876,8 +892,8 @@ export async function sendClipVideo(
       { _id: project._id },
       {
         $set: {
-          "clips.$[clip].prompt": avatarIvPrompt,
-          "clips.$[clip].voUrl": directUploadedVoUrl,
+          "clips.$[clip].prompt": audioFirstTalkingHead ? avatarIvPrompt : videoPrompt,
+          "clips.$[clip].voUrl": referenceAudioUrl,
           "clips.$[clip].voOnsetSeconds": 0,
           ...(durationSeconds !== prompt.durationSeconds
             ? { "clips.$[clip].durationSeconds": durationSeconds }
@@ -909,21 +925,13 @@ export async function sendClipVideo(
           });
         }
       }
-      if (audioFirstTalkingHead) {
-        const voicedSeconds = (await probeAudioSeconds(audio, "mp3")) ?? prompt.durationSeconds;
-        durationSeconds = Math.min(
-          TALKING_HEAD_MAX_SECONDS,
-          Math.max(MIN_VIDEO_SECONDS, Math.ceil(voicedSeconds)),
-        );
+      if (audioFirstTalkingHead || story) {
+        audio = await fitQuotedAudio(audio, durationSeconds, audioFirstTalkingHead);
       } else if (usesLipSync) {
         videoPrompt = withTimedLipSyncPrompt(videoPrompt, alignment, {
           onsetSeconds: voOnsetSeconds,
           clipDurationSeconds: prompt.durationSeconds,
         });
-      }
-      const voSeconds = expandVideoToVo ? await probeAudioSeconds(audio, "mp3") : null;
-      if (expandVideoToVo) {
-        durationSeconds = whiteboardSubmitDurationSeconds(prompt.durationSeconds, voSeconds);
       }
       const preGeneratedVoUrl = await persistBuffer(
         audio,
@@ -956,7 +964,7 @@ export async function sendClipVideo(
         { arrayFilters: [{ "clip.clipNumber": clipNumber }] },
       );
     } catch (error) {
-      if (audioFirstTalkingHead) throw error;
+      if (audioFirstTalkingHead || story) throw error;
       console.error("[higgsfield] pre-video ElevenLabs with-timestamps failed; continuing", {
         projectId: project._id.toHexString(),
         clipNumber,
@@ -1537,6 +1545,12 @@ export async function applyJobStatus(input: {
   }
 }
 
+// Deferred frames can belong to a different debit than the job that failed.
+async function refundFrame(project: Project, clipNumber: number, position?: FramePosition) {
+  const frame = project.frames?.find((row) => row.clipNumber === clipNumber && row.position === position);
+  await refundCreditUsd(project.clerkUserId, frameRefundUsd(project, clipNumber, position), frame?.spendKey);
+}
+
 // Call only after winning the atomic flip to failed: refunds the job's credit
 // and releases a deferred end whose start just failed.
 export async function refundClaimedFailure(
@@ -1545,13 +1559,13 @@ export async function refundClaimedFailure(
   error: string,
 ) {
   if (!project.skipBilling) {
-    if (job.kind === "frame") await refundCreditUsd(project.clerkUserId, stillCostUsd(project.skillSlug));
+    if (job.kind === "frame") await refundFrame(project, job.clipIndex + 1, job.framePosition);
     if (isVideoLockJobKind(job.kind)) {
       await refundCreditUsd(project.clerkUserId, FRAME_COST_USD);
     }
     if (job.kind === "video") {
       const clip = project.clips.find((item) => item.clipNumber === job.clipIndex + 1);
-      await refundCreditUsd(project.clerkUserId, chargedClipUsd(clip));
+      await refundCreditUsd(project.clerkUserId, chargedClipUsd(clip), clip?.spendKey);
     }
   }
   if (job.kind === "frame" && job.framePosition === "start") {
@@ -1596,7 +1610,7 @@ export async function failDeferredEndIfNeeded(
     if (existing.status === "pending" && existing.awaits === "start") {
       const failed = await claimFailure(existing._id, error, "failed", { awaits: "start" });
       if (failed) {
-        if (!project.skipBilling) await refundCreditUsd(project.clerkUserId, stillCostUsd(project.skillSlug));
+        if (!project.skipBilling) await refundFrame(project, clipNumber, "end");
         await syncProjectFromJobs(projectId);
       }
       return;
@@ -1620,7 +1634,7 @@ export async function failDeferredEndIfNeeded(
       },
     },
   );
-  if (claimed && !project.skipBilling) await refundCreditUsd(project.clerkUserId, stillCostUsd(project.skillSlug));
+  if (claimed && !project.skipBilling) await refundFrame(project, clipNumber, "end");
 }
 
 // After this clip's start file lands, send the waiting end still. sendFrame
@@ -1786,7 +1800,7 @@ export async function failStartsAwaitingFirstStart(projectId: ObjectId, error: s
     const failed = await claimFailure(job._id, error, "failed", { awaits: "first-start" });
     if (!failed) continue;
     failedAny = true;
-    if (!project.skipBilling) await refundCreditUsd(project.clerkUserId, stillCostUsd(project.skillSlug));
+    if (!project.skipBilling) await refundFrame(project, job.clipIndex + 1, "start");
     // The last clip's end was parked on this start.
     await failDeferredEndIfNeeded(projectId, job.clipIndex + 1, error);
   }
@@ -1813,7 +1827,7 @@ export async function failDeferredNextStartIfNeeded(
   if (existing?.status === "pending" && existing.awaits === "prev-end") {
     const failed = await claimFailure(existing._id, error, "failed", { awaits: "prev-end" });
     if (failed) {
-      if (!project.skipBilling) await refundCreditUsd(project.clerkUserId, stillCostUsd(project.skillSlug));
+      if (!project.skipBilling) await refundFrame(project, nextClip, "start");
       await syncProjectFromJobs(projectId);
     }
   }
@@ -1964,7 +1978,7 @@ async function syncProjectOnce(projectId: ObjectId): Promise<"written" | "confli
         },
       },
     );
-    if (claimed && !project.skipBilling) await refundCreditUsd(project.clerkUserId, stillCostUsd(project.skillSlug));
+    if (claimed && !project.skipBilling) await refundFrame(project, orphan.clipNumber, orphan.position);
   }
   // A charged clip video whose job never got inserted (or was lost) has nothing
   // to send or settle it. Fenced on the claim so a newer attempt is never failed.
@@ -1991,7 +2005,7 @@ async function syncProjectOnce(projectId: ObjectId): Promise<"written" | "confli
     );
     if (claimed && !project.skipBilling) {
       const clip = project.clips.find((item) => item.clipNumber === orphan.clipNumber);
-      await refundCreditUsd(project.clerkUserId, chargedClipUsd(clip));
+      await refundCreditUsd(project.clerkUserId, chargedClipUsd(clip), clip?.spendKey);
     }
   }
   const current =

@@ -174,7 +174,7 @@ describe("video style transfer", () => {
         return 27.2;
       },
       ownsCanvasResource: unused,
-      frameBelongsToCanvas: unused,
+      findCanvasFrameProject: unused,
       settleCanvasTextCharge: unused,
       persistCanvasSubmission: async (job) => {
         await deps.consumeCreditUsd(job.clerkUserId,job.chargedUsd);
@@ -246,7 +246,7 @@ describe("video style transfer", () => {
     };
 
     const target = findCanvasModel(EDIT_MODEL_ID)!;
-    const expectedUsd = 1.26;
+    const expectedUsd = 1.512;
     assert.equal(estimateCanvasModelCostUsd(target, { durationSeconds: 28 }), expectedUsd);
     const result = await submitCanvasNodeJob(
       {

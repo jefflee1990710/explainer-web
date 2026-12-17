@@ -69,6 +69,7 @@ export async function cancelPendingClipVideo(
     return { ok: false, error: CLIP_ALREADY_SENT };
   }
 
-  await refundCreditUsd(clerkUserId, chargedClipUsd(clip));
+  const cancelled = updated.clips.find((item) => item.clipNumber === clipNumber);
+  if (!updated.skipBilling) await refundCreditUsd(clerkUserId, chargedClipUsd(cancelled), cancelled?.spendKey);
   return { ok: true };
 }

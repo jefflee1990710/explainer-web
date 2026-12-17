@@ -227,9 +227,9 @@ describe("per-clip stage and steady-stills resolution", () => {
 
     const state2 = clipStateFor(project, 2);
     assert.equal(state2.frameCost, FRAME_COST_USD);
-    assert.equal(clipVideoCost(project, 1), 0.375);
-    assert.equal(clipVideoCost(project, 2), 0.975);
-    assert.equal(state2.videoCost, 0.975);
+    assert.equal(clipVideoCost(project, 1), 0.45);
+    assert.equal(clipVideoCost(project, 2), 1.17);
+    assert.equal(state2.videoCost, 1.17);
   });
 
   it("isolates frameSubmitPlan anchors across director changes and builds per-clip frames in framesWithClip", () => {

@@ -129,8 +129,8 @@ test("video cost follows each clip's storyboard duration in USD", () => {
     frames: [],
     clips: [],
   };
-  assert.equal(clipVideoCost(project, 2), 1.56);
-  assert.equal(cheapestVideoCost(project, [1, 2]), 0.975);
+  assert.equal(clipVideoCost(project, 2), 1.872);
+  assert.equal(cheapestVideoCost(project, [1, 2]), 1.17);
   assert.deepEqual(planGenerateAllVideos(project), { frames: [], videos: [], cost: 0 });
 });
 
@@ -254,7 +254,7 @@ test("overlay video waits until the subtitle is burned onto both stills", () => 
   assert.equal(autoVideoDecision(frames, [], 1, { merged: true }), "start");
 });
 
-test("clipVideoCost bills up to 120 seconds at HeyGen × 1.5 for talking-head-director and caps other directors at 15 seconds", () => {
+test("clipVideoCost bills up to 120 seconds at HeyGen × 1.8 for talking-head-director and caps other directors at 15 seconds", () => {
   const talkingHead60s: ClipStageSource = {
     status: "production",
     skillSlug: "talking-head-director",
@@ -264,13 +264,13 @@ test("clipVideoCost bills up to 120 seconds at HeyGen × 1.5 for talking-head-di
     frames: [],
     clips: [],
   };
-  // HeyGen Avatar IV is $0.05/s; $0.075/s * 60s = $4.50 USD credit.
+  // HeyGen Avatar IV costs $0.09 per billed second.
   assert.equal(
     planGenerateAllVideos({
       ...talkingHead60s,
       frames: [frame(1, "start", "completed"), frame(1, "end", "completed")],
     }).cost,
-    4.5,
+    5.4,
   );
 
   const cartoon60s: ClipStageSource = {
@@ -281,6 +281,6 @@ test("clipVideoCost bills up to 120 seconds at HeyGen × 1.5 for talking-head-di
     frames: [frame(1, "start", "completed"), frame(1, "end", "completed")],
     clips: [],
   };
-  // non-talking-head remains capped at 15s: $0.195/s * 15s = $2.925 USD credit.
-  assert.equal(planGenerateAllVideos(cartoon60s).cost, 2.925);
+  // Standard video remains capped at 15s.
+  assert.equal(planGenerateAllVideos(cartoon60s).cost, 3.51);
 });

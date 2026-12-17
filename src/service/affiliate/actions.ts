@@ -118,7 +118,7 @@ export async function getAffiliateDashboardData() {
     .find({
       affiliateClerkUserId: user.clerkUserId,
       createdAt: { $gte: monthStart },
-      kind: { $in: ["buy", "consume"] },
+      kind: { $in: ["buy", "consume", "consume_reverse"] },
     })
     .toArray();
   const thisMonthCents = monthEntries.reduce((sum, e) => sum + e.amountCents, 0);
@@ -131,7 +131,7 @@ export async function getAffiliateDashboardData() {
   const allEarn = await ledger
     .find({
       affiliateClerkUserId: user.clerkUserId,
-      kind: { $in: ["buy", "consume"] },
+      kind: { $in: ["buy", "consume", "consume_reverse"] },
     })
     .toArray();
 

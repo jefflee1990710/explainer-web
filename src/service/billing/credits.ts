@@ -1,4 +1,5 @@
 import { randomBytes } from "crypto";
+import { recordToolWalletDelta, tagToolSpend } from "@/service/mcp/wallet-usage";
 import { subscriptionsCollection, usersCollection } from "@/dao";
 import {
   applyMonthlyRefillUsd,
@@ -163,7 +164,7 @@ export function walletConcurrencyFilter(
   };
 }
 
-// Deduct USD credit atomically (with optimistic concurrency retries & lazy migration) and pay consume commissions.
+// Deduct USD credit atomically, then track FIFO usage without paying commission.
 export async function consumeCreditUsd(
   clerkUserId: string,
   costUsd: number,
@@ -202,8 +203,9 @@ export async function consumeCreditUsd(
     });
 
     if (result.modifiedCount === 1) {
-      const eventKey = newSpendEventKey(clerkUserId);
+      const eventKey = tagToolSpend(clerkUserId, newSpendEventKey(clerkUserId));
       if (toUsdUnits(cost) > 0) {
+        await recordToolWalletDelta(clerkUserId, cost, eventKey);
         try {
           await recordConsumeCommission(clerkUserId, cost, eventKey);
         } catch (error) {
@@ -264,6 +266,7 @@ export async function refundCreditUsd(
     );
   }
 
+  await recordToolWalletDelta(clerkUserId, -cost, spendEventKey);
   if (spendEventKey) {
     try {
       await reverseConsumeCommission(clerkUserId, cost, spendEventKey);

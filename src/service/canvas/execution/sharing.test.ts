@@ -132,9 +132,13 @@ describe("shared canvas execution", () => {
       for(const sameCanvas of [true,false]) {
         const {project,deps,charges}=fixture();
         project.nodes[0].data={modelId,prompt:'Opening',toolParams:{plannerVideoId:String(new ObjectId()),clipNumber:1}};
-        deps.frameBelongsToCanvas=async(_video,canvas)=>sameCanvas && canvas.equals(project._id);
+        deps.findCanvasFrameProject = async (_video, canvas) => sameCanvas && canvas.equals(project._id) ? {
+          skillSlug: 'cartoon-explainer-video-director', styleId: 'realistic',
+          phaseA: { clips: [{ clipNumber: 1, durationSeconds: 5 }] },
+        } : null;
         const result=await submitCanvasNodeJob({canvasId:String(project._id),clerkUserId:runner,nodeId:'image',queueToWorker:true},deps);
         assert.equal(result.ok,runner!=='outsider' && sameCanvas,`${runner}/${sameCanvas}`);
+        if (result.ok) assert.equal(result.job.chargedUsd, 0.0907);
         assert.deepEqual(charges,runner!=='outsider' && sameCanvas?[runner]:[]);
       }
     }
@@ -145,7 +149,7 @@ describe("shared canvas execution", () => {
     for (const modelId of ['scro:explainer-frame', 'scro:director-frame']) {
       const { project, deps, charges } = fixture();
       project.nodes[0].data = { modelId, prompt: 'Opening', toolParams: { plannerVideoId: 'invalid', clipNumber: 1 } };
-      deps.frameBelongsToCanvas = async () => assert.fail('invalid IDs must not reach persistence');
+      deps.findCanvasFrameProject = async () => assert.fail('invalid IDs must not reach persistence');
       const result = await submitCanvasNodeJob({ canvasId: String(project._id), clerkUserId: 'editor', nodeId: 'image', queueToWorker: true }, deps);
       assert.equal(result.ok, false);
       assert.deepEqual(charges, []);

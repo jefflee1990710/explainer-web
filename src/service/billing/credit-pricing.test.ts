@@ -11,6 +11,8 @@ import {
 import { invoiceRefillCreditUsd, planMarginPct, PLANS } from "@/service/billing/plans";
 import { mulUsd } from "@/service/billing/usd";
 import { typicalGrossMargin } from "@/service/billing/unit-economics";
+import { maxStackPct } from "@/service/affiliate/rates";
+import { SIGNUP_PAY_PERCENT } from "@/service/billing/pricing-policy";
 import {
   BLUEPRINT_COST_USD,
   chargedClipUsd,
@@ -39,7 +41,7 @@ test("plans charge the list price and refill 1.1× that price in USD Credit", ()
   for (const plan of Object.values(PLANS)) {
     assert.equal(plan.monthlyCreditUsd, mulUsd(plan.amountUsd, 1.1));
     assert.equal(invoiceRefillCreditUsd(plan.id), plan.monthlyCreditUsd);
-    assert.equal(planMarginPct(plan), 27);
+    assert.equal(planMarginPct(plan), 37);
   }
 });
 
@@ -94,46 +96,46 @@ test("image, frame, and blueprint USD constants are OpenRouter price × 1.5", ()
   assert.equal(BLUEPRINT_COST_USD, 0.27);
 });
 
-test("standard video is billed Hailuo 3 × 1.5 with a 5s minimum across styles and quality tiers", () => {
-  assert.equal(VIDEO_COST_PER_SECOND_USD, 0.195);
-  assert.equal(MIN_VIDEO_COST_USD, 0.975);
-  assert.equal(videoCostUsd(3), 0.975);
-  assert.equal(videoCostUsd(5), 0.975);
-  assert.equal(videoCostUsd(6.4), 1.17);
-  assert.equal(videoCostUsd(8), 1.56);
-  assert.equal(videoCostUsd(30), 2.925);
-  assert.equal(videoCostUsd(Number.NaN), 0.975);
-  assert.equal(videoCostUsd(6, "realistic", true, 15, "economy"), 1.17);
-  assert.equal(videoCostUsd(6, "doodle", true, 15, "economy"), 1.17);
-  assert.equal(videoCostUsd(6, "realistic", false, 15, "2k_cinema"), 1.17);
+test("standard video is billed Hailuo 3 × 1.8 with a 5s minimum across styles and quality tiers", () => {
+  assert.equal(VIDEO_COST_PER_SECOND_USD, 0.234);
+  assert.equal(MIN_VIDEO_COST_USD, 1.17);
+  assert.equal(videoCostUsd(3), 1.17);
+  assert.equal(videoCostUsd(5), 1.17);
+  assert.equal(videoCostUsd(6.4), 1.404);
+  assert.equal(videoCostUsd(8), 1.872);
+  assert.equal(videoCostUsd(30), 3.51);
+  assert.equal(videoCostUsd(Number.NaN), 1.17);
+  assert.equal(videoCostUsd(6, "realistic", true, 15, "economy"), 1.404);
+  assert.equal(videoCostUsd(6, "doodle", true, 15, "economy"), 1.404);
+  assert.equal(videoCostUsd(6, "realistic", false, 15, "2k_cinema"), 1.404);
 });
 
-test("talking-head video is billed HeyGen Avatar IV × 1.5 up to 120 seconds", () => {
-  assert.equal(TALKING_HEAD_COST_PER_SECOND_USD, 0.075);
-  assert.equal(talkingHeadVideoCostUsd(5), 0.375);
-  assert.equal(talkingHeadVideoCostUsd(60), 4.5);
-  assert.equal(talkingHeadVideoCostUsd(150), 9);
+test("talking-head video is billed HeyGen Avatar IV × 1.8 up to 120 seconds", () => {
+  assert.equal(TALKING_HEAD_COST_PER_SECOND_USD, 0.09);
+  assert.equal(talkingHeadVideoCostUsd(5), 0.45);
+  assert.equal(talkingHeadVideoCostUsd(60), 5.4);
+  assert.equal(talkingHeadVideoCostUsd(150), 10.8);
 });
 
 test("scroSwapCostUsd and teleportCostUsd charge the Seedream still plus Hailuo seconds", () => {
   assert.equal(scroSwapCostUsd({ mediaKind: "image", durationSeconds: 6 }), 0.135);
-  assert.equal(scroSwapCostUsd({ mediaKind: "video", durationSeconds: 6 }), 1.305);
-  assert.equal(scroSwapCostUsd({ mediaKind: "gif", durationSeconds: 5 }), 1.11);
-  assert.equal(scroSwapCostUsd({ mediaKind: "video", durationSeconds: 2 }), 0.525);
-  assert.equal(teleportCostUsd({ durationSeconds: 6 }), 1.305);
-  assert.equal(teleportCostUsd({ durationSeconds: 10 }), 2.085);
+  assert.equal(scroSwapCostUsd({ mediaKind: "video", durationSeconds: 6 }), 1.539);
+  assert.equal(scroSwapCostUsd({ mediaKind: "gif", durationSeconds: 5 }), 1.305);
+  assert.equal(scroSwapCostUsd({ mediaKind: "video", durationSeconds: 2 }), 0.603);
+  assert.equal(teleportCostUsd({ durationSeconds: 6 }), 1.539);
+  assert.equal(teleportCostUsd({ durationSeconds: 10 }), 2.475);
 });
 
 test("chargedClipUsd reads chargedUsd first, falls back to legacy creditsCharged, then duration estimate", () => {
   assert.equal(chargedClipUsd({ chargedUsd: 0.75, creditsCharged: 99, durationSeconds: 5 }), 0.75);
   assert.equal(chargedClipUsd({ creditsCharged: 12, durationSeconds: 5 }), 0.48);
-  assert.equal(chargedClipUsd({ durationSeconds: 8 }), 1.56);
-  assert.equal(chargedClipUsd(undefined), 0.975);
+  assert.equal(chargedClipUsd({ durationSeconds: 8 }), 1.872);
+  assert.equal(chargedClipUsd(undefined), 1.17);
 });
 
-test("a new account receives $1.50 welcome USD credit: one still plus a 6s preview, not a full video", () => {
+test("a new account receives $1.50 welcome USD credit: two stills plus a 5s preview, not a full video", () => {
   assert.equal(WELCOME_CREDIT_USD, 1.5);
-  assert.equal(WELCOME_CREDIT_USD >= FRAME_COST_USD + videoCostUsd(6, "realistic"), true);
+  assert.equal(WELCOME_CREDIT_USD >= FRAME_COST_USD + videoCostUsd(6, "realistic"), false);
   assert.equal(WELCOME_CREDIT_USD >= FRAMES_COST_USD + MIN_VIDEO_COST_USD, true);
   assert.equal(WELCOME_CREDIT_USD < videoCostUsd(15, "realistic"), true);
 });
@@ -141,7 +143,7 @@ test("a new account receives $1.50 welcome USD credit: one still plus a 6s previ
 test("upgrade is offered only when remaining USD credit cannot pay for the video", () => {
   assert.equal(needsVideoUpgradeUsd(0.25), true);
   assert.equal(needsVideoUpgradeUsd(0.49), true);
-  assert.equal(needsVideoUpgradeUsd(0.975), false);
+  assert.equal(needsVideoUpgradeUsd(1.17), false);
   assert.equal(needsVideoUpgradeUsd(0.75, 0.8), true);
   assert.equal(needsVideoUpgradeUsd(0.8, 0.8), false);
 });
@@ -155,18 +157,11 @@ test("localizedPackName and localizedPackBlurb format USD packs according to sel
   assert.equal(localizedPackName(pack, "zh-Hans"), "$50 充值包");
 });
 
-test("a 50% OpenRouter markup does not cover a 30% promo plus the 25% affiliate stack", () => {
+test("discounted plans cover typical provider costs after the full affiliate stack", () => {
+  assert.equal(maxStackPct(), 5);
   for (const plan of Object.values(PLANS)) {
-    const netUsd = plan.amountUsd * 0.7 * 0.75;
-    const margin = typicalGrossMargin(netUsd, plan.monthlyCreditUsd);
-    assert.equal(margin < 0, true, `${plan.id} ${margin}`);
-  }
-});
-
-test("a 50% OpenRouter markup does not cover a 20% discount plus the 25% affiliate stack", () => {
-  for (const plan of Object.values(PLANS)) {
-    const netUsd = plan.amountUsd * 0.8 * 0.75;
-    const margin = typicalGrossMargin(netUsd, plan.monthlyCreditUsd);
-    assert.equal(margin < 0, true, `${plan.id} ${margin}`);
+    const paid = plan.amountUsd * SIGNUP_PAY_PERCENT / 100;
+    const netUsd = paid * (1 - maxStackPct() / 100);
+    assert.ok(typicalGrossMargin(netUsd, plan.monthlyCreditUsd) > 0, plan.id);
   }
 });

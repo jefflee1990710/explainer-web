@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useI18n } from "@/presentation/components/i18n-provider";
-import { BUY_RATES, CONSUME_RATES, maxStackPct } from "@/service/affiliate/rates";
+import { BUY_RATES, maxStackPct } from "@/service/affiliate/rates";
 import { requestPayoutAction } from "@/presentation/actions/affiliate";
 import { AffiliateWalletCard } from "@/presentation/components/app/affiliate/affiliate-wallet-card";
 
@@ -103,11 +103,6 @@ export function AffiliateView({
               {t("affiliate.rateBuy", {
                 level: String(level),
                 pct: String(BUY_RATES[level] * 100),
-              })}
-              {" · "}
-              {t("affiliate.rateConsume", {
-                level: String(level),
-                pct: String(CONSUME_RATES[level] * 100),
               })}
             </li>
           ))}

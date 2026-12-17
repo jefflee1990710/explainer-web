@@ -67,19 +67,19 @@ test("no frames at all → no_frames", () => {
   assert.equal(clipStateFor(project(), 1).stage, "no_frames");
 });
 
-test("cinematic realistic bills the Hailuo 3 × 1.5 video rate", () => {
-  assert.equal(clipStateFor(project(), 1).videoCost, 0.975);
-  assert.equal(clipStateFor(project({ styleId: "realistic" }), 1).videoCost, 0.975);
+test("cinematic realistic bills the Hailuo 3 × 1.8 video rate", () => {
+  assert.equal(clipStateFor(project(), 1).videoCost, 1.17);
+  assert.equal(clipStateFor(project({ styleId: "realistic" }), 1).videoCost, 1.17);
 });
 
-test("sitting talking-head bills HeyGen Avatar IV × 1.5 with no voice surcharge", () => {
+test("sitting talking-head bills HeyGen Avatar IV × 1.8 with no voice surcharge", () => {
   const talking = project({
     skillSlug: "talking-head-director",
     styleId: "realistic",
     language: "yue",
     phaseA: { clips: [{ clipNumber: 1, durationSeconds: 60 }] },
   });
-  assert.equal(clipStateFor(talking, 1).videoCost, 4.5);
+  assert.equal(clipStateFor(talking, 1).videoCost, 5.4);
 });
 
 test("one frame in flight → frames_generating", () => {
@@ -105,7 +105,7 @@ test("explainer directors need the start still only", () => {
     frames: [frame(1, "start", "completed")],
   });
   assert.equal(clipStateFor(p, 1).stage, "frames_ready");
-  assert.equal(clipStateFor(p, 1).frameCost, EXPLAINER_STILL_COST_USD);
+  assert.equal(clipStateFor(p, 1).frameCost, 0.0907);
 
   const missing = project({
     skillSlug: "cartoon-explainer-video-director",
@@ -286,8 +286,8 @@ test("one-take-director bills the OpenRouter 15 second cap", async () => {
     phaseA: { clips: [{ clipNumber: 1, durationSeconds: 60 }] },
     frames: [frame(1, "start", "completed")],
   });
-  assert.equal(clipStateFor(p, 1).videoCost, 2.925);
-  assert.equal(clipVideoCost(p, 1), 2.925);
+  assert.equal(clipStateFor(p, 1).videoCost, 3.51);
+  assert.equal(clipVideoCost(p, 1), 3.51);
 });
 
 test("redrawing the next talking-head start makes this video stale, not these frames", () => {

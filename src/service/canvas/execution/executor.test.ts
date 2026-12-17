@@ -80,7 +80,7 @@ function createHarness(options: {
 
   const baseDeps: CanvasExecutorDeps = {
     ownsCanvasResource: async () => false,
-    frameBelongsToCanvas: async () => false,
+    findCanvasFrameProject: async () => null,
     settleCanvasTextCharge: async () => 'mock:text',
     persistCanvasSubmission: async (job) => {
       if (jobs.has(job._id.toHexString())) return true;
@@ -321,7 +321,7 @@ describe("canvas executor", () => {
         if (!result.ok) return;
         const seconds = Math.ceil(duration);
         assert.equal(result.job.inputSnapshot.durationSeconds, seconds);
-        assert.equal(result.job.chargedUsd, seconds === 2 ? 0.09 : 1.26);
+        assert.equal(result.job.chargedUsd, seconds === 2 ? 0.108 : 1.512);
         if (queued) {
           harness.project.nodes[1].data.durationSeconds = 5;
           await dispatchQueuedCanvasJobById(result.job._id, {
@@ -517,7 +517,7 @@ describe("canvas executor", () => {
     );
 
     assert.equal(result.ok, true);
-    if (result.ok) assert.equal(result.job.chargedUsd, 0.0504);
+    if (result.ok) assert.equal(result.job.chargedUsd, 0.0605);
     assert.equal(openRouterCalled, false);
     assert.equal(calls.length, 1);
     assert.equal(calls[0]?.model, "gemini-nano-banana-2.1");
@@ -600,8 +600,8 @@ describe("canvas executor", () => {
 
     assert.equal(submitted.job.status, "running");
     assert.equal(submitted.job.externalJobId, "mtk-job-1");
-    assert.equal(submitted.job.chargedUsd, 0.315); // 0.21 * 1.5
-    assert.equal(submitted.creditUsd, 1.685);
+    assert.equal(submitted.job.chargedUsd, 0.378); // 0.21 * 1.8
+    assert.equal(submitted.creditUsd, 1.622);
 
     // Verify Mentalok payload mapped data: startImage via ensureMentalokUrl, keyframes, refAudioUrl, refImages.
     assert.equal(harness.mentalokPayloads.length, 1);
@@ -756,7 +756,7 @@ describe("canvas executor", () => {
     if (!submitted.ok) return;
 
     const jobId = submitted.job._id.toHexString();
-    assert.equal(harness.wallet.creditUsd, 0.88); // 1.0 - (0.08 * 1.5)
+    assert.equal(harness.wallet.creditUsd, 0.856); // 1.0 - (0.08 * 1.8)
 
     // First poll sees remote failure -> refunds once.
     const poll1 = await pollCanvasJobs(
@@ -799,7 +799,7 @@ describe("canvas executor", () => {
   it("keeps job running on transient persistMedia failure during poll and succeeds on next poll without double-charging", async () => {
     let persistAttempts = 0;
     const harness = createHarness({
-      initialCreditUsd: 1.0,
+      initialCreditUsd: 1.17,
       nodes: [
         {
           id: "or-vid",
@@ -1177,7 +1177,7 @@ describe("canvas executor", () => {
     if (!res.ok) return;
     assert.equal(res.job.status, "running");
     assert.equal(res.job.domainKind, "video");
-    assert.equal(harness.wallet.creditUsd, 3.898); // 10 - 6.102
+    assert.equal(harness.wallet.creditUsd, 2.6775); // 10 - 7.3225
 
     pollStage = "failed";
     const polled = await pollCanvasJobs(
@@ -1237,8 +1237,7 @@ describe("canvas executor", () => {
     );
     assert.equal(res.ok, true);
     if (!res.ok) return;
-    // 25s * $0.075/s = $1.875
-    assert.equal(res.job.chargedUsd, 1.875);
+    assert.equal(res.job.chargedUsd, 2.25);
     assert.equal(res.job.inputSnapshot.durationSeconds, 25);
   });
 
@@ -1289,17 +1288,17 @@ describe("canvas executor", () => {
     );
     assert.equal(res.ok, true);
     if (!res.ok) return;
-    // 90s * $0.075/s = $6.75
-    assert.equal(res.job.chargedUsd, 6.75);
+    assert.equal(res.job.chargedUsd, 8.1);
     assert.equal(submitted[0]?.durationSeconds, 90);
   });
 
-  // Avatar 6 user price is the 1080p SKU × 1.5: Turbo $0.075/s, Avatar 6 $0.15/s.
+  // Avatar 6 user price is the 1080p SKU × 1.8: Turbo $0.09/s, Avatar 6 $0.18/s.
   for (const scenario of [
-    { modelId: "openrouter:heygen/heygen-avatar-6-turbo", probed: 89.2, seconds: 90, usd: 6.75 },
-    { modelId: "openrouter:heygen/heygen-avatar-6", probed: 89.2, seconds: 90, usd: 13.5 },
-    { modelId: "openrouter:heygen/heygen-avatar-6-turbo", probed: 300, seconds: 120, usd: 9 },
-    { modelId: "openrouter:heygen/avatar-iv", probed: 300, seconds: 120, usd: 9 },
+    { modelId: "openrouter:heygen/heygen-avatar-6-turbo", probed: 89.2, seconds: 90, usd: 8.1 },
+    { modelId: "openrouter:heygen/heygen-avatar-6", probed: 89.2, seconds: 90, usd: 16.2 },
+    { modelId: "openrouter:heygen/heygen-avatar-6-turbo", probed: 300 },
+    { modelId: "openrouter:heygen/avatar-iv", probed: 120.1 },
+    { modelId: "openrouter:heygen/avatar-iv", probed: null },
   ]) {
     it(`sizes ${scenario.modelId} to ${scenario.probed}s of voice (cap 120s) for price and submit`, async () => {
       const submitted: Array<{ durationSeconds?: number }> = [];
@@ -1346,6 +1345,13 @@ describe("canvas executor", () => {
         { clerkUserId: "user_1", canvasId: harness.project._id.toHexString(), nodeId: "hg" },
         harness.deps,
       );
+      if (scenario.seconds === undefined) {
+        assert.equal(res.ok, false);
+        if (!res.ok) assert.equal(res.code, "INVALID_INPUTS");
+        assert.equal(submitted.length, 0);
+        assert.equal(await harness.deps.getUserCreditUsd("user_1"), 50);
+        return;
+      }
       assert.equal(res.ok, true);
       if (!res.ok) return;
       assert.equal(res.job.chargedUsd, scenario.usd);
@@ -1388,8 +1394,8 @@ describe("canvas executor", () => {
     );
     assert.equal(res.ok, true);
     if (!res.ok) return;
-    // 60s = 9 Nano Banana 1K stills * $0.0504 + 60 * $0.195 = $12.1536
-    assert.equal(res.job.chargedUsd, 12.1536);
+    // 9 Nano Banana 1K stills + 60 seconds of video.
+    assert.equal(res.job.chargedUsd, 14.5845);
   });
 
   it("rejects running a planner node directly", async () => {

@@ -1390,7 +1390,6 @@ export type Messages = {
     thisMonth: string;
     ratesTitle: string;
     rateBuy: string;
-    rateConsume: string;
     rateTotal: string;
     downlineTitle: string;
     downlineEmpty: string;

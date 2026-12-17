@@ -25,13 +25,11 @@ import {
   applyClipStyle,
   setClipVideoQualityTier,
 } from "@/service/opencut/clip-style";
-import { addUsd, formatUsd, formatUsdRate, mulUsd } from "@/service/billing/usd";
+import { addUsd, mulUsd } from "@/service/billing/usd";
+import { formatUsd, formatUsdRate, storyboardRates } from "@/service/mcp/prices";
 import {
   FRAME_COST_USD,
-  FRAMES_COST_USD,
   VIDEO_COST_PER_SECOND_USD,
-  scroSwapCostUsd,
-  teleportCostUsd,
 } from "@/service/production-plan";
 import { getVideoAction, createSimpleVideoAction } from "@/service/project/actions";
 import { videoPreview } from "@/service/mcp/video-preview";
@@ -88,7 +86,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
         ...clipStoryboardFields,
       },
     },
-    wrapTool(user, apiKey, "update_clip_storyboard", 0, async (args) => {
+    wrapTool(user, apiKey, "update_clip_storyboard", async (args) => {
       const { videoId, clipNumber, ...input } = args;
       return unwrap(
         await updateClipStoryboardAction(videoId, clipNumber, {
@@ -124,7 +122,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
           .max(40),
       },
     },
-    wrapTool(user, apiKey, "update_clip_guideline", 0, async ({ videoId, clips }) => {
+    wrapTool(user, apiKey, "update_clip_guideline", async ({ videoId, clips }) => {
       let project = unwrap(await getVideoAction(videoId)).project;
       for (const patch of clips) {
         if (!guidelineKeys.some((key) => patch[key] !== undefined)) {
@@ -144,13 +142,13 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
     "regenerate_scene",
     {
       title: "Regenerate scene",
-      description: `Redraw the start and end scene images for the given clips from the saved guideline (up to ${formatUsd(FRAMES_COST_USD)} per clip). Does not render video.`,
+      description: `Redraw the start and end scene images for the given clips from the saved guideline (${storyboardRates}). Does not render video.`,
       inputSchema: {
         videoId: z.string(),
         clipNumbers: z.array(z.number().int().positive()).min(1).max(40),
       },
     },
-    wrapTool(user, apiKey, "regenerate_scene", 0, async (args) => {
+    wrapTool(user, apiKey, "regenerate_scene", async (args) => {
       const result = unwrap(
         await generateSelectedClipsAction(args.videoId, args.clipNumbers, "frames"),
       );
@@ -162,7 +160,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
     "regenerate_frame",
     {
       title: "Regenerate frame",
-      description: `Redraw one start or end frame (costs ${formatUsd(FRAME_COST_USD)}). Optional remark steers the redo.`,
+      description: `Redraw one start or end frame (${storyboardRates}). Optional remark steers the redo.`,
       inputSchema: {
         videoId: z.string(),
         clipNumber: z.number().int().positive(),
@@ -174,7 +172,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
           .describe("PNG data URL of markings drawn over the current frame"),
       },
     },
-    wrapTool(user, apiKey, "regenerate_frame", FRAME_COST_USD, async (args) => {
+    wrapTool(user, apiKey, "regenerate_frame", async (args) => {
       const revision =
         args.remark || args.sketchDataUrl
           ? { remark: args.remark, sketchDataUrl: args.sketchDataUrl }
@@ -198,7 +196,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
       },
       annotations: { destructiveHint: true },
     },
-    wrapTool(user, apiKey, "generate_selected_clips", 0, async (args) => {
+    wrapTool(user, apiKey, "generate_selected_clips", async (args) => {
       if (args.kind === "videos") {
         await requireVideoApproval(
           server,
@@ -216,10 +214,10 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
     "generate_all_scene_images",
     {
       title: "Generate all scene images",
-      description: `Draw start and end frames for every clip that is not already drawing (${formatUsd(FRAMES_COST_USD)} per clip, less when a start frame is inherited).`,
+      description: `Draw start and end frames for every clip that is not already drawing (${storyboardRates}, inherited frames are free).`,
       inputSchema: { videoId: z.string() },
     },
-    wrapTool(user, apiKey, "generate_all_scene_images", 0, async ({ videoId }) => {
+    wrapTool(user, apiKey, "generate_all_scene_images", async ({ videoId }) => {
       return unwrap(await generateAllSceneImagesAction(videoId)).project;
     }),
   );
@@ -233,7 +231,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
       inputSchema: { videoId: z.string() },
       annotations: { destructiveHint: true },
     },
-    wrapTool(user, apiKey, "generate_all_clips", 0, async ({ videoId }) => {
+    wrapTool(user, apiKey, "generate_all_clips", async ({ videoId }) => {
       await requireVideoApproval(server, "要產生這支影片裡尚未完成的各段影片嗎？這會扣除 USD Credit。");
       return unwrap(await generateAllClipsAction(videoId)).project;
     }),
@@ -247,7 +245,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
       description: "Refresh in-flight provider jobs and return the latest video, including preview URLs.",
       inputSchema: { videoId: z.string() },
     },
-    wrapTool(user, apiKey, "refresh_video", 0, async ({ videoId }) => {
+    wrapTool(user, apiKey, "refresh_video", async ({ videoId }) => {
       const project = unwrap(await refreshGenerationAction(videoId)).project;
       return { project, preview: videoPreview(project) };
     }),
@@ -261,7 +259,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
         "Return stills, clip files, the concatenated reel, the cover, and the branded export for playback.",
       inputSchema: { videoId: z.string() },
     },
-    wrapTool(user, apiKey, "preview_video", 0, async ({ videoId }) => {
+    wrapTool(user, apiKey, "preview_video", async ({ videoId }) => {
       return videoPreview(unwrap(await getVideoAction(videoId)).project);
     }),
   );
@@ -273,7 +271,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
       description: "List recent generation tasks. Pass videoId to limit the list to one video. Advances in-flight jobs first.",
       inputSchema: { videoId: z.string().optional() },
     },
-    wrapTool(user, apiKey, "list_tasks", 0, async ({ videoId }) => {
+    wrapTool(user, apiKey, "list_tasks", async ({ videoId }) => {
       await advanceOwnedJobs(user.clerkUserId).catch(() => {});
       return listTasks(user.clerkUserId, { videoId });
     }),
@@ -290,7 +288,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
         videoQualityTier: z.enum(VIDEO_QUALITY_TIERS),
       },
     },
-    wrapTool(user, apiKey, "set_clip_video_quality_tier", 0, async (args) => {
+    wrapTool(user, apiKey, "set_clip_video_quality_tier", async (args) => {
       return unwrap(await setClipVideoQualityTier(args)).project;
     }),
   );
@@ -328,7 +326,6 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
       user,
       apiKey,
       "create_simple_video",
-      (_result, args) => estimateSimpleVideoUsd(args),
       async (args) => {
         const durationSeconds = args.durationSeconds ?? 6;
         const estimatedUsd = estimateSimpleVideoUsd(args);
@@ -352,7 +349,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
         styleId: z.string().min(1),
       },
     },
-    wrapTool(user, apiKey, "apply_clip_style", FRAME_COST_USD, async (args) => {
+    wrapTool(user, apiKey, "apply_clip_style", async (args) => {
       return unwrap(await applyClipStyle(args)).project;
     }),
   );
@@ -370,7 +367,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
       },
       annotations: { destructiveHint: true },
     },
-    wrapTool(user, apiKey, "extend_clip_video", extendSixSecUsd, async (args) => {
+    wrapTool(user, apiKey, "extend_clip_video", async (args) => {
       await requireVideoApproval(
         server,
         `要將 Clip ${args.clipNumber} 無縫延展 +6 秒嗎？這會扣除 ${formatUsd(extendSixSecUsd)} USD Credit。`,
@@ -386,7 +383,6 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
     }),
   );
 
-  const scroSwapSixSecUsd = scroSwapCostUsd({ mediaKind: "video", durationSeconds: 6 });
   server.registerTool(
     "apply_clip_scro_swap",
     {
@@ -400,7 +396,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
       },
       annotations: { destructiveHint: true },
     },
-    wrapTool(user, apiKey, "apply_clip_scro_swap", scroSwapSixSecUsd, async (args) => {
+    wrapTool(user, apiKey, "apply_clip_scro_swap", async (args) => {
       await requireVideoApproval(
         server,
         `要對 Clip ${args.clipNumber} 執行 Scro Swap 換角嗎？這會扣除 USD Credit（${formatUsd(FRAME_COST_USD)} + ${formatUsdRate(VIDEO_COST_PER_SECOND_USD)}）。`,
@@ -410,7 +406,6 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
     }),
   );
 
-  const teleportSixSecUsd = teleportCostUsd({ durationSeconds: 6 });
   server.registerTool(
     "apply_clip_teleport",
     {
@@ -424,7 +419,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
       },
       annotations: { destructiveHint: true },
     },
-    wrapTool(user, apiKey, "apply_clip_teleport", teleportSixSecUsd, async (args) => {
+    wrapTool(user, apiKey, "apply_clip_teleport", async (args) => {
       await requireVideoApproval(
         server,
         `要對 Clip ${args.clipNumber} 執行 Teleport 換場嗎？這會扣除 USD Credit（${formatUsd(FRAME_COST_USD)} + ${formatUsdRate(VIDEO_COST_PER_SECOND_USD)}）。`,

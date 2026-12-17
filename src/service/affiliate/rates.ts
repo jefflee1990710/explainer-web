@@ -1,18 +1,10 @@
 import type { AffiliateTier } from "@/model/affiliate";
+import { AFFILIATE_BUY_RATES } from "@/service/billing/pricing-policy";
 
-// Buy + consume rates sized so Scale worst-case still keeps >40% margin.
-// Stack max: buy 20.5% + consume 4.5% = 25%.
-export const BUY_RATES: Record<AffiliateTier, number> = {
-  1: 0.15,
-  2: 0.04,
-  3: 0.015,
-};
+// Historical reversals use the original ledger rate.
+export const BUY_RATES: Readonly<Record<AffiliateTier, number>> = AFFILIATE_BUY_RATES;
 
-export const CONSUME_RATES: Record<AffiliateTier, number> = {
-  1: 0.03,
-  2: 0.01,
-  3: 0.005,
-};
+export const CONSUME_RATES: Readonly<Record<AffiliateTier, number>> = { 1: 0, 2: 0, 3: 0 };
 
 export const AFFILIATE_TIERS: AffiliateTier[] = [1, 2, 3];
 

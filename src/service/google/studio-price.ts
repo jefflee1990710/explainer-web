@@ -1,11 +1,8 @@
-// Google AI Studio image and video prices: published provider cost × 1.5.
-// Figures are from the Gemini Developer API pricing page on 2026-11-22.
-// These models are not billed through OpenRouter.
-
+// Google AI Studio provider costs from Gemini Developer API pricing, 2026-11-22.
 import { addUsd, mulUsd } from "@/service/billing/usd";
-import { OPENROUTER_PRICE_MARKUP } from "@/service/openrouter/media-price";
+import { MODEL_MARKUP } from "@/service/billing/pricing-policy";
 
-export const GOOGLE_STUDIO_PRICE_MARKUP = OPENROUTER_PRICE_MARKUP;
+export const GOOGLE_STUDIO_PRICE_MARKUP = MODEL_MARKUP;
 
 export const GOOGLE_STUDIO_NANO_BANANA_2_1 = "gemini-nano-banana-2.1";
 export const GOOGLE_STUDIO_NANO_BANANA_2 = "gemini-3.1-flash-image";
@@ -128,8 +125,9 @@ export function googleStudioImageUserUsd(
   modelId: string,
   options?: { resolution?: string; referenceImages?: number },
 ): number {
-  const price = IMAGE_PRICES[googleStudioBareModelId(modelId)];
-  if (!price) return markedUp(0.0336);
+  const bare = googleStudioBareModelId(modelId);
+  if (!Object.hasOwn(IMAGE_PRICES, bare)) throw new Error(`Google ${bare} has no verified image price`);
+  const price = IMAGE_PRICES[bare];
   const key = imageResolutionKey(options?.resolution);
   const output =
     price.only ??
@@ -153,9 +151,8 @@ export function googleStudioVideoUserUsd(
   modelId: string,
   options?: { durationSeconds?: number; now?: Date },
 ): number {
-  const model =
-    GOOGLE_STUDIO_VIDEO_MODELS.find((item) => item.id === googleStudioBareModelId(modelId)) ??
-    GOOGLE_STUDIO_VIDEO_MODELS[0];
+  const model = GOOGLE_STUDIO_VIDEO_MODELS.find((item) => item.id === googleStudioBareModelId(modelId));
+  if (!model) throw new Error(`Google ${modelId} has no verified video price`);
   const requested = options?.durationSeconds;
   const seconds = Math.min(
     model.maxDurationSeconds,

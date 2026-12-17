@@ -1,7 +1,7 @@
 // OpenRouter image and video SKUs fetched from the public catalog on 2026-11-22.
 // Muse Video 2 pricing refreshed from GET /api/v1/videos/models on 2026-12-17.
-// User charges are these provider amounts times OPENROUTER_PRICE_MARKUP (1.5).
-// Models absent from the catalog that day: alibaba/wan-2.6, alibaba/wan-2.7, black-forest-labs/flux-video-upscale, kwaivgi/kling-v3.0-pro, kwaivgi/kling-v3.0-std, kwaivgi/kling-video-o1, meta/muse-image.
+// 2026-12-17 GET /api/v1/models/{id}/endpoints returned no providers for Wan 2.6/2.7
+// and Kling v3.0 Pro/Std and O1. Keep those models out of the billable SKU tables.
 
 export type OpenRouterImageSku =
   | {
@@ -26,7 +26,14 @@ export type OpenRouterVideoSku = {
   minimumUsd?: number;
 };
 
+// GET /api/v1/videos/models (2026-12-17). Requires geometry, duration and mode.
+export const OPENROUTER_MEGAPIXEL_SECOND_SKUS = {
+  "black-forest-labs/flux-video-upscale": { precise: 0.035, creative: 0.05 },
+};
+
 export const OPENROUTER_IMAGE_SKUS: Record<string, OpenRouterImageSku> = {
+  // GET /api/v1/images/models/meta/muse-image/endpoints (2026-12-17): output_image only.
+  "meta/muse-image": { unit: "image", outputUsd: 0.01, inputImageUsd: 0 },
   "microsoft/mai-image-2.7-flash": {
     "unit": "token",
     "outputTokenUsd": 0.00001

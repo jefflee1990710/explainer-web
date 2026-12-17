@@ -39,6 +39,7 @@ test("formatUsd formats standard amounts to 2 decimals and sub-cent amounts up t
 });
 
 test("formatUsdRate formats per-second pricing cleanly", () => {
+  assert.equal(formatUsdRate(0.2837), "$0.2837/s");
   assert.equal(formatUsdRate(0.1), "$0.10/s");
   assert.equal(formatUsdRate(0.18, "秒"), "$0.18/秒");
 });

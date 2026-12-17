@@ -1,12 +1,11 @@
-// ArgoLink video prices: ArgoLink's per-second rate × 1.5, like OpenRouter and Google.
+import { MODEL_MARKUP } from "@/service/billing/pricing-policy";
 // MAGI-2 from https://argolink.io/en/models/magi-2 on 2026-11-27: $0.068 per output second at 1080p.
 // Reference images and audio are free; failed jobs are not charged by ArgoLink.
 
 import { mulUsd } from "@/service/billing/usd";
-import { OPENROUTER_PRICE_MARKUP } from "@/service/openrouter/media-price";
 import { ARGOLINK_KLING_4_5, kling45DurationSeconds, ARGOLINK_MAGI_2, magi2DurationSeconds } from "@/service/argolink/client";
 
-export const ARGOLINK_PRICE_MARKUP = OPENROUTER_PRICE_MARKUP;
+export const ARGOLINK_PRICE_MARKUP = MODEL_MARKUP;
 
 // Provider USD per output second.
 const PROVIDER_USD_PER_SECOND: Record<string, number> = {
@@ -17,7 +16,8 @@ const PROVIDER_USD_PER_SECOND: Record<string, number> = {
 
 export function argolinkVideoUserUsdPerSecond(modelId: string): number {
   const bare = modelId.replace(/^argolink:/, "");
-  return mulUsd(PROVIDER_USD_PER_SECOND[bare] ?? PROVIDER_USD_PER_SECOND[ARGOLINK_MAGI_2], ARGOLINK_PRICE_MARKUP);
+  if (!Object.hasOwn(PROVIDER_USD_PER_SECOND, bare)) throw new Error(`ArgoLink ${bare} has no verified video price`);
+  return mulUsd(PROVIDER_USD_PER_SECOND[bare], ARGOLINK_PRICE_MARKUP);
 }
 
 // Clamp to each model's whole-second output range before quoting.

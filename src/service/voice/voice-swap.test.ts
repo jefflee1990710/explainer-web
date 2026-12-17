@@ -15,7 +15,6 @@ import {
   trimLeadingVideoArgs,
   videoPadSeconds,
   VOICE_SWAP_FILTER,
-  whiteboardSubmitDurationSeconds,
 } from "@/service/voice/voice-swap-args";
 import {
   FEMALE_NARRATOR_VOICE_ID,
@@ -178,23 +177,20 @@ test("All languages convert on ElevenLabs first, and a cloned demo voice wins", 
     }),
     "v_scro",
   );
-  assert.equal(videoCostUsd(5, "doodle", Boolean(resolveVoiceSwapId(yue))), 0.975);
+  assert.equal(videoCostUsd(5, "doodle", Boolean(resolveVoiceSwapId(yue))), 1.17);
 });
 
-test("voice is included in the Hailuo 3 × 1.5 billed rate without extra surcharge", () => {
-  assert.equal(videoCostUsd(5, undefined, true), 0.975);
-  assert.equal(videoCostUsd(8, "realistic", true), 1.56);
-  assert.equal(videoCostUsd(3, undefined, true), 0.975);
-  assert.equal(videoCostUsd(5), 0.975);
+test("voice is included in the Hailuo 3 × 1.8 billed rate without extra surcharge", () => {
+  assert.equal(videoCostUsd(5, undefined, true), 1.17);
+  assert.equal(videoCostUsd(8, "realistic", true), 1.872);
+  assert.equal(videoCostUsd(3, undefined, true), 1.17);
+  assert.equal(videoCostUsd(5), 1.17);
 });
 
-test("whiteboard submit duration grows to cover a longer VO and stays put when VO fits", () => {
-  assert.equal(whiteboardSubmitDurationSeconds(5, 6.6), 7);
-  assert.equal(whiteboardSubmitDurationSeconds(5, 5.41), 6);
-  assert.equal(whiteboardSubmitDurationSeconds(5, 5.0), 5);
-  assert.equal(whiteboardSubmitDurationSeconds(5, 5.04), 5);
-  assert.equal(whiteboardSubmitDurationSeconds(5, 12.8), 12);
-  assert.equal(whiteboardSubmitDurationSeconds(8, null), 8);
+test("long VO extends the local mux without purchasing extra provider seconds", () => {
+  const quote = videoCostUsd(5);
+  assert.equal(fitOffscreenVoiceDuration({ videoSeconds: 5, voSeconds: 12.8, expandToVo: true }), 12.8);
+  assert.equal(quote, 1.17);
 });
 
 test("off-screen mux grows the clip to VO length only when expand is on and VO overruns", () => {

@@ -1,15 +1,16 @@
-// User USD Credit for an OpenRouter image or video: provider SKU × 1.5.
+import { mediaMarkup, MODEL_MARKUP } from "@/service/billing/pricing-policy";
 // SKUs are the public catalog snapshot in `media-price-skus.ts`.
 
 import { addUsd, mulUsd, roundUsd4 } from "@/service/billing/usd";
 import {
   OPENROUTER_IMAGE_SKUS,
+  OPENROUTER_MEGAPIXEL_SECOND_SKUS,
   OPENROUTER_VIDEO_SKUS,
   type OpenRouterImageSku,
   type OpenRouterVideoSku,
 } from "@/service/openrouter/media-price-skus";
 
-export const OPENROUTER_PRICE_MARKUP = 1.5;
+export const OPENROUTER_PRICE_MARKUP = MODEL_MARKUP;
 
 export const SEEDREAM_5_PRO_IMAGE_MODEL = "bytedance-seed/seedream-5-0-pro";
 export const HAILUO_3_VIDEO_MODEL = "minimax/hailuo-3";
@@ -17,14 +18,30 @@ export const HEYGEN_AVATAR_IV_VIDEO_MODEL = "heygen/avatar-iv";
 export const NANO_BANANA_2_1_IMAGE_MODEL = "google/gemini-nano-banana-2.1";
 
 // Provider dollars → the amount we debit. `mulUsd` keeps 4 decimal places.
-export function markedUpOpenRouterUsd(providerUsd: number): number {
-  return mulUsd(providerUsd, OPENROUTER_PRICE_MARKUP);
+export function markedUpOpenRouterUsd(providerUsd: number, id = ""): number {
+  return mulUsd(providerUsd, mediaMarkup(id));
 }
 
 function canonicalMediaModelId(modelId: string): string {
   const bare = modelId.replace(/^(openrouter:|google:)/, "");
   if (bare === "gemini-nano-banana-2.1") return NANO_BANANA_2_1_IMAGE_MODEL;
   return bare;
+}
+
+// Catalog previews can show disabled models. Billable lookups must reject missing rates.
+export function openRouterMediaPricingIssue(modelId: string, kind: "image" | "video"): string | undefined {
+  const id = canonicalMediaModelId(modelId);
+  if (kind === "video" && Object.hasOwn(OPENROUTER_MEGAPIXEL_SECOND_SKUS, id)) {
+    return `OpenRouter ${id} requires megapixel-second billing with measured dimensions, duration and mode. Choose another model.`;
+  }
+  if (!Object.hasOwn(kind === "video" ? OPENROUTER_VIDEO_SKUS : OPENROUTER_IMAGE_SKUS, id)) {
+    return `OpenRouter ${id} has no verified ${kind} price. Choose another model.`;
+  }
+}
+
+export function assertOpenRouterMediaPricing(modelId: string, kind: "image" | "video"): void {
+  const issue = openRouterMediaPricingIssue(modelId, kind);
+  if (issue) throw new Error(issue);
 }
 
 // Resolution the image request sends when the caller leaves it unset.
@@ -110,13 +127,10 @@ export function openRouterImageUserUsd(
   const resolution = options?.resolution?.trim() || defaultOpenRouterImageResolution(id);
   const refs = Math.max(0, Math.round(options?.referenceImages ?? 0));
   const sku = OPENROUTER_IMAGE_SKUS[id];
-  if (!sku) {
-    if (id === SEEDREAM_5_PRO_IMAGE_MODEL) return 0;
-    return openRouterImageUserUsd(SEEDREAM_5_PRO_IMAGE_MODEL, { resolution, referenceImages: refs });
-  }
+  assertOpenRouterMediaPricing(id, "image");
   const output = imageOutputProviderUsd(sku, resolution);
   const input = sku.unit === "image" ? roundUsd4(sku.inputImageUsd * refs) : 0;
-  return markedUpOpenRouterUsd(addUsd(output, input));
+  return markedUpOpenRouterUsd(addUsd(output, input), id);
 }
 
 function videoProviderPerSecondUsd(sku: OpenRouterVideoSku, resolution: string): number {
@@ -139,11 +153,8 @@ export function openRouterVideoUserPerSecondUsd(modelId: string, resolution?: st
   const id = canonicalMediaModelId(modelId);
   const resolved = resolution?.trim() || defaultOpenRouterVideoResolution(id);
   const sku = OPENROUTER_VIDEO_SKUS[id];
-  if (!sku) {
-    if (id === HAILUO_3_VIDEO_MODEL) return 0;
-    return openRouterVideoUserPerSecondUsd(HAILUO_3_VIDEO_MODEL, "2K");
-  }
-  return markedUpOpenRouterUsd(videoProviderPerSecondUsd(sku, resolved));
+  assertOpenRouterMediaPricing(id, "video");
+  return markedUpOpenRouterUsd(videoProviderPerSecondUsd(sku, resolved), id);
 }
 
 // Full clip price: per-second SKU × seconds, reference-image SKU, then the provider minimum.
@@ -156,18 +167,11 @@ export function openRouterVideoUserUsd(
   const resolution = options?.resolution?.trim() || defaultOpenRouterVideoResolution(id);
   const refs = Math.max(0, Math.round(options?.referenceImages ?? 0));
   const sku = OPENROUTER_VIDEO_SKUS[id];
-  if (!sku) {
-    if (id === HAILUO_3_VIDEO_MODEL) return 0;
-    return openRouterVideoUserUsd(HAILUO_3_VIDEO_MODEL, {
-      durationSeconds: seconds,
-      resolution: "2K",
-      referenceImages: refs,
-    });
-  }
+  assertOpenRouterMediaPricing(id, "video");
   const perSecond = videoProviderPerSecondUsd(sku, resolution);
   const references = roundUsd4((sku.referenceImageUsd ?? 0) * refs);
   const provider = addUsd(mulUsd(perSecond, seconds), references);
   const withMinimum =
     sku.minimumUsd !== undefined && provider < sku.minimumUsd ? sku.minimumUsd : provider;
-  return markedUpOpenRouterUsd(withMinimum);
+  return markedUpOpenRouterUsd(withMinimum, id);
 }

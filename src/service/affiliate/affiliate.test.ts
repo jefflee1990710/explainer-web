@@ -19,22 +19,16 @@ import {
 import { pickReferralCode } from "@/service/affiliate/referral-code";
 
 describe("affiliate rates", () => {
-  it("keeps stack at 25%", () => {
-    assert.equal(maxStackPct(), 25);
-  });
-
-  it("computes commission cents with floor", () => {
-    // Scale $399 → 39900 cents × 15% = 5985
-    assert.equal(commissionCents(39900, BUY_RATES[1]), 5985);
-    assert.equal(commissionCents(39900, BUY_RATES[2]), 1596);
-    assert.equal(commissionCents(39900, BUY_RATES[3]), 598);
-  });
-
-  it("prices consume against paid base", () => {
-    const base = 1000; // $10 cash base spent
-    assert.equal(commissionCents(base, CONSUME_RATES[1]), 30);
-    assert.equal(commissionCents(base, CONSUME_RATES[2]), 10);
-    assert.equal(commissionCents(base, CONSUME_RATES[3]), 5);
+  it("caps all tiers at 5% of cash paid and floors each commission separately", () => {
+    assert.equal(maxStackPct(), 5);
+    const commissions = (base: number) => Object.values(BUY_RATES).map(rate => commissionCents(base, rate));
+    assert.deepEqual(commissions(10000), [400, 75, 25]);
+    assert.deepEqual(commissions(39900), [1596, 299, 99]);
+    assert.deepEqual(commissions(0), [0, 0, 0]);
+    assert.deepEqual(Object.values(CONSUME_RATES), [0, 0, 0]);
+    for (let base = 0; base <= 10000; base++) {
+      assert.ok(commissions(base).reduce((a, b) => a + b, 0) <= Math.floor(base / 20));
+    }
   });
 });
 
@@ -49,7 +43,7 @@ describe("USD FIFO lots", () => {
     assert.equal(cashCentsPerUsd(0, 10), 0);
   });
 
-  it("spends oldest USD lots first and computes exact consume commission and reversal cents", () => {
+  it("spends oldest USD lots first and preserves the cash basis on refund", () => {
     const subLotId = new ObjectId();
     const packLotId = new ObjectId();
     const subRate = cashCentsPerUsd(5015, 59); // 85
@@ -85,14 +79,7 @@ describe("USD FIFO lots", () => {
     assert.equal(plan.slices[1]!.amountCents, 1000);
     assert.equal(plan.totalAmountCents, 6015);
 
-    // Verify exact commission cents across tiers and exact reversal symmetry
-    const l1 = commissionCents(plan.totalAmountCents, CONSUME_RATES[1]);
-    const l2 = commissionCents(plan.totalAmountCents, CONSUME_RATES[2]);
-    const l3 = commissionCents(plan.totalAmountCents, CONSUME_RATES[3]);
-    assert.equal(l1, 180); // floor(6015 * 0.03) = 180
-    assert.equal(l2, 60); // floor(6015 * 0.01) = 60
-    assert.equal(l3, 30); // floor(6015 * 0.005) = 30
-    // Reversal negates exact earned commission cents and restores lot at original cash rate
+    // A refund restores the original cash basis without creating earnings.
     const restoredRate = cashCentsPerUsd(plan.totalAmountCents, 69.5);
     const replay = planFifoSpendUsd(
       [
@@ -106,7 +93,7 @@ describe("USD FIFO lots", () => {
       69.5,
     );
     assert.equal(replay.totalAmountCents, 6015);
-    assert.equal(-l1 + commissionCents(replay.totalAmountCents, CONSUME_RATES[1]), 0);
+    assert.equal(commissionCents(replay.totalAmountCents, CONSUME_RATES[1]), 0);
   });
 
   it("lazily resolves unmigrated legacy integer credit lots via legacyCreditsToUsd", () => {

@@ -219,6 +219,8 @@ async function sendVideo(project: Project, clipNumber: number) {
     directorBackgroundId: project.directorBackgroundId,
     backgroundImageUrls: project.backgroundImageUrls,
   });
+  // Phase B may propose another length. Keep the original claim on every retry.
+  if (clip) prompt.durationSeconds = clip.durationSeconds;
   await saveClipPhaseBPrompt(project._id, clipNumber, prompt);
   return sendClipVideo(project, clipNumber, prompt);
 }

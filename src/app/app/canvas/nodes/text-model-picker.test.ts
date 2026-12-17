@@ -27,6 +27,11 @@ test("text model options show the name only and the selected rate stays under th
   assert.match(html, /<option value="argolink:gpt-6.3-astra"[^>]*>GPT-6.3 Astra<\/option>/);
   const astra = TEXT_STATIC_MODELS.find(spec => spec.id === 'argolink:gpt-6.3-astra');
   assert.ok(astra);
+  const selected = renderToStaticMarkup(TextModelPicker({
+    spec: astra, choices: [astra], locale: 'en', isZh: false, disabled: false, onChange: () => undefined,
+  }));
+  assert.ok(selected.includes('$3.6/1M in · $18/1M out'));
+  assert.ok(selected.includes('&gt;272K input tokens (whole request): $7.2/1M in · $27/1M out'));
   assert.deepEqual(astra.inputs.map(port => port.id), ['prompt', 'refImages']);
   assert.equal(astra.inputs.find(port => port.id === 'refImages')?.maxConnections, 8);
 });

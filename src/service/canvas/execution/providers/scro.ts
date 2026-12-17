@@ -107,6 +107,7 @@ export const scroProvider: CanvasProviderAdapter = {
 
     const submitted = await resolved.submitScroAsyncNode({
       clerkUserId: ctx.clerkUserId,
+      chargedUsd: ctx.initialJob.chargedUsd,
       canvasIdHex: ctx.canvasIdHex,
       jobIdHex: ctx.jobIdHex,
       modelId: spec.id,

@@ -95,6 +95,8 @@ export type FrameRevisionInput = {
 
 // One storyboard still (start or end frame) for a clip; FRAME_COST credits each.
 export type ClipFrame = {
+  // Server-only wallet event for this attempt, including delayed refunds.
+  spendKey?: string;
   clipNumber: number;
   position: FramePosition;
   prompt: string;
@@ -108,6 +110,8 @@ export type ClipFrame = {
   submittedAt?: string;
   // The production chat rewrote this prompt. Later sends keep it instead of rebuilding.
   promptEdited?: boolean;
+  // Preserve the paid SKU through retries and asynchronous refunds.
+  stillQuote?: { resolution: "1k" | "2k"; chargedUsd: number };
   // Clean still with the subtitle plate burned on. Video generation sends this file.
   mergedUrl?: string;
   // Scene and plate URLs this merge was built from. A new file rebuilds it.
@@ -358,6 +362,7 @@ export type PhaseBPackage = {
 };
 
 export type ProjectClip = {
+  spendKey?: string;
   clipNumber: number;
   durationSeconds: number;
   prompt: string;
@@ -388,6 +393,7 @@ export type VideoClip = ProjectClip;
 // One talking-head subtitle plate. Burned onto the start and end stills before video.
 // Clips filmed from clean stills still burn this plate at export.
 export type SubtitlePlate = {
+  spendKey?: string;
   clipNumber: number;
   status: "queued" | "in_progress" | "completed" | "failed";
   outputUrl?: string;
@@ -640,6 +646,7 @@ const subtitlePlateSchema = z.object({
   submittedAt: z.string().optional(),
   chargedUsd: z.number().optional(),
   creditsCharged: z.number().optional(),
+  spendKey: z.string().optional(),
   line: z.string().optional(),
 });
 
@@ -881,6 +888,8 @@ export const projectSchema: z.ZodType<Project> = z.object({
         position: z.enum(["start", "end"]),
         prompt: z.string(),
         status: frameStatusSchema,
+        spendKey: z.string().optional(),
+        stillQuote: z.object({ resolution: z.enum(["1k", "2k"]), chargedUsd: z.number() }).optional(),
         outputUrl: z.string().optional(),
         blobUrl: z.string().optional(),
         error: z.string().optional(),
@@ -908,6 +917,7 @@ export const projectSchema: z.ZodType<Project> = z.object({
       submittedAt: z.string().optional(),
       chargedUsd: z.number().optional(),
       creditsCharged: z.number().optional(),
+      spendKey: z.string().optional(),
       unsent: z.boolean().optional(),
       mergedKeyframes: z.boolean().optional(),
       voUrl: z.string().optional(),

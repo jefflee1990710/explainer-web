@@ -28,17 +28,14 @@ import {
   isSubscriptionActive,
   resolveSubscriptionMonthlyUsd,
 } from "@/service/billing/credits";
-import { formatUsd, formatUsdRate } from "@/service/billing/usd";
+import { formatUsd, formatUsdRate, storyboardRates } from "@/service/mcp/prices";
 import { listPublicStyles } from "@/service/style/list";
 import {
   BLUEPRINT_COST_USD,
-  clipVideoCost,
-  FRAMES_COST_USD,
   MIN_VIDEO_COST_USD,
   TALKING_HEAD_COST_PER_SECOND_USD,
   VIDEO_COST_PER_SECOND_USD,
 } from "@/service/production-plan";
-import type { PublicVideo } from "@/presentation/serialize";
 import type { AppUser } from "@/model/user";
 import type { McpApiKey } from "@/model/mcp";
 import { registerBriefTools } from "@/service/mcp/brief-tools";
@@ -64,7 +61,7 @@ export function createExplainerMcpServer(user: AppUser, apiKey: McpApiKey) {
       description: "Return the authenticated Scro account USD Credit balance and subscription.",
       inputSchema: {},
     },
-    wrapTool(user, apiKey, "get_account", 0, async () => {
+    wrapTool(user, apiKey, "get_account", async () => {
       const sub = await getActiveSubscription(user.clerkUserId);
       const balance = resolveUserUsdBalance(user);
       return {
@@ -87,7 +84,7 @@ export function createExplainerMcpServer(user: AppUser, apiKey: McpApiKey) {
       description: "List project folders (campaigns) for the account.",
       inputSchema: {},
     },
-    wrapTool(user, apiKey, "list_folders", 0, async () => {
+    wrapTool(user, apiKey, "list_folders", async () => {
       const folders = await projectsCollection();
       const docs = await folders
         .find({ clerkUserId: user.clerkUserId })
@@ -111,7 +108,7 @@ export function createExplainerMcpServer(user: AppUser, apiKey: McpApiKey) {
         folderId: z.string().optional().describe("Folder id"),
       },
     },
-    wrapTool(user, apiKey, "list_videos", 0, async ({ folderId }) => {
+    wrapTool(user, apiKey, "list_videos", async ({ folderId }) => {
       const videos = await videosCollection();
       const filter: Record<string, unknown> = { clerkUserId: user.clerkUserId };
       if (folderId && ObjectId.isValid(folderId)) {
@@ -139,7 +136,7 @@ export function createExplainerMcpServer(user: AppUser, apiKey: McpApiKey) {
       description: "Fetch one video by id including storyboard status.",
       inputSchema: { videoId: z.string() },
     },
-    wrapTool(user, apiKey, "get_video", 0, async ({ videoId }) => {
+    wrapTool(user, apiKey, "get_video", async ({ videoId }) => {
       const result = await getVideoAction(videoId);
       if (!result.ok) throw new Error(result.error);
       return result.project;
@@ -153,7 +150,7 @@ export function createExplainerMcpServer(user: AppUser, apiKey: McpApiKey) {
       description: "List character blueprints for the account.",
       inputSchema: {},
     },
-    wrapTool(user, apiKey, "list_characters", 0, async () => {
+    wrapTool(user, apiKey, "list_characters", async () => {
       const characters = await charactersCollection();
       const docs = await characters
         .find({ clerkUserId: user.clerkUserId })
@@ -177,7 +174,7 @@ export function createExplainerMcpServer(user: AppUser, apiKey: McpApiKey) {
       description: "Fetch one character blueprint by id.",
       inputSchema: { characterId: z.string() },
     },
-    wrapTool(user, apiKey, "get_character", 0, async ({ characterId }) => {
+    wrapTool(user, apiKey, "get_character", async ({ characterId }) => {
       const result = await getCharacterAction(characterId);
       if (!result.ok) throw new Error(result.error);
       return result.character;
@@ -191,7 +188,7 @@ export function createExplainerMcpServer(user: AppUser, apiKey: McpApiKey) {
       description: "List available visual styles.",
       inputSchema: {},
     },
-    wrapTool(user, apiKey, "list_styles", 0, async () => {
+    wrapTool(user, apiKey, "list_styles", async () => {
       const styles = await listPublicStyles();
       return styles.map(({ id, name }) => ({ id, name }));
     }),
@@ -204,7 +201,7 @@ export function createExplainerMcpServer(user: AppUser, apiKey: McpApiKey) {
       description: "Create a named project folder (campaign).",
       inputSchema: { name: z.string().min(1).max(80) },
     },
-    wrapTool(user, apiKey, "create_folder", 0, async ({ name }) => {
+    wrapTool(user, apiKey, "create_folder", async ({ name }) => {
       const result = await createFolderAction(name);
       if (!result.ok) throw new Error(result.error);
       return result.folder;
@@ -222,7 +219,7 @@ export function createExplainerMcpServer(user: AppUser, apiKey: McpApiKey) {
         ...videoBriefFields,
       },
     },
-    wrapTool(user, apiKey, "create_video", 0, async (args) => {
+    wrapTool(user, apiKey, "create_video", async (args) => {
       const form = new FormData();
       form.set("projectId", args.folderId);
       await fillVideoBrief(form, args, user.clerkUserId);
@@ -243,7 +240,7 @@ export function createExplainerMcpServer(user: AppUser, apiKey: McpApiKey) {
         clipsOnly: z.boolean().optional(),
       },
     },
-    wrapTool(user, apiKey, "revise_storyboard", 0, async (args) => {
+    wrapTool(user, apiKey, "revise_storyboard", async (args) => {
       const form = new FormData();
       form.set("projectId", args.videoId);
       form.set("note", args.note);
@@ -261,7 +258,7 @@ export function createExplainerMcpServer(user: AppUser, apiKey: McpApiKey) {
       description: "Approve the storyboard and open per-clip production (free).",
       inputSchema: { videoId: z.string() },
     },
-    wrapTool(user, apiKey, "approve_storyboard", 0, async ({ videoId }) => {
+    wrapTool(user, apiKey, "approve_storyboard", async ({ videoId }) => {
       const result = await approveStoryboardAction(videoId);
       if (!result.ok) throw new Error(result.error);
       return result.project;
@@ -272,13 +269,13 @@ export function createExplainerMcpServer(user: AppUser, apiKey: McpApiKey) {
     "generate_clip_frames",
     {
       title: "Generate clip frames",
-      description: `Generate start/end frames for one clip (costs ${formatUsd(FRAMES_COST_USD)}).`,
+      description: `Generate start/end frames for one clip (${storyboardRates}, inherited frames are free).`,
       inputSchema: {
         videoId: z.string(),
         clipNumber: z.number().int().positive(),
       },
     },
-    wrapTool(user, apiKey, "generate_clip_frames", FRAMES_COST_USD, async (args) => {
+    wrapTool(user, apiKey, "generate_clip_frames", async (args) => {
       const result = await generateClipFramesAction(args.videoId, args.clipNumber);
       if (!result.ok) throw new Error(result.error);
       const loaded = await getVideoAction(args.videoId);
@@ -302,7 +299,6 @@ export function createExplainerMcpServer(user: AppUser, apiKey: McpApiKey) {
       user,
       apiKey,
       "generate_clip_video",
-      (project, args) => clipVideoCost(project as PublicVideo, args.clipNumber),
       async (args) => {
         await requireVideoApproval(
           server,
@@ -326,7 +322,7 @@ export function createExplainerMcpServer(user: AppUser, apiKey: McpApiKey) {
       inputSchema: { videoId: z.string() },
       annotations: { destructiveHint: true },
     },
-    wrapTool(user, apiKey, "generate_remaining", 0, async ({ videoId }) => {
+    wrapTool(user, apiKey, "generate_remaining", async ({ videoId }) => {
       await requireVideoApproval(
         server,
         "要補齊尚未完成的場景圖並產生影片嗎？產生影片會扣除 USD Credit。",
@@ -349,7 +345,7 @@ export function createExplainerMcpServer(user: AppUser, apiKey: McpApiKey) {
         referenceImageUrl: z.string().url().optional(),
       },
     },
-    wrapTool(user, apiKey, "create_character", BLUEPRINT_COST_USD, async (args) => {
+    wrapTool(user, apiKey, "create_character", async (args) => {
       const form = new FormData();
       form.set("name", args.name);
       form.set("styleId", args.styleId);

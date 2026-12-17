@@ -1,3 +1,4 @@
+import { BUY_RATES, maxStackPct } from "@/service/affiliate/rates";
 import { TERMS_VERSION } from "@/service/legal/versions";
 
 const CONTACT_EMAIL = "cs@thenovax.com";
@@ -71,6 +72,13 @@ export function TermsDocument() {
               uploads, prompts, and renders performed under your account or via your API/MCP keys.
               You are strictly prohibited from reselling or operating an unmoderated third-party
               proxy or &ldquo;deepfake-as-a-service&rdquo; wrapper using Scro API/MCP keys.
+            </p>
+            <p className="mt-2">
+              <strong>Affiliate commissions.</strong> Eligible affiliates earn {BUY_RATES[1] * 100}%
+              for direct referrals, {BUY_RATES[2] * 100}% at level two and {BUY_RATES[3] * 100}% at
+              level three, up to {maxStackPct()}% combined. Each tier is rounded down to the nearest
+              cent on the amount actually paid for subscriptions, renewals and USD Credit packs.
+              Spending USD Credit earns no additional commission.
             </p>
             <p className="mt-2">
               <strong>Affiliate Program Conduct:</strong> Participants in the Scro Affiliate Program

@@ -18,6 +18,7 @@ import { isScroDirectorNode } from "@/service/canvas/directors/scro-director";
 import { findCanvasModel } from "@/service/canvas/catalog/model-catalog";
 import { generationIdentity } from '@/service/canvas/history/generation';
 import { VIDEO_STYLE_TRANSFER_MODEL_ID } from "@/service/canvas/catalog/video-style-transfer";
+import { clipStillQuote } from "@/service/clip-stage";
 import { estimateCanvasModelCostUsd } from "@/service/canvas/catalog/pricing";
 import { planVideoStyleTransfer } from "@/service/canvas/execution/video-style-transfer";
 import { isOpenRouterHeyGenAvatarModel } from "@/service/openrouter/generate";
@@ -248,12 +249,18 @@ export async function submitCanvasNodeJob(
 
   const settingVars = modelPromptVars(node.id, projectNodes, project.edges, catalog);
   const filledParams = fillToolParams(spec.id, node.data.toolParams, settingVars, catalog);
+  let frameCostUsd: number | undefined;
   if (spec.provider === "scro") {
     if (spec.id === 'scro:explainer-frame' || spec.id === 'scro:director-frame') {
       const id = filledParams?.plannerVideoId;
-      if (typeof id !== 'string' || !ObjectId.isValid(id) || !await resolved.frameBelongsToCanvas(new ObjectId(id), project._id)) {
+      const clip = filledParams?.clipNumber;
+      const video = typeof id === 'string' && ObjectId.isValid(id)
+        ? await resolved.findCanvasFrameProject(new ObjectId(id), project._id) : null;
+      if (typeof clip !== 'number' || !video?.phaseA?.clips.some(row => row.clipNumber === clip)) {
         return {ok:false,code:'INVALID_INPUTS',error:'分鏡未綁定此畫布，請重新建立分鏡'};
       }
+      // Legacy cards render the backing storyboard, independent of the card's model label.
+      frameCostUsd = clipStillQuote(video, clip).chargedUsd;
     }
     for (const ref of nodeResources({ ...node, data: { ...node.data, toolParams: filledParams } })) {
       const owner = resourceOwner(project.resourceGrants ?? [], ref.kind, ref.id);
@@ -283,11 +290,12 @@ export async function submitCanvasNodeJob(
   // Every HeyGen avatar (Avatar IV, Avatar 6, Avatar 6 Turbo) runs as long as its wired audio.
   const isHeyGen = spec.provider === "openrouter" && isOpenRouterHeyGenAvatarModel(spec.providerModelId);
   if (spec.id === "scro:talking-head" || isHeyGen) {
-    if (inputCheck.inputs.refAudio && resolved.probeAudioDurationSec) {
-      const probed = await resolved.probeAudioDurationSec(inputCheck.inputs.refAudio);
-      if (probed && Number.isFinite(probed) && probed > 0) {
-        resolvedDurationSeconds = Math.min(120, Math.max(5, Math.ceil(probed)));
+    if (inputCheck.inputs.refAudio) {
+      const probed = await resolved.probeAudioDurationSec?.(inputCheck.inputs.refAudio).catch(() => null);
+      if (!probed || !Number.isFinite(probed) || probed <= 0 || probed > 120) {
+        return { ok: false, code: "INVALID_INPUTS", error: "請上傳可讀取且不超過 120 秒的音訊" };
       }
+      resolvedDurationSeconds = Math.max(5, Math.ceil(probed));
     } else if (
       !isHeyGen &&
       resolvedDurationSeconds === undefined &&
@@ -363,7 +371,7 @@ export async function submitCanvasNodeJob(
     resolvedDurationSeconds = Math.ceil(sourceSeconds);
   }
 
-  const costUsd = estimateCanvasModelCostUsd(chargeSpec, {
+  const costUsd = frameCostUsd ?? estimateCanvasModelCostUsd(chargeSpec, {
     durationSeconds: resolvedDurationSeconds,
     resolution: node.data.resolution,
     referenceImages: activeInputs.refImages.length,

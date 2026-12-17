@@ -1,7 +1,7 @@
 import type { AppUser } from "@/model/user";
 
 // Bump the matching date when that document changes. Stale acceptances are blocked after login.
-export const TERMS_VERSION = "2026-11-11";
+export const TERMS_VERSION = "2026-12-17";
 export const PRIVACY_VERSION = "2026-11-11";
 
 export const LEGAL_CONSENT_COOKIE = "scro_legal_consent";

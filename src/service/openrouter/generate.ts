@@ -1,4 +1,5 @@
 import { argolinkSeedModel, argolinkSeedVideoBody, submitArgolinkSeedImage, submitArgolinkSeedVideo, isArgolinkMediaStatusUrl, fetchArgolinkSeedStatus } from "@/service/argolink/seed-media";
+import { assertOpenRouterMediaPricing } from "./media-price";
 import { canFallbackFromArgolink, sharedSeedOpenRouterModel } from "./seed-fallback";
 import type { GenerationStatus } from "@/model/generation-job";
 import type { AspectRatio, VoLanguage } from "@/model/project";
@@ -684,6 +685,7 @@ export async function submitOpenRouterClipVideo(
       seedFallback = true;
     }
   }
+  assertOpenRouterMediaPricing(input.model || OPENROUTER_WAN_3_VIDEO_MODEL, "video");
   const key = assertOpenRouterKey();
   const fetchFn = options?.fetch ?? fetch;
   const callbackUrl =
@@ -729,6 +731,7 @@ export async function submitOpenRouterClipVideo(
     isSeedanceRealPersonRejection(openRouterError(body))
   ) {
     const targetFallbackModel = input.fallbackModel || OPENROUTER_WAN_3_VIDEO_MODEL;
+    assertOpenRouterMediaPricing(targetFallbackModel, "video");
     const fallbackBody = openRouterClipVideoBody({
       ...input,
       model: targetFallbackModel,
@@ -932,6 +935,7 @@ export async function submitOpenRouterCanvasVideo(
       seedFallback = true;
     }
   }
+  assertOpenRouterMediaPricing(input.model || OPENROUTER_WAN_3_VIDEO_MODEL, "video");
   const key = assertOpenRouterKey();
   const fetchFn = options?.fetch ?? fetch;
   const callbackUrl =

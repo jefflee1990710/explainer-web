@@ -100,27 +100,27 @@ test("getGenerationApiDocs uses USD Credit pricing across locales without legacy
       assert.match(doc.creditCost, /\$\d+\.\d{2}/);
     }
 
-    assert.match(byId.get("simple")!.creditCost, /\$0\.14/);
-    assert.match(byId.get("simple")!.creditCost, /\$0\.20\/s/);
-    assert.match(byId.get("explainer")!.creditCost, /\$0\.05/);
-    assert.match(byId.get("explainer")!.creditCost, /\$0\.20\/s/);
-    assert.match(byId.get("talking")!.creditCost, /\$0\.14/);
-    assert.match(byId.get("talking")!.creditCost, /\$0\.08\/s/);
-    assert.match(byId.get("story")!.creditCost, /\$0\.14/);
-    assert.match(byId.get("story")!.creditCost, /\$0\.20\/s/);
-    assert.match(byId.get("swap")!.creditCost, /\$0\.14/);
-    assert.match(byId.get("swap")!.creditCost, /\$0\.20\/s/);
-    assert.match(byId.get("teleport")!.creditCost, /\$0\.14/);
-    assert.match(byId.get("teleport")!.creditCost, /\$0\.20\/s/);
-    assert.match(byId.get("poster")!.creditCost, /\$0\.14/);
-    assert.match(byId.get("life")!.creditCost, /\$0\.14/);
+    assert.match(byId.get("simple")!.creditCost, /\$0\.135/);
+    assert.match(byId.get("simple")!.creditCost, /\$0\.234\/s/);
+    assert.match(byId.get("explainer")!.creditCost, /\$0\.0605/);
+    assert.match(byId.get("explainer")!.creditCost, /\$0\.234\/s/);
+    assert.match(byId.get("talking")!.creditCost, /\$0\.135/);
+    assert.match(byId.get("talking")!.creditCost, /\$0\.09\/s/);
+    assert.match(byId.get("story")!.creditCost, /\$0\.135/);
+    assert.match(byId.get("story")!.creditCost, /\$0\.234\/s/);
+    assert.match(byId.get("swap")!.creditCost, /\$0\.135/);
+    assert.match(byId.get("swap")!.creditCost, /\$0\.234\/s/);
+    assert.match(byId.get("teleport")!.creditCost, /\$0\.135/);
+    assert.match(byId.get("teleport")!.creditCost, /\$0\.234\/s/);
+    assert.match(byId.get("poster")!.creditCost, /\$0\.135/);
+    assert.match(byId.get("life")!.creditCost, /\$0\.135/);
 
     const swapJob = byId.get("swap")!.sampleResponse.job as Record<string, unknown>;
-    assert.equal(swapJob.costUsd, 1.305);
+    assert.equal(swapJob.costUsd, 1.539);
     assert.equal("creditCost" in swapJob, false);
 
     const teleportJob = byId.get("teleport")!.sampleResponse.job as Record<string, unknown>;
-    assert.equal(teleportJob.costUsd, 1.305);
+    assert.equal(teleportJob.costUsd, 1.539);
     assert.equal("creditCost" in teleportJob, false);
   }
 });
@@ -135,11 +135,11 @@ test("llms.txt and llms-full.txt document USD Credit plans and action pricing", 
 
   const fullTxt = buildLlmsFullTxt("https://scro.io");
   assert.match(fullTxt, /\$1\.50/);
-  assert.match(fullTxt, /\$0\.14/);
+  assert.match(fullTxt, /\$0\.135/);
   assert.match(fullTxt, /\$0\.27/);
-  assert.match(fullTxt, /\$0\.20\/s/);
-  assert.match(fullTxt, /\$0\.08\/s/);
-  assert.match(fullTxt, /\$1\.17/);
+  assert.match(fullTxt, /\$0\.234\/s/);
+  assert.match(fullTxt, /\$0\.09\/s/);
+  assert.match(fullTxt, /\$1\.404/);
   assert.match(fullTxt, /\$64\.90/);
   assert.match(fullTxt, /\$141\.90/);
   assert.match(fullTxt, /\$273\.90/);

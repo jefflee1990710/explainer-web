@@ -44,7 +44,7 @@ type ExtendJobDoc = ExtendJob & { _id: ObjectId };
 
 export const EXTEND_CLIP_DURATION_SECONDS = 6;
 
-// Standard Extend video cost in USD ($1.17 for 6s at $0.195/s).
+// Standard Extend video cost in USD at the shared video rate.
 export function extendJobCostUsd(): number {
   return videoCostUsd(EXTEND_CLIP_DURATION_SECONDS);
 }

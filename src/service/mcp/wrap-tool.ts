@@ -1,85 +1,49 @@
-import type { OptionalId } from "mongodb";
-import { mcpToolCallsCollection } from "@/dao";
-import type { McpApiKey, McpToolCall } from "@/model/mcp";
+import { ObjectId } from "mongodb";
+import { mcpToolCallsCollection } from "@/dao/mcp-tool-calls";
+import type { McpApiKey } from "@/model/mcp";
 import type { AppUser } from "@/model/user";
-import { roundUsd4 } from "@/service/billing/usd";
+import { toolInvocation } from "@/service/mcp/wallet-usage";
 
-function textResult(data: unknown) {
-  return {
-    content: [
-      {
-        type: "text" as const,
-        text: typeof data === "string" ? data : JSON.stringify(data, null, 2),
-      },
-    ],
-  };
-}
-
-function errorResult(message: string) {
-  return {
-    content: [{ type: "text" as const, text: message }],
-    isError: true as const,
-  };
-}
-
-async function logCall(input: {
-  user: AppUser;
-  apiKey: McpApiKey;
-  tool: string;
-  ok: boolean;
-  error?: string;
-  latencyMs: number;
-  chargedUsd: number;
-}) {
-  const col = await mcpToolCallsCollection();
-  const doc: OptionalId<McpToolCall> = {
-    clerkUserId: input.user.clerkUserId,
-    apiKeyId: input.apiKey._id,
-    tool: input.tool,
-    ok: input.ok,
-    error: input.error,
-    latencyMs: input.latencyMs,
-    chargedUsd: roundUsd4(input.chargedUsd),
-    createdAt: new Date(),
-  };
-  await col.insertOne(doc).catch(() => {});
-}
-
-// Run a tool, log the call, and return MCP text content.
+// Create the row before downstream work so even early and delayed refunds can update it.
 export function wrapTool<TArgs>(
   user: AppUser,
   apiKey: McpApiKey,
   tool: string,
-  // Fixed USD cost, or one read from the tool result (per-second video pricing).
-  chargedUsd: number | ((result: unknown, args: TArgs) => number),
   fn: (args: TArgs) => Promise<unknown>,
 ) {
   return async (args: TArgs) => {
     const started = Date.now();
+    const callId = new ObjectId();
+    const { clerkUserId } = user;
     try {
-      const result = await fn(args);
-      await logCall({
-        user,
-        apiKey,
-        tool,
-        ok: true,
-        latencyMs: Date.now() - started,
-        chargedUsd:
-          typeof chargedUsd === "function" ? chargedUsd(result, args) : chargedUsd,
+      const calls = await mcpToolCallsCollection();
+      await calls.insertOne({
+        _id: callId, clerkUserId, apiKeyId: apiKey._id, tool,
+        ok: false, latencyMs: 0, chargedUsd: 0, createdAt: new Date(started),
       });
-      return textResult(result);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Tool failed";
-      await logCall({
-        user,
-        apiKey,
-        tool,
-        ok: false,
-        error: message,
-        latencyMs: Date.now() - started,
-        chargedUsd: 0,
-      });
-      return errorResult(message);
+      console.error("MCP usage log insert failed", error);
+    }
+
+    let failure: string | undefined;
+    try {
+      const result = await toolInvocation.run({ clerkUserId, callId }, fn, args);
+      const text = typeof result === "string" ? result : JSON.stringify(result, null, 2);
+      return { content: [{ type: "text" as const, text }] };
+    } catch (error) {
+      failure = error instanceof Error ? error.message : "Tool failed";
+      return { content: [{ type: "text" as const, text: failure }], isError: true as const };
+    } finally {
+      // Never overwrite the net amount, including when only part of a batch succeeded.
+      const latencyMs = Date.now() - started;
+      try {
+        const calls = await mcpToolCallsCollection();
+        await calls.updateOne({ _id: callId, clerkUserId }, {
+          $set: { ok: failure === undefined, latencyMs, ...(failure !== undefined && { error: failure }) },
+        });
+      } catch (error) {
+        console.error("MCP usage log completion failed", error);
+      }
     }
   };
 }

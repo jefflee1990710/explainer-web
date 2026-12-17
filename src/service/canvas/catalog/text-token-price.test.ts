@@ -1,156 +1,96 @@
-import assert from "node:assert/strict";
-import { describe, it } from "node:test";
-import { mulUsd } from "@/service/billing/usd";
-import { OPENROUTER_PRICE_MARKUP } from "@/service/openrouter/media-price";
-import { findCanvasModel } from "@/service/canvas/catalog/model-catalog";
-import { TEXT_STATIC_MODELS } from "@/service/canvas/catalog/text-models";
-import { estimateCanvasModelCostUsd } from "@/service/canvas/catalog/pricing";
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { canvasFlowRunStateSchema } from '@/model/canvas';
+import { mulUsd } from '@/service/billing/usd';
+import { findCanvasModel } from '@/service/canvas/catalog/model-catalog';
+import { TEXT_STATIC_MODELS } from '@/service/canvas/catalog/text-models';
+import { estimateCanvasModelCostUsd } from '@/service/canvas/catalog/pricing';
 import {
-  CANVAS_TEXT_PRICE_MARKUP,
-  canvasTextProviderRates,
-  canvasTextUserRates,
-  formatTextTokenRate,
-  markedUpTokenRates,
-  textTokenCostUsd,
-} from "@/service/canvas/catalog/text-token-price";
+  CANVAS_TEXT_PRICE_MARKUP, canvasTextProviderRates, canvasTextUserRates,
+  formatTextTokenRate, textTokenCostUsd,
+} from '@/service/canvas/catalog/text-token-price';
 
-const ON_2026_11_27 = new Date("2026-11-27T09:00:00.000Z");
-const ARGON_CUTOVER = new Date("2026-12-01T00:00:00.000Z");
-const FLASH_CUTOVER = new Date("2027-01-01T00:00:00.000Z");
+const intro = new Date('2026-11-27T09:00:00Z');
+const argonCutover = new Date('2026-12-01T00:00:00Z');
+const flashCutover = new Date('2027-01-01T00:00:00Z');
 
-describe("canvas text token prices", () => {
-  it("marks provider rates up by 1.5 unless the catalog already has a user price", () => {
-    assert.equal(CANVAS_TEXT_PRICE_MARKUP, OPENROUTER_PRICE_MARKUP);
-    assert.equal(CANVAS_TEXT_PRICE_MARKUP, 1.5);
-    const marked = markedUpTokenRates({ inputPerMillion: 0.7, outputPerMillion: 3.5 });
-    assert.equal(marked.inputUsdPerMillion, mulUsd(0.7, 1.5));
-    assert.equal(marked.outputUsdPerMillion, mulUsd(3.5, 1.5));
-    const listed = markedUpTokenRates({
-      inputPerMillion: 0.7,
-      outputPerMillion: 3.5,
-      userInputPerMillion: 0.9,
-      userOutputPerMillion: 4,
-    });
-    assert.deepEqual(listed, { inputUsdPerMillion: 0.9, outputUsdPerMillion: 4 });
-  });
+// Independent supplier fixtures protect against accidental edits to the catalog.
+const supplier: Record<string, [number, number]> = {
+  'gemini-4-carbon': [2, 10], 'gemini-4-argon': [2, 10],
+  'gemini-4-neon': [3, 15], 'gemini-4-hydrogen': [1.5, 7.5],
+  'gemini-3.6-flash': [0.75, 3.75], 'gemini-3.8-flash': [0.75, 3.75],
+  'gemini-3.5-flash-lite': [0.3, 2.5], 'gemini-3.1-flash-lite': [0.25, 1.5],
+  'gemini-3-flash-preview': [0.5, 3],
+  'claude-opus-5': [1.75, 8.75], 'claude-opus-5-5': [1.4, 7], 'claude-opus-4-8': [1.75, 8.75],
+  'claude-fable-5': [3.5, 17.5], 'claude-fable-5-1': [3.5, 17.5], 'claude-fable-5-2': [2.8, 14],
+  'claude-sonnet-5': [0.7, 3.5], 'claude-sonnet-5-5': [0.7, 3.5], 'claude-haiku-5-5': [0.035, 0.175],
+  'gpt-6-astra': [2.3, 11.5], 'gpt-6.2-astra': [2, 10], 'gpt-6.3-astra': [2, 10],
+  'gpt-6.2-sol': [0.5, 2.5], 'gpt-6-sol': [0.46, 2.3], 'gpt-6.1-sol': [0.46, 2.3],
+  'gpt-6.1-terra': [0.23, 1.15], 'gpt-5.5': [1.15, 6.9], 'gpt-5.6-terra': [0.46, 2.76],
+  'gpt-5.6-sol': [0.92, 4.6],
+};
 
-  it("uses the published Gemini and ArgoLink rates on 2026-11-27, then the later Gemini windows", () => {
-    assert.deepEqual(canvasTextProviderRates("gemini-3.8-flash", ON_2026_11_27), {
-      inputUsdPerMillion: 0.75,
-      outputUsdPerMillion: 3.75,
-    });
-    assert.deepEqual(canvasTextUserRates("google:gemini-3.8-flash", ON_2026_11_27), {
-      inputUsdPerMillion: 1.125,
-      outputUsdPerMillion: 5.625,
-    });
-    assert.deepEqual(canvasTextUserRates("gemini-4-argon", new Date("2026-11-30T23:59:59.000Z")), {
-      inputUsdPerMillion: 3,
-      outputUsdPerMillion: 15,
-    });
-    assert.deepEqual(canvasTextUserRates("google:gemini-4-argon", ARGON_CUTOVER), {
-      inputUsdPerMillion: 6,
-      outputUsdPerMillion: 30,
-    });
-    assert.deepEqual(canvasTextUserRates("gemini-3.8-flash", new Date("2026-12-31T23:59:59.000Z")), {
-      inputUsdPerMillion: 1.125,
-      outputUsdPerMillion: 5.625,
-    });
-    assert.deepEqual(canvasTextUserRates("gemini-3.8-flash", FLASH_CUTOVER), {
-      inputUsdPerMillion: 2.25,
-      outputUsdPerMillion: 11.25,
-    });
-
-    assert.deepEqual(canvasTextProviderRates("claude-sonnet-5-5", ON_2026_11_27), {
-      inputUsdPerMillion: 0.7,
-      outputUsdPerMillion: 3.5,
-    });
-    assert.deepEqual(canvasTextUserRates("argolink:claude-sonnet-5-5", ARGON_CUTOVER), {
-      inputUsdPerMillion: 1.05,
-      outputUsdPerMillion: 5.25,
-    });
-    assert.deepEqual(canvasTextProviderRates("gpt-5.6-sol", ON_2026_11_27), {
-      inputUsdPerMillion: 0.92,
-      outputUsdPerMillion: 4.6,
-    });
-    assert.deepEqual(canvasTextUserRates("argolink:gpt-5.6-sol", ON_2026_11_27), {
-      inputUsdPerMillion: 1.38,
-      outputUsdPerMillion: 6.9,
-    });
-  });
-
-  it("bills input and output tokens per million and rounds each side to $0.0001", () => {
-    const flash = canvasTextUserRates("gemini-3.8-flash", ON_2026_11_27);
-    assert.equal(textTokenCostUsd(flash, { inputTokens: 1_000_000, outputTokens: 0 }), 1.125);
-    assert.equal(textTokenCostUsd(flash, { inputTokens: 0, outputTokens: 1_000_000 }), 5.625);
-    // 100,000 × $1.125 + 8,000 × $5.625 = $0.1125 + $0.045.
-    assert.equal(textTokenCostUsd(flash, { inputTokens: 100_000, outputTokens: 8_000 }), 0.1575);
-    // One token is below $0.0001 and rounds to zero. 89 input tokens round up to $0.0001.
-    assert.equal(textTokenCostUsd(flash, { inputTokens: 1, outputTokens: 1 }), 0);
-    assert.equal(textTokenCostUsd(flash, { inputTokens: 89, outputTokens: 0 }), 0.0001);
-    assert.equal(textTokenCostUsd(flash, { inputTokens: -5, outputTokens: Number.NaN }), 0);
-
-    const claude = canvasTextUserRates("claude-sonnet-5-5", ON_2026_11_27);
-    assert.equal(textTokenCostUsd(claude, { inputTokens: 2_000_000, outputTokens: 500_000 }), 4.725);
-    const gpt = canvasTextUserRates("gpt-5.6-sol", ON_2026_11_27);
-    assert.equal(textTokenCostUsd(gpt, { inputTokens: 1_000_000, outputTokens: 1_000_000 }), 8.28);
-
-    const spec = findCanvasModel("google:gemini-3.8-flash");
-    assert.ok(spec);
-    assert.equal(estimateCanvasModelCostUsd(spec), 0);
-    assert.equal(
-      estimateCanvasModelCostUsd(spec, {
-        inputTokens: 100_000,
-        outputTokens: 8_000,
-        pricedAt: ON_2026_11_27,
-      }),
-      0.1575,
-    );
-    assert.equal(
-      formatTextTokenRate(flash, true),
-      "$1.125/百萬輸入 · $5.625/百萬輸出",
-    );
-    assert.equal(formatTextTokenRate(gpt, false), "$1.38/1M in · $6.9/1M out");
-  });
-
-  it("marks up every listed Gemini, Claude, and GPT text model by 1.5", () => {
-    const userOn = (id: string, asOf = ON_2026_11_27) => canvasTextUserRates(id, asOf);
-    assert.deepEqual(userOn("google:gemini-4-carbon"), { inputUsdPerMillion: 3, outputUsdPerMillion: 15 });
-    assert.deepEqual(userOn("gemini-4-carbon", ARGON_CUTOVER), { inputUsdPerMillion: 6, outputUsdPerMillion: 30 });
-    assert.deepEqual(userOn("google:gemini-4-neon"), { inputUsdPerMillion: 4.5, outputUsdPerMillion: 22.5 });
-    assert.deepEqual(userOn("gemini-4-hydrogen"), { inputUsdPerMillion: 2.25, outputUsdPerMillion: 11.25 });
-    assert.deepEqual(userOn("gemini-3.6-flash"), userOn("gemini-3.8-flash"));
-    assert.deepEqual(userOn("gemini-3.6-flash", FLASH_CUTOVER), userOn("gemini-3.8-flash", FLASH_CUTOVER));
-    assert.deepEqual(userOn("gemini-3.5-flash-lite"), { inputUsdPerMillion: 0.45, outputUsdPerMillion: 3.75 });
-    assert.deepEqual(userOn("gemini-3.1-flash-lite"), { inputUsdPerMillion: 0.375, outputUsdPerMillion: 2.25 });
-    assert.deepEqual(userOn("gemini-3-flash-preview"), { inputUsdPerMillion: 0.75, outputUsdPerMillion: 4.5 });
-    assert.deepEqual(userOn("gemini-2.5-flash-lite"), { inputUsdPerMillion: 0.15, outputUsdPerMillion: 0.6 });
-
-    assert.deepEqual(userOn("argolink:claude-opus-5"), { inputUsdPerMillion: 2.625, outputUsdPerMillion: 13.125 });
-    assert.deepEqual(userOn("claude-opus-5-5"), { inputUsdPerMillion: 2.1, outputUsdPerMillion: 10.5 });
-    assert.deepEqual(userOn("claude-opus-4-8"), userOn("claude-opus-5"));
-    assert.deepEqual(userOn("claude-fable-5"), { inputUsdPerMillion: 5.25, outputUsdPerMillion: 26.25 });
-    assert.deepEqual(userOn("claude-fable-5-1"), userOn("claude-fable-5"));
-    assert.deepEqual(userOn("claude-fable-5-2"), { inputUsdPerMillion: 4.2, outputUsdPerMillion: 21 });
-    assert.deepEqual(userOn("claude-sonnet-5"), userOn("claude-sonnet-5-5"));
-    assert.deepEqual(userOn("claude-haiku-5-5"), { inputUsdPerMillion: 0.0525, outputUsdPerMillion: 0.2625 });
-    assert.deepEqual(userOn("gpt-6-astra"), { inputUsdPerMillion: 3.45, outputUsdPerMillion: 17.25 });
-    assert.deepEqual(userOn("gpt-6.2-astra"), { inputUsdPerMillion: 3, outputUsdPerMillion: 15 });
-    assert.deepEqual(userOn("gpt-5.5"), { inputUsdPerMillion: 1.725, outputUsdPerMillion: 10.35 });
-    assert.deepEqual(userOn("gpt-5.6-terra"), { inputUsdPerMillion: 0.69, outputUsdPerMillion: 4.14 });
-    assert.deepEqual(userOn("gpt-6.2-sol"), { inputUsdPerMillion: 0.75, outputUsdPerMillion: 3.75 });
-    assert.deepEqual(userOn("gpt-6-sol"), { inputUsdPerMillion: 0.69, outputUsdPerMillion: 3.45 });
-    assert.deepEqual(userOn("gpt-6.1-sol"), userOn("gpt-6-sol"));
-    assert.deepEqual(userOn("gpt-6.1-terra"), { inputUsdPerMillion: 0.345, outputUsdPerMillion: 1.725 });
-
-    assert.deepEqual(userOn("gpt-6.3-astra"), { inputUsdPerMillion: 3, outputUsdPerMillion: 15 });
-    assert.equal(TEXT_STATIC_MODELS.length, 28);
+describe('canvas text token prices', () => {
+  it('marks up both tiers exactly once for every listed text model', () => {
+    assert.equal(CANVAS_TEXT_PRICE_MARKUP, 1.8);
+    assert.equal(TEXT_STATIC_MODELS.length, Object.keys(supplier).length);
     for (const spec of TEXT_STATIC_MODELS) {
-      const provider = canvasTextProviderRates(spec.providerModelId, ON_2026_11_27);
-      const user = canvasTextUserRates(spec.id, ON_2026_11_27);
-      assert.equal(user.inputUsdPerMillion, mulUsd(provider.inputUsdPerMillion, 1.5), spec.id);
-      assert.equal(user.outputUsdPerMillion, mulUsd(provider.outputUsdPerMillion, 1.5), spec.id);
+      const [input, output] = supplier[spec.providerModelId]!;
+      const gpt = spec.providerModelId.startsWith('gpt-6');
+      const haiku = spec.providerModelId === 'claude-haiku-5-5';
+      for (const markup of [1, 1.8]) {
+        const rates = markup === 1 ? canvasTextProviderRates(spec.providerModelId, intro) : canvasTextUserRates(spec.id, intro);
+        assert.equal(rates.inputUsdPerMillion, mulUsd(input, markup), spec.id);
+        assert.equal(rates.outputUsdPerMillion, mulUsd(output, markup), spec.id);
+        assert.deepEqual(rates.longContext, gpt || haiku ? {
+          aboveInputTokens: gpt ? 272_000 : 100_000,
+          inputUsdPerMillion: mulUsd(input * (gpt ? 2 : 5), markup),
+          outputUsdPerMillion: mulUsd(output * (gpt ? 1.5 : 5), markup),
+        } : undefined, spec.id);
+      }
       assert.equal(estimateCanvasModelCostUsd(spec), 0);
     }
-    assert.throws(() => canvasTextUserRates("gemini-2.5-pro", ON_2026_11_27), /token 價錢/);
+    assert.throws(() => canvasTextUserRates('gemini-2.5-pro', intro), /token 價錢/);
+  });
+
+  it('preserves the exact Gemini UTC cutovers', () => {
+    for (const id of ['gemini-4-argon', 'gemini-4-carbon']) {
+      assert.deepEqual(canvasTextUserRates(id, new Date(+argonCutover - 1)), { inputUsdPerMillion: 3.6, outputUsdPerMillion: 18 });
+      assert.deepEqual(canvasTextUserRates(id, argonCutover), { inputUsdPerMillion: 7.2, outputUsdPerMillion: 36 });
+    }
+    for (const id of ['gemini-3.6-flash', 'gemini-3.8-flash']) {
+      assert.deepEqual(canvasTextUserRates(id, new Date(+flashCutover - 1)), { inputUsdPerMillion: 1.35, outputUsdPerMillion: 6.75 });
+      assert.deepEqual(canvasTextUserRates(id, flashCutover), { inputUsdPerMillion: 2.7, outputUsdPerMillion: 13.5 });
+    }
+  });
+
+  it('rounds each side to $0.0001 and ignores invalid counts', () => {
+    const flash = canvasTextUserRates('gemini-3.8-flash', intro);
+    assert.equal(textTokenCostUsd(flash, { inputTokens: 100_000, outputTokens: 8_000 }), 0.189);
+    assert.equal(textTokenCostUsd(flash, { inputTokens: 37, outputTokens: 7 }), 0);
+    assert.equal(textTokenCostUsd(flash, { inputTokens: 38, outputTokens: 0 }), 0.0001);
+    assert.equal(textTokenCostUsd(flash, { inputTokens: -5, outputTokens: Number.NaN }), 0);
+    assert.equal(formatTextTokenRate(flash, true), '$1.35/百萬輸入 · $6.75/百萬輸出');
+  });
+
+  it('uses measured input alone to reprice the entire request above the threshold', () => {
+    const spec = findCanvasModel('argolink:gpt-6.3-astra')!;
+    assert.equal(estimateCanvasModelCostUsd(spec, { inputTokens: 272_000, outputTokens: 1_000 }), 0.9972);
+    assert.equal(estimateCanvasModelCostUsd(spec, { inputTokens: 272_001, outputTokens: 1_000 }), 1.9854);
+    const haiku = canvasTextUserRates('argolink:claude-haiku-5-5');
+    assert.equal(textTokenCostUsd(haiku, { inputTokens: 100_000, outputTokens: 10_000 }), 0.0095);
+    assert.equal(textTokenCostUsd(haiku, { inputTokens: 100_001, outputTokens: 10_000 }), 0.0473);
+    assert.match(formatTextTokenRate(haiku, true), /輸入超過 100K tokens 時整筆按 \$0.315\/百萬輸入 · \$1.575\/百萬輸出/);
+  });
+
+  it('preserves both tiers through approval serialization and respects old flat approvals', () => {
+    const rates = canvasTextUserRates('gpt-6.3-astra');
+    const run = canvasFlowRunStateSchema.parse({
+      flowRunId: 'flow', status: 'running', currentWave: 1, totalWaves: 1, waveIndex: 0,
+      waves: [['writer']], activeWaveJobIds: [], failedNodeIds: [], startedAt: intro, updatedAt: intro,
+      assistantApproval: { settings: 's', costs: { writer: null }, tokenRates: { writer: rates } },
+    });
+    assert.equal(JSON.stringify(run.assistantApproval?.tokenRates?.writer), JSON.stringify(rates));
+    assert.equal(textTokenCostUsd({ inputUsdPerMillion: 3, outputUsdPerMillion: 15 }, { inputTokens: 300_000, outputTokens: 1_000 }), 0.915);
   });
 });

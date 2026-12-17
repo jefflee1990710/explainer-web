@@ -191,7 +191,6 @@ function CanvasWorkspaceInner({
     const node=nodesRef.current.find(n=>n.id===id);
     if((!node || node.data.mediaUpload) && !group)return;
     setDrawer(target);
-    if(target==='assistant')setContextRefs(prev=>addContextRef(prev,group?{kind:'group',id:group.id}:{kind:'node',id}));
     setShortcut(prev=>({target,reference:`[${group?'group':'node'}:${group?.id??id}]`,seq:(prev?.seq??0)+1}));
   }
   const [nodeMenu, setNodeMenu] = useState<{ x: number; y: number; nodeId: string } | null>(null);

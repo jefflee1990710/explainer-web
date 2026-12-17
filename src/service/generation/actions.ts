@@ -44,7 +44,7 @@ import {
 } from "@/service/director/talking-head";
 import { clipFrameCost } from "@/service/clip-stage";
 import { clipDrawsNoEndStill } from "@/service/director/steady-stills";
-import { SUBTITLE_PLATE_COST_USD, stillCostUsd } from "@/service/production-plan";
+import { SUBTITLE_PLATE_COST_USD, clipStillQuote } from "@/service/production-plan";
 import { toPublicVideo, type PublicVideo } from "@/presentation/serialize";
 import type {
   ClipFrame,
@@ -188,7 +188,7 @@ export async function regenerateFrameAction(
       revision = { remark };
     }
 
-    const frameCost = stillCostUsd(project.skillSlug);
+    const frameCost = clipStillQuote(project, clipNumber).chargedUsd;
     await assertCanSpendCreditUsd(user, frameCost);
     const spendKey = await consumeCreditUsd(user.clerkUserId, frameCost);
 
@@ -221,6 +221,7 @@ export async function regenerateFrameAction(
         clipNumber,
         position,
         revision,
+        { spendKey },
       );
     } catch (error) {
       // A job queued by this attempt owns the credit (it refunds itself on
@@ -236,7 +237,7 @@ export async function regenerateFrameAction(
         { strict: true },
       );
       if (missed > 0) {
-        await refundCreditUsd(user.clerkUserId, mulUsd(missed, stillCostUsd(project.skillSlug)), spendKey);
+        await refundCreditUsd(user.clerkUserId, mulUsd(missed, clipStillQuote(project, clipNumber).chargedUsd), spendKey);
       }
       throw error;
     }
@@ -292,7 +293,7 @@ export async function retrySubtitlePlateAction(
     const spendKey = await consumeCreditUsd(user.clerkUserId, SUBTITLE_PLATE_COST_USD);
     try {
       // Replaces only this clip's row and job; the row keeps the clip's current line.
-      await enqueueSubtitlePlateJobs(project, [clipNumber]);
+      await enqueueSubtitlePlateJobs(project, [clipNumber], { spendKey });
     } catch (error) {
       // No job was left behind, so nothing will refund this charge but us.
       await refundCreditUsd(user.clerkUserId, SUBTITLE_PLATE_COST_USD, spendKey);
@@ -469,7 +470,7 @@ export async function updateClipStoryboardAction(
       });
       try {
         // Pass locked.frames so regenerateFrames can collect and delete old frame/video blobs.
-        await regenerateFrames({ ...nextProject, frames: locked.frames }, targets);
+        await regenerateFrames({ ...nextProject, frames: locked.frames }, targets, spendKey);
       } catch (error) {
         // The two frames go out one at a time, so the first may already have a
         // live job: that one is reconciliation's to finish and refund. Fail and
@@ -493,7 +494,7 @@ export async function updateClipStoryboardAction(
           skipEnd ? { strict: true } : {},
         );
         if (missed > 0) {
-          await refundCreditUsd(user.clerkUserId, mulUsd(missed, stillCostUsd(project.skillSlug)), spendKey);
+          await refundCreditUsd(user.clerkUserId, mulUsd(missed, clipStillQuote(project, clipNumber).chargedUsd), spendKey);
         }
         throw error;
       }

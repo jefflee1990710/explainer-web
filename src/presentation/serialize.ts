@@ -476,6 +476,13 @@ function serializePhaseA(phaseA: Project["phaseA"]): Project["phaseA"] {
   };
 }
 
+// Wallet identifiers must never reach editor or MCP responses.
+function withoutSpendKey<T extends { spendKey?: string }>(row: T) {
+  const copy = { ...row };
+  delete copy.spendKey;
+  return copy;
+}
+
 export function toPublicVideo(video: Project): PublicVideo {
   const sceneText = resolveSceneText(video);
   return {
@@ -504,7 +511,7 @@ export function toPublicVideo(video: Project): PublicVideo {
     subtitleOverlay:
       video.subtitleOverlay === true &&
       usesTalkingHeadSubtitleOverlay({ skillSlug: video.skillSlug, styleId: video.styleId }),
-    subtitlePlates: video.subtitlePlates,
+    subtitlePlates: video.subtitlePlates?.map(withoutSpendKey),
     onscreenTexts: video.onscreenTexts,
     onScreenTextStyleId: video.onScreenTextStyleId,
     onScreenTextCoverage: video.onScreenTextCoverage,
@@ -546,8 +553,8 @@ export function toPublicVideo(video: Project): PublicVideo {
     })),
     status: normalizeProjectStatus(video.status),
     phaseA: serializePhaseA(video.phaseA),
-    frames: video.frames || [],
-    clips: withFinishedOnScreenPaint(video.clips ?? [], video.onscreenTexts),
+    frames: (video.frames || []).map(withoutSpendKey),
+    clips: withFinishedOnScreenPaint(video.clips ?? [], video.onscreenTexts).map(withoutSpendKey),
     sceneChats: toPublicSceneChats(video.sceneChats),
     reelUrl: video.reelUrl,
     reelStatus: video.reelStatus,
