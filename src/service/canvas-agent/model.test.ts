@@ -23,7 +23,7 @@ test('assistant sends system instructions and tools to Gemini 3.8 Flash', async 
 test('assistant accepts the alternate Google key but never uses ArgoLink alone', () => {
   const env = process.env;
   try {
-    process.env = { ARGOLINK_API_KEY: 'unused', GOOGLE_API_KEY: 'alternate' };
+    process.env = { NODE_ENV: env.NODE_ENV, ARGOLINK_API_KEY: 'unused', GOOGLE_API_KEY: 'alternate' };
     assert.equal(canvasAgentModel().modelId, 'gemini-3.8-flash');
     delete process.env.GOOGLE_API_KEY;
     assert.throws(() => canvasAgentModel(), /GOOGLE_GENERATIVE_AI_API_KEY/);
