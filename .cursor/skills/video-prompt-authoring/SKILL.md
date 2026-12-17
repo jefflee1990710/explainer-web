@@ -42,11 +42,35 @@ Ask for a single readable composition and a precise frozen instant: pose, action
 
 ## Video-shot writer instructions
 
-Give the exact supported shot duration and a simple feasible progression: opening state, timed action beats, camera movement and speed, subject/prop motion, focus changes, and final state/transition. State one continuous shot unless cuts are explicitly needed. Anchor camera movement to the subject and environment; preserve screen direction, identity, wardrobe, props, lighting and color continuity. For a reference/start frame, preserve its composition and design while describing motion rather than redrawing it. Specify ambient sound, effects, music and dialogue only if the selected model supports them and the user wants them; otherwise omit audio directions and handle voice/audio separately. Avoid conflicting simultaneous camera moves and too many events for a short clip.
+Pass this format to every video writer, including during repairs. For create_scene, supply the actual story, timing and continuity details in videoPrompt. The tool adds the format. Keep the production checklist in the brief and select only details that affect the result for the final prompt.
+
+1. Open with one sentence in the form “Who, where, doing what: the whole story.” Name each subject and distinctive prop once and reuse those names.
+2. Write timed beats on separate lines from 0s through the exact configured clip duration, with no gaps or overlaps. Default to opening, development and closing. Use one beat for a simple short action and add beats for meaningful changes in longer takes. Each line starts with a numeric range like `0–3s:`, then shot size and a subject-relative camera move with speed or a locked view, one main action and its visible result. Start the next beat there. End on a precise final image.
+3. `Look:` Name the style once, light direction, colors and texture. Show how materials move. Use observable details rather than mood words alone.
+4. `Rules:` Default to “one continuous shot, no cuts”. Walk the camera through each change of place. For explicitly requested edits, mark each hard cut at its timed boundary and replace the no-cuts rule. Lock identity, clothing, prop count and scale, lighting and screen direction where unchanged.
+5. `Avoid:` End the same prompt with only the few concrete exclusions that matter. Keep all three literal labels even on short clips. Never output placeholders.
+
+### Directing and troubleshooting
+
+- Set duration, aspect ratio and resolution on the node. Use time in the output only for beats. Follow Scro's live catalog over Pika settings. For Kling 4.5 Preview in Scro use 4–45 whole seconds at 1080p. No 480p draft upgrade or end-only input. If pacing drifts, redistribute beats across the selected duration.
+- A start frame supplies the opening appearance. Describe motion, camera path and ending without redrawing it. With both frames, describe the transition and finish “as in the last frame”. For models that support an end frame alone, plan backwards from it. Keep reference identity distinct from a fixed first frame.
+- For impacts, specify target, contact and recoil while staying on one side of the action. For crowds, give count, synchronized movement and camera start/end positions. For performance, time visible eye and mouth changes, listening and pauses in a steady close-up. Include sound or dialogue only when requested and supported. Keep separate narration out of visual prompts.
+
+### Example video writer output
+
+A potter at a sunlit workbench spins a clay bowl: a low disc rises into a bowl with a flared rim.
+
+0–3s: Medium side view, slow push toward the wheel. She presses both thumbs into the spinning disc until a hollow opens.
+3–7s: The camera eases closer at hand height. She draws the clay upward into an even wall.
+7–10s: Locked close-up. She flares the lip outward, leaving a smooth rim turning in the light.
+
+Look: Documentary realism, warm side light, terracotta slip glistening in fine rings.
+Rules: One continuous shot, no cuts. Same hands, single lump of clay, clockwise rotation throughout.
+Avoid: Extra fingers, sudden changes in wheel speed.
 
 ## Output contract for both writers
 
-End the writer's brief with: "Output only the final generation prompt in English, with concrete, detailed visual directions appropriate to this model and this shot. No explanation, Markdown fences, JSON, labels, alternatives or instructions to the user. Preserve any explicitly requested visible text or dialogue verbatim in its original language. Do not add speech to a visual-only prompt."
+For stills require unlabeled prose. For videos require the story, timed beats and three labeled lines above. End the writer's brief with: "Output only the final generation prompt in English, with concrete, detailed visual directions appropriate to this model and this shot. No explanation, Markdown fences, JSON, alternatives or instructions to the user. Preserve any explicitly requested visible text or dialogue verbatim in its original language. Do not add speech to a visual-only prompt."
 
 Do not use one unparsed LLM response containing multiple labeled prompts as the prompt input for several models. Use one writer per distinct image/video deliverable, or reuse a writer only when its exact same output is appropriate for every connected consumer.
 

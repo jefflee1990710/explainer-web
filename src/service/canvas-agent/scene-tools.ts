@@ -52,9 +52,16 @@ function productionBrief(input: z.infer<typeof createSchema>, spec: Spec, mode: 
     character && `Reference identity: ${character}. Keep face, hair, clothing, proportions and eyeline consistent.`,
     'Honor the supplied action, setting, mood, style, audience and message. Use these defaults only for unspecified details: natural live action, eye-level medium view, normal lens, focus on the subject with layered depth and safe margins. Soft daylight from camera left, gentle fill, neutral whites and cool slate shadows with warm highlights. Preserve material textures, colors, scale, object count, hand contact and scene geography.',
     still ? 'Describe one frozen starting pose, expression, object placement and light. Leave room in the direction of motion. No elapsed action, camera move, montage or panels.' :
-      'Describe one continuous shot unless explicitly directed otherwise. Preserve opening composition, identity, screen direction and lighting. Give simple timed beats from opening to final pose, natural weight, focus and one subject-relative camera movement with speed or a locked view. Avoid flicker and unrequested cuts.',
+      // The scene writer does not receive the assistant's video-prompt-authoring skill.
+      `Open with one sentence: who, where, doing what and how the story resolves. Leave format settings out of the output. With a start frame, describe motion from it without redrawing it.
+Write timed beats on separate lines from 0s to ${seconds}s without gaps or overlaps. Use opening, development and closing by default, one beat for a simple short action, more for longer stories. Start each line with a numeric range like 0–2s: then shot size, one subject-relative move with speed or locked camera, one main action and its visible result. Carry that result into the next beat. End on a precise final image.
+Finish with these three labeled lines in order:
+Look: style, light, color, texture and material motion.
+Rules: one continuous shot, no cuts. Follow through changes of place. If cuts are explicitly requested, replace this rule with cuts only at marked beat boundaries. Preserve identity, wardrobe, prop count, scale, lighting and screen direction.
+Avoid: only the few essential exclusions, last in the same prompt.`,
+    still && 'Use unlabeled prose.',
     'Preserve requested legible wording and placement. Exclude added people, props, extra limbs, deformation, unrequested text, logos and watermarks. Omit audio directions. Do not invent model controls.',
-    'Output only the final generation prompt in English, with concrete, detailed visual directions appropriate to this model and this shot. No explanation, Markdown fences, JSON, labels, alternatives or instructions to the user. Preserve any explicitly requested visible text or dialogue verbatim in its original language. Do not add speech to a visual-only prompt.',
+    'Output only the final generation prompt in English, with concrete, detailed visual directions appropriate to this model and this shot. No explanation, Markdown fences, JSON, alternatives or instructions to the user. Preserve any explicitly requested visible text or dialogue verbatim in its original language. Do not add speech to a visual-only prompt.',
   ].filter(Boolean).join('\n');
 }
 

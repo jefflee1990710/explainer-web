@@ -84,7 +84,10 @@ it('wires Jim, a starting frame, Cantonese narration and a final mux without a d
     assert.ok(g.edges.some(e => e.source === r.characterNodeId && e.target === writer && e.targetHandle === 'refImages'));
   }
   assert.match(data(r.imageWriterNodeId).prompt!, /frozen/);
-  assert.match(data(r.videoWriterNodeId).prompt!, /timed/);
+  const motion = data(r.videoWriterNodeId).prompt!;
+  assert.match(motion, /one sentence[\s\S]*timed[\s\S]*0s to 6s[\s\S]*one main action[\s\S]*Look:[\s\S]*Rules:[\s\S]*Avoid:/i);
+  assert.doesNotMatch(motion, /JSON, labels, alternatives/);
+  assert.doesNotMatch(data(r.imageWriterNodeId).prompt!, /Look:|Rules:|Avoid:/);
   assert.deepEqual(g.edges.filter(e => ![r.imageWriterNodeId, r.videoWriterNodeId].some(id => id === e.source || id === e.target)).map(e => [e.source, e.target, e.targetHandle]), [
     [g.nodes[0].id, r.imageNodeId, 'refImages'], [r.imageNodeId, r.videoNodeId, 'startImage'],
     [r.videoNodeId, r.outputNodeId, 'video'], [r.voiceNodeId, r.outputNodeId, 'refAudio'],

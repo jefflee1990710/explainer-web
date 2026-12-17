@@ -36,6 +36,8 @@ describe("canvas agent prompt", () => {
   it("loads the mandatory text LLM video prompt workflow with detailed visual guidelines", () => {
     const text = buildCanvasAgentSystemPrompt({ language: "en", graph: graph() });
     assert.match(text, /# Video prompt authoring/);
+    assert.ok(/one sentence[\s\S]*one main action[\s\S]*Look:[\s\S]*Rules:[\s\S]*Avoid:/i.test(text));
+    assert.ok(!text.includes('JSON, labels, alternatives'));
     assert.match(text, /Every new image or video generation node in a video-creation workflow MUST receive its prompt from a visible text LLM model node/);
     assert.match(text, /camera position, height, angle/);
     assert.match(text, /color palette/);
@@ -67,6 +69,8 @@ describe("canvas agent prompt", () => {
   it("keeps video prompt writers mandatory during repair", () => {
     const text = buildCanvasAgentRepairPrompt({ language: "en", graph: graph(), gapLines: "Video prompt is missing" });
     assert.match(text, /# Video prompt authoring/);
+    assert.ok(/one sentence[\s\S]*one main action[\s\S]*Look:[\s\S]*Rules:[\s\S]*Avoid:/i.test(text));
+    assert.ok(!text.includes('JSON, labels, alternatives'));
     assert.match(text, /you may add only that required writer model/);
     assert.match(text, /Leave the media model's inline prompt empty/);
   });
