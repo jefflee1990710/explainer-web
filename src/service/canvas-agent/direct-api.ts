@@ -1,12 +1,15 @@
 import { generateText, streamText, type ModelMessage } from 'ai';
 import { z } from 'zod';
 import { canvasChatModels } from './model';
-import { APICallError } from 'ai';
+import { APICallError, TypeValidationError, JSONParseError } from 'ai';
 import type { CanvasAgentGenerate } from './loop';
 
 // Only retry the inference step. Tool execution stays outside this boundary.
 function recoverable(error: unknown) {
-  if (APICallError.isInstance(error)) return error.isRetryable || [408, 429, 500, 502, 503, 504].includes(error.statusCode ?? 0);
+  // Invalid provider output is safe to retry: no tools from this inference ran yet.
+  if (TypeValidationError.isInstance(error) || JSONParseError.isInstance(error)) return true;
+  if (APICallError.isInstance(error)) return error.isRetryable || [408, 429, 500, 502, 503, 504].includes(error.statusCode ?? 0) ||
+    (error.statusCode === 400 && /no available accounts|Missing required parameter: 'input\[\d+\]\.id'|Unable to download content from the provided URL before the timeout/i.test(error.message));
   return error instanceof Error && (['TimeoutError', 'AbortError', 'AI_NoOutputGeneratedError'].includes(error.name) ||
     /timeout|timed out|stream interrupted|upstream_error|server_error|fetch failed|terminated|ECONNRESET/i.test(error.message));
 }

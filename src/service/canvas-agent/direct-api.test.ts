@@ -153,6 +153,71 @@ test('failed continuation switches to Fable then Carbon without replaying edits'
   for (const body of bodies.slice(1)) assert.match(body, /saved-1/);
 });
 
+test('malformed Astra streaming events fall back without executing provisional tools', async () => {
+  let requests = 0, edits = 0;
+  globalThis.fetch = async url => {
+    requests++;
+    if (String(url).endsWith('/responses')) return new Response(new ReadableStream({ start(controller) {
+      const item = call('edit');
+      controller.enqueue(event({ type: 'response.output_item.added', output_index: 0, item }));
+      controller.enqueue(event({ type: 'response.output_item.done', output_index: 0, item }));
+      controller.enqueue(event({ type: 'response.output_text.delta', delta: ' ', sequence_number: 0, output_index: 0 }));
+      controller.close();
+    } }), { headers });
+    assert.match(String(url), /\/messages$/);
+    return new Response([
+      'event: message_start\ndata: ' + JSON.stringify({ type: 'message_start', message: { id: 'msg_fallback', type: 'message', role: 'assistant', model: 'claude-fable-5-2', content: [], usage: { input_tokens: 1, output_tokens: 0 } } }),
+      'event: content_block_start\ndata: ' + JSON.stringify({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }),
+      'event: content_block_delta\ndata: ' + JSON.stringify({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Recovered' } }),
+      'event: content_block_stop\ndata: ' + JSON.stringify({ type: 'content_block_stop', index: 0 }),
+      'event: message_delta\ndata: ' + JSON.stringify({ type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 1 } }),
+      'event: message_stop\ndata: ' + JSON.stringify({ type: 'message_stop' }),
+    ].join('\n\n') + '\n\n', { headers });
+  };
+  const result = await directGenerate({ ...input, onText() {}, tools: {
+    edit: tool({ inputSchema: z.object({}), execute: async () => { edits++; return {}; } }),
+  } });
+  assert.equal(result.text, 'Recovered');
+  assert.equal(edits, 0);
+  assert.equal(requests, 2);
+});
+
+for (const message of [
+  "missing_required_parameter · invalid_request_error · Missing required parameter: 'input[4].id'.",
+  'No available accounts: no available accounts',
+  'Unable to download content from the provided URL before the timeout.',
+]) {
+  test(`Astra provider compatibility failure recovers without replaying an edit: ${message}`, async () => {
+    let requests = 0, edits = 0;
+    globalThis.fetch = async (url, init) => {
+      requests++;
+      if (requests === 1) return Response.json({ ...response, output: [call('edit')] });
+      if (requests === 2) return Response.json({ error: { message, type: 'invalid_request_error' } }, { status: 400 });
+      assert.match(String(url), /\/messages$/);
+      assert.match(String(init?.body), /saved-once/);
+      return Response.json({ id: 'msg_fallback', type: 'message', role: 'assistant', model: 'claude-fable-5-2', content: [{ type: 'text', text: 'Recovered' }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } });
+    };
+    const result = await directGenerate({ ...input, tools: {
+      edit: tool({ inputSchema: z.object({}), execute: async () => { edits++; return { receipt: 'saved-once' }; } }),
+    } });
+    assert.equal(result.text, 'Recovered');
+    assert.equal(edits, 1);
+    assert.equal(requests, 3);
+  });
+}
+
+test('ordinary validation and authentication failures do not switch providers', async () => {
+  for (const status of [400, 401, 403]) {
+    let requests = 0;
+    globalThis.fetch = async () => {
+      requests++;
+      return Response.json({ error: { message: 'Invalid input or credentials', type: 'invalid_request_error' } }, { status });
+    };
+    await assert.rejects(directGenerate(input), /Invalid input or credentials/);
+    assert.equal(requests, 1);
+  }
+});
+
 test('Astra validates arguments and continues with linked function results', async () => {
   let requests = 0, executed = 0;
   globalThis.fetch = async (_, init) => {
