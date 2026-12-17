@@ -843,6 +843,7 @@ function CanvasWorkspaceInner({
       {isSwitchingProject || isCreatingProject ? <CanvasSwitchOverlay isZh={isZh} /> : null}
       <CanvasPendingInvitations isZh={isZh} />
       <CanvasTopbar
+        saveBeforePlaza={() => withAgentSave(async () => undefined)}
         avatarSlot={setAvatarSlot}
         locale={locale}
         projects={projects}

@@ -1183,6 +1183,17 @@ export const OPENROUTER_ACCOUNT_IMAGE_MODELS: readonly OpenRouterAccountImageMod
 });
 
 export const ACCOUNT_VIDEO_SNAPSHOT: readonly OpenRouterAccountVideoModel[] = [
+  // Official video catalog, verified 2026-12-17 without a paid submission.
+  {
+    id: "meta/muse-video-2",
+    name: "Meta: Muse Video 2",
+    resolutions: ["720p"],
+    aspects: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"],
+    durations: Array.from({ length: 27 }, (_, index) => index + 4),
+    frames: [],
+    avatar: false,
+    videoIn: false,
+  },
   {
     "id": "heygen/heygen-avatar-6-turbo",
     "name": "HeyGen: Avatar 6 Turbo",

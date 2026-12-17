@@ -23,6 +23,23 @@ test('Kling 4.5 validates frame dependency, whole seconds and full-render resolu
   assert.deepEqual(issues(id, ['startImage', 'endImage'], { durationSeconds: 45, resolution: '1080p', aspectRatio: '21:9' }), []);
 });
 
+test('Muse supports 20 image references, 720p and whole seconds only', () => {
+  const id = 'openrouter:meta/muse-video-2';
+  assert.deepEqual(issues(id, Array(20).fill('refImages'), { durationSeconds: 30, resolution: '720p', aspectRatio: '21:9' }), []);
+  assert.match(issues(id, Array(21).fill('refImages')).join(' '), /accepts at most 20/);
+  assert.match(issues(id, [], { durationSeconds: 4.5 }).join(' '), /duration/);
+  assert.match(issues(id, [], { resolution: '1080p' }).join(' '), /resolution/);
+});
+
+test('Muse rejects unsupported frames and metered video references before execution', () => {
+  const id = 'openrouter:meta/muse-video-2';
+  for (const handle of ['startImage', 'endImage']) {
+    assert.match(issues(id, [handle]).join(' '), /reference images/i);
+    assert.match(connectionRestrictionIssue(node(id), wires(handle)) ?? '', /reference images/i);
+  }
+  assert.match(issues(id, ['video']).join(' '), /video references.*not enabled/i);
+});
+
 test('MiniMax frame/reference modes reject video and audio in either order', () => {
   for (const id of ['minimax:MiniMax-H3', 'minimax:MiniMax-H3-Max', 'openrouter:minimax/hailuo-3']) {
     const n = node(id);

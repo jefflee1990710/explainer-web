@@ -44,6 +44,7 @@ const OPENROUTER_NAME_OVERRIDES: Record<string, string> = {
 
 // Video models that accept extra reference stills on the canvas.
 const OPENROUTER_VIDEO_REF_MAX: Record<string, number> = {
+  "meta/muse-video-2": 20,
   "minimax/hailuo-3": 4,
   "bytedance/seedance-2.0": 4,
   "bytedance/seedance-2.0-fast": 4,
@@ -97,7 +98,8 @@ function buildOpenRouterAccountModels(): CanvasModelSpec[] {
 
   const videos = OPENROUTER_ACCOUNT_VIDEO_MODELS.map((model): CanvasModelSpec => {
     const seed = seedVideoCapabilities(model.id);
-    const presets = seed ? [...model.aspects] : ratioPresets(model.aspects, "16:9");
+    const muse = model.id === "meta/muse-video-2";
+    const presets = seed || muse ? [...model.aspects] : ratioPresets(model.aspects, "16:9");
     const durations = model.durations.filter((value) => value > 0);
     const minDurationSeconds = durations.length > 0 ? Math.min(...durations) : 5;
     // HeyGen length follows the wired voice, up to the canvas cap.
@@ -124,6 +126,8 @@ function buildOpenRouterAccountModels(): CanvasModelSpec[] {
       if (refMax) inputs.push(refImagesPort(refMax));
       // Existing Canvas video/audio ports each supply one optional reference asset.
       if (seed) inputs.push(videoPort(false), refAudioPort(false));
+      // Muse input video is metered separately; expose it after duration-aware billing exists.
+      if (muse) inputs.push(refAudioPort(false));
     }
     const defaultPresetId =
       model.avatar && presets.includes("9:16")

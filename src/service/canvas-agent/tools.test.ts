@@ -33,6 +33,29 @@ function fresh(nodes: CanvasNode[] = []) {
 }
 
 describe("canvas agent tools", () => {
+  it('discovers Muse Video 2 and creates a priced reference-image node', () => {
+    const g = fresh();
+    const listed = T.list_models(g) as { models: string[] };
+    const line = listed.models.find(line => line.startsWith('openrouter:meta/muse-video-2 |'));
+    assert.ok(line);
+    assert.match(line, /refImages:imagex20/);
+    assert.match(line, /refAudio:audio/);
+    assert.match(line, /\$0\.6\/5s/);
+    assert.match(line, /resolutions: 720p/);
+    const source = T.add_media_node(g, { assetId: asset.id });
+    const result = T.add_model_node(g, {
+      modelId: 'openrouter:meta/muse-video-2', prompt: 'Animate the character',
+      durationSeconds: 30, aspectRatio: '21:9',
+      wires: [{ sourceId: source.nodeId as string, targetPort: 'refImages' }],
+    });
+    assert.equal(result.error, undefined);
+    const node = g.nodes.find(node => node.id === result.nodeId)!;
+    assert.equal(node.data.modelId, 'openrouter:meta/muse-video-2');
+    assert.equal(node.data.durationSeconds, 30);
+    assert.equal(node.data.aspectRatio, '21:9');
+    assert.ok(g.edges.some(edge => edge.target === node.id && edge.targetHandle === 'refImages'));
+  });
+
   it('creates Seedance with supported defaults and reports end-frame dependency before Run', () => {
     const g = fresh([{ id: 'photo', type: 'media', position: { x: 0, y: 0 }, data: { mediaKind: 'image', mediaUrl: asset.url } }]);
     const created = T.add_model_node(g, { modelId: 'openrouter:bytedance/seedance-2.0-mini', wires: [{ sourceId: 'photo', targetPort: 'endImage' }] });

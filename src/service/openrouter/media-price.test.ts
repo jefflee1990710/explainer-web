@@ -48,6 +48,21 @@ describe("OpenRouter media price markup", () => {
     assert.equal(openRouterVideoUserPerSecondUsd("alibaba/wan-3.0"), 0.075);
   });
 
+  it("prices Muse Video 2 output at the published 720p rate rather than the fallback model", () => {
+    assert.equal(openRouterVideoUserPerSecondUsd("meta/muse-video-2"), 0.12);
+    assert.equal(openRouterVideoUserPerSecondUsd("openrouter:meta/muse-video-2", "720p"), 0.12);
+    // 4 and 30 seconds cover both supported duration boundaries; references have no image SKU.
+    assert.equal(openRouterVideoUserUsd("meta/muse-video-2", { durationSeconds: 4 }), 0.48);
+    assert.equal(
+      openRouterVideoUserUsd("meta/muse-video-2", {
+        durationSeconds: 30,
+        resolution: "720p",
+        referenceImages: 20,
+      }),
+      3.6,
+    );
+  });
+
   it("turns Seedance 2.0 video tokens at 720p into a per-second price", () => {
     // 1280×720×24/1024 = 21600 tokens/s × $0.000007 = $0.1512, then × 1.5.
     assert.equal(openRouterVideoUserPerSecondUsd("bytedance/seedance-2.0", "720p"), 0.2268);

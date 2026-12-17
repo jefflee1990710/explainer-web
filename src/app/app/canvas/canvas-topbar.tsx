@@ -2,7 +2,7 @@
 
 // Canvas header: project switcher, collaboration controls, and Run Flow.
 
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   Check,
   Loader2,
@@ -43,7 +43,9 @@ export function CanvasTopbar({
   onRunFlow,
   onStopFlow,
   avatarSlot,
+  saveBeforePlaza,
 }: {
+  saveBeforePlaza: () => Promise<void>;
   avatarSlot?: (el: HTMLDivElement | null) => void;
   locale: string;
   projects: readonly CanvasProjectSummaryDto[];
@@ -70,6 +72,8 @@ export function CanvasTopbar({
   const isZh = locale === "zh-Hant" || locale === "zh-Hans";
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [sharingOpen, setSharingOpen] = useState(false);
+  // Save status updates must not restart the share dialog's focus effect.
+  const closeSharing = useCallback(() => setSharingOpen(false), []);
   const titleRef = useRef(activeTitle);
   const skipTitleCommit = useRef(false);
   const [editingTitle, setEditingTitle] = useState(false);
@@ -213,7 +217,7 @@ export function CanvasTopbar({
         )}
       </div>
     </header>
-    {sharingOpen ? <CanvasShareDialog key={activeProjectId} canvasId={activeProjectId} isZh={isZh} onClose={() => setSharingOpen(false)} /> : null}
+    {sharingOpen ? <CanvasShareDialog key={activeProjectId} canvasId={activeProjectId} isZh={isZh} onClose={closeSharing} saveBeforePlaza={saveBeforePlaza} /> : null}
     {libraryOpen ? (
       <CanvasLibraryDialog
         locale={locale}

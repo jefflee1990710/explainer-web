@@ -48,6 +48,10 @@ export function connectionRestrictionIssue(node: CanvasNode, edges: readonly Pic
   const handles = edges.filter(e => e.target === node.id).map(e => e.targetHandle);
   if (id === 'ffmpeg:layout') return layoutIssue(node.data.toolParams ?? {}, handles.filter(h => h === 'videos').length, false);
   const hasFrames = handles.some(h => h === 'startImage' || h === 'endImage');
+  if (id === 'openrouter:meta/muse-video-2' || id === 'meta/muse-video-2') {
+    if (hasFrames) return 'Muse Video 2 uses reference images, not fixed first/last frames.';
+    if (handles.some(h => h === 'video' || h === 'refVideo')) return 'Muse Video 2 video references are not enabled until input-duration billing is supported.';
+  }
   const hasRefs = handles.some(h => ['refImages', 'video', 'refVideo', 'refAudio'].includes(h));
   if (rules.exclusiveFrames && hasFrames && hasRefs) {
     const label = rules.seed ? 'Seedance' : 'MiniMax H3';

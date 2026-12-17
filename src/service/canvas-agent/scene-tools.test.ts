@@ -6,6 +6,16 @@ import { matchesCommittedEdit } from './commit-check';
 import { graphDelta } from './reconcile';
 import { inspectWorkflow } from './workflow-validation';
 
+it('creates Muse Video 2 scenes using reference images instead of fixed first frames', async () => {
+  const { g, create } = setup();
+  const result = await create({ ...jim, videoModelId: 'openrouter:meta/muse-video-2' });
+  assert.equal(result.error, undefined);
+  const video = g.nodes.find(n => n.id === result.videoNodeId)!;
+  assert.equal(video.data.modelId, 'openrouter:meta/muse-video-2');
+  assert.ok(g.edges.some(e => e.target === video.id && e.targetHandle === 'refImages'));
+  assert.ok(!g.edges.some(e => e.target === video.id && e.targetHandle === 'startImage'));
+});
+
 it('preserves the Jim reel through BSON serialization and limits title changes to the sequence', async () => {
   const {g,create} = setup();
   const title = 'SaaS is Dead!!!!';

@@ -33,6 +33,7 @@ const topbarHandlers = {
 function renderTopbar(flowStatus: CanvasFlowHeaderStatus | null, locale = "en") {
   return renderToStaticMarkup(
     createElement(CanvasTopbar, {
+      saveBeforePlaza: async () => {},
       locale,
       projects: [],
       folders: [],

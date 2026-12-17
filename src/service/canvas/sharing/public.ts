@@ -28,7 +28,7 @@ export async function managePublicLink(owner: string, id: string, action: 'get' 
 
 // Tool settings can nest resource references inside timelines and director parameters.
 const privateField = /(?:urls?|uris?|fileName|base64|assetIds?|characterIds?|productIds?|voiceIds?|voicePreset|blueprintIds?|jobIds?|userIds?|uploadIds?|blobIds?|planDraft|planStage|planResult|planProgress|planMessage|savedBlueprint|lastError|thumbnail|preview)$/i;
-function cleanSettings(value: unknown): unknown {
+export function cleanSettings(value: unknown): unknown {
   if (typeof value === 'string' && /^(?:https?:\/\/|blob:|data:)/i.test(value.trim())) return undefined;
   if (Array.isArray(value)) return value.map(cleanSettings).filter(item => item !== undefined);
   if (!value || typeof value !== 'object') return value;

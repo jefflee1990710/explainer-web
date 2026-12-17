@@ -1,12 +1,16 @@
 # Scro Pipeline 與全導演模型對照表
 
+### Canvas 廣場 AI 填寫（2026-12-17）
+
+擁有者手動請求後，沿用 Canvas Assistant 的 ArgoLink Responses API（`gpt-6.3-astra`，`ARGOLINK_API_KEY`）。取已儲存畫布前 40 個節點的類型、清理後標籤（最多 60）及提示文字（最多 320），另附最多 80 條以序號表示的連線。無媒體、工具參數或聊天紀錄。依介面語言回傳繁中或英文標題（最多 120）及描述（最多 2,000），長度均按 UTF-16 碼元計。僅供編輯，不自動發佈。上限 3,200 輸出 tokens、30 秒，無重試或備援。供應商每百萬輸入／輸出 tokens $2／$10，由 Scro 承擔，不扣使用者額度。
+
 ### Sequence 原生剪輯與 AI 草稿
 
 - 每條時間軸可加 12 個 Motion、Blur、Callout、Spotlight 效果。影片和媒體疊層合成後先運鏡再套用區域效果，最後疊文字和字幕。瀏覽器即時預覽，匯出共用一次 FFmpeg 工作。字幕支援 static、active-word、karaoke 與高亮色。沿用 Auto Captions 逐字時間，修改或貼上後估算，單段超過 1,024 UTF-16 code units 維持靜態。
 - Timeline Ask AI 與 Auto Editor 共用 Canvas Assistant 的 GPT‑6.3 Astra，使用者規劃費用為零。依已接線素材分析字幕、最多兩個影片區間（每段最多 120 秒、3 幀，影片上限 32 MiB）與一條音軌節拍。取樣與節拍按使用者、畫布、節點、來源版本在程序內快取 5 分鐘。每次重新驗權。
 - 選區只追加區間內效果、標題、B-roll 和音效。全片 Auto 可另選精華保留或節拍剪接，不能混用，含轉場時停用裁剪。草稿通過伺服器及本機驗證後預覽，Apply 一次寫入，輸出仍須另行確認。
 
-最後更新日期：2026-12-16
+最後更新日期：2026-12-17
 
 **Canvas Assistant 智能剪輯（2026-12-16）**　沿用 GPT‑6.3 Astra 及現有執行報價流程。`read_transcript` 每頁最多讀取 12,000 個 UTF-16 碼元，限已接線的 Auto Captions。Ask 僅可讀取。Plan 和 Agent 可用 `create_highlights` 建立 1–10 條互不重疊的 9:16 Sequence，可裁切及平移字幕時間。`auto_punch` 每次插入 1–8 個 FFmpeg Motion 節點。`smart_broll` 與 `sound_design` 可使用現有素材或建立待確認的 Seedream 5.5 圖片與 Seed Audio 1.0 音效，沿用各模型費率。`beat_sync` 在伺服器用 FFmpeg 及本機節拍分析讀取最多 32 MiB 音樂的前 120 秒，將 2–30 段不同影片按節拍剪入新 Sequence，原片音軌靜音。工具本身不觸發付費生成。
 
@@ -23,6 +27,8 @@
 > **助手模式與對話串**　Ask 僅開放唯讀工具，儲存對話但不改動畫布或創作記憶。Plan 先提出分組草稿，等使用者核准才套用。Agent 直接提交通過驗證的畫布修改。套用修改與確認付費執行分開進行。每個使用者可在同一畫布建立、搜尋、重新命名及置頂對話串。各串共用畫布，對話紀錄、創作記憶、提案及報價確認按使用者、畫布和對話串區分。舊訊息歸入預設對話串，只有相符的對話串可復原畫布最近一次可復原的助手修改。
 
 > **串流、停止與佇列**　`streamText` 與 Server Action `ReadableStream` 傳送暫存文字、工具開始事件及最終結果。修復與總結可重設暫存文字。進度顯示實際工具呼叫與經過時間，只有交易提交後才套用畫布修改。Stop 透過獨立 Server Action 按使用者、畫布及 `turnId` 記錄停止請求，伺服器輪詢後中止模型工作，並在寫入畫布及對話紀錄的交易內檢查停止狀態。已提交的回合與先前確認的生成工作不受影響。處理期間仍可輸入，排隊訊息保留當時的模式、對話串、附件、上下文及語言，等前一回合套用完畢才依序送出。失敗時暫停，可重試、編輯或略過。離開聊天會暫停派送，進行中的回合仍可完成。待送佇列只存在分頁記憶體，重新整理後不保留。
+
+> **Canvas Muse Video 2（2026-12-17）**：新增 `openrouter:meta/muse-video-2`，使用 OpenRouter `POST /api/v1/videos`，沿用現有提交、回呼與輪詢。官方發布日為 **2026-12-16**。僅輸出 **720p**，**4–30 整數秒**（預設 5 秒）；比例為 `16:9` / `9:16` / `1:1` / `4:3` / `3:4` / `21:9`。文字提示必填，圖片、影片、音訊參考均選填；官方模型頁允許最多 **20 張參考圖片**，Canvas 依此開放圖片上限及一段選填音訊；**影片參考暫不開放**，待支援輸入影片秒數計費後再啟用。不支援 `frame_images`（無首尾幀控制）與 seed；使用 `generate_audio: true` 生成音軌。現有通用請求只送參考素材，沒有 Muse 專用 edit／extend 控制，不因接受影片參考就宣稱提供這些操作。官方供應商費率 `video_output_seconds_720p` 與 `video_input_seconds` 均為 **$0.08/s**；沿用 ×1.5 用戶費率，輸出與輸入影片各 **$0.12/s**，無影片參考的 5 秒輸出 **$0.60**（4 秒 $0.48、30 秒 $3.60）。**目前限制**：現有 `openRouterVideoUserUsd`／`CanvasCostEstimateParams` 僅接收輸出秒數及參考圖片數，尚未把輸入影片時長帶入計價。因此 Canvas 不提供 Muse 影片輸入埠，請求建構器也拒絕影片參考，避免報價漏計；首尾幀輸入亦會被拒絕。來源：[OpenRouter Muse Video 2](https://openrouter.ai/meta/muse-video-2)、[官方影片模型目錄](https://openrouter.ai/api/v1/videos/models)，2026-12-17 核對；僅以本機單元測試驗證，未呼叫付費生成 API。
 
 > **Canvas GPT-6.3 Astra（2026-12-16）**：LLM Text 選單新增 `argolink:gpt-6.3-astra`，保留既有 GPT-6 Astra／GPT-6.2 Astra。沿用 ArgoLink `POST /v1/chat/completions`（`ARGOLINK_API_KEY`）、OpenAI logo 與執行後 token 結算。支援文字及最多 8 張圖片輸入，文字輸出；不開放音訊／影片及 priority mode。標準供應商輸入／輸出每百萬 tokens **$2／$10**，用戶 **$3／$15**（×1.5）。推理 tokens 計入輸出。供應商對超過 272K 輸入 tokens 的整筆請求採輸入 ×2、輸出 ×1.5；目前沿用既有固定 token 費率結算，尚未表達此長上下文加價。來源：[ArgoLink GPT-6.3 Astra](https://argolink.io/en/models/gpt-6.3-astra)，2026-12-16 核對。
 

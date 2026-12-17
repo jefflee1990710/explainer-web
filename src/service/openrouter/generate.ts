@@ -797,6 +797,14 @@ export function openRouterCanvasVideoBody(
   provider: "argolink" | "openrouter" = "argolink",
 ): OpenRouterClipVideoRequestBody {
   const model = input.model;
+  if (model === "meta/muse-video-2") {
+    if (input.startImageUrl?.trim() || input.endImageUrl?.trim()) {
+      throw new Error("Muse Video 2 uses reference images, not fixed first/last frames.");
+    }
+    if (input.videoUrl?.trim()) {
+      throw new Error("Muse Video 2 video references require input-duration billing and are not enabled.");
+    }
+  }
   const catalogModel = sharedSeedOpenRouterModel(model, "video") ?? model;
   const isHeyGenAudioModel =
     isOpenRouterHeyGenAvatarModel(model) ||

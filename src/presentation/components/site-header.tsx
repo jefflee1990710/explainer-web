@@ -29,7 +29,8 @@ export function SiteHeader({
   promoCredits?: number;
   promoBonusPercent?: number;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const plazaLabel = locale === "zh-Hant" ? "Canvas 廣場" : locale === "zh-Hans" ? "Canvas 广场" : "Canvas Plaza";
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -59,7 +60,7 @@ export function SiteHeader({
           {/* Desktop Navigation */}
           <nav
             aria-label="Primary"
-            className="hidden min-w-0 items-center gap-5 text-sm md:flex lg:gap-7"
+            className="hidden min-w-0 items-center gap-5 text-sm lg:flex lg:gap-7"
           >
             <Link
               href="/"
@@ -72,6 +73,9 @@ export function SiteHeader({
               className="shrink-0 font-semibold text-[#A3FF47] transition-colors hover:text-white"
             >
               {t("nav.openCanvas")}
+            </Link>
+            <Link href="/canvas-plaza" className="shrink-0 font-medium text-zinc-300 transition-colors hover:text-[#A3FF47]">
+              {plazaLabel}
             </Link>
             {showAffiliate ? (
               <Link
@@ -113,7 +117,7 @@ export function SiteHeader({
               aria-label={mobileMenuOpen ? t("common.close") : t("nav.features")}
               aria-expanded={mobileMenuOpen}
               onClick={() => setMobileMenuOpen((prev) => !prev)}
-              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/10 text-white transition-colors hover:bg-white/20 md:hidden"
+              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/10 text-white transition-colors hover:bg-white/20 lg:hidden"
             >
               {mobileMenuOpen ? (
                 <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
@@ -132,7 +136,7 @@ export function SiteHeader({
         {mobileMenuOpen ? (
           <nav
             aria-label="Mobile navigation"
-            className="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-zinc-200 bg-white/95 px-4 pb-5 pt-3 shadow-[0_16px_40px_rgba(18,20,28,0.12)] backdrop-blur-md md:hidden"
+            className="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-zinc-200 bg-white/95 px-4 pb-5 pt-3 shadow-[0_16px_40px_rgba(18,20,28,0.12)] backdrop-blur-md lg:hidden"
           >
             <div className="flex flex-col gap-1">
               <Link
@@ -148,6 +152,10 @@ export function SiteHeader({
                 className="rounded-xl bg-[#12141c] px-3 py-2.5 text-sm font-bold text-[#c6f24b] transition-colors hover:bg-black"
               >
                 {t("nav.openCanvas")} →
+              </Link>
+              <Link href="/canvas-plaza" onClick={() => setMobileMenuOpen(false)}
+                className="rounded-xl px-3 py-2.5 text-sm font-semibold text-[#12141c] transition-colors hover:bg-zinc-100">
+                {plazaLabel}
               </Link>
               <Link
                 href="/pricing"

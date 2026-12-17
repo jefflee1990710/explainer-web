@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Loader2, X } from "lucide-react";
 import { toast } from "sonner";
+import { CanvasPlazaPanel } from './canvas-plaza-panel';
 import { CanvasPublicLinkPanel } from './canvas-public-link-panel';
 import { CanvasReviewPanel } from './canvas-review-panel';
 import { CanvasInviteForm } from "./canvas-invite-form";
@@ -18,7 +19,7 @@ export function sharingError(code: CanvasSharingErrorCode, isZh: boolean) {
   return isZh ? "無法完成操作，邀請可能已失效或你已沒有存取權。" : "Unable to complete this action. The invitation or access may no longer be available.";
 }
 
-export function CanvasShareDialog({ canvasId, isZh, onClose }: { canvasId: string; isZh: boolean; onClose: () => void }) {
+export function CanvasShareDialog({ canvasId, isZh, onClose, saveBeforePlaza }: { canvasId: string; isZh: boolean; onClose: () => void; saveBeforePlaza: () => Promise<void> }) {
   const [sharing, setSharing] = useState<CanvasSharingDto | null>(null);
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
@@ -40,7 +41,7 @@ export function CanvasShareDialog({ canvasId, isZh, onClose }: { canvasId: strin
     const key = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
       if (event.key !== "Tab") return;
-      const items = panel.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), summary, select:not(:disabled), video[controls], [tabindex="0"]');
+      const items = panel.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), summary, select:not(:disabled), video[controls], [tabindex="0"]');
       if (!items?.length) return;
       const first = items[0], last = items[items.length - 1];
       if (event.shiftKey && (document.activeElement === first || document.activeElement === panel.current)) { event.preventDefault(); last.focus(); }
@@ -78,6 +79,7 @@ export function CanvasShareDialog({ canvasId, isZh, onClose }: { canvasId: strin
         {!sharing && !error ? <Loader2 className="mx-auto my-6 animate-spin" aria-label="Loading" /> : null}
         {sharing?.role === "owner" ? <>
           <CanvasPublicLinkPanel canvasId={canvasId} isZh={isZh} />
+          <CanvasPlazaPanel canvasId={canvasId} isZh={isZh} saveBeforePlaza={saveBeforePlaza} />
           <CanvasReviewPanel key={canvasId} canvasId={canvasId} isZh={isZh} sharing />
           <CanvasInviteForm isZh={isZh} busy={busy} email={email} onEmail={setEmail} onSubmit={() => { void mutate(() => inviteCanvasEditorAction(canvasId, email.trim()), true); }} />
           <h3 className="mt-5 text-xs font-semibold text-white/60">{isZh ? "成員" : "Members"}</h3>

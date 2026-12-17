@@ -1,4 +1,5 @@
 // OpenRouter image and video SKUs fetched from the public catalog on 2026-11-22.
+// Muse Video 2 pricing refreshed from GET /api/v1/videos/models on 2026-12-17.
 // User charges are these provider amounts times OPENROUTER_PRICE_MARKUP (1.5).
 // Models absent from the catalog that day: alibaba/wan-2.6, alibaba/wan-2.7, black-forest-labs/flux-video-upscale, kwaivgi/kling-v3.0-pro, kwaivgi/kling-v3.0-std, kwaivgi/kling-video-o1, meta/muse-image.
 
@@ -359,6 +360,11 @@ export const OPENROUTER_IMAGE_SKUS: Record<string, OpenRouterImageSku> = {
 };
 
 export const OPENROUTER_VIDEO_SKUS: Record<string, OpenRouterVideoSku> = {
+  "meta/muse-video-2": {
+    "perSecondByResolution": {
+      "720p": 0.08
+    }
+  },
   "heygen/heygen-avatar-6-turbo": {
     "perSecondByResolution": {
       "2k": 0.0875,

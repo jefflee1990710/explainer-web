@@ -30,6 +30,21 @@ describe("service/canvas/catalog modular split", () => {
     assert.equal(spec.maxDurationSeconds, 30);
   });
 
+  it('exposes Muse Video 2 with reference inputs but no fixed frames or unmetered video', () => {
+    const spec = findCanvasModel('openrouter:meta/muse-video-2')!;
+    assert.ok(spec.available);
+    assert.equal(spec.name, 'Muse Video 2');
+    assert.deepEqual(spec.inputs.map(p => p.id), ['prompt', 'refImages', 'refAudio']);
+    assert.equal(spec.inputs[0].required, true);
+    assert.equal(spec.inputs[1].maxConnections, 20);
+    assert.equal(spec.inputs[2].required, false);
+    assert.deepEqual(spec.presets, ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9']);
+    assert.equal(spec.minDurationSeconds, 4);
+    assert.equal(spec.maxDurationSeconds, 30);
+    assert.equal(spec.defaultDurationSeconds, 5);
+    assert.equal(spec.basePriceUsd, 0.6);
+  });
+
   it("composes STATIC_CANVAS_MODELS in exact provider order and resolves legacy MiniMax IDs", () => {
     const expectedTotal =
       MENTALOK_STATIC_MODELS.length +

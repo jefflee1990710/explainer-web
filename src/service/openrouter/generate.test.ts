@@ -604,6 +604,27 @@ test("heyGenAvatarIvMotionPrompt and openRouterHeyGenAudioVideoBody pass speakin
   assert.match(selfiePrompt, /extended selfie arm/i);
 });
 
+test('Muse Video 2 uses native references and the catalog duration and resolution', () => {
+  const body = openRouterCanvasVideoBody({
+    model: 'meta/muse-video-2', prompt: 'A dancer follows the reference beat',
+    aspectRatio: '21:9', durationSeconds: 30, resolution: '1080p',
+    referenceImageUrls: ['https://example.com/character.png'], audioUrl: 'https://example.com/beat.wav',
+  }, 'openrouter');
+  assert.equal(body.resolution, '720p');
+  assert.equal(body.duration, 30);
+  assert.equal(body.aspect_ratio, '21:9');
+  assert.equal(body.generate_audio, true);
+  assert.equal(body.frame_images, undefined);
+  assert.deepEqual(body.input_references, [
+    { type: 'image_url', image_url: { url: 'https://example.com/character.png' } },
+    { type: 'audio_url', audio_url: { url: 'https://example.com/beat.wav' } },
+  ]);
+  assert.throws(() => openRouterCanvasVideoBody({ model: 'meta/muse-video-2', prompt: 'edit',
+    aspectRatio: '16:9', videoUrl: 'https://example.com/input.mp4' }, 'openrouter'), /video reference/i);
+  assert.throws(() => openRouterCanvasVideoBody({ model: 'meta/muse-video-2', prompt: 'animate',
+    aspectRatio: '16:9', startImageUrl: 'https://example.com/start.png' }, 'openrouter'), /reference images/i);
+});
+
 test("openRouterCanvasVideoBody supports text-only, first/last frames, references, and HeyGen Avatar IV", () => {
   // Pure text-to-video omits frame_images and input_references.
   const t2v = openRouterCanvasVideoBody({
