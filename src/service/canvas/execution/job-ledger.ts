@@ -1,7 +1,12 @@
 // Single authoritative ledger for `canvas_jobs` state transitions, idempotent
 // USD credit refunds, and synchronized `canvas_projects.nodes.$.data` write-backs.
 
-import { updateCanvasWithHistory } from '@/dao/canvas-revisions';
+import { updateCanvasWithHistory, withCanvasHistoryTransaction } from '@/dao/canvas-revisions';
+import type { ClientSession } from 'mongodb';
+
+// Injectable storage boundary for transaction tests; production always uses MongoDB.
+export const ledgerStorage = { jobs: canvasJobsCollection, transaction: withCanvasHistoryTransaction };
+const defaultJobWriters = new WeakSet<CanvasJobLedgerDeps['updateCanvasJob']>();
 import { notifyCanvasJobChanged } from '@/service/canvas/use-cases/notify-graph-saved';
 import { ObjectId } from "mongodb";
 import { canvasMemberFilter } from "@/service/canvas/sharing/access";
@@ -37,6 +42,7 @@ export type UpdateCanvasNodeStateParams = {
   patch: Partial<CanvasNodeData>;
   // Only persisted jobs may bypass membership, and only while still owning this node.
   expectedJobId?: string;
+  session?: ClientSession;
   // Completion commits the job after the revision. Defer its notice until both are durable.
   afterCommit?: (notify: () => Promise<void>) => void;
   thumbnailUrl?: string;
@@ -114,7 +120,7 @@ export function buildNodeStateMongoUpdate(params: {
 }
 
 export function createDefaultCanvasJobLedgerDeps(): CanvasJobLedgerDeps {
-  return {
+  const deps: CanvasJobLedgerDeps = {
     insertCanvasJob: async (job) => {
       const jobs = await canvasJobsCollection();
       await jobs.insertOne(job);
@@ -137,6 +143,7 @@ export function createDefaultCanvasJobLedgerDeps(): CanvasJobLedgerDeps {
       nodeId,
       patch,
       expectedJobId,
+      session,
       afterCommit,
       thumbnailUrl,
       updatedAt,
@@ -147,26 +154,27 @@ export function createDefaultCanvasJobLedgerDeps(): CanvasJobLedgerDeps {
       if (expectedJobId) {
         if (!ObjectId.isValid(expectedJobId)) return;
         const jobs = await canvasJobsCollection();
-        if (!await jobs.findOne({ _id: new ObjectId(expectedJobId), canvasId, nodeId, clerkUserId })) return;
+        if (!await jobs.findOne({ _id: new ObjectId(expectedJobId), canvasId, nodeId, clerkUserId }, { session })) return;
       }
       const filter = expectedJobId
           ? { _id: canvasId, nodes: { $elemMatch: { id: nodeId, "data.lastJobId": expectedJobId } } }
           : { _id: canvasId, ...canvasMemberFilter(clerkUserId), "nodes.id": nodeId };
       // Stale jobs that lost ownership must not invalidate the whole shared graph.
       const changed = patch.status === 'completed' || 'outputUrl' in patch || 'outputKind' in patch
-        ? Boolean(await updateCanvasWithHistory(filter, updateDoc, clerkUserId, 'generation'))
-        : (await projects.updateOne(filter, updateDoc)).modifiedCount > 0;
+        ? Boolean(await updateCanvasWithHistory(filter, updateDoc, clerkUserId, 'generation', session))
+        : (await projects.updateOne(filter, updateDoc, { session })).modifiedCount > 0;
       if (changed) {
         if (afterCommit) afterCommit(() => notifyCanvasJobChanged(canvasId.toHexString()));
         else await notifyCanvasJobChanged(canvasId.toHexString());
       }
     },
     claimCanvasJobRefund: async (jobId, clerkUserId, refundedAt) => {
-      const jobs = await canvasJobsCollection();
+      const jobs = await ledgerStorage.jobs();
       return jobs.findOneAndUpdate(
         {
           _id: jobId,
           clerkUserId,
+          status: 'failed',
           refundedAt: { $exists: false },
         },
         {
@@ -178,6 +186,42 @@ export function createDefaultCanvasJobLedgerDeps(): CanvasJobLedgerDeps {
     refundCreditUsd,
     now: () => new Date(),
   };
+  defaultJobWriters.add(deps.updateCanvasJob);
+  return deps;
+}
+
+// The job CAS and node/history write share one transaction: a loser cannot touch the node.
+async function transitionJob(
+  job: CanvasJob,
+  update: Parameters<CanvasJobLedgerDeps['updateCanvasJob']>[2],
+  node: UpdateCanvasNodeStateParams,
+  deps: CanvasJobLedgerDeps,
+): Promise<CanvasJob> {
+  // Existing callers inject both persistence writers for local execution harnesses.
+  if (!defaultJobWriters.has(deps.updateCanvasJob)) {
+    await deps.updateCanvasNodeState(node);
+    await deps.updateCanvasJob(job._id, job.clerkUserId, update);
+    return { ...job, ...update.$set, ...(update.$unset && 'error' in update.$unset ? { error: undefined } : {}) };
+  }
+  let notify: (() => Promise<void>) | undefined;
+  const result = await ledgerStorage.transaction(async session => {
+    notify = undefined; // MongoDB may rerun this callback after a write conflict.
+    const jobs = await ledgerStorage.jobs();
+    const changed = await jobs.findOneAndUpdate(
+      { _id: job._id, clerkUserId: job.clerkUserId, status: { $in: ['queued', 'running'] } },
+      update,
+      { session, returnDocument: 'after' },
+    );
+    if (!changed) {
+      const current = await jobs.findOne({ _id: job._id, clerkUserId: job.clerkUserId }, { session });
+      if (!current) throw new Error('Canvas job no longer exists');
+      return current;
+    }
+    await deps.updateCanvasNodeState({ ...node, session, afterCommit: callback => { notify = callback; } });
+    return changed;
+  });
+  await notify?.();
+  return result;
 }
 
 function resolveLedgerDeps(overrides?: Partial<CanvasJobLedgerDeps>): CanvasJobLedgerDeps {
@@ -271,8 +315,7 @@ export async function markJobRunning(
     updatedAt,
   };
 
-  await resolved.updateCanvasJob(job._id, job.clerkUserId, { $set: jobSet });
-  await resolved.updateCanvasNodeState({
+  return transitionJob(job, { $set: jobSet }, {
     canvasId: job.canvasId,
     clerkUserId: job.clerkUserId,
     nodeId: job.nodeId,
@@ -284,12 +327,7 @@ export async function markJobRunning(
       lastError: undefined,
     },
     updatedAt,
-  });
-
-  return {
-    ...job,
-    ...jobSet,
-  };
+  }, resolved);
 }
 
 // Settles a job as `completed`, clears errors/stale flags, and promotes image thumbnails.
@@ -326,7 +364,7 @@ export async function markJobCompleted(
   // Keep the job retryable until the canvas and its revision have committed.
   const includeCost = completion.includeCostInPatch ?? true;
   let notify: (() => Promise<void>) | undefined;
-  await resolved.updateCanvasNodeState({
+  const completed = await transitionJob(job, { $set: jobSet, $unset: { error: '' } }, {
     afterCommit: callback => { notify = callback; },
     canvasId: job.canvasId,
     clerkUserId: job.clerkUserId,
@@ -343,18 +381,9 @@ export async function markJobCompleted(
     },
     ...(completion.outputKind === "image" ? { thumbnailUrl: completion.outputUrl } : {}),
     updatedAt: completedAt,
-  });
-  await resolved.updateCanvasJob(job._id, job.clerkUserId, {
-    $set: jobSet,
-    $unset: { error: "" },
-  });
+  }, resolved);
   await notify?.();
-
-  return {
-    ...job,
-    ...jobSet,
-    error: undefined,
-  };
+  return completed;
 }
 
 // Settles a job as `failed`, triggers idempotent refund unless skipped, and writes node error.
@@ -369,20 +398,10 @@ export async function markJobFailed(
 ): Promise<CanvasJob> {
   const resolved = resolveLedgerDeps(deps);
   const failedAt = resolved.now();
-  const refund = options?.skipRefund
-    ? { refunded: false, alreadyRefunded: false, refundedUsd: 0 }
-    : await refundCanvasJobOnce(job._id, job.clerkUserId, resolved);
-
-  await resolved.updateCanvasJob(job._id, job.clerkUserId, {
-    $set: {
-      status: "failed",
-      error: errorMessage,
-      updatedAt: failedAt,
-    },
-  });
-
   const includeCost = options?.includeCostInPatch ?? true;
-  await resolved.updateCanvasNodeState({
+  const failed = await transitionJob(job, {
+    $set: { status: 'failed', error: errorMessage, updatedAt: failedAt },
+  }, {
     canvasId: job.canvasId,
     clerkUserId: job.clerkUserId,
     nodeId: job.nodeId,
@@ -394,13 +413,10 @@ export async function markJobFailed(
       ...(includeCost ? { lastCostUsd: job.chargedUsd } : {}),
     },
     updatedAt: failedAt,
-  });
-
-  return {
-    ...job,
-    status: "failed",
-    error: errorMessage,
-    ...(refund.refunded ? { refundedAt: failedAt } : {}),
-    updatedAt: failedAt,
-  };
+  }, resolved);
+  if (failed.status !== 'failed') return failed;
+  const refund = options?.skipRefund
+    ? { refunded: false }
+    : await refundCanvasJobOnce(job._id, job.clerkUserId, resolved);
+  return { ...failed, ...(refund.refunded ? { refundedAt: failedAt } : {}) };
 }

@@ -1676,6 +1676,34 @@ describe("canvas executor", () => {
     });
   }
 
+  for (const remoteStatus of ['completed', 'in_progress', 'unreachable', 'storage-unavailable'] as const) {
+    it(`checks overdue jobs with the provider before timing out: ${remoteStatus}`, async () => {
+      let polls = 0;
+      const h = createHarness({ nodes: [{ id: 'clip', type: 'model', position: { x: 0, y: 0 }, data: {} }] });
+      const job: CanvasJob = {
+        _id: new ObjectId(), canvasId: h.project._id, clerkUserId: 'user_1', nodeId: 'clip',
+        modelId: 'argolink:kling-4.5-preview', providerModelId: 'kling-4.5-preview', provider: 'argolink', status: 'running',
+        outputKind: 'video', chargedUsd: 1, inputSnapshot: {},
+        externalJobId: 'remote', statusUrl: 'https://argolink.io/v1/videos/remote',
+        createdAt: new Date('2026-11-19T00:00:00Z'), updatedAt: new Date('2026-11-19T00:00:00Z'),
+      };
+      h.jobs.set(job._id.toHexString(), job);
+      h.project.nodes[0].data.lastJobId = job._id.toHexString();
+      if (remoteStatus === 'storage-unavailable') h.deps.persistMedia = async () => { throw new Error('Blob 503'); };
+      h.deps.fetchArgolinkCanvasVideo = async () => {
+        polls++;
+        if (remoteStatus === 'unreachable') throw new Error('temporary network failure');
+        const status = remoteStatus === 'storage-unavailable' ? 'completed' : remoteStatus;
+        return { request_id: 'remote', status, ...(status === 'completed' ? { video: { url: 'https://cdn.example/done.mp4' } } : {}) };
+      };
+      const result = await pollCanvasJobs({ canvasId: h.project._id.toHexString(), clerkUserId: 'user_1', jobIds: [job._id.toHexString()] }, h.deps);
+      assert.equal(polls, 1);
+      assert.equal(result.jobs[0].status, remoteStatus === 'completed' ? 'completed' : remoteStatus === 'storage-unavailable' ? 'running' : 'failed');
+      assert.equal(h.refundCalls.length, remoteStatus === 'completed' || remoteStatus === 'storage-unavailable' ? 0 : 1);
+      assert.equal(h.persistedCalls.length, remoteStatus === 'completed' ? 1 : 0);
+    });
+  }
+
   it("times out stuck async jobs past their provider window and ignores completed ones", () => {
     const start = new Date("2026-11-26T00:00:00.000Z");
     assert.equal(

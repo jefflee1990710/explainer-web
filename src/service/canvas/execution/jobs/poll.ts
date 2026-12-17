@@ -54,11 +54,21 @@ async function pollSingleCanvasJob(
     return job;
   }
 
-  if (isCanvasJobTimedOut(job, resolved.now().getTime())) {
-    return settleFailedJob(job, "模型執行逾時，USD Credit 已自動退還", resolved);
+  // A paused poller may return after the provider finished; check once before expiry.
+  let receivedOutput = false;
+  const polled = await pollAdapterFor(job.provider).poll(job, {
+    ...resolved,
+    persistMedia: async (...args) => {
+      // Blob transfer failures must remain retryable even after the provider deadline.
+      receivedOutput = true;
+      return resolved.persistMedia(...args);
+    },
+  });
+  if (!receivedOutput && isCanvasJobTimedOut(polled, resolved.now().getTime())) {
+    return settleFailedJob(polled, "模型執行逾時，USD Credit 已自動退還", resolved);
   }
 
-  return pollAdapterFor(job.provider).poll(job, resolved);
+  return polled;
 }
 
 export async function pollSingleCanvasJobById(

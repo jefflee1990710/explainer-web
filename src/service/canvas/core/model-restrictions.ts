@@ -18,6 +18,8 @@ export function modelRestrictions(spec: Pick<CanvasModelSpec, 'id' | 'providerMo
   const defaultResolution = resolutions?.find(r => r === '720p') ?? resolutions?.find(r => r === '2k') ?? resolutions?.find(r => ['1k', '2k', '4k', '480p', '720p', '1080p'].includes(r));
   const durations = spec.category === 'video' && account && 'durations' in account ? account.durations : undefined;
   const exclusiveFrames = Boolean(seed || minimax);
+  // Cards and assistant guidance share the provider's first-frame ratio behavior.
+  const adaptiveFramesOnly = kling45 || Boolean(seed?.adaptiveFramesOnly);
   const toolHints: Record<string, string> = {
     'scro:character': 'requires prompt OR reference/outfit image; pending connected outputs are allowed',
     'scro:sketch-to-image': 'requires Canvas PNG sketchUrl and reference-capable imageModelId. Optional styleId (auto), prompt and referenceUrl. Sketch and uploaded reference count toward the image limit.',
@@ -32,13 +34,14 @@ export function modelRestrictions(spec: Pick<CanvasModelSpec, 'id' | 'providerMo
     ...(toolHints[spec.id] ? [toolHints[spec.id]!] : []),
     ...(exclusiveFrames ? ['startImage/endImage OR refImages/video/refAudio; never mix frame and reference modes'] : []),
     ...(kling45 ? ['endImage requires startImage; no reference assets; 4–45 whole seconds; 1080p full renders only'] : []),
+    ...(adaptiveFramesOnly ? ['with startImage, aspect ratio follows the first frame automatically; fixed ratio applies only without a first frame'] : []),
     ...(seed ? ['endImage requires startImage', ...(!seed.audioOnly ? ['audio reference requires an image or video reference'] : [])] : []),
     ...(omni ? ['6 images total across startImage, endImage, refImages; both frames limit duration to 10s'] : []),
     ...(id === 'heygen/heygen-video-1' ? ['with references, startImage becomes a reference, not a fixed first frame'] : []),
     ...(resolutions?.length ? [`resolutions: ${resolutions.join('/')}`] : []),
     ...(durations?.length ? [`duration seconds: ${durations.join('/')}`] : []),
   ];
-  return { exclusiveFrames, seed, omni, kling45, resolutions, durations, hints,
+  return { exclusiveFrames, adaptiveFramesOnly, seed, omni, kling45, resolutions, durations, hints,
     defaultResolution: defaultResolution as CanvasResolution | undefined };
 }
 

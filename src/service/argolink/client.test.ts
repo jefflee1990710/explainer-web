@@ -53,13 +53,22 @@ test("Kling 4.5 uses full 1080p renders and start/end frames without MAGI refere
   });
   assert.deepEqual(body, {
     model: "kling-4.5-preview", prompt: "Day turns to night", duration: 45,
-    resolution: "1080p", aspect_ratio: "21:9",
+    resolution: "1080p", aspect_ratio: "adaptive",
     start_image: { url: "https://cdn.example/day.png" }, end_image: { url: "https://cdn.example/night.png" },
   });
   assert.equal(argolinkCanvasVideoBody({ model: "kling-4.5-preview", prompt: "sky" }).duration, 5);
   assert.throws(() => argolinkCanvasVideoBody({ model: "kling-4.5-preview", prompt: "sky", endImageUrl: "https://cdn.example/end.png" }), /尾幀/);
   assert.throws(() => argolinkCanvasVideoBody({ model: "kling-4.5-preview", prompt: "sky", videoUrl: "https://cdn.example/ref.mp4" }), /參考/);
   assert.throws(() => argolinkCanvasVideoBody({ model: "kling-4.5-preview", prompt: "天".repeat(14_000) }), /40,000/);
+});
+
+test("Kling 4.5 follows a start frame and preserves fixed ratios for text-only requests", () => {
+  for (const aspectRatio of [undefined, "16:9", "9:16", "21:9"]) {
+    const input = { model: "kling-4.5-preview", prompt: "fight", aspectRatio };
+    assert.equal(argolinkCanvasVideoBody({ ...input, startImageUrl: " https://cdn.example/start.png " }).aspect_ratio, "adaptive");
+    assert.equal(argolinkCanvasVideoBody(input).aspect_ratio, aspectRatio ?? "16:9");
+    assert.notEqual(argolinkCanvasVideoBody({ ...input, startImageUrl: "  " }).aspect_ratio, "adaptive");
+  }
 });
 
 test("callback URL is only sent for a public https app that has a webhook secret", () => {

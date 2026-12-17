@@ -23,6 +23,16 @@ test('Kling 4.5 validates frame dependency, whole seconds and full-render resolu
   assert.deepEqual(issues(id, ['startImage', 'endImage'], { durationSeconds: 45, resolution: '1080p', aspectRatio: '21:9' }), []);
 });
 
+test('frame ratio behavior is shared by cards and assistant model guidance', () => {
+  for (const id of ['argolink:kling-4.5-preview', 'openrouter:bytedance/seedance-2.5']) {
+    const spec = STATIC_CANVAS_MODELS.find(s => s.id === id)!;
+    const rules = modelRestrictions(spec);
+    assert.equal(rules.adaptiveFramesOnly, true, id);
+    assert.match(rules.hints.join(' '), /aspect ratio.*first frame/i);
+  }
+  assert.equal(modelRestrictions(STATIC_CANVAS_MODELS.find(s => s.id === 'openrouter:bytedance/seedance-2.0')!).adaptiveFramesOnly, false);
+});
+
 test('Muse supports 20 image references, 720p and whole seconds only', () => {
   const id = 'openrouter:meta/muse-video-2';
   assert.deepEqual(issues(id, Array(20).fill('refImages'), { durationSeconds: 30, resolution: '720p', aspectRatio: '21:9' }), []);

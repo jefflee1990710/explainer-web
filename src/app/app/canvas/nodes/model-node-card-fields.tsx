@@ -30,6 +30,7 @@ import {
 } from "@/app/app/canvas/nodes/outdated-notice";
 import type { ModelNodeCardView } from "@/app/app/canvas/nodes/model-node-card-view";
 import { readConnectedPromptText } from "@/service/canvas/core/graph";
+import { modelRestrictions } from "@/service/canvas/core/model-restrictions";
 
 import { AspectRatioSelect } from '@/presentation/components/aspect-ratio-select';
 
@@ -41,8 +42,8 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
   const { id, data, catalog, locale, nodes, edges, characterOptions, onUpdateNodeData, showAdvanced, setShowAdvanced, promptEditorOpen, setPromptEditorOpen, isZh, spec, isBusy, isFlowRunning, promptPort, isPromptWired, status, durationSeconds, activePreset, outdated, templateVars, toolParams, updateToolParam } = view;
   const seedModel = argolinkSeedModel(spec.providerModelId);
   const seedVideo = seedVideoCapabilities(spec.providerModelId);
-  // Seedance 2.5 derives the output ratio from its connected first frame.
-  const followsFrameRatio = seedVideo?.adaptiveFramesOnly && edges.some(
+  // Frame-driven models lock the picker to the ratio used at submission.
+  const followsFrameRatio = modelRestrictions(spec).adaptiveFramesOnly && edges.some(
     (edge) => edge.target === id && edge.targetHandle === "startImage",
   );
   // Match Seed pickers to the provider while accepting saved legacy values.

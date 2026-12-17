@@ -117,7 +117,8 @@ export function argolinkCanvasVideoBody(input: ArgolinkCanvasVideoInput): Record
       prompt,
       duration: kling45DurationSeconds(input.durationSeconds),
       resolution: "1080p",
-      aspect_ratio: KLING_4_5_RATIOS.find(ratio => ratio === input.aspectRatio) ?? "16:9",
+      // Frame mode requires adaptive, including saved nodes with a fixed ratio.
+      aspect_ratio: start ? "adaptive" : KLING_4_5_RATIOS.find(ratio => ratio === input.aspectRatio) ?? "16:9",
       ...(start ? { start_image: { url: start } } : {}),
       ...(end ? { end_image: { url: end } } : {}),
       ...(input.callbackUrl ? { callback_url: input.callbackUrl } : {}),
