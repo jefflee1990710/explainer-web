@@ -101,6 +101,7 @@ export async function createCanvasProject(
     viewport,
     nodes,
     edges,
+    ...(input?.groups ? { groups: groupsArraySchema.parse(input.groups) } : {}),
     resourceGrants: await authorizeResourceEdits([], nodes, [], clerkUserId, deps.owns),
     createdAt: now,
     updatedAt: now,

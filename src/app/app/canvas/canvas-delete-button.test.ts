@@ -1,35 +1,32 @@
-import assert from "node:assert/strict";
-import test from "node:test";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { CanvasDeleteButton } from "./canvas-delete-button";
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createRequire } from 'node:module';
+const { JSDOM } = createRequire(import.meta.url)('jsdom') as { JSDOM: new (html: string) => { window: Window & typeof globalThis } };
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { CanvasDeleteButton } from './canvas-delete-button';
 
-test("the first look of the canvas trash button is the idle delete control", () => {
-  const html = renderToStaticMarkup(
-    createElement(CanvasDeleteButton, {
-      armed: false,
-      isZh: false,
-      onArm: () => {},
-      onConfirm: () => {},
-    }),
-  );
-  assert.match(html, /title="Delete canvas"/);
-  assert.match(html, /aria-pressed="false"/);
-  assert.match(html, /hover:text-rose-300/);
-  assert.match(html, /data-canvas-delete/);
-});
-
-test("an armed canvas trash button asks for the second click", () => {
-  const html = renderToStaticMarkup(
-    createElement(CanvasDeleteButton, {
-      armed: true,
-      isZh: false,
-      onArm: () => {},
-      onConfirm: () => {},
-    }),
-  );
-  assert.match(html, /title="Click again to delete"/);
-  assert.match(html, /aria-pressed="true"/);
-  assert.match(html, /text-rose-200/);
-  assert.doesNotMatch(html, /title="Delete canvas"/);
+test('one trash click shows the canvas name, cancel keeps it, confirm deletes once', async () => {
+  const dom = new JSDOM('<div id="root"></div>');
+  const { document, HTMLDialogElement } = dom.window;
+  Object.assign(globalThis, { window: dom.window, document, IS_REACT_ACT_ENVIRONMENT: true });
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  const root = createRoot(document.querySelector('#root')!);
+  let calls = 0;
+  const click = (selector: string) => act(async () => { document.querySelector<HTMLButtonElement>(selector)!.click(); });
+  try {
+    await act(async () => root.render(createElement(CanvasDeleteButton, { title: 'Story Demo', isZh: false, onConfirm: () => { calls++; } })));
+    await click('button');
+    assert.match(document.querySelector('dialog[open]')?.textContent ?? '', /Story Demo/);
+    await click('dialog button:first-of-type');
+    assert.equal(document.querySelector('dialog[open]'), null);
+    assert.equal(calls, 0);
+    await click('button');
+    await click('dialog button:last-of-type');
+    assert.equal(calls, 1);
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
 });

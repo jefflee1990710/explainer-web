@@ -180,11 +180,11 @@ export function useCanvasLibrary(deps: CanvasLibraryHookDeps) {
   const handleDeleteProject = useCallback(
     async (projectId: string) => {
       if (projects.find((project) => project.id === projectId)?.role === "editor") return;
-      const ok = window.confirm(
-        isZh ? "確定要刪除此畫布專案嗎？" : "Delete this canvas project?",
-      );
-      if (!ok) return;
-      await deleteCanvasProjectAction(projectId);
+      const result = await deleteCanvasProjectAction(projectId).catch(() => null);
+      if (!result?.deleted) {
+        toast.error(isZh ? "無法刪除畫布" : "Could not delete the canvas");
+        return;
+      }
       const remaining = projects.filter((p) => p.id !== projectId);
       if (projectId === activeProjectIdRef.current) {
         const nextId = remaining[0]?.id;

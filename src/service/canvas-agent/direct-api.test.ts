@@ -12,14 +12,21 @@ const call = (name: string, args = {}) => ({ type: 'function_call', status: 'com
 const event = (value: object) => new TextEncoder().encode(`data: ${JSON.stringify(value)}\n\n`);
 const headers = { 'content-type': 'text/event-stream' };
 const original = globalThis.fetch, key = process.env.ARGOLINK_API_KEY;
-test.beforeEach(() => { process.env.ARGOLINK_API_KEY = 'test'; });
+const googleKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY, alternateKey = process.env.GOOGLE_API_KEY;
+test.beforeEach(() => {
+  process.env.ARGOLINK_API_KEY = 'test';
+  delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+  delete process.env.GOOGLE_API_KEY;
+});
 test.afterEach(() => {
   globalThis.fetch = original;
+  if (googleKey !== undefined) process.env.GOOGLE_GENERATIVE_AI_API_KEY = googleKey;
+  if (alternateKey !== undefined) process.env.GOOGLE_API_KEY = alternateKey;
   if (key === undefined) delete process.env.ARGOLINK_API_KEY;
   else process.env.ARGOLINK_API_KEY = key;
 });
 
-test('Astra retries two transient HTTP errors and streams before completion', async () => {
+test('Astra streams before completion', async () => {
   let requests = 0;
   let out!: ReadableStreamDefaultController<Uint8Array>;
   globalThis.fetch = async (_, init) => {
@@ -27,7 +34,7 @@ test('Astra retries two transient HTTP errors and streams before completion', as
     assert.equal(body.model, response.model);
     assert.equal(body.max_output_tokens, 16384);
     assert.equal(body.stream, true);
-    if (++requests < 3) return Response.json({ error: { message: 'busy', type: 'server_error' } }, { status: 503, headers: { 'retry-after': '0.01' } });
+    requests++;
     return new Response(new ReadableStream({ start(controller) {
       out = controller;
       out.enqueue(event({ type: 'response.output_item.added', output_index: 0, item: message }));
@@ -41,7 +48,7 @@ test('Astra retries two transient HTTP errors and streams before completion', as
     out.enqueue(event(complete));
     out.close();
   } });
-  assert.equal(requests, 3);
+  assert.equal(requests, 1);
   assert.equal(result.text, 'Done');
 });
 
@@ -63,7 +70,7 @@ test('first output deadline includes connection time and manual Stop cancels wit
     };
     await assert.rejects(directGenerate({ ...input, signal: stop.signal, onText() {} }), manual ? /manual stop/ : /first output timeout/);
   }
-  assert.equal(requests, 2);
+  assert.equal(requests, 3); // Two timeouts, then one manual stop.
 });
 
 test('each text delta renews the 90s idle budget after first output', async t => {
@@ -71,7 +78,8 @@ test('each text delta renews the 90s idle budget after first output', async t =>
   let out!: ReadableStreamDefaultController<Uint8Array>;
   let signal!: AbortSignal;
   const delta = event({ type: 'response.output_text.delta', item_id: message.id, delta: 'a' });
-  globalThis.fetch = async (_, init) => {
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith('/messages')) throw new Error('fallback timeout');
     signal = init!.signal!;
     return new Response(new ReadableStream({ start(controller) {
       out = controller;
@@ -101,7 +109,7 @@ test('streamed approval stops later tools and a failed stream executes none', as
     request_execution: tool({ inputSchema: z.object({}), execute: async () => { approvals++; return {}; } }),
     later: tool({ inputSchema: z.object({}), execute: async () => { later++; return {}; } }),
   } };
-  globalThis.fetch = async () => new Response(new ReadableStream({ start(controller) {
+  globalThis.fetch = async url => String(url).endsWith('/messages') ? new Response('busy', { status: 503 }) : new Response(new ReadableStream({ start(controller) {
     [call('request_execution'), call('later')].forEach((item, output_index) => {
       controller.enqueue(event({ type: 'response.output_item.added', output_index, item }));
       controller.enqueue(event({ type: 'response.output_item.done', output_index, item }));
@@ -115,6 +123,34 @@ test('streamed approval stops later tools and a failed stream executes none', as
   assert.equal(requests, 2);
   assert.equal(approvals, 1);
   assert.equal(later, 0);
+});
+
+test('failed continuation switches to Fable then Carbon without replaying edits', async t => {
+  const original = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+  process.env.GOOGLE_GENERATIVE_AI_API_KEY = 'mock';
+  t.after(() => {
+    if (original === undefined) delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+    else process.env.GOOGLE_GENERATIVE_AI_API_KEY = original;
+  });
+  const urls: string[] = [], bodies: string[] = [];
+  let edits = 0;
+  globalThis.fetch = async (url, init) => {
+    urls.push(String(url));
+    bodies.push(String(init?.body));
+    if (urls.length === 1) return Response.json({ ...response, output: [call('edit')] });
+    if (urls.length <= 3) return new Response('Unavailable', { status: 502 });
+    return Response.json({ candidates: [{ content: { role: 'model', parts: [{ text: 'Recovered' }] }, finishReason: 'STOP' }] });
+  };
+  const result = await directGenerate({ ...input, tools: {
+    edit: tool({ inputSchema: z.object({}), execute: async () => ({ receipt: `saved-${++edits}` }) }),
+  } });
+  assert.equal(edits, 1);
+  assert.equal(result.text, 'Recovered');
+  assert.equal(urls.length, 4);
+  assert.match(urls[2], /argolink.io\/v1\/messages/);
+  assert.match(bodies[2], /claude-fable-5-2/);
+  assert.match(urls[3], /generativelanguage.googleapis.com.*gemini-4-carbon/);
+  for (const body of bodies.slice(1)) assert.match(body, /saved-1/);
 });
 
 test('Astra validates arguments and continues with linked function results', async () => {

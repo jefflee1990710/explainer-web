@@ -1,9 +1,25 @@
 // Astra requires Responses API for the assistant's function tools.
 
+import { createAnthropic } from '@ai-sdk/anthropic';
+import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAI } from "@ai-sdk/openai";
 import { ARGOLINK_API, argolinkApiKey } from "@/service/argolink/client";
 
 export const CANVAS_AGENT_MODEL_ID = "gpt-6.3-astra";
+
+// Keep each provider's credentials scoped to its own endpoint.
+export function canvasChatModels() {
+  const argo = argolinkApiKey();
+  const google = process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim();
+  const models = [
+    ...(argo ? [canvasAgentModel(), createAnthropic({
+      baseURL: `${ARGOLINK_API}/v1`, authToken: argo,
+    })('claude-fable-5-2')] : []),
+    ...(google ? [createGoogleGenerativeAI({ apiKey: google })('gemini-4-carbon')] : []),
+  ];
+  if (!models.length) throw new Error('No Canvas assistant provider configured');
+  return models;
+}
 
 type CanvasAgentModelDeps = {
   fetch?: typeof fetch;

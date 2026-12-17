@@ -1,7 +1,15 @@
 import { generateText, streamText, type ModelMessage } from 'ai';
 import { z } from 'zod';
-import { canvasAgentModel } from './model';
+import { canvasChatModels } from './model';
+import { APICallError } from 'ai';
 import type { CanvasAgentGenerate } from './loop';
+
+// Only retry the inference step. Tool execution stays outside this boundary.
+function recoverable(error: unknown) {
+  if (APICallError.isInstance(error)) return error.isRetryable || [408, 429, 500, 502, 503, 504].includes(error.statusCode ?? 0);
+  return error instanceof Error && (['TimeoutError', 'AbortError', 'AI_NoOutputGeneratedError'].includes(error.name) ||
+    /timeout|timed out|stream interrupted|upstream_error|server_error|fetch failed|terminated|ECONNRESET/i.test(error.message));
+}
 
 // Keep execution under our control so approval tools stop the turn immediately.
 export const directGenerate: CanvasAgentGenerate = async ({ system, messages, tools = {}, maxSteps, onText, onProgress, signal }) => {
@@ -14,16 +22,14 @@ export const directGenerate: CanvasAgentGenerate = async ({ system, messages, to
     void _execute;
     return [name, declaration];
   }));
-  const model = canvasAgentModel();
-  for (let step = 0; step < maxSteps; step++) {
-    signal?.throwIfAborted();
-    const options = {
-      model, system, messages: history, tools: definitions,
-      // SDK retries cover transient request failures before streaming, never tool execution.
-      maxRetries: 2, maxOutputTokens: 16_384,
-      abortSignal: signal, timeout: { totalMs: 300_000 },
-    };
-    const result = await (async () => {
+  const models = canvasChatModels();
+  let index = 0;
+  const infer = async (remaining: number) => {
+      const options = {
+        model: models[index], system, messages: history, tools: definitions,
+        maxRetries: 0, maxOutputTokens: 16_384,
+        abortSignal: signal, timeout: { totalMs: remaining },
+      };
       if (!onText) return generateText(options);
       onText('');
       // Include connection time and retry backoff in the first-output budget.
@@ -32,6 +38,8 @@ export const directGenerate: CanvasAgentGenerate = async ({ system, messages, to
       const abortSignal = signal ? AbortSignal.any([first.signal, signal]) : first.signal;
       try {
         const stream = streamText({ ...options, abortSignal, streamRetries: 0,
+          // fullStream handles failures below without logging raw provider requests.
+          onError: () => {},
           timeout: { ...options.timeout, chunkMs: 90_000 } });
         let text = '';
         for await (const part of stream.fullStream) {
@@ -49,7 +57,22 @@ export const directGenerate: CanvasAgentGenerate = async ({ system, messages, to
       } finally {
         clearTimeout(timer);
       }
-    })();
+  };
+  for (let step = 0; step < maxSteps; step++) {
+    const deadline = Date.now() + 300_000;
+    let result: Awaited<ReturnType<typeof infer>>;
+    for (;;) {
+      signal?.throwIfAborted();
+      try {
+        result = await infer(Math.max(1, deadline - Date.now()));
+        break;
+      } catch (error) {
+        signal?.throwIfAborted();
+        if (!recoverable(error) || index + 1 >= models.length || Date.now() >= deadline) throw error;
+        console.warn('[canvas-agent] fallback', models[index].modelId, models[index + 1].modelId);
+        index++;
+      }
+    }
     if (!result.toolCalls.length) return { text: result.text.trim(), endedOnToolCalls: false };
     // Preserve provider metadata, including signed thought and function-call parts.
     history.push(...result.response.messages);

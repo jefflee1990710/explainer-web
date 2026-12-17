@@ -2,7 +2,26 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ObjectId, type Collection, type Filter } from "mongodb";
 import type { CanvasProject } from "@/model/canvas";
+import { decodeScdl, encodeScdl } from '../core/scdl/codec';
+import { validateScdlGraph } from '../core/scdl/validate';
+import { encryptScdl, decryptScdl } from '../scdl-file';
 import { createCanvasProject, listCanvasProjects, getOrCreateDefaultCanvasProject, deleteCanvasProject, saveCanvasProject } from "./projects";
+
+test('encrypted SCDL imports persist grouped nodes and coordinates together', async () => {
+  const key = '42'.repeat(32);
+  const xml = encodeScdl({
+    nodes: [{ id: 'p', type: 'prompt', position: { x: -35, y: 120 }, data: { text: '你好' } }],
+    edges: [],
+    groups: [{ id: 'g', title: 'Story', color: 'lime', kind: 'explainer', memberIds: ['p'] }],
+  });
+  const graph = decodeScdl(decryptScdl(encryptScdl(xml, key), key));
+  validateScdlGraph(graph, []);
+  const inserted: CanvasProject[] = [];
+  const projects = async () => ({ insertOne: async (doc: CanvasProject) => inserted.push(doc) }) as unknown as Collection<CanvasProject>;
+  await createCanvasProject('owner', graph, { projects, owns: async () => false });
+  assert.equal(inserted.length, 1);
+  assert.equal(encodeScdl(inserted[0]), xml);
+});
 
 test('creation grants initial resources and rejects forged references before insert', async () => {
  const nodes: CanvasProject['nodes']=[{id:'voice',type:'model',position:{x:0,y:0},data:{modelId:'scro:tts',toolParams:{ttsVoiceId:'private-voice-id'}}}];

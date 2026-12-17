@@ -69,7 +69,7 @@ async function sendTurn(userId: string, input: SendCanvasAgentMessageInput, onTe
       : {message: cause instanceof Error ? cause.message : 'Unknown error'});
     return {
       ok: false,
-      error: APICallError.isInstance(cause) && cause.statusCode === 503
+      error: APICallError.isInstance(cause) && [429, 500, 502, 503, 504].includes(cause.statusCode ?? 0)
         ? 'The assistant provider is temporarily unavailable. Please try again shortly.'
         : "The assistant could not answer. Please try again.",
     };

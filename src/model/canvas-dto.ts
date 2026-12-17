@@ -114,6 +114,7 @@ export type CanvasLibraryAssetsResult = {
 
 export type CreateCanvasProjectInput = {
   title?: string;
+  groups?: CanvasGroup[];
   nodes?: CanvasNode[];
   edges?: CanvasEdge[];
   viewport?: CanvasViewport;

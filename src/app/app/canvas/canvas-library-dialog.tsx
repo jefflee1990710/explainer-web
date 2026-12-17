@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, Folder, FolderPlus, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { CanvasImportButton } from './canvas-import-button';
 import { CanvasDeleteButton } from "@/app/app/canvas/canvas-delete-button";
 import { ComposedInput } from "@/app/app/canvas/nodes/composed-text-field";
 import type { CanvasFolderDto, CanvasLibrarySelection } from "@/model/canvas-dto";
@@ -52,8 +53,7 @@ export function CanvasLibraryDialog({
   const [renamingCanvas, setRenamingCanvas] = useState<string | null>(null);
   const [canvasDraft, setCanvasDraft] = useState("");
   const [movingId, setMovingId] = useState<string | null>(null);
-  // Canvas id whose trash button is waiting for a second click.
-  const [armedDeleteId, setArmedDeleteId] = useState<string | null>(null);
+  const folderId = selection === 'all' || selection === 'unfiled' ? undefined : selection;
   const skipNameCommit = useRef(false);
 
   useEffect(() => {
@@ -119,14 +119,7 @@ export function CanvasLibraryDialog({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6 backdrop-blur-sm"
     >
       <div
-        onClick={(event) => {
-          event.stopPropagation();
-          // A click outside the armed trash button, including another card, drops the confirm.
-          const target = event.target;
-          if (!(target instanceof Element) || !target.closest("[data-canvas-delete]")) {
-            setArmedDeleteId(null);
-          }
-        }}
+        onClick={(event) => event.stopPropagation()}
         className="flex h-[min(720px,85vh)] w-[920px] max-w-full overflow-hidden rounded-2xl border border-white/15 bg-[#10141c] text-white shadow-2xl"
       >
         <aside className="flex w-[230px] shrink-0 flex-col border-r border-white/8 bg-[#0c1017] p-3">
@@ -262,9 +255,10 @@ export function CanvasLibraryDialog({
                 className="w-full bg-transparent text-xs text-white placeholder:text-white/30 focus:outline-none"
               />
             </label>
+            <CanvasImportButton isZh={isZh} folderId={folderId} onOpen={(id) => { onClose(); onOpen(id); }} />
             <button
               type="button"
-              onClick={() => onCreate(selection === "all" || selection === "unfiled" ? undefined : selection)}
+              onClick={() => onCreate(folderId)}
               className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] bg-[#c6f24b] px-3 text-xs font-bold text-[#11141b] transition hover:brightness-105"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -361,13 +355,9 @@ export function CanvasLibraryDialog({
                           <Folder className="h-3 w-3" />
                         </button>
                         <CanvasDeleteButton
-                          armed={armedDeleteId === project.id}
+                          title={project.title}
                           isZh={isZh}
-                          onArm={() => setArmedDeleteId(project.id)}
-                          onConfirm={() => {
-                            setArmedDeleteId(null);
-                            onDelete(project.id);
-                          }}
+                          onConfirm={() => onDelete(project.id)}
                         />
                         </> : null}
                       </div>
