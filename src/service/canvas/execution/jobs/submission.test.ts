@@ -25,6 +25,7 @@ test('lost commit acknowledgement retries the same persisted identity without a 
  assert.equal(await commitCanvasSubmission(j,transact),true);
  assert.equal(debits,1);assert.equal(claimed,1);
  await assert.rejects(commitCanvasSubmission({...j,clerkUserId:'owner'},transact),/identity mismatch/);
+ await assert.rejects(commitCanvasSubmission({...j,flowRunId:'another'},transact),/identity mismatch/);
  assert.equal(debits,1);
 });
 

@@ -5,6 +5,7 @@ import { ObjectId } from "mongodb";
 import type { CanvasAgentGraph } from "@/model/canvas-agent";
 import { commitGraphEdit, editorGraphSchema } from "@/service/canvas/use-cases/graph-edit";
 import { graphDelta } from "@/service/canvas-agent/reconcile";
+import { currentFlow, runningFlows } from '../core/active-flows';
 import { planAffectedRun } from "@/service/canvas/core/affected-run";
 import { canvasMemberFilter } from "@/service/canvas/sharing/access";
 import {
@@ -317,6 +318,7 @@ export async function pollCanvasFlowForClient(
 ): Promise<{
   nodes: CanvasNode[];
   activeFlowRun?: CanvasFlowRunState;
+  activeFlowRuns?: CanvasFlowRunState[];
   creditUsd: number;
 }> {
   const resolved = resolveRuntimeDeps(deps);
@@ -329,36 +331,22 @@ export async function pollCanvasFlowForClient(
     return { nodes: [], creditUsd: 0 };
   }
 
-  // Local dev has no Vast worker: settle the current wave and advance the flow in-process.
-  if (!resolved.shouldUseWorkerQueueOnly() && project.activeFlowRun?.status === "running") {
-    if (project.activeFlowRun.activeWaveJobIds?.length) {
-      await resolved
-        .pollCanvasJobs({
-          clerkUserId: input.clerkUserId,
-          canvasId: input.canvasId,
-          jobIds: project.activeFlowRun.activeWaveJobIds,
-        })
-        .catch(() => {});
-    }
-    const now = new Date();
-    await resolved
-      .executeCanvasFlowTask({
-        _id: new ObjectId(),
-        kind: "canvas_flow",
-        lane: "cpu",
-        status: "in_progress",
-        targetId: input.canvasId,
-        payload: {
-          flowRunId: project.activeFlowRun.flowRunId,
-          clerkUserId: project.activeFlowRun.runnerUserId ?? project.clerkUserId,
-        },
-        attempts: 1,
-        maxAttempts: 5,
-        nextAttemptAt: now,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .catch(() => {});
+  // Without a worker, advance each independently leased flow under its original payer.
+  const runs = runningFlows(project);
+  if (!resolved.shouldUseWorkerQueueOnly() && runs.length) {
+    const owner = project.clerkUserId;
+    await Promise.allSettled(runs.map(async run => {
+      const clerkUserId = run.runnerUserId ?? owner;
+      if (run.activeWaveJobIds?.length) {
+        await resolved.pollCanvasJobs({ clerkUserId, canvasId: input.canvasId, jobIds: run.activeWaveJobIds }).catch(() => {});
+      }
+      const now = new Date();
+      await resolved.executeCanvasFlowTask({
+        _id: new ObjectId(), kind: 'canvas_flow', lane: 'cpu', status: 'in_progress', targetId: input.canvasId,
+        payload: { flowRunId: run.flowRunId, clerkUserId },
+        attempts: 1, maxAttempts: 5, nextAttemptAt: now, createdAt: now, updatedAt: now,
+      });
+    }));
     project = (await resolved.findCanvasProject(canvasObjectId, input.clerkUserId)) ?? project;
   }
 
@@ -368,9 +356,10 @@ export async function pollCanvasFlowForClient(
   ]);
 
   // Project blocked flow steps onto cards without queuing the external inputs themselves.
-  const run = project.activeFlowRun;
+  const activeFlowRuns = runningFlows(project);
+  const current = currentFlow(project, activeFlowRuns);
   const waiting = new Set<string>();
-  if (run?.status === "running") {
+  for (const run of activeFlowRuns) {
     const blocked = new Set([...(run.waitForNodeIds ?? []), ...run.failedNodeIds]);
     const pending = new Set(run.waves.slice(run.waveIndex).flat());
     for (const { source, target } of project.edges) {
@@ -380,7 +369,8 @@ export async function pollCanvasFlowForClient(
   return {
     nodes: nodes.map(node => waiting.has(node.id) && (!node.data.status || node.data.status === "idle")
       ? { ...node, data: { ...node.data, status: "queued" as const } } : node),
-    ...(project.activeFlowRun ? { activeFlowRun: project.activeFlowRun } : {}),
+    activeFlowRuns,
+    ...(current ? { activeFlowRun: current } : {}),
     creditUsd,
   };
 }

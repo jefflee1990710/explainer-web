@@ -11,6 +11,7 @@ import type {
   CanvasProjectDto,
   CanvasProjectSummaryDto,
 } from "@/model/canvas-dto";
+import { currentFlow, flowWriteIds, runningFlows } from '@/service/canvas/core/active-flows';
 import { canvasGroupsForProject } from "@/service/canvas/core/groups";
 import { failOrphanBusyNodes } from "@/service/canvas/core/orphan-busy";
 
@@ -19,9 +20,10 @@ export function serializeCanvasFlowRun(
   run: Pick<
     CanvasFlowRunState,
     "flowRunId" | "status" | "currentWave" | "totalWaves" | "failedNodeIds" | "error"
-  >,
+  > & Partial<Pick<CanvasFlowRunState, 'waves' | 'requestedNodeIds' | 'waitForNodeIds'>>,
 ): CanvasFlowRunDto {
   return {
+    ...(run.waves ? { nodeIds: flowWriteIds({ ...run, waves: run.waves }) } : {}),
     flowRunId: run.flowRunId,
     status: run.status,
     currentWave: run.currentWave,
@@ -33,6 +35,10 @@ export function serializeCanvasFlowRun(
 
 // Serializes a MongoDB CanvasProject into a plain JSON-safe DTO for Client Components.
 export function serializeCanvasProject(project: CanvasProject, viewerUserId?: string): CanvasProjectDto {
+  const runs = runningFlows(project);
+  const activeFlowRuns = runs.map(serializeCanvasFlowRun);
+  const latest = currentFlow(project, runs);
+  const current = activeFlowRuns[0] ?? (latest && serializeCanvasFlowRun(latest));
   return {
     id: project._id.toHexString(),
     role: viewerUserId && viewerUserId !== project.clerkUserId ? "editor" : "owner",
@@ -41,15 +47,14 @@ export function serializeCanvasProject(project: CanvasProject, viewerUserId?: st
     viewport: project.viewport,
     nodes: failOrphanBusyNodes(
       project.nodes,
-      project.activeFlowRun?.status === "running",
+      activeFlowRuns.length > 0,
     ),
     edges: project.edges,
     groups: canvasGroupsForProject(project.nodes, project.groups),
     ...(project.agentUndo && !project.agentUndo.threadId && (project.agentUndo.userId ?? project.clerkUserId) === (viewerUserId ?? project.clerkUserId)
       ? { agentUndoId: project.agentUndo.messageId } : {}),
-    ...(project.activeFlowRun
-      ? { activeFlowRun: serializeCanvasFlowRun(project.activeFlowRun) }
-      : {}),
+    activeFlowRuns,
+    ...(current ? { activeFlowRun: current } : {}),
     createdAt: project.createdAt.toISOString(),
     updatedAt: project.updatedAt.toISOString(),
   };

@@ -43,7 +43,8 @@ export async function restoreGenerationMatch(canvasId: string, nodeId: string, j
   if (!nodes) return null;
   // Reject edits, new runs or membership changes between verification and commit.
   const saved = await updateCanvasWithHistory({ ...filter, nodes: project.nodes, edges: project.edges,
-    updatedAt: project.updatedAt, 'activeFlowRun.status': { $ne: 'running' } }, {
+    updatedAt: project.updatedAt, activeFlowRun: project.activeFlowRun ?? { $exists: false },
+    parallelFlowRuns: project.parallelFlowRuns ?? { $exists: false } }, {
     $set: { nodes, updatedAt: new Date(Math.max(Date.now(), project.updatedAt.getTime() + 1)) },
     $unset: { agentUndo: '' },
   }, clerkUserId, 'restore');

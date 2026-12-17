@@ -108,6 +108,7 @@ import { useCanvasOutfits } from "@/app/app/canvas/workspace/use-canvas-outfits"
 import { useCanvasProxies } from "@/app/app/canvas/workspace/use-canvas-proxies";
 import { useCanvasPaneDrop } from "@/app/app/canvas/workspace/use-canvas-pane-drop";
 import { guardCanvasHistorySwipe } from "@/app/app/canvas/workspace/canvas-gesture-guard";
+import { reservedFlowNodes } from './groups/group-run-state';
 import { useCanvasGroupActions } from "@/app/app/canvas/groups/use-canvas-group-actions";
 import { FAILED_EDGE_STROKE } from "@/app/app/canvas/workspace/canvas-timing";
 import {
@@ -403,9 +404,11 @@ function CanvasWorkspaceInner({
     handleUpdateAffected,
     handleRunGroup,
     handleStopFlow,
+    activeFlowRuns, busyIds, refreshRuns, registerRun, handleStopRun,
   } = useCanvasFlow({
     getBeforeGraph: () => runBeforeGraphRef.current(),
     initialFlowRun: initialProject.activeFlowRun,
+    initialFlowRuns: initialProject.activeFlowRuns,
     nodes,
     edges,
     models,
@@ -500,15 +503,17 @@ function CanvasWorkspaceInner({
     if (lastSharedSnapshotRef.current === project) return;
     lastSharedSnapshotRef.current = project;
     acceptRefresh(project);
+    refreshRuns(project);
     applyCanvasFlowRefresh(project.activeFlowRun, { setIsFlowRunning, setFlowWaveProgress, setFlowSettled, setRunFailureIds });
-  }, [acceptRefresh, setIsFlowRunning, setFlowWaveProgress, setFlowSettled, setRunFailureIds]);
+  }, [acceptRefresh, refreshRuns, setIsFlowRunning, setFlowWaveProgress, setFlowSettled, setRunFailureIds]);
   useSharedCanvasRefresh(initialProject, acceptSharedRefresh);
   useEffect(() => { runBeforeGraphRef.current = getAcknowledgedGraph; }, [getAcknowledgedGraph]);
 
+  const flowNodeIds = useMemo(() => reservedFlowNodes(activeFlowRuns), [activeFlowRuns]);
   const { onRunNode } = useCanvasJobs({
     getBeforeGraph: getAcknowledgedGraph,
     nodes,
-    isFlowRunning,
+    flowNodeIds, registerRun,
     isZh,
     setNodes,
     setEdges,
@@ -580,6 +585,7 @@ function CanvasWorkspaceInner({
     isZh,
     isFlowRunning,
     handleRunGroup,
+    activeFlowRuns, busyIds, handleStopRun,
     markStale,
     setNodes,
     setEdges,
@@ -786,6 +792,7 @@ function CanvasWorkspaceInner({
       locale,
       projectTitle: activeTitle,
       isFlowRunning,
+      flowNodeIds,
       onUpdateNodeData,
       onDeleteNode,
     onCopyNode,
@@ -811,6 +818,7 @@ function CanvasWorkspaceInner({
       locale,
       activeTitle,
       isFlowRunning,
+      flowNodeIds,
       onUpdateNodeData,
       onDeleteNode,
     onCopyNode,
@@ -844,6 +852,7 @@ function CanvasWorkspaceInner({
         saveStatus={saveStatus}
         flowModelCount={flowModelCount}
         isFlowRunning={isFlowRunning}
+        activeFlowCount={activeFlowRuns.length}
         flowWaveProgress={flowWaveProgress}
         flowStatus={flowStatus}
         onSelectProject={handleSelectProject}
@@ -942,7 +951,6 @@ function CanvasWorkspaceInner({
                   onMoveEnd={(_event, viewport) => {
                     viewportRef.current = viewport;
                     personalViewport.remember(viewport);
-                    scheduleAutosave();
                   }}
                   deleteKeyCode={["Backspace", "Delete"]}
                   // Left-drag pans. Command (Mac) or Control (Windows) on the pane draws a selection box.
@@ -1121,6 +1129,7 @@ function CanvasWorkspaceInner({
             const result = await restoreHistoryVersion(version);
             if (result.ok) {
               setActiveTitle(result.project.title);
+              refreshRuns(result.project);
               applyCanvasFlowRefresh(result.project.activeFlowRun, { setIsFlowRunning, setFlowWaveProgress, setFlowSettled, setRunFailureIds });
             }
             return result;

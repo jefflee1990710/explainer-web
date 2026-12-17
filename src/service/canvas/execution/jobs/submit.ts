@@ -5,6 +5,7 @@ import { nodeRestrictionIssues } from '@/service/canvas/core/model-restrictions'
 import { nodeResources, resourceOwner } from '@/service/canvas/sharing/resources';
 import { ObjectId } from "mongodb";
 import { lockedOutputMessage } from '@/service/canvas/review';
+import { findFlow, flowWriteIds, runningFlows } from '@/service/canvas/core/active-flows';
 import { CanvasBudgetError } from './budget';
 import { executionSettings } from '@/service/canvas-agent/execution-approval';
 import { canvasTextUserRates } from '@/service/canvas/catalog/text-token-price';
@@ -106,12 +107,14 @@ export async function submitCanvasNodeJob(
   if (project.outputLocks?.some(lock=>lock.nodeId===input.nodeId)) {
     return {ok:false,code:'INVALID_INPUTS',error:lockedOutputMessage};
   }
-  if (input.flowRunId) {
-    const run = project.activeFlowRun;
-    if (!run || run.flowRunId !== input.flowRunId || run.status !== "running" || run.aborted ||
-        (run.runnerUserId ?? project.clerkUserId) !== input.clerkUserId) {
-      return { ok: false, code: "INVALID_INPUTS", error: "工作流付款者或狀態不符，請重新執行" };
-    }
+  const run = input.flowRunId ? findFlow(project, input.flowRunId) : undefined;
+  if (input.flowRunId && (!run || run.status !== 'running' || run.aborted ||
+      (run.runnerUserId ?? project.clerkUserId) !== input.clerkUserId || !flowWriteIds(run).includes(input.nodeId))) {
+    return { ok: false, code: 'INVALID_INPUTS', error: '工作流付款者、節點或狀態不符，請重新執行' };
+  }
+  if (runningFlows(project).some(other => other.flowRunId !== input.flowRunId && flowWriteIds(other).includes(input.nodeId) &&
+    (input.flowRunId || other.assistantApproval || !other.failedNodeIds.includes(input.nodeId)))) {
+    return { ok: false, code: 'INVALID_INPUTS', error: '節點已在工作流中排程，請等待執行完成' };
   }
 
   const node = project.nodes.find((item) => item.id === input.nodeId);
@@ -367,7 +370,7 @@ export async function submitCanvasNodeJob(
   });
 
   // An approved assistant flow cannot acquire new scope, settings or prices while queued.
-  const approval = input.flowRunId ? project.activeFlowRun?.assistantApproval : undefined;
+  const approval = run?.assistantApproval;
   const currentTokenRates = activeSpec.category === 'text' ? canvasTextUserRates(activeSpec.id, resolved.now()) : undefined;
   const approvedTokenRates = approval?.tokenRates?.[node.id];
   // Consult immutable job records, not editable lastJobId/output fields alone.
@@ -480,7 +483,7 @@ export async function submitCanvasNodeJob(
   };
 
   try {
-    if (!await resolved.persistCanvasSubmission(initialJob, approval ? {nodes:project.nodes,edges:project.edges} : undefined)) {
+    if (!await resolved.persistCanvasSubmission(initialJob, approval ? {nodes:project.nodes,edges:project.edges,approval} : undefined)) {
       return { ok: false, code: 'INVALID_INPUTS', error: '節點正在執行或畫布權限已變更，請重新整理' };
     }
   } catch (error) {

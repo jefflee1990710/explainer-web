@@ -339,15 +339,17 @@ export async function runCanvasFlowAction(input: {
   };
 }
 
-export async function stopCanvasFlowAction(canvasId: string): Promise<{ ok: true }> {
+export async function stopCanvasFlowAction(canvasId: string, flowRunId?: string): Promise<{ ok: true }> {
   const user = await requireAppUser();
-  await stopCanvasFlowRun({ clerkUserId: user.clerkUserId, canvasId });
+  if (flowRunId !== undefined && (typeof flowRunId !== 'string' || !/^[a-zA-Z0-9-]{1,80}$/.test(flowRunId))) throw Error('Invalid flow ID');
+  await stopCanvasFlowRun({ clerkUserId: user.clerkUserId, canvasId, flowRunId });
   return { ok: true };
 }
 
 export async function pollCanvasFlowAction(canvasId: string): Promise<{
   nodes: CanvasNode[];
   activeFlowRun?: CanvasFlowRunDto;
+  activeFlowRuns: CanvasFlowRunDto[];
   creditUsd: number;
 }> {
   const user = await requireAppUser();
@@ -357,6 +359,7 @@ export async function pollCanvasFlowAction(canvasId: string): Promise<{
   });
   return {
     nodes: polled.nodes,
+    activeFlowRuns: (polled.activeFlowRuns ?? []).map(serializeCanvasFlowRun),
     ...(polled.activeFlowRun
       ? { activeFlowRun: serializeCanvasFlowRun(polled.activeFlowRun) }
       : {}),

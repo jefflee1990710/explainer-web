@@ -1,4 +1,5 @@
 'use client';
+import { displayModelText } from '@/service/canvas/core/model-display';
 import { useState } from 'react';
 import type { CanvasAgentGraph } from '@/model/canvas-agent';
 import { importWorkflow } from '@/service/canvas/core/scdl/workflows';
@@ -49,7 +50,7 @@ export function WorkflowLibrary({isZh,preview,load}:Props) {
       const graph=importWorkflow(item.file);
       return <div key={item.id} className="flex items-center gap-2">
         <button type="button" onClick={()=>load(graph)}>{t('載入','Load')} · {item.id.slice(-6)}</button>
-        <span className="truncate">{graph.nodes.length} · {graph.nodes.map(n=>n.data.modelId??n.type).join(' → ')}</span>
+        <span className="truncate">{graph.nodes.length} · {graph.nodes.map(n=>displayModelText(n.data.modelId ?? n.type)).join(' → ')}</span>
         {item.mine&&<button type="button" onClick={()=>update('withdraw',item.id)}>{t('撤回','Withdraw')}</button>}
       </div>;
     })}

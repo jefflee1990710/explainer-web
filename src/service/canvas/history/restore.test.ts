@@ -33,6 +33,15 @@ function harness(doc: CanvasProject & { historyVersion?: number }, steps: Revisi
   return { deps, writes, session };
 }
 
+test('a running parallel group blocks revision restore even between waves', async () => {
+  const flowRunId = 'parallel-12345678-1234-4123-8123-123456789abc';
+  const { deps, writes } = harness({ ...base, parallelFlowRuns: { [flowRunId]: { flowRunId, status: 'running',
+    currentWave: 1, totalWaves: 1, waveIndex: 0, waves: [['n']], activeWaveJobIds: [], failedNodeIds: [], startedAt: new Date(), updatedAt: new Date() } } },
+    [{ version: 2, changes: historyDiff({ ...base, title: 'Then' }, base) }]);
+  assert.deepEqual(await restoreCanvasRevision('owner', String(base._id), 1, deps), { ok: false, reason: 'running' });
+  assert.equal(writes.length, 0);
+});
+
 test('preview and restore rebuild the older canvas as a new revision', async () => {
   const older = { ...base, title: 'Then', nodes: [{ id: 'n', type: 'prompt' as const, position: { x: 12, y: 0 }, data: { text: 'old' } }], groups: [{ ...base.groups![0], title: 'Old team' }] };
   const steps = [{ version: 2, changes: historyDiff(older, base) }];

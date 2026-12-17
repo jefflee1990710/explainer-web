@@ -8,6 +8,7 @@ import { ModelNodeCardPorts } from "@/app/app/canvas/nodes/model-node-card-ports
 import { ModelNodeCardRun } from "@/app/app/canvas/nodes/model-node-card-run";
 import { ModelNodeFailedBanner } from "@/app/app/canvas/nodes/model-node-failed-banner";
 import { CanvasTextDialogField } from "@/app/app/canvas/nodes/canvas-text-dialog-field";
+import { displayModelText } from '@/service/canvas/core/model-display';
 import { ModelPromptField } from "@/app/app/canvas/nodes/model-prompt-field";
 import { OutdatedBanner } from "@/app/app/canvas/nodes/outdated-notice";
 import type { ModelNodeCardView } from "@/app/app/canvas/nodes/model-node-card-view";
@@ -43,7 +44,7 @@ export function TextModelNodeCard(view: ModelNodeCardView) {
   const promptEdited = data.toolParams?.promptEdited === true;
   const connected = isPromptWired ? readConnectedPromptText(id, nodes, edges, catalog) : undefined;
   const shownPrompt = isPromptWired && !promptEdited ? (connected ?? "") : (data.prompt ?? "");
-  const outputText = data.text ?? "";
+  const outputText = displayModelText(data.text ?? "");
 
   const savePrompt = (prompt: string) => {
     onUpdateNodeData(

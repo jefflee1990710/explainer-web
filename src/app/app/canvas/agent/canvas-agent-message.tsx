@@ -4,6 +4,7 @@
 // the canvas, an optional multiple-choice question, and, for the latest turn, an Undo button.
 
 import type { CanvasGroup, CanvasNode } from "@/model/canvas";
+import { displayModelText } from '@/service/canvas/core/model-display';
 import { CanvasReferenceText, visibleReferenceText } from "./canvas-reference-text";
 import { useState } from "react";
 import { Check, Copy, RotateCcw } from "lucide-react";
@@ -66,6 +67,7 @@ export function CanvasAgentMessage({
   runAction?: React.ReactNode;
 }) {
   const [copied, setCopied] = useState<"done" | "failed" | null>(null);
+  if (text && role === 'assistant') text = displayModelText(text);
   const copyText = role === "user" ? visibleReferenceText(text ?? "") : text;
   const copyLabel = isZh ? "複製訊息" : "Copy message";
   const controls = <div className="flex items-center gap-2 text-xs text-white/60 transition-opacity [@media(hover:hover)]:opacity-0 group-hover/message:opacity-100 group-focus-within/message:opacity-100">

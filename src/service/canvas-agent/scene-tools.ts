@@ -1,4 +1,5 @@
 import { tool } from 'ai';
+import { displayModelText } from '@/service/canvas/core/model-display';
 import { z } from 'zod';
 import { canvasAspectRatioSchema, type CanvasNode, type CanvasNodeData } from '@/model/canvas';
 import { libraryAssetNodeDraft } from '@/service/canvas/core/character-node';
@@ -44,7 +45,7 @@ function writerSpec(g: Graph, character?: string) {
 function productionBrief(input: z.infer<typeof createSchema>, spec: Spec, mode: string, seconds: number, character?: string) {
   const still = spec.category === 'image';
   return [
-    `Write one ${still ? 'opening still-image' : 'video-shot'} prompt for ${spec.name} (${spec.id}), ${mode}, ${input.aspectRatio ?? (spec.supportsAspectRatio ? '9:16' : 'native framing')}. Shot length ${seconds}s.`,
+    `Write one ${still ? 'opening still-image' : 'video-shot'} prompt for ${spec.name} (${displayModelText(spec.id)}), ${mode}, ${input.aspectRatio ?? (spec.supportsAspectRatio ? '9:16' : 'native framing')}. Shot length ${seconds}s.`,
     input.title && `Story beat: ${input.title}.`,
     input.imagePrompt && `Opening composition: ${input.imagePrompt}`,
     `Planned motion: ${input.videoPrompt}`,

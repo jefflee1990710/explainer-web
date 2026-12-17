@@ -4,6 +4,8 @@
 // selection pill with its Cmd/Ctrl+G shortcut. Groups a Director is still planning stay locked.
 
 import { useCallback, useEffect, useMemo, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { groupRunState } from './group-run-state';
+import type { CanvasFlowRunDto } from '@/model/canvas-dto';
 import type { Edge } from "@xyflow/react";
 import type { DirectorPlanningLocks } from "@/service/canvas/directors/director-plan-lock";
 import type { useCanvasGroups } from "@/app/app/canvas/groups/use-canvas-groups";
@@ -15,6 +17,9 @@ export type CanvasGroupActionsHookDeps = {
   planLockRef: MutableRefObject<DirectorPlanningLocks>;
   isZh: boolean;
   isFlowRunning: boolean;
+  activeFlowRuns: CanvasFlowRunDto[];
+  busyIds: ReadonlySet<string>;
+  handleStopRun: (id: string) => void;
   handleRunGroup: (groupId: string) => void | Promise<void>;
   markStale: (nodeIds: readonly string[]) => void;
   setNodes: Dispatch<SetStateAction<FlowNode[]>>;
@@ -29,6 +34,7 @@ export function useCanvasGroupActions({
   isZh,
   isFlowRunning,
   handleRunGroup,
+  activeFlowRuns, busyIds, handleStopRun,
   markStale,
   setNodes,
   setEdges,
@@ -52,7 +58,7 @@ export function useCanvasGroupActions({
       setEdges((prev) => prev.filter((e) => !members.has(e.source) && !members.has(e.target)));
       ungroupById(groupId);
     },
-    [canvasGroups, ungroupById, markStale, setNodes, setEdges],
+    [canvasGroups, ungroupById, markStale, setNodes, setEdges, edgesRef, planLockRef],
   );
 
   const groupContextValue = useMemo(
@@ -62,6 +68,8 @@ export function useCanvasGroupActions({
       onRename: groupsApi.renameGroup,
       onColor: groupsApi.recolorGroup,
       onToggleCollapse: groupsApi.toggleCollapse,
+      groupRunState: (members: readonly string[]) => groupRunState(members, activeFlowRuns, busyIds),
+      onStopRun: handleStopRun,
       onRun: handleRunGroup,
       onUngroup: (groupId: string) => {
         if (planLockRef.current.groupIds.has(groupId)) return;
@@ -77,6 +85,7 @@ export function useCanvasGroupActions({
       groupsApi.toggleCollapse,
       ungroupById,
       handleRunGroup,
+      activeFlowRuns, busyIds, handleStopRun, planLockRef,
       handleDeleteGroup,
     ],
   );

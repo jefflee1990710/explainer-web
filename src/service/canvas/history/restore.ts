@@ -1,4 +1,5 @@
 import { ObjectId, type ClientSession, type Filter, type UpdateFilter } from 'mongodb';
+import { runningFlows } from '@/service/canvas/core/active-flows';
 import type { CanvasProject } from '@/model/canvas';
 import type { CanvasHistorySource, CanvasRevisionFailure, CanvasRevisionView } from '@/model/canvas-history';
 import { canvasProjectsCollection } from '@/dao/canvas';
@@ -33,7 +34,7 @@ const defaults: CanvasHistoryDeps = {
 };
 
 function isBusy(project: CanvasProject): boolean {
-  if (project.activeFlowRun?.status === 'running') return true;
+  if (runningFlows(project).length) return true;
   return project.nodes.some((node) => node.data.status === 'queued' || node.data.status === 'running' || node.data.toolParams?.planStatus === 'planning');
 }
 
@@ -82,9 +83,11 @@ export async function restoreCanvasRevision(userId: string, canvasId: string, ve
         historyVersion: plan.project.historyVersion ?? { $exists: false },
         updatedAt: plan.project.updatedAt,
         nodes: plan.project.nodes,
+        activeFlowRun: plan.project.activeFlowRun ?? { $exists: false },
+        parallelFlowRuns: plan.project.parallelFlowRuns ?? { $exists: false },
       }, {
         $set: { title: plan.graph.title, nodes: plan.graph.nodes, edges: plan.graph.edges, groups: plan.graph.groups, resourceGrants: grants, updatedAt },
-        $unset: { agentUndo: '', activeFlowRun: '' },
+        $unset: { agentUndo: '', activeFlowRun: '', parallelFlowRuns: '' },
       }, userId, 'restore', session);
       return saved ? { ok: true, project: saved } : { ok: false, reason: 'conflict' };
     });

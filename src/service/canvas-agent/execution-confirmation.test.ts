@@ -41,6 +41,19 @@ test('rechecks Director policy against the live graph when preparing a quote',as
  assert.match(quote.blockers.join(' '),/Director/);
 });
 
+test('a parallel group invalidates earlier confirmations and blocks new assistant runs', async () => {
+ const p = project();
+ const before = executionFingerprint(p);
+ const flowRunId = 'parallel-12345678-1234-4123-8123-123456789abc';
+ p.parallelFlowRuns = { [flowRunId]: { flowRunId, runnerUserId: 'owner', status: 'running', currentWave: 1, totalWaves: 1,
+  waveIndex: 0, waves: [['n']], activeWaveJobIds: [], failedNodeIds: [], startedAt: new Date(), updatedAt: new Date() } };
+ assert.notEqual(executionFingerprint(p), before);
+ const quote = await quoteCanvasAgentExecution('editor', 'x', {nodeIds:['n'],mode:'run'}, {
+  readProject:async()=>p,getCatalog:async()=>[...STATIC_CANVAS_MODELS],submit:async(_i,_d,preview)=>preview!.prepared(0.1),
+ });
+ assert.ok(quote.blockers.some(b => b.includes('flow')));
+});
+
 test('missing permission fails before preflight',async()=>{
  await assert.rejects(quoteCanvasAgentExecution('stranger','x',{nodeIds:['n'],mode:'run'},{...executionQuoteDeps,readProject:async()=>null}),/not found/);
 });

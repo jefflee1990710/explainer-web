@@ -1,5 +1,6 @@
 "use client";
 
+import { displayModelText } from '@/service/canvas/core/model-display';
 import { useId, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import type { CanvasEdge, CanvasNode } from "@/model/canvas";
@@ -59,7 +60,7 @@ export function CanvasUpdateAffected({ isZh, nodes, edges, disabled, onRun, labe
           ? "會依各節點模型的實際用量扣除 credits；這不是免費操作。可用原有的停止按鈕停止後續執行。"
           : "Credits are charged for each model's actual usage. This is not a free operation. Use Stop to stop remaining work."}</p>
         <ul className="mt-3 max-h-48 space-y-1 overflow-y-auto rounded-lg border border-white/10 bg-black/30 p-2 text-xs text-white/75">
-          {confirmedIds.map((id) => { const node = nodes.find((item) => item.id === id); return <li key={id}>{node?.data.label || node?.data.modelId || id}</li>; })}
+          {confirmedIds.map((id) => { const node = nodes.find((item) => item.id === id); return <li key={id}>{displayModelText(node?.data.label || node?.data.modelId || id)}</li>; })}
         </ul>
         <div className="mt-5 flex justify-end gap-2">
           <button autoFocus type="button" disabled={submitting} onClick={() => setConfirmedIds(null)}

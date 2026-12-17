@@ -58,6 +58,7 @@ import {
   submitArgolinkCanvasVideo,
 } from "@/service/argolink/client";
 
+import { nodeClaimFilter } from './flow-claim';
 import { persistCanvasSubmission, settleCanvasTextCharge } from './submission';
 import { generateGoogleStudioMusic } from '@/service/google/studio-music';
 import { generateArgolinkAudio } from '@/service/argolink/audio';
@@ -66,7 +67,7 @@ import { settleCanvasAudioCharge } from '@/service/canvas/execution/audio-settle
 export type CanvasExecutorDeps = {
   ownsCanvasResource: typeof ownsCanvasResource;
   frameBelongsToCanvas: (videoId: ObjectId, canvasId: ObjectId) => Promise<boolean>;
-  persistCanvasSubmission: (job: CanvasJob, approvedGraph?: Pick<CanvasProject, 'nodes' | 'edges'>) => Promise<boolean>;
+  persistCanvasSubmission: typeof persistCanvasSubmission;
   claimCanvasNode?: (canvasId: ObjectId, clerkUserId: string, nodeId: string, jobId: string, flowRunId?: string) => Promise<boolean>;
   releaseCanvasNodeClaim?: (canvasId: ObjectId, nodeId: string, jobId: string) => Promise<void>;
   findTrustedJobProject?: (job: CanvasJob) => Promise<CanvasProject | null>;
@@ -261,10 +262,7 @@ function createDefaultDeps(): CanvasExecutorDeps {
       const projects = await canvasProjectsCollection();
       const result = await projects.updateOne({
         _id: canvasId, ...canvasMemberFilter(clerkUserId),
-        'outputLocks.nodeId': {$ne:nodeId},
-        nodes: { $elemMatch: { id: nodeId, $or: [{ "data.status": { $nin: ["queued", "running"] } }, { "data.status": "queued", "data.lastJobId": { $exists: false } }] } },
-        ...(flowRunId ? { "activeFlowRun.flowRunId": flowRunId, "activeFlowRun.status": "running", "activeFlowRun.aborted": { $ne: true },
-          $and: [{ $or: [{ "activeFlowRun.runnerUserId": clerkUserId }, { "activeFlowRun.runnerUserId": { $exists: false }, clerkUserId }] }] } : {}),
+        ...nodeClaimFilter(nodeId, clerkUserId, flowRunId),
       }, { $set: { "nodes.$.data.status": "queued", "nodes.$.data.lastJobId": jobId, updatedAt: new Date() } });
       return result.modifiedCount === 1;
     },

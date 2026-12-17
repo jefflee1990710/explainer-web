@@ -34,6 +34,7 @@ export function CharacterBlueprintNodeCard({ id, data, selected }: Props) {
     edges,
     locale,
     isFlowRunning,
+    flowNodeIds,
     onUpdateNodeData,
     onDeleteNode,
     onRunNode,
@@ -65,7 +66,7 @@ export function CharacterBlueprintNodeCard({ id, data, selected }: Props) {
   const imageCount = resolved.inputs.refImages.length + (resolved.inputs.outfitRefs?.length ?? 0);
   const gap = characterBlueprintGap({ prompt: resolved.inputs.prompt, imageCount });
   const waitingUpstream = !resolved.ok && resolved.missingUpstreamNodeIds.length > 0;
-  const canRun = !busy && !isFlowRunning && !gap && resolved.ok;
+  const canRun = !busy && !(flowNodeIds?.has(id) ?? isFlowRunning) && !gap && resolved.ok;
   const saved =
     Boolean(outputUrl) &&
     data.toolParams?.savedBlueprintUrl === outputUrl &&

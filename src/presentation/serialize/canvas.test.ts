@@ -84,6 +84,15 @@ describe("presentation/serialize/canvas", () => {
     });
     assert.equal(runningSerialized.nodes[0]?.data.status, "running");
     assert.equal(runningSerialized.activeFlowRun?.flowRunId, "flow-live");
+    assert.deepEqual(runningSerialized.activeFlowRuns?.[0].nodeIds, ['m1']);
+    const secondary = serializeCanvasProject({ ...baseProject, parallelFlowRuns: {
+      'parallel-2': { flowRunId: 'parallel-2', status: 'running', runnerUserId: 'private-payer',
+        waves: [['source'], ['m1']], waitForNodeIds: ['source'], requestedNodeIds: ['m2'],
+        currentWave: 1, totalWaves: 2, waveIndex: 0, activeWaveJobIds: [], failedNodeIds: [], startedAt: new Date(), updatedAt: new Date() },
+    } });
+    assert.deepEqual(secondary.activeFlowRun?.nodeIds, ['m1', 'm2']);
+    assert.equal(secondary.nodes[0].data.status, 'running');
+    assert.doesNotMatch(JSON.stringify(secondary), /private-payer/);
   });
 
   it("serializes project summary and job DTOs with ISO timestamps", () => {

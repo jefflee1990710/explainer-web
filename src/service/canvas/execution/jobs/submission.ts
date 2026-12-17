@@ -1,4 +1,5 @@
 import { ObjectId, type ClientSession } from 'mongodb';
+import { nodeClaimFilter, type ApprovedGraph } from './flow-claim';
 import { checkCanvasBudget, rejectUnboundedCharge } from './budget';
 import { canvasJobsCollection, canvasProjectsCollection, usersCollection } from '@/dao';
 import { getClientPromise } from '@/dao/mongo';
@@ -24,7 +25,7 @@ export async function commitCanvasSubmission(job: CanvasJob, transact: Transact)
   return transact(async (tx) => {
     const existing = await tx.findJob();
     if (existing) {
-      if (existing.clerkUserId !== job.clerkUserId || !existing.canvasId.equals(job.canvasId) || existing.nodeId !== job.nodeId) throw new Error('Submission identity mismatch');
+      if (existing.clerkUserId !== job.clerkUserId || !existing.canvasId.equals(job.canvasId) || existing.nodeId !== job.nodeId || existing.flowRunId !== job.flowRunId) throw new Error('Submission identity mismatch');
       return true;
     }
     if (!await tx.claim()) return false;
@@ -35,7 +36,7 @@ export async function commitCanvasSubmission(job: CanvasJob, transact: Transact)
   });
 }
 
-export async function persistCanvasSubmission(job: CanvasJob, approvedGraph?: Pick<CanvasProject, 'nodes' | 'edges'>): Promise<boolean> {
+export async function persistCanvasSubmission(job: CanvasJob, approvedGraph?: ApprovedGraph): Promise<boolean> {
   const client = await getClientPromise();
   const [projects, jobs, users] = await Promise.all([canvasProjectsCollection(), canvasJobsCollection(), usersCollection()]);
   job.spendEventKey = `canvas:${job._id.toHexString()}`;
@@ -45,12 +46,7 @@ export async function persistCanvasSubmission(job: CanvasJob, approvedGraph?: Pi
     claim: async () => {
       const result = await projects.updateOne({
         _id:job.canvasId, ...canvasMemberFilter(job.clerkUserId),
-        // Serialize the debit with a concurrent owner lock on this node.
-        'outputLocks.nodeId': {$ne:job.nodeId},
-        ...(approvedGraph ? {edges:approvedGraph.edges, $expr: {$eq: ['$nodes', {$literal:approvedGraph.nodes}]}} : {}),
-        nodes: {$elemMatch:{id:job.nodeId,$or:[{'data.status':{$nin:['queued','running']}},{'data.status':'queued','data.lastJobId':{$exists:false}}]}},
-        ...(job.flowRunId ? {'activeFlowRun.flowRunId':job.flowRunId,'activeFlowRun.status':'running','activeFlowRun.aborted':{$ne:true},
-          $and:[{$or:[{'activeFlowRun.runnerUserId':job.clerkUserId},{'activeFlowRun.runnerUserId':{$exists:false},clerkUserId:job.clerkUserId}]}]} : {}),
+        ...nodeClaimFilter(job.nodeId, job.clerkUserId, job.flowRunId, approvedGraph),
       }, {$set:{'nodes.$.data.status':'queued','nodes.$.data.lastJobId':job._id.toHexString(),'nodes.$.data.lastCostUsd':job.chargedUsd,updatedAt:job.updatedAt}}, {session});
       return result.modifiedCount === 1;
     },

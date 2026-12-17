@@ -65,7 +65,8 @@ it('wires Jim, a starting frame, Cantonese narration and a final mux without a d
   for (const [writer, target] of [[r.imageWriterNodeId, r.imageNodeId], [r.videoWriterNodeId, r.videoNodeId]]) {
     assert.match(data(writer).modelId!, /gemini.*flash/);
     const brief = data(writer).prompt!;
-    for (const part of [jim.imagePrompt, jim.videoPrompt, data(target).modelId!, '9:16', '6s', 'Output only the final generation prompt']) assert.ok(brief.includes(part), part);
+    assert.doesNotMatch(brief, /argolink:/i);
+    for (const part of [jim.imagePrompt, jim.videoPrompt, data(target).modelId!.replace(/^argolink:/, ''), '9:16', '6s', 'Output only the final generation prompt']) assert.ok(brief.includes(part), part);
     assert.ok(!brief.includes(jim.narration));
     assert.equal(data(target).prompt, '');
     assert.ok(!data(target).toolParams?.promptEdited);

@@ -49,6 +49,7 @@ export type CanvasNodeActionsContextValue = {
   locale: string;
   projectTitle: string;
   isFlowRunning: boolean;
+  flowNodeIds?: ReadonlySet<string>;
   onUpdateNodeData: (nodeId: string, patch: Partial<CanvasNodeData>) => void;
   onDeleteNode: (nodeId: string) => void;
   onCopyNode: (nodeId: string) => void;

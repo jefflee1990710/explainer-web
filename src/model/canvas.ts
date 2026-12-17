@@ -204,6 +204,7 @@ export type CanvasProject = {
   groups?: CanvasGroup[];
   agentUndo?: import('./canvas-agent').CanvasAgentUndo;
   activeFlowRun?: CanvasFlowRunState;
+  parallelFlowRuns?: Record<string, CanvasFlowRunState>;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -482,6 +483,7 @@ export const canvasProjectSchema: z.ZodType<CanvasProject> = z.object({
   edges: z.array(canvasEdgeSchema),
   groups: z.array(canvasGroupSchema).optional(),
   activeFlowRun: canvasFlowRunStateSchema.optional(),
+  parallelFlowRuns: z.record(z.string(), canvasFlowRunStateSchema).optional(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });

@@ -3,6 +3,7 @@
 // Prompt on a model card. The Explainer Director fills {{text_style}} from its own text style,
 // so a new director does not show the token or ask for a Setting.
 
+import { displayModelText } from '@/service/canvas/core/model-display';
 import type { ReactNode } from "react";
 import type { SettingsVars } from "@/model/canvas-settings";
 import { promptWithTextStyle } from "@/service/canvas/core/settings/explainer-text-style";
@@ -36,7 +37,7 @@ export function ModelPromptField({
   onCloseEditor,
   aside,
 }: Props) {
-  const shown = promptWithTextStyle(text, vars);
+  const shown = displayModelText(promptWithTextStyle(text, vars));
   const { vars: settingVars, references } = useCanvasTextSettings();
   const field = (
     <WiredPromptField isZh={isZh} value={shown} wired={wired} onEdit={onEdit} onOpenEditor={onOpenEditor} />

@@ -35,6 +35,7 @@ export type CanvasProjectSummaryDto = {
 };
 
 export type CanvasFlowRunDto = {
+  nodeIds?: string[];
   flowRunId: string;
   status: CanvasFlowRunStatus;
   currentWave: number;
@@ -54,6 +55,7 @@ export type CanvasProjectDto = {
   groups: CanvasGroup[];
   agentUndoId?: string;
   activeFlowRun?: CanvasFlowRunDto;
+  activeFlowRuns?: CanvasFlowRunDto[];
   createdAt: string;
   updatedAt: string;
 };

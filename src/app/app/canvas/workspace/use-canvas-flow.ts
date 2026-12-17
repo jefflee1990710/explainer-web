@@ -29,6 +29,7 @@ import {
 export type CanvasFlowHookDeps = {
   getBeforeGraph: () => import("@/model/canvas-agent").CanvasAgentGraph;
   initialFlowRun: CanvasProjectDto["activeFlowRun"];
+  initialFlowRuns?: CanvasProjectDto["activeFlowRuns"];
   nodes: FlowNode[];
   edges: Edge[];
   models: readonly CanvasModelSpec[];
@@ -114,7 +115,21 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
     [nodes, edges, models, locale, isFlowRunning, flowWaveProgress, flowSettled, runFailureIds],
   );
 
-  const flowStartingRef = useRef(false);
+  const [activeFlowRuns, setActiveFlowRuns] = useState(() => deps.initialFlowRuns ??
+    (initialFlowRun?.status === 'running' ? [initialFlowRun] : []));
+  const flowRevision = useRef(0);
+  const refreshRuns = useCallback((project: Pick<CanvasProjectDto, 'activeFlowRuns' | 'activeFlowRun'>) => {
+    flowRevision.current++;
+    setActiveFlowRuns(project.activeFlowRuns ?? (project.activeFlowRun?.status === 'running' ? [project.activeFlowRun] : []));
+  }, []);
+  const registerRun = useCallback((run: NonNullable<CanvasProjectDto['activeFlowRun']>) => {
+    flowRevision.current++;
+    setActiveFlowRuns(prev => [...prev.filter(r => r.flowRunId !== run.flowRunId), run]);
+  }, []);
+  const starting = useRef(new Set<string>());
+  const [pendingIds, setPendingIds] = useState(new Set<string>());
+  const busyIds = useMemo(() => new Set([...pendingIds, ...nodes.filter(n =>
+    n.data.status === 'queued' || n.data.status === 'running').map(n => n.id)]), [nodes, pendingIds]);
 
   // Worker-driven multi-wave flow polling loop (survives page reloads & closed tabs).
   useEffect(() => {
@@ -126,8 +141,10 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
       if (inFlight) return;
       inFlight = true;
       try {
+        const revision = flowRevision.current;
         const res = await pollCanvasFlowAction(activeProjectIdRef.current);
-        if (!alive) return;
+        if (!alive || revision !== flowRevision.current) return;
+        refreshRuns(res);
         syncWallet(res.creditUsd);
 
         for (const node of res.nodes) {
@@ -171,7 +188,7 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
         } else {
           setFlowWaveProgress(prev => prev?.current === run.currentWave && prev.total === run.totalWaves
             ? prev : { current: run.currentWave, total: run.totalWaves });
-          const failed = run.failedNodeIds ?? [];
+          const failed = res.activeFlowRuns.flatMap(r => r.failedNodeIds);
           setRunFailureIds(prev => prev.length === failed.length && prev.every((id, i) => id === failed[i]) ? prev : [...failed]);
         }
       } catch {
@@ -185,7 +202,7 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
       alive = false;
       window.clearInterval(timer);
     };
-  }, [isFlowRunning, isZh, setEdges, setNodes, syncWallet]);
+  }, [activeProjectIdRef, isFlowRunning, isZh, jobOutputRef, refreshRuns, setEdges, setNodes, syncWallet]);
 
   // Worker-backed multi-wave Run Flow trigger; nodeIds limits it to one group.
   // rerunAll is the top Run Flow button: every model node generates again.
@@ -194,8 +211,10 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
     rerunAll = false,
     affectedOnly = false,
   ) => {
-    if (flowStartingRef.current) return;
-    flowStartingRef.current = true;
+    const requested = nodeIds ?? nodesRef.current.map(n => n.id);
+    if (requested.some(id => starting.current.has(id))) return;
+    requested.forEach(id => starting.current.add(id));
+    setPendingIds(new Set(starting.current));
     try {
       const currentEdges = toDomainEdges(edgesRef.current);
       const liveNodes = toDomainNodes(nodesRef.current);
@@ -250,6 +269,7 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
       }
       setSaveStatus("saved");
       syncWallet(res.creditUsd);
+      registerRun(res.activeFlowRun);
       setIsFlowRunning(true);
       setFlowSettled(null);
       setRunFailureIds([...(res.activeFlowRun.failedNodeIds ?? [])]);
@@ -260,9 +280,10 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
     } catch (error) {
       toast.error(error instanceof Error ? error.message : (isZh ? "無法啟動工作流" : "Could not start flow"));
     } finally {
-      flowStartingRef.current = false;
+      requested.forEach(id => starting.current.delete(id));
+      setPendingIds(new Set(starting.current));
     }
-  }, [syncWallet, isZh, activeProjectIdRef, deps, edgesRef, jobOutputRef, nodesRef, planLockRef, saveTimerRef, setSaveStatus, viewportRef]);
+  }, [registerRun, syncWallet, isZh, activeProjectIdRef, deps, edgesRef, jobOutputRef, nodesRef, planLockRef, saveTimerRef, setSaveStatus, viewportRef]);
 
   const handleRunFlow = useCallback(() => void startFlowRun(undefined, true), [startFlowRun]);
   const handleUpdateAffected = useCallback(
@@ -283,11 +304,33 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
       if (runnable.length === 0) return;
       void startFlowRun(runnable);
     },
-    [groups, startFlowRun],
+    [groups, startFlowRun, nodesRef, planLockRef],
   );
 
+  const handleStopRun = useCallback(async (flowRunId: string) => {
+    try {
+      await stopCanvasFlowAction(activeProjectIdRef.current, flowRunId);
+      // Keep polling to reconcile other runs and already submitted jobs.
+      flowRevision.current++;
+      setActiveFlowRuns(prev => prev.filter(run => run.flowRunId !== flowRunId));
+      toast.info(isZh ? '已停止群組後續波次' : 'Stopped remaining group waves');
+    } catch {
+      toast.error(isZh ? '無法停止群組' : 'Could not stop group');
+    }
+  }, [activeProjectIdRef, isZh]);
+
   const handleStopFlow = useCallback(async () => {
-    await stopCanvasFlowAction(activeProjectIdRef.current).catch(() => {});
+    const revision = flowRevision.current;
+    try {
+      // Stop the visible runs only, including groups in the secondary slots.
+      await Promise.all(activeFlowRuns.map(run => stopCanvasFlowAction(activeProjectIdRef.current, run.flowRunId)));
+    } catch {
+      toast.error(isZh ? '無法停止工作流' : 'Could not stop flow');
+      return;
+    }
+    if (revision !== flowRevision.current) return;
+    flowRevision.current++;
+    setActiveFlowRuns([]);
     setIsFlowRunning(false);
     setFlowWaveProgress(null);
     setRunFailureIds([]);
@@ -295,7 +338,7 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
     // Clear waiting nodes that never received a job (e.g. startCanvasNodeAfterUpstream) so they don't stay queued.
     setNodes((prev) =>
       prev.map((n) => {
-        if (n.type !== "model" || n.data.status !== "queued") return n;
+        if (n.type !== "model" || n.data.status !== "queued" || !activeFlowRuns.some(run => run.nodeIds?.includes(n.id))) return n;
         const remembered = jobOutputRef.current.get(n.id);
         const hasLiveJob = Boolean(
           n.data.lastJobId &&
@@ -315,9 +358,10 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
       }),
     );
     toast.info(isZh ? "已停止後續波次執行" : "Stopped remaining flow waves");
-  }, [isZh, setNodes]);
+  }, [activeFlowRuns, activeProjectIdRef, isZh, jobOutputRef, setNodes]);
 
   return {
+    activeFlowRuns, busyIds, refreshRuns, registerRun, handleStopRun,
     isFlowRunning,
     flowWaveProgress,
     setIsFlowRunning,

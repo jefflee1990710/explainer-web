@@ -1,3 +1,4 @@
+import { runningFlows } from '@/service/canvas/core/active-flows';
 import { createHash } from 'node:crypto';
 import type { CanvasEdge, CanvasJob, CanvasNode, CanvasProject } from '@/model/canvas';
 import { findCanvasModel, STATIC_CANVAS_MODELS } from '@/service/canvas/catalog/model-catalog';
@@ -35,9 +36,9 @@ export function generationIdentity(node: CanvasNode, nodes: readonly CanvasNode[
 }
 
 // Restore only media from the immutable job. Never copy its execution settings or charge.
-export function restoreGenerationNodes(project: Pick<CanvasProject, '_id' | 'nodes' | 'edges' | 'activeFlowRun'>, nodeId: string, job: CanvasJob) {
+export function restoreGenerationNodes(project: Pick<CanvasProject, '_id' | 'nodes' | 'edges' | 'activeFlowRun' | 'parallelFlowRuns'>, nodeId: string, job: CanvasJob) {
   if (!job.canvasId.equals(project._id) || job.status !== 'completed' || !job.outputUrl?.trim()) return null;
-  if (project.activeFlowRun?.status === 'running' || project.nodes.some(({ data }) =>
+  if (runningFlows(project).length || project.nodes.some(({ data }) =>
     data.status === 'queued' || data.status === 'running' || data.toolParams?.planStatus === 'planning')) return null;
   const node = project.nodes.find(n => n.id === nodeId);
   const key = node && generationIdentity(node, project.nodes, project.edges);

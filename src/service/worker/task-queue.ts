@@ -1,4 +1,4 @@
-import { ObjectId, type Filter } from "mongodb";
+import { MongoServerError, ObjectId, type Filter } from "mongodb";
 import {
   extendJobsCollection,
   generationJobsCollection,
@@ -97,6 +97,19 @@ export type EnqueueWorkerTaskInput = {
   useComfy?: boolean;
 };
 
+// Keep the flow-only index independent of unrelated worker lanes. Existing duplicates can drain.
+let flowIndex: Promise<string> | undefined;
+function ensureFlowIndex(col: Awaited<ReturnType<typeof workerTasksCollection>>) {
+  flowIndex ??= col.createIndex({ targetId: 1, dedupeKey: 1 }, {
+    unique: true, name: 'unique_active_canvas_flow',
+    partialFilterExpression: { kind: 'canvas_flow', flowQueueVersion: 1, status: { $in: ['pending', 'in_progress'] } },
+  }).catch(error => {
+    flowIndex = undefined;
+    throw error;
+  });
+  return flowIndex;
+}
+
 export async function enqueueWorkerTask(
   input: EnqueueWorkerTaskInput,
 ): Promise<ObjectId> {
@@ -113,18 +126,22 @@ export async function enqueueWorkerTask(
       generationKind: input.generationKind,
       useComfy: input.useComfy,
     });
-  const dedupeKey = input.dedupeKey ?? `${input.kind}:${targetId}`;
+  const flow = input.kind === 'canvas_flow';
+  const flowRunId = input.payload?.flowRunId;
+  if (flow && (typeof flowRunId !== 'string' || !flowRunId)) throw new Error('Missing canvas flow ID');
+  const dedupeKey = flow ? `canvas_flow:${flowRunId}` : input.dedupeKey ?? `${input.kind}:${targetId}`;
   const nextAttemptAt = input.nextAttemptAt ?? now;
-
+  const active: Filter<WorkerTask> = {
+    dedupeKey, status: { $in: ['pending', 'in_progress'] },
+    ...(flow ? { kind: input.kind, targetId } : {}),
+  };
   const existing = await col.findOneAndUpdate(
-    {
-      dedupeKey,
-      status: { $in: ["pending", "in_progress"] },
-    },
+    active,
     {
       $set: {
         updatedAt: now,
-        ...(input.payload ? { payload: input.payload } : {}),
+        // Never replace an existing runner with an observer's identity.
+        ...(!flow && input.payload ? { payload: input.payload } : {}),
       },
       $min: { nextAttemptAt },
     },
@@ -148,8 +165,19 @@ export async function enqueueWorkerTask(
     createdAt: now,
     updatedAt: now,
   };
-  const { insertedId } = await col.insertOne(doc);
-  return insertedId;
+  if (!flow) return (await col.insertOne(doc)).insertedId;
+  await ensureFlowIndex(col);
+  try {
+    const task = { ...doc, flowQueueVersion: 1 };
+    return (await col.insertOne(task)).insertedId;
+  } catch (error) {
+    // Another scheduler or recovery sweep inserted this same flow first.
+    if (error instanceof MongoServerError && error.code === 11000) {
+      const winner = await col.findOne(active, { projection: { _id: 1 } });
+      if (winner) return winner._id;
+    }
+    throw error;
+  }
 }
 
 export async function enqueueWorkerTasks(

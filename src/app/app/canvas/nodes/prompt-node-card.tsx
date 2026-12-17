@@ -3,6 +3,7 @@
 // Prompt node card: reusable text prompt that can fan out to multiple model nodes for A/B comparison.
 // `{{key}}` placeholders are filled from the Setting wired here.
 
+import { displayModelText } from '@/service/canvas/core/model-display';
 import { NodeTitle } from "./node-title";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { CopyNodeButton } from "./copy-node-button";
@@ -24,7 +25,7 @@ export function PromptNodeCard({
   const { locale, nodes, edges, onUpdateNodeData, onDeleteNode } = useCanvasNodeActions();
   const isZh = locale === "zh-Hant" || locale === "zh-Hans";
   const color = PORT_COLOR_MAP.text;
-  const text = data.text ?? "";
+  const text = displayModelText(data.text ?? "");
   const defaultName = isZh ? "共用提示詞 Prompt" : "Shared Prompt";
 
   return (

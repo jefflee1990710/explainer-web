@@ -2,6 +2,8 @@
 // The generic queue calls this; it does not query canvas collections itself.
 
 import { canvasJobsCollection, canvasProjectsCollection } from "@/dao";
+import { runningFlows } from '@/service/canvas/core/active-flows';
+import { canvasFlowTask } from '@/service/worker/canvas-flow-task';
 import type { EnqueueWorkerTaskInput } from "@/service/worker/task-queue";
 
 export async function recoverCanvasWorkerTasks(
@@ -20,7 +22,17 @@ export async function recoverCanvasWorkerTasks(
       .limit(limit)
       .toArray(),
     canvasProjectsCol
-      .find({ "activeFlowRun.status": "running", "activeFlowRun.aborted": { $ne: true } })
+      // Filter before limiting so completed groups cannot crowd out live projects.
+      .find({ $or: [
+        { "activeFlowRun.status": "running", "activeFlowRun.aborted": { $ne: true } },
+        { parallelFlowRuns: { $exists: true }, $expr: { $anyElementTrue: [{ $map: {
+          input: { $objectToArray: { $ifNull: ["$parallelFlowRuns", {}] } }, as: "entry",
+          in: { $and: [
+            { $eq: ["$$entry.v.status", "running"] },
+            { $ne: ["$$entry.v.aborted", true] },
+          ] },
+        } }] } },
+      ] }, { projection: { clerkUserId: 1, activeFlowRun: 1, parallelFlowRuns: 1 } })
       .limit(limit)
       .toArray(),
   ]);
@@ -32,16 +44,14 @@ export async function recoverCanvasWorkerTasks(
     enqueued += 1;
   }
   for (const project of activeCanvasFlows) {
-    const run = project.activeFlowRun;
-    if (!project._id || !run?.flowRunId) continue;
-    await enqueue({
-      kind: "canvas_flow",
-      targetId: project._id,
-      lane: "cpu",
-      dedupeKey: `canvas_flow:${run.flowRunId}`,
-      payload: { flowRunId: run.flowRunId, clerkUserId: run.runnerUserId ?? project.clerkUserId },
-    });
-    enqueued += 1;
+    if (!project._id) continue;
+    for (const run of runningFlows(project)) {
+      // Only legacy primary runs predate persisted runner identities.
+      const payer = run.runnerUserId ?? (run === project.activeFlowRun ? project.clerkUserId : undefined);
+      if (!run.flowRunId || !payer) continue;
+      await enqueue(canvasFlowTask(project._id, run.flowRunId, payer));
+      enqueued += 1;
+    }
   }
   return enqueued;
 }

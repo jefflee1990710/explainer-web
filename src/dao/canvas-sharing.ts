@@ -1,6 +1,7 @@
 import { ObjectId, type ClientSession, type Collection } from "mongodb";
 import { getClientPromise, getDb } from "@/dao/mongo";
 import type { CanvasProject } from "@/model/canvas";
+import { flowPath, flowWriteIds, runningFlows } from '@/service/canvas/core/active-flows';
 import type { CanvasInvitation } from "@/model/canvas-sharing";
 import type { SharingRepository, SharingTransaction } from "@/service/canvas/sharing/repository";
 
@@ -21,6 +22,24 @@ export async function canvasInvitationsCollection(): Promise<Collection<CanvasIn
   return collection;
 }
 
+// Keep shared waiting nodes intact if another live flow still depends on them.
+export function editorFlowRevocations(
+  project: Pick<CanvasProject, 'clerkUserId' | 'activeFlowRun' | 'parallelFlowRuns'>,
+  editorUserIds: string[],
+) {
+  const allowed = new Set([project.clerkUserId, ...editorUserIds]);
+  const paths: string[] = [];
+  const revoked = new Set<string>();
+  const retained = new Set<string>();
+  for (const run of runningFlows(project)) {
+    const stop = !allowed.has(run.runnerUserId ?? project.clerkUserId);
+    if (stop) paths.push(flowPath(run.flowRunId));
+    const nodes = stop ? revoked : retained;
+    for (const id of flowWriteIds(run)) nodes.add(id);
+  }
+  return { paths, waitingIds: [...revoked].filter(id => !retained.has(id)) };
+}
+
 async function context(canvasId: string, session?: ClientSession): Promise<SharingTransaction> {
   const db = await getDb();
   const projects = db.collection<SharingProject>("canvas_projects");
@@ -31,16 +50,26 @@ async function context(canvasId: string, session?: ClientSession): Promise<Shari
   return {
     getProject: () => projects.findOne({ _id }, options),
     async saveEditors(editorUserIds) {
-      const result = await projects.updateOne({ _id }, { $set: { editorUserIds } }, options);
-      if (!result.matchedCount) throw new Error("Canvas no longer exists");
-      // Revoke future flow submissions atomically; already accepted jobs still settle.
-      const stopped = await projects.updateOne({ _id, 'activeFlowRun.status': 'running',
-        'activeFlowRun.runnerUserId': { $exists: true, $nin: editorUserIds },
-        $expr: { $ne: ['$activeFlowRun.runnerUserId', '$clerkUserId'] },
-      }, { $set: { 'activeFlowRun.status': 'stopped', 'activeFlowRun.aborted': true, 'activeFlowRun.updatedAt': new Date(), updatedAt: new Date() } }, options);
-      if (stopped.modifiedCount) await projects.updateOne({ _id }, {
-        $set: { 'nodes.$[waiting].data.status': 'idle' },
-      }, { ...options, arrayFilters: [{ 'waiting.data.status': 'queued', 'waiting.data.lastJobId': { $exists: false } }] });
+      const project = await projects.findOne({ _id }, {
+        ...options, projection: { clerkUserId: 1, activeFlowRun: 1, parallelFlowRuns: 1 },
+      });
+      if (!project) throw new Error('Canvas no longer exists');
+      const { paths, waitingIds } = editorFlowRevocations(project, editorUserIds);
+      const now = new Date();
+      const changes: Record<string, string | boolean | Date> = {};
+      for (const path of paths) {
+        changes[`${path}.status`] = 'stopped';
+        changes[`${path}.aborted`] = true;
+        changes[`${path}.updatedAt`] = now;
+      }
+      // Membership and flow stops commit together. Already submitted jobs still settle.
+      const result = await projects.updateOne({ _id }, { $set: {
+        editorUserIds, ...changes, ...(paths.length ? { updatedAt: now } : {}),
+        ...(waitingIds.length ? { 'nodes.$[waiting].data.status': 'idle' } : {}),
+      } }, { ...options, ...(waitingIds.length ? { arrayFilters: [{
+        'waiting.id': { $in: waitingIds }, 'waiting.data.status': 'queued', 'waiting.data.lastJobId': { $exists: false },
+      }] } : {}) });
+      if (!result.matchedCount) throw new Error('Canvas no longer exists');
     },
     listInvitations: () => invitations.find({ canvasId: _id }, options).toArray(),
     async saveInvitation(invitation) {

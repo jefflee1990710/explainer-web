@@ -50,6 +50,10 @@ test('only matching completed jobs from the same canvas restore, marking downstr
   }
   const busy = { ...target, data: { ...target.data, status: 'running' as const } };
   assert.equal(restoreGenerationNodes({ ...graph, nodes: [busy, ...sources] }, 't', job), null);
+  const flowRunId = 'parallel-12345678-1234-4123-8123-123456789abc';
+  const parallelFlowRuns = { [flowRunId]: { flowRunId, status: 'running' as const, currentWave: 1, totalWaves: 1,
+    waveIndex: 0, waves: [['t']], activeWaveJobIds: [], failedNodeIds: [], startedAt: new Date(), updatedAt: new Date() } };
+  assert.equal(restoreGenerationNodes({ ...graph, parallelFlowRuns }, 't', job), null);
   const restored = restoreGenerationNodes(graph, 't', job);
   assert.equal(restored?.[0].data.outputUrl, job.outputUrl);
   assert.equal(restored?.[3].data.staleOutputUrl, downstream.data.outputUrl);

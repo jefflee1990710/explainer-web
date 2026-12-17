@@ -4,6 +4,8 @@ import { useState } from "react";
 import { Check, Pencil, X } from "lucide-react";
 import { useCanvasNodeActions } from "./port-colors";
 
+import { displayModelText } from '@/service/canvas/core/model-display';
+
 // Keep the node identity visible even while its user label is being edited.
 export function NodeTitle({ label, subtitle, disabled, onRename }: {
   label?: string;
@@ -14,7 +16,7 @@ export function NodeTitle({ label, subtitle, disabled, onRename }: {
   const { locale, readOnly } = useCanvasNodeActions();
   const isZh = locale.startsWith("zh");
   const [draft, setDraft] = useState<string | null>(null);
-  const title = label?.trim() || "Unnamed";
+  const title = displayModelText(label?.trim() || "Unnamed");
   const rename = isZh ? "重新命名" : "Rename";
   function save() {
     if (draft !== null && !disabled && !readOnly) onRename(draft.trim() || undefined);
@@ -51,7 +53,7 @@ export function NodeTitle({ label, subtitle, disabled, onRename }: {
         <div className="flex items-center gap-1">
           <span title={title} className="truncate text-[12px] font-semibold text-white/90">{title}</span>
           {!readOnly && (
-            <button type="button" disabled={disabled} title={rename} onClick={() => setDraft(label ?? "")}
+            <button type="button" disabled={disabled} title={rename} onClick={() => setDraft(displayModelText(label ?? ""))}
               className="nodrag nopan shrink-0 cursor-pointer rounded p-0.5 text-white/45 transition hover:bg-white/8 hover:text-white focus-visible:opacity-100 disabled:cursor-not-allowed disabled:opacity-40 [@media(hover:hover)]:opacity-0 group-hover/title:opacity-100">
               <Pencil className="h-3 w-3" />
             </button>

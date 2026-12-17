@@ -314,6 +314,31 @@ describe("service/canvas/runtime", () => {
       healFinishedCanvasRuns: async (_uid, _cid, nodes) => nodes, readUserCreditUsd: async () => 5,
     });
     assert.deepEqual(waiting.nodes.map(n => n.data.status), ["idle", "queued"]);
+
+    const secondary = { ...baseProject.activeFlowRun!, flowRunId: 'parallel-b', runnerUserId: 'editor', waves: [['n2']], activeWaveJobIds: ['job-b'] };
+    baseProject.parallelFlowRuns = { 'parallel-b': secondary };
+    const stepped: unknown[] = [];
+    const concurrent = await pollCanvasFlowForClient({ clerkUserId: 'user-1', canvasId: canvasId.toHexString() }, {
+      shouldUseWorkerQueueOnly: () => false, findCanvasProject: async () => baseProject,
+      pollCanvasJobs: async () => ({ jobs: [], creditUsd: 5 }),
+      executeCanvasFlowTask: async task => {
+        stepped.push(task.payload);
+        if (task.payload?.flowRunId === 'flow-1') baseProject.activeFlowRun!.status = 'completed';
+        return { outcome: 'completed' };
+      },
+      healFinishedCanvasRuns: async (_uid, _cid, nodes) => nodes, readUserCreditUsd: async () => 5,
+    });
+    assert.deepEqual(stepped, [{ flowRunId: 'flow-1', clerkUserId: 'user-1' }, { flowRunId: 'parallel-b', clerkUserId: 'editor' }]);
+    assert.deepEqual(concurrent.activeFlowRuns, [secondary]);
+    assert.equal(concurrent.activeFlowRun?.flowRunId, 'parallel-b');
+    secondary.status = 'failed';
+    secondary.updatedAt = new Date(baseProject.activeFlowRun!.updatedAt.getTime() + 1000);
+    const settled = await pollCanvasFlowForClient({ clerkUserId: 'user-1', canvasId: canvasId.toHexString() }, {
+      shouldUseWorkerQueueOnly: () => true, findCanvasProject: async () => baseProject,
+      healFinishedCanvasRuns: async (_uid, _cid, nodes) => nodes, readUserCreditUsd: async () => 5,
+    });
+    assert.deepEqual(settled.activeFlowRuns, []);
+    assert.equal(settled.activeFlowRun?.status, 'failed');
   });
 
   it("saves graph snapshot before starting a flow run", async () => {

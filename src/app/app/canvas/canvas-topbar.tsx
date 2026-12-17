@@ -29,6 +29,7 @@ export function CanvasTopbar({
   saveStatus,
   flowModelCount,
   isFlowRunning,
+  activeFlowCount = 0,
   flowWaveProgress,
   flowStatus,
   onSelectProject,
@@ -52,6 +53,7 @@ export function CanvasTopbar({
   saveStatus: SaveStatus;
   flowModelCount: number;
   isFlowRunning: boolean;
+  activeFlowCount?: number;
   flowWaveProgress: { current: number; total: number } | null;
   flowStatus: CanvasFlowHeaderStatus | null;
   onSelectProject: (projectId: string) => void;
@@ -187,7 +189,7 @@ export function CanvasTopbar({
           >
             <Square className="h-3 w-3 fill-current" />
             <span>
-              {flowWaveProgress
+              {activeFlowCount > 1 ? `${isZh ? '全部停止' : 'Stop all'} (${activeFlowCount})` : flowWaveProgress
                 ? `${isZh ? "停止" : "Stop"} (${flowWaveProgress.current}/${flowWaveProgress.total})`
                 : isZh
                   ? "停止流程"

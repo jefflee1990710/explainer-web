@@ -8,6 +8,8 @@ import type { CanvasGroupColor } from "@/model/canvas";
 export type CanvasGroupActionsContextValue = {
   isZh: boolean;
   isFlowRunning: boolean;
+  groupRunState?: (members: readonly string[]) => ReturnType<typeof import('./group-run-state').groupRunState>;
+  onStopRun?: (flowRunId: string) => void;
   onRename: (groupId: string, title: string) => void;
   onColor: (groupId: string, color: CanvasGroupColor) => void;
   onToggleCollapse: (groupId: string) => void;

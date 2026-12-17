@@ -5,6 +5,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import type { CanvasNodeData } from "@/model/canvas";
+import { displayModelText } from '@/service/canvas/core/model-display';
 import { findCanvasModel } from "@/service/canvas/catalog/model-catalog";
 import { VIDEO_STYLE_TRANSFER_MODEL_ID } from "@/service/canvas/catalog/video-style-transfer";
 import { isStyleId } from "@/model/style-id";
@@ -60,7 +61,8 @@ export function ModelNodeCard({
     characterOptions,
     locale,
     projectTitle,
-    isFlowRunning,
+    isFlowRunning: anyFlowRunning,
+    flowNodeIds,
     onUpdateNodeData,
     onDeleteNode,
     onRunNode,
@@ -70,6 +72,7 @@ export function ModelNodeCard({
     onBuildScroDirector,
     outdatedNodes,
   } = useCanvasNodeActions();
+  const isFlowRunning = flowNodeIds?.has(id) ?? anyFlowRunning;
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [referenceUploading, setReferenceUploading] = useState(false);
   const [swapOpen, setSwapOpen] = useState(false);
@@ -207,7 +210,7 @@ export function ModelNodeCard({
   if (!spec) {
     return (
       <div className="w-[280px] rounded-[16px] border border-rose-500/40 bg-[#18141c] p-3 text-xs text-rose-200">
-        <NodeTitle label={data.label} subtitle={`Unknown model: ${data.modelId || "(none)"}`} disabled={isFlowRunning} onRename={(label) => onUpdateNodeData(id, { label })} />
+        <NodeTitle label={data.label} subtitle={`Unknown model: ${displayModelText(data.modelId || "(none)")}`} disabled={isFlowRunning} onRename={(label) => onUpdateNodeData(id, { label })} />
       </div>
     );
   }
@@ -308,16 +311,10 @@ export function ModelNodeCard({
   }
 
   const pendingOutfits = pendingCharacterOutfitSources(id, nodes, edges);
-  const hasBusyUpstream = edges.some((edge) => edge.target === id && nodes.some(
-    (node) => node.id === edge.source && node.type === "model" &&
-      (node.data.status === "queued" || node.data.status === "running"),
-  ));
   // A queued request has no job until all wired outputs are ready.
   const waiting = status === "queued" && !data.lastJobId && edges.some(edge => edge.target === id);
-  const hasWaitingChild = edges.some(edge => edge.source === id && nodes.some(node =>
-    node.id === edge.target && node.data.status === "queued" && !node.data.lastJobId));
   const canRun =
-    !isBusy && (!isFlowRunning || hasBusyUpstream || hasWaitingChild || status === "failed") &&
+    !isBusy && !isFlowRunning &&
     missingRequiredLabels.length === 0 && pendingOutfits.length === 0;
   const categoryLabel = isZh
     ? CATEGORY_LABELS[spec.category]["zh-Hant"]

@@ -1,5 +1,6 @@
 import type { CanvasEdge, CanvasNode } from "@/model/canvas";
 import { STATIC_CANVAS_MODELS, type CanvasModelSpec } from "@/service/canvas/catalog/model-catalog";
+import { displayModelText } from '@/service/canvas/core/model-display';
 import { getNodeOutputPortType } from "@/service/canvas/core/graph";
 
 export type PromptInputReference = { id: string; text: string; name: string };
@@ -17,7 +18,7 @@ export function promptInputReferences(nodeId: string, nodes: readonly CanvasNode
     const number = (counts.get(kind) ?? 0) + 1;
     counts.set(kind, number);
     const text = edge.targetHandle === "startImage" ? "Start image" : edge.targetHandle === "endImage" ? "End image" : `Input ${kind} ${number}`;
-    references.push({ id: edge.id, text, name: source.data.label || source.data.fileName || source.data.modelId || text });
+    references.push({ id: edge.id, text, name: displayModelText(source.data.label || source.data.fileName || source.data.modelId || text) });
   }
   return references;
 }

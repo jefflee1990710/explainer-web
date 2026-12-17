@@ -1,5 +1,6 @@
 'use client';
 
+import { displayModelText } from '@/service/canvas/core/model-display';
 import { useState } from 'react';
 import type { CanvasNode, CanvasEdge } from '@/model/canvas';
 import type { CanvasModelSpec } from '@/model/canvas-model';
@@ -14,7 +15,7 @@ export function CanvasRunPreview({nodes, edges, models, locked, isZh, onClose, o
   const t = (zh:string,en:string) => isZh ? zh : en;
   let plan;
   try { plan = runPreview(nodes,edges,models,mode,locked); } catch { plan = null; }
-  const labels = new Map(nodes.map(n => [n.id,n.data.label || n.data.modelId || n.id]));
+  const labels = new Map(nodes.map(n => [n.id,displayModelText(n.data.label || n.data.modelId || n.id)]));
   return <dialog ref={el=>{if(el && !el.open) el.showModal();}} onCancel={onClose} aria-label={t('執行預覽','Run preview')} className="m-auto w-[min(92vw,420px)] rounded-2xl border border-white/15 bg-[#10141c] p-5 text-sm text-white backdrop:bg-black/70">
     <h2 className="mb-3 font-semibold">{t('執行工作流','Run workflow')}</h2>
     <select className="w-full rounded-lg bg-slate-800 p-2" aria-label={t('執行模式','Run mode')} value={mode} onChange={e=>setMode(e.target.value as RunMode)}>

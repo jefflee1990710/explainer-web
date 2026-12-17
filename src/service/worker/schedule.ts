@@ -1,3 +1,4 @@
+import { canvasFlowTask } from './canvas-flow-task';
 import { after } from "next/server";
 import { ObjectId } from "mongodb";
 import {
@@ -135,16 +136,8 @@ export async function scheduleCanvasFlowWorkerTask(input: {
   flowRunId: string;
   clerkUserId: string;
 }) {
-  await enqueueWorkerTask({
-    kind: "canvas_flow",
-    targetId: input.canvasId,
-    lane: "cpu",
-    dedupeKey: `canvas_flow:${input.flowRunId}`,
-    payload: {
-      flowRunId: input.flowRunId,
-      clerkUserId: input.clerkUserId,
-    },
-  }).catch((error) => {
+  const task = canvasFlowTask(input.canvasId, input.flowRunId, input.clerkUserId);
+  await enqueueWorkerTask(task).catch((error) => {
     console.error("[worker-queue] failed to enqueue canvas_flow", {
       canvasId: input.canvasId,
       flowRunId: input.flowRunId,
@@ -156,11 +149,9 @@ export async function scheduleCanvasFlowWorkerTask(input: {
     const { executeCanvasFlowTask } = await import("@/service/canvas/execution/worker-runner");
     const fakeTask = {
       _id: new ObjectId(),
-      kind: "canvas_flow" as const,
-      lane: "cpu" as const,
+      ...task,
       status: "in_progress" as const,
       targetId: input.canvasId,
-      payload: { flowRunId: input.flowRunId, clerkUserId: input.clerkUserId },
       attempts: 1,
       maxAttempts: 5,
       nextAttemptAt: new Date(),

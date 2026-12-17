@@ -14,12 +14,13 @@ import { canvasMemberFilter } from '@/service/canvas/sharing/access';
 import { hasDirectorIntent, DIRECTOR_ERROR } from './director-policy';
 import { executionSettings } from './execution-approval';
 import { isOutputStale } from '@/service/canvas/core/stale-outputs';
+import { runningFlows } from '@/service/canvas/core/active-flows';
 import { computeExecutionWaves } from '@/service/canvas/core/graph';
 import { canvasTextUserRates } from '@/service/canvas/catalog/text-token-price';
 
 export function executionFingerprint(project: CanvasProject): string {
   // Positions do not affect execution, but every input, output, group and runtime state does.
-  return createHash('sha256').update(JSON.stringify({nodes: project.nodes.map(n => ({id:n.id,type:n.type,data:n.data})), edges: project.edges, groups: project.groups, flow: project.activeFlowRun})).digest('hex');
+  return createHash('sha256').update(JSON.stringify({nodes: project.nodes.map(n => ({id:n.id,type:n.type,data:n.data})), edges: project.edges, groups: project.groups, flow: project.activeFlowRun, parallelFlowRuns: project.parallelFlowRuns})).digest('hex');
 }
 class Prepared extends Error { constructor(readonly cost: number) { super('preview-ready'); } }
 export const executionQuoteDeps = {readProject:readOwnedCanvas,getCatalog:getCanvasModelCatalog,submit:submitCanvasNodeJob};
@@ -29,7 +30,7 @@ export async function quoteCanvasAgentExecution(userId: string, canvasId: string
   const catalog = await deps.getCatalog();
   const quote: CanvasAgentExecutionQuote = { id: randomUUID(), request: {...request,nodeIds:[...new Set(request.nodeIds)]}, expiresAt: new Date(Date.now()+300_000).toISOString(), fingerprint: executionFingerprint(project), nodes: [], totalUsd: 0, unknownPrice: false, blockers: [] };
   if (!quote.request.nodeIds.length || quote.request.nodeIds.length > 200) quote.blockers.push('Invalid execution scope');
-  if (project.activeFlowRun?.status === 'running') quote.blockers.push('A flow is already running');
+  if (runningFlows(project).length) quote.blockers.push('A flow is already running');
   try { computeExecutionWaves(project.nodes, project.edges); }
   catch { quote.blockers.push('Canvas contains a cycle; execution cannot start'); }
   for (const id of quote.request.nodeIds) {
@@ -96,7 +97,7 @@ export async function confirmCanvasAgentExecution(userId: string, canvasId: stri
       };
       const claimed = await messages.updateOne({...identity,'executionQuote.id':quoteId,executionConfirmedAt:{$exists:false}},{$set:{executionConfirmedAt:new Date()}},{session});
       if (claimed.modifiedCount!==1) return false;
-      const written = await projects.updateOne({_id:project._id,...canvasMemberFilter(userId),nodes:project.nodes,edges:project.edges,groups:project.groups??{$exists:false},editorUserIds:project.editorUserIds??{$exists:false},activeFlowRun:project.activeFlowRun??{$exists:false}},{$set:{activeFlowRun:run,updatedAt:new Date()}},{session});
+      const written = await projects.updateOne({_id:project._id,...canvasMemberFilter(userId),nodes:project.nodes,edges:project.edges,groups:project.groups??{$exists:false},editorUserIds:project.editorUserIds??{$exists:false},activeFlowRun:project.activeFlowRun??{$exists:false},parallelFlowRuns:project.parallelFlowRuns??{$exists:false}},{$set:{activeFlowRun:run,updatedAt:new Date()}},{session});
       if(written.modifiedCount!==1) throw new Error('Canvas changed; request a new confirmation');
       return true;
     })),

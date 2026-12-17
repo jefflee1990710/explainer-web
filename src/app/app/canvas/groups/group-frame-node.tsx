@@ -26,6 +26,8 @@ function GroupFrameNodeInner({ data }: NodeProps<GroupFrameNode>) {
   const actions = useCanvasGroupActions();
   const { group, runnableCount, planLocked } = data;
   const { isZh } = actions;
+  const state = actions.groupRunState?.(group.memberIds);
+  const run = state?.run;
   const color = GROUP_COLOR_HEX[group.color];
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(group.title);
@@ -139,9 +141,9 @@ function GroupFrameNodeInner({ data }: NodeProps<GroupFrameNode>) {
 
         <button
           type="button"
-          onClick={() => actions.onRun(group.id)}
-          disabled={planLocked || actions.isFlowRunning || runnableCount === 0}
-          title={
+          onClick={() => run ? actions.onStopRun?.(run.flowRunId) : actions.onRun(group.id)}
+          disabled={!run && (planLocked || (state?.blocked ?? actions.isFlowRunning) || runnableCount === 0)}
+          title={run ? (isZh ? '只停止這個群組' : 'Stop only this group') :
             planLocked
               ? isZh
                 ? "規劃完成前不能執行"
@@ -152,8 +154,10 @@ function GroupFrameNodeInner({ data }: NodeProps<GroupFrameNode>) {
           }
           className="nodrag flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-[#c6f24b] px-2.5 text-[11.5px] font-bold text-[#11141b] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          <Play className="h-3 w-3 fill-current" />
-          {isZh ? "執行群組" : "Run group"}
+          {run ? `${isZh ? '停止' : 'Stop'} (${run.currentWave}/${run.totalWaves})` : <>
+            <Play className="h-3 w-3 fill-current" />
+            {isZh ? "執行群組" : "Run group"}
+          </>}
         </button>
         <button
           type="button"
