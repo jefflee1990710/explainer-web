@@ -63,9 +63,9 @@ it('Explain which director planning stage is active without disclosing private s
 
 it('Build 24 prompt cards in order; continue the remaining four on the next turn', async () => {
   const task = 'Build 24 numbered prompt cards in order.';
-  const generate: CanvasAgentGenerate = async ({tools, messages}) => {
-    if (!tools) return { text: 'First twenty created.', endedOnToolCalls: false };
-    const resume = messages.at(-1)?.content === 'continue';
+  const generate: CanvasAgentGenerate = async ({tools, messages, maxSteps}) => {
+    if (!tools || maxSteps === 1) return { text: 'First twenty created.', endedOnToolCalls: false };
+    const resume = JSON.stringify(messages.at(-1)?.content).startsWith('[{"type":"text","text":"continue"}');
     if (resume) assert.match(JSON.stringify(messages), /Cards 21–24/);
     const execute = async (name: string, input: unknown) => tools[name]!.execute!(input as never, {toolCallId:name, messages:[]} as never);
     await execute('batch_add_nodes', { nodes: Array.from({length: resume ? 4 : 20}, (_, i) => ({text: `Card ${i + (resume ? 21 : 1)}`})) });

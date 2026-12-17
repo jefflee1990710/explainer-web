@@ -3,7 +3,7 @@
 // cannot run yet get one repair pass plus deterministic wiring, and a no-tool summary
 // call makes sure the reply matches the final canvas.
 
-import type { ToolSet } from "ai";
+import type { ModelMessage, ToolSet } from "ai";
 import { nameAddedNodes } from './node-label';
 import { directGenerate } from './direct-api';
 import { buildMediaReviewTools } from './media-review';
@@ -26,6 +26,7 @@ import {
   findCanvasAgentGaps,
 } from "@/service/canvas-agent/gaps";
 import {
+  buildCanvasAgentContext,
   buildCanvasAgentRepairPrompt,
   buildCanvasAgentSummaryPrompt,
   buildCanvasAgentSystemPrompt,
@@ -57,13 +58,24 @@ export type CanvasAgentHistoryMessage = {
 
 export type CanvasAgentGenerate = (input: {
   system: string;
-  messages: CanvasAgentModelMessage[];
+  messages: (CanvasAgentModelMessage | ModelMessage)[];
   tools?: ToolSet;
   maxSteps: number;
+  /** Tools without graph side effects; consecutive calls may run concurrently. */
+  parallelTools?: ReadonlySet<string>;
+  reasoning?: 'low' | 'medium';
   onText?: (text: string) => void;
   onProgress?: (label: string) => void;
   signal?: AbortSignal;
-}) => Promise<{ text: string; endedOnToolCalls: boolean }>;
+}) => Promise<{ text: string; endedOnToolCalls: boolean; messages?: ModelMessage[] }>;
+
+// Volatile state goes last so the system prompt and tools stay a cacheable prefix.
+function withContext(messages: (CanvasAgentModelMessage | ModelMessage)[], text: string) {
+  const last = messages.at(-1);
+  if (last?.role !== 'user') return [...messages, { role: 'user' as const, content: text }];
+  const parts = typeof last.content === 'string' ? [{ type: 'text' as const, text: last.content }] : last.content;
+  return [...messages.slice(0, -1), { ...last, content: [...parts, { type: 'text' as const, text }] }] as typeof messages;
+}
 
 const defaultGenerate: CanvasAgentGenerate = directGenerate;
 
@@ -119,38 +131,32 @@ export async function runCanvasAgentTurn(input: CreativeContext & {
   });
   graph.memory = input.memory;
   graph.plan = input.plan;
-  const system = buildCanvasAgentSystemPrompt({ language: input.language, graph }) + creativeContext(graph) +
+  const system = buildCanvasAgentSystemPrompt({ language: input.language, graph }) +
     (input.askOnly ? '\nAsk mode overrides editing instructions. Answer read-only questions and suggest changes in prose. Never edit, request execution, or claim to have changed the canvas.' : input.planFirst ? '\nPlan-first mode: use the same editing tools on the draft. Describe changes as proposals awaiting approval, never as saved or executed.' : '\nAgent mode: edit the canvas directly when requirements are clear. Never ask for Apply or approval of graph edits. Paid execution still requires separate human confirmation.');
   // Match image history trimming so document parts attach to the same user message.
   const recent = input.history.slice(-CANVAS_AGENT_HISTORY_LIMIT);
   while (recent[0]?.role === "assistant") recent.shift();
-  const messages = await addCanvasAgentDocumentMessages({
+  const messages = withContext(await addCanvasAgentDocumentMessages({
     messages: built.messages,
     history: recent,
     documents: input.documents,
     userId: input.documentUserId ?? "",
     fetch: input.documentFetch,
-  });
+  }), buildCanvasAgentContext(graph) + creativeContext(graph));
 
   // Explicit allowlist keeps future mutation tools out of Ask mode.
   const tools = buildCanvasAgentTools(graph);
   const { get_canvas, get_node_detail, get_execution_status, list_models, list_assets,
     inspect_output, read_scdl, read_transcript, validate_workflow, estimate_workflow_cost } = tools;
-  const first = await generate({
-    system,
-    messages,
-    tools: {
-      ...(input.askOnly ? { get_canvas, get_node_detail, get_execution_status, list_models,
-        list_assets, inspect_output, read_scdl, read_transcript, validate_workflow, estimate_workflow_cost } : tools),
-      ...buildWebTools(input.message),
-      ...buildMediaReviewTools(graph),
-      ...buildAudioReviewTools(graph),
-      ...buildChangeReviewTools(graph, input),
-      ...buildResearchTools(),
-    },
-    maxSteps: CANVAS_AGENT_MAX_STEPS,
-    onText: input.onText,
-  });
+  const readOnly = { get_canvas, get_node_detail, get_execution_status, list_models,
+    list_assets, inspect_output, read_scdl, read_transcript, validate_workflow, estimate_workflow_cost,
+    ...buildWebTools(input.message), ...buildMediaReviewTools(graph), ...buildAudioReviewTools(graph), ...buildResearchTools() };
+  // One tool set for every call in the turn keeps the cached prefix identical.
+  const turnTools = { ...(input.askOnly ? {} : tools), ...readOnly, ...buildChangeReviewTools(graph, input) };
+  const shared = { system, tools: turnTools, parallelTools: new Set(Object.keys(readOnly)),
+    reasoning: input.planFirst ? 'medium' as const : 'low' as const, onText: input.onText };
+  const first = await generate({ ...shared, messages, maxSteps: CANVAS_AGENT_MAX_STEPS });
+  let latest = first.messages ?? messages;
 
   // Ask never enters the editing repair loop or persists creative state.
   if (input.askOnly) {
@@ -159,36 +165,33 @@ export async function runCanvasAgentTurn(input: CreativeContext & {
   }
   let reply = first.text;
   let hitStepLimit = first.endedOnToolCalls;
-  let needsSummary = first.endedOnToolCalls || !reply;
 
   // The graph must run as-is: one repair pass for new nodes with empty inputs,
   // then wire whatever has a single obvious answer.
   let gaps = graph.question || graph.executionRequest ? [] : findCanvasAgentGaps(graph);
   const workflowIssues = graph.question || graph.executionRequest ? [] : checkWorkflow(graph);
+  let autofixed = false;
   if (gaps.length > 0 || workflowIssues.length) {
-    const repair = await generate({
-      system: buildCanvasAgentRepairPrompt({
-        language: input.language,
+    // Continue the same conversation so earlier tool results need not be fetched again.
+    const repair = await generate({ ...shared, maxSteps: CANVAS_AGENT_REPAIR_STEPS, messages: [...latest, {
+      role: 'user',
+      content: buildCanvasAgentRepairPrompt({
         graph,
         gapLines: [describeCanvasAgentGaps(graph, gaps), ...workflowIssues].filter(Boolean).join('\n'),
-      }) + creativeContext(graph),
-      messages,
-      tools: buildCanvasAgentTools(graph),
-      maxSteps: CANVAS_AGENT_REPAIR_STEPS,
-      onText: input.onText,
-    });
+      }),
+    }] });
+    latest = repair.messages ?? latest;
     hitStepLimit ||= repair.endedOnToolCalls;
-    if (graph.question) {
-      reply = repair.text;
-      needsSummary = false;
-      gaps = [];
-    } else {
+    reply = repair.text;
+    if (graph.question) gaps = [];
+    else {
       gaps = findCanvasAgentGaps(graph);
-      if (autofixCanvasAgentGaps(graph, gaps) > 0) gaps = findCanvasAgentGaps(graph);
-      // The first reply described a graph that has since changed.
-      needsSummary = true;
+      autofixed = autofixCanvasAgentGaps(graph, gaps) > 0;
+      if (autofixed) gaps = findCanvasAgentGaps(graph);
     }
   }
+  // Only ask again when no reply exists or deterministic wiring changed what it described.
+  const needsSummary = !graph.question && (!reply || autofixed);
 
   if (graph.question) {
     // A late question (including repair) invalidates every provisional edit and quote.
@@ -197,17 +200,14 @@ export async function runCanvasAgentTurn(input: CreativeContext & {
   }
   nameAddedNodes(graph);
   if (needsSummary) {
-    const summary = await generate({
-      system: buildCanvasAgentSummaryPrompt({
-        language: input.language,
+    const summary = await generate({ ...shared, maxSteps: 1, messages: [...latest, {
+      role: 'user',
+      content: buildCanvasAgentSummaryPrompt({
         graph,
         gapLines: [describeCanvasAgentGaps(graph, gaps), ...checkWorkflow(graph)].filter(Boolean).join('\n') || undefined,
         hitStepLimit,
       }),
-      messages,
-      maxSteps: 1,
-      onText: input.onText,
-    });
+    }] });
     reply = summary.text;
   }
 

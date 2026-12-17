@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { STATIC_CANVAS_MODELS } from "@/service/canvas/catalog/model-catalog";
 import {
+  buildCanvasAgentContext,
   buildCanvasAgentSystemPrompt,
   buildCanvasAgentRepairPrompt,
   buildCanvasAgentSummaryPrompt,
@@ -67,10 +68,10 @@ describe("canvas agent prompt", () => {
   });
 
   it("keeps video prompt writers mandatory during repair", () => {
-    const text = buildCanvasAgentRepairPrompt({ language: "en", graph: graph(), gapLines: "Video prompt is missing" });
-    assert.match(text, /# Video prompt authoring/);
-    assert.ok(/one sentence[\s\S]*one main action[\s\S]*Look:[\s\S]*Rules:[\s\S]*Avoid:/i.test(text));
-    assert.ok(!text.includes('JSON, labels, alternatives'));
+    const text = buildCanvasAgentRepairPrompt({ graph: graph(), gapLines: "Video prompt is missing" });
+    // The full authoring guide stays in the shared system prompt the repair turn continues under.
+    assert.match(text, /follow # Video prompt authoring/);
+    assert.match(buildCanvasAgentSystemPrompt({ language: "en", graph: graph() }), /# Video prompt authoring/);
     assert.match(text, /you may add only that required writer model/);
     assert.match(text, /Leave the media model's inline prompt empty/);
   });
@@ -100,7 +101,8 @@ describe("canvas agent prompt", () => {
     assert.doesNotMatch(text, /^scro:life \|/m);
     assert.match(text, /ffmpeg:concat/);
     assert.match(text, /ffmpeg:smooth-silence/);
-    assert.match(text, /prompt-abc/);
+    assert.doesNotMatch(text, /prompt-abc/);
+    assert.match(buildCanvasAgentContext(graph()), /prompt-abc/);
     assert.match(text, /chat-image-1/);
     assert.doesNotMatch(text, /mentalok:/);
   });
@@ -125,11 +127,11 @@ describe("canvas agent prompt", () => {
 
   it("keeps creation and repair native and avoids promising background planning in summaries", () => {
     const input = { language: "en" as const, graph: graph() };
-    for (const text of [buildCanvasAgentSystemPrompt(input), buildCanvasAgentRepairPrompt({ ...input, gapLines: "Missing prompt" })]) {
+    for (const text of [buildCanvasAgentSystemPrompt(input), buildCanvasAgentRepairPrompt({ graph: input.graph, gapLines: "Missing prompt" })]) {
       assert.ok(/never create, replan or execute.*Director/i.test(text));
       assert.ok(text.includes("validate_workflow"));
     }
-    const summary = buildCanvasAgentSummaryPrompt(input);
+    const summary = buildCanvasAgentSummaryPrompt({ graph: input.graph });
     assert.ok(!/planning for free|new nodes are wired and ready/i.test(summary));
   });
 

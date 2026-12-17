@@ -9,6 +9,7 @@ import {
 } from "@/service/canvas-agent/loop";
 
 type Call = Parameters<CanvasAgentGenerate>[0];
+const note = (c: Call) => JSON.stringify(c.messages.at(-1)?.content);
 
 // Calls a tool's execute directly, the same way the AI SDK loop would.
 async function call(tools: ToolSet | undefined, name: string, input: unknown) {
@@ -80,9 +81,11 @@ describe("runCanvasAgentTurn", () => {
     }});
     assert.deepEqual(first.ops, []);
     assert.equal(first.memory?.character,'Jim');
-    const next = await runCanvasAgentTurn({...base,message:'forget Jim',history:[],memory:first.memory,plan:first.plan,generate:async ({tools,system})=>{
-      assert.match(system,/Paper cutout/);
-      assert.match(system,/"character":"Jim"/);
+    const next = await runCanvasAgentTurn({...base,message:'forget Jim',history:[],memory:first.memory,plan:first.plan,generate:async ({tools,system,messages})=>{
+      assert.doesNotMatch(system,/Paper cutout/);
+      const context = JSON.stringify(messages.at(-1));
+      assert.match(context,/Paper cutout/);
+      assert.match(context,/\\"character\\":\\"Jim\\"/);
       await call(tools,'update_project_memory',{character:null});
       return {text:'Updated',endedOnToolCalls:false};
     }});
@@ -134,7 +137,11 @@ describe("runCanvasAgentTurn", () => {
     });
     const msgs = calls[0]!.messages;
     assert.equal(msgs.length, CANVAS_AGENT_HISTORY_LIMIT + 1);
-    assert.equal(msgs.at(-1)?.content, "now");
+    const last = msgs.at(-1)?.content as { text: string }[];
+    assert.equal(last[0]?.text, "now");
+    // The canvas snapshot rides on the new message so the system prompt stays cacheable.
+    assert.match(last[1]!.text, /# Current canvas/);
+    assert.doesNotMatch(calls[0]!.system, /# Current canvas\n/);
     assert.equal(msgs[0]?.content, "m10");
   });
 
@@ -186,10 +193,22 @@ describe("runCanvasAgentTurn", () => {
       },
     });
     assert.equal(calls.length, 2);
-    assert.equal(calls[1]!.tools, undefined);
-    assert.match(calls[1]!.system, /no more tool calls/);
-    assert.doesNotMatch(calls[1]!.system, /Models you may use/);
+    assert.equal(calls[1]!.maxSteps, 1);
+    assert.equal(calls[1]!.system, calls[0]!.system);
+    assert.deepEqual(Object.keys(calls[1]!.tools!), Object.keys(calls[0]!.tools!));
+    assert.match(note(calls[1]!), /no more tool calls/);
+    assert.doesNotMatch(note(calls[1]!), /Models you may use/);
     assert.equal(res.reply, "Summary.");
+  });
+
+  it("uses the forced final-step reply without another summary call", async () => {
+    let count = 0;
+    const res = await runCanvasAgentTurn({ ...base, message: "build", history: [], generate: async () => {
+      count++;
+      return { text: "Built half; reply continue.", endedOnToolCalls: true };
+    } });
+    assert.equal(count, 1);
+    assert.equal(res.reply, "Built half; reply continue.");
   });
 
   it("stops on ask_user and returns the question without a summary call", async () => {
@@ -215,7 +234,7 @@ describe("runCanvasAgentTurn", () => {
     assert.equal(res.question?.allowOther, true);
   });
 
-  it("runs a repair pass for unwired new nodes, then summarizes the fixed graph", async () => {
+  it("repairs unwired new nodes in the same conversation and keeps the repair reply", async () => {
     const calls: Call[] = [];
     const nodes = ["a", "b"].map((name) => ({
       id: `media-${name}`,
@@ -242,12 +261,12 @@ describe("runCanvasAgentTurn", () => {
         return { text: "Ready to run.", endedOnToolCalls: false };
       },
     });
-    assert.equal(calls.length, 3);
-    assert.match(calls[1]!.system, /Gaps to fix/);
-    assert.match(calls[1]!.system, /media-a .*media-b/);
-    assert.equal(calls[2]!.tools, undefined);
-    assert.doesNotMatch(calls[2]!.system, /Still missing/);
-    assert.equal(res.reply, "Ready to run.");
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1]!.system, calls[0]!.system);
+    assert.equal(calls[1]!.messages.length, calls[0]!.messages.length + 1);
+    assert.match(note(calls[1]!), /Gaps to fix/);
+    assert.match(note(calls[1]!), /media-a .*media-b/);
+    assert.equal(res.reply, "Fixed.");
     assert.ok(res.edges.some((e) => e.source === "media-b" && e.target === editId));
   });
 
@@ -265,9 +284,8 @@ describe("runCanvasAgentTurn", () => {
         return { text: "ok", endedOnToolCalls: false };
       },
     });
-    assert.equal(calls.length, 3);
-    assert.match(calls[2]!.system, /Still missing/);
-    assert.match(calls[2]!.system, /No node on the canvas can feed it/);
+    assert.equal(calls.length, 2);
+    assert.match(note(calls[1]!), /No node on the canvas can feed it/);
   });
 
   it('reports unfinished wiring even when the summary wrongly claims completion', async () => {
@@ -313,7 +331,7 @@ describe("runCanvasAgentTurn", () => {
       },
     });
     assert.equal(calls.length, 2);
-    assert.match(calls[1]!.system, /Step limit reached/);
-    assert.doesNotMatch(calls[1]!.system, /The new nodes are wired and ready/);
+    assert.match(note(calls[1]!), /Step limit reached/);
+    assert.doesNotMatch(note(calls[1]!), /The new nodes are wired and ready/);
   });
 });

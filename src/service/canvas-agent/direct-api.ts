@@ -1,24 +1,34 @@
-import { generateText, streamText, type ModelMessage } from 'ai';
+import { generateText, streamText, type ModelMessage, type ToolCallPart } from 'ai';
 import { z } from 'zod';
 import { canvasAgentModel } from './model';
 import type { CanvasAgentGenerate } from './loop';
 
+// Same-model retries before any output; the SDK honours retry-after headers.
+const MAX_RETRIES = 2;
+// Third identical consecutive call in one turn is skipped instead of executed.
+const MAX_IDENTICAL_CALLS = 2;
+const LAST_STEP_NOTE = 'This is your last step: tools will not run. Reply with what you changed, what is left and what to do next.';
+
 // Keep execution under our control so approval tools stop the turn immediately.
-export const directGenerate: CanvasAgentGenerate = async ({ system, messages, tools = {}, maxSteps, onText, onProgress, signal }) => {
-  const history: ModelMessage[] = messages.map(message => message.role === 'user'
-    ? { role: 'user', content: message.content }
-    : { role: 'assistant', content: typeof message.content === 'string' ? message.content
-      : message.content.filter(part => part.type === 'text').map(part => part.text).join('\n') });
+export const directGenerate: CanvasAgentGenerate = async ({ system, messages, tools = {}, maxSteps, parallelTools, reasoning = 'low', onText, onProgress, signal }) => {
+  // Assistant turns from chat history may carry images; tool-call parts must survive continuation.
+  const history = messages.map(message => message.role === 'assistant' && Array.isArray(message.content)
+    ? { ...message, content: message.content.filter(part => part.type !== 'image' && part.type !== 'file') }
+    : message) as ModelMessage[];
   const definitions = Object.fromEntries(Object.entries(tools).map(([name, definition]) => {
     const { execute: _execute, ...declaration } = definition;
     void _execute;
     return [name, declaration];
   }));
   const model = canvasAgentModel();
-  const infer = async () => {
+  const infer = async (last: boolean) => {
       const options = {
-        model, system, messages: history, tools: definitions,
-        maxRetries: 0, maxOutputTokens: 16_384,
+        model, system, tools: definitions,
+        messages: last && history.at(-1)?.role === 'tool' ? [...history, { role: 'user' as const, content: LAST_STEP_NOTE }] : history,
+        ...(last ? { toolChoice: 'none' as const } : {}),
+        // generateContent reads thinkingConfig; a top-level thinkingLevel only applies to Interactions.
+        providerOptions: { google: { thinkingConfig: { thinkingLevel: reasoning } } },
+        maxRetries: MAX_RETRIES, maxOutputTokens: 16_384,
         abortSignal: signal, timeout: { totalMs: 300_000 },
       };
       if (!onText) return generateText(options);
@@ -49,36 +59,56 @@ export const directGenerate: CanvasAgentGenerate = async ({ system, messages, to
         clearTimeout(timer);
       }
   };
+  // Run one call; tool failures become results the model can read.
+  const execute = async (call: Pick<ToolCallPart, 'toolCallId' | 'toolName' | 'input'>) => {
+    try {
+      const handler = tools[call.toolName];
+      if (!handler?.execute) throw new Error('Unknown tool');
+      const args = (handler.inputSchema as z.ZodType).parse(call.input);
+      onProgress?.(call.toolName);
+      return await handler.execute(args, { abortSignal: signal, toolCallId: call.toolCallId, messages: history, context: {} });
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : 'Tool failed' };
+    }
+  };
+  let lastCall = '';
+  let repeats = 0;
   for (let step = 0; step < maxSteps; step++) {
     signal?.throwIfAborted();
-    const result = await infer();
-    if (!result.toolCalls.length) return { text: result.text.trim(), endedOnToolCalls: false };
+    const last = step === maxSteps - 1;
+    const result = await infer(last);
+    if (!result.toolCalls.length) {
+      return { text: result.text.trim(), endedOnToolCalls: last && step > 0, messages: [...history, ...result.response.messages] };
+    }
     // Gemini may emit partial tool calls before a stream fails or is truncated.
     if (result.finishReason !== 'tool-calls' && result.finishReason !== 'stop') {
       throw new Error('Incomplete assistant tool response');
     }
     // Preserve provider metadata, including signed thought and function-call parts.
     history.push(...result.response.messages);
+    // Consecutive read-only calls run together; any other call runs alone, in order.
+    const batches: (typeof result.toolCalls)[] = [];
     for (const call of result.toolCalls) {
-      signal?.throwIfAborted();
-      let output: unknown;
-      try {
-        const handler = tools[call.toolName];
-        if (!handler?.execute) throw new Error('Unknown tool');
-        const args = (handler.inputSchema as z.ZodType).parse(call.input);
-        onProgress?.(call.toolName);
-        output = await handler.execute(args, { abortSignal: signal, toolCallId: call.toolCallId, messages: history, context: {} });
-      } catch (error) {
-        output = { error: error instanceof Error ? error.message : 'Tool failed' };
-      }
-      signal?.throwIfAborted();
-      history.push({ role: 'tool', content: [{ type: 'tool-result', toolCallId: call.toolCallId,
-        toolName: call.toolName, output: { type: 'json', value: JSON.parse(JSON.stringify(output ?? null)) } }] });
-      if (call.toolName === 'ask_user' || call.toolName === 'request_execution') {
-        return { text: result.text.trim(), endedOnToolCalls: true };
-      }
+      const previous = batches.at(-1);
+      if (previous && parallelTools?.has(call.toolName) && parallelTools.has(previous[0]!.toolName)) previous.push(call);
+      else batches.push([call]);
     }
-    if (step === maxSteps - 1) return { text: result.text.trim(), endedOnToolCalls: true };
+    for (const batch of batches) {
+      signal?.throwIfAborted();
+      const outputs = await Promise.all(batch.map(call => {
+        const signature = `${call.toolName}:${JSON.stringify(call.input)}`;
+        repeats = signature === lastCall ? repeats + 1 : 0;
+        lastCall = signature;
+        return repeats >= MAX_IDENTICAL_CALLS
+          ? { error: 'Skipped a repeated identical call. Use the earlier result, change the arguments or ask the user.' }
+          : execute(call);
+      }));
+      signal?.throwIfAborted();
+      batch.forEach((call, index) => history.push({ role: 'tool', content: [{ type: 'tool-result', toolCallId: call.toolCallId,
+        toolName: call.toolName, output: { type: 'json', value: JSON.parse(JSON.stringify(outputs[index] ?? null)) } }] }));
+      const approval = batch.find(call => call.toolName === 'ask_user' || call.toolName === 'request_execution');
+      if (approval) return { text: result.text.trim(), endedOnToolCalls: true, messages: history };
+    }
   }
-  return { text: '', endedOnToolCalls: true };
+  return { text: '', endedOnToolCalls: true, messages: history };
 };

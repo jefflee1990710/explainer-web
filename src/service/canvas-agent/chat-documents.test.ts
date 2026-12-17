@@ -102,10 +102,9 @@ test("loop sends document bytes across first and summary calls without refetchin
     documentFetch: async () => { downloads++; return new Response(pdf); },
     generate: async ({ messages }) => {
       calls++;
-      const parts = messages.at(-1)?.content;
-      assert.ok(Array.isArray(parts));
+      const parts = messages.flatMap(m => (m.role === "user" && Array.isArray(m.content) ? m.content : []) as { type: string; data?: unknown; filename?: string }[]);
       const file = parts.find(p => p.type === "file");
-      assert.ok(file && file.type === "file");
+      assert.ok(file);
       assert.deepEqual(file.data, pdf);
       assert.equal(file.filename, document.name);
       return { text: calls === 1 ? "" : "Read PDF", endedOnToolCalls: calls === 1 };
