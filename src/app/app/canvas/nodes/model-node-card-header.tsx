@@ -16,8 +16,8 @@ export function ModelNodeCardHeader(view: ModelNodeCardView) {
       <CanvasModelLogo providerModelId={spec.providerModelId} className="h-4 w-4" />
       <NodeTitle label={data.label} subtitle={displayName} disabled={isBusy || isFlowRunning} onRename={(label) => onUpdateNodeData(id, { label })} />
     </div>
-    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
-      <span className="rounded-full bg-white/7 px-1.5 py-0.5 text-white/70">
+    <div className="mt-1 flex items-center gap-1.5 whitespace-nowrap text-[10px]">
+      <span title={categoryLabel} className="truncate rounded-full border border-transparent bg-white/7 px-1.5 py-0.5 text-white/70">
         {categoryLabel}
       </span>
       {spec.runtimeStatus ? (
@@ -36,7 +36,8 @@ export function ModelNodeCardHeader(view: ModelNodeCardView) {
       ) : null}
       {statusBadge ? (
         <span
-          className={`ml-auto rounded-full border px-1.5 py-0.5 font-semibold ${statusBadge.cls}`}
+          title={statusBadge.text}
+          className={`ml-auto truncate rounded-full border px-1.5 py-0.5 font-semibold ${statusBadge.cls}`}
         >
           {statusBadge.text}
         </span>

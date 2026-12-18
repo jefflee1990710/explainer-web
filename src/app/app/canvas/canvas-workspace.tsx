@@ -431,7 +431,7 @@ function CanvasWorkspaceInner({
 
   const {
     withAgentSave, acceptGraph, acceptRefresh, readGraph, applyScdl, getAcknowledgedGraph, historyRefreshKey, restoreHistoryVersion,
-    scheduleAutosave,
+    scheduleAutosave, saveAgentLayout,
     applyPendingGroupLayout,
     pendingGroupLayoutRef,
     handleNodesChange,
@@ -481,14 +481,13 @@ function CanvasWorkspaceInner({
     onEdgesChange,
   });
 
-  const onLayoutComplete = useCallback(() => {
-    scheduleAutosave();
+  const fitLayout = useCallback(() => {
     void reactFlow.fitView({ padding: 0.2, duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 250 });
-  }, [scheduleAutosave, reactFlow]);
+  }, [reactFlow]);
   const { animateLayout, isAnimating: isLayoutAnimating } = useAnimatedAutoLayout({
     canvasId: activeProjectId,
     setNodes,
-    onComplete: onLayoutComplete,
+    onComplete: () => { scheduleAutosave(); fitLayout(); },
   });
 
   useSwapDirectorGroupSync({
@@ -623,16 +622,35 @@ function CanvasWorkspaceInner({
     getCenterPosition,
   });
 
+  const [agentLayout, requestLayout] = useState<{ messageId: string; nodeIds?: string[] } | null>(null);
   const { sendAgentTurn, undoAgentTurn, confirmAgentExecution } = useCanvasAgentReplay({
     canvasId:activeProjectId, models, withAgentSave, acceptGraph, readGraph, startDirectorPlan,
-    arrangeMeasuredNodes: (ids) => {
-      const graph = readGraph();
-      const members = graph.nodes.filter(n => ids.includes(n.id));
-      if (!members.length) return;
-      pendingGroupLayoutRef.current = {ids:new Set(ids),edges:graph.edges,origin:{x:Math.min(...members.map(n=>n.position.x)),y:Math.min(...members.map(n=>n.position.y))},layout:'depth'};
-      requestAnimationFrame(applyPendingGroupLayout);
-    },
+    requestLayout,
   });
+  useEffect(() => {
+    if (!agentLayout || isFlowRunning || isLayoutAnimating || isSwitchingProject || planLocks.nodeIds.size) return;
+    // Collapsed members never get measured. Wait for every visible card, including new ones.
+    if (flowNodes.some(n => !n.hidden && (n.dragging || !n.measured?.width || !n.measured.height))) return;
+    const frame = requestAnimationFrame(() => {
+      requestLayout(null);
+      if (!nodes.length) return;
+      const { messageId, nodeIds } = agentLayout;
+      // Respect an explicit arrange_layout(groupId) without moving the rest of the canvas.
+      if (nodeIds?.length && nodeIds.length < nodes.length) {
+        const ids = new Set(nodeIds);
+        const members = nodes.filter(n => ids.has(n.id));
+        if (!members.length) return;
+        const origin = { x: Math.min(...members.map(n => n.position.x)), y: Math.min(...members.map(n => n.position.y)) };
+        pendingGroupLayoutRef.current = { ids, edges, origin, layout: "depth", messageId };
+        applyPendingGroupLayout();
+        return;
+      }
+      saveAgentLayout(messageId, current => autoLayoutCanvas(current, edges, groupsApi.groups));
+      requestAnimationFrame(fitLayout);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [agentLayout, isFlowRunning, isLayoutAnimating, isSwitchingProject, planLocks, flowNodes, nodes, edges, groupsApi.groups,
+    pendingGroupLayoutRef, applyPendingGroupLayout, saveAgentLayout, fitLayout]);
 
   const handleRefreshModels = useCallback(async () => {
     setIsRefreshingModels(true);

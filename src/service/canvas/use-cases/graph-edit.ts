@@ -16,7 +16,7 @@ import {
   canvasViewportSchema,
   type CanvasViewport,
 } from "@/model/canvas";
-import type { CanvasAgentGraph, CanvasGraphDelta } from "@/model/canvas-agent";
+import type { CanvasAgentGraph, CanvasAgentUndo, CanvasGraphDelta } from "@/model/canvas-agent";
 import { canvasGroupsForProject } from "@/service/canvas/core/groups";
 import { mergeCanvasNodeSnapshots } from "@/service/canvas/core/graph";
 import {
@@ -38,7 +38,7 @@ export async function readOwnedCanvas(userId: string, id: string) {
   });
 }
 type Edit =
-  | { delta: CanvasGraphDelta; scdlBase?: string; turnId?: string; threadId?: string; viewport?: CanvasViewport }
+  | { delta: CanvasGraphDelta; scdlBase?: string; turnId?: string; threadId?: string; viewport?: CanvasViewport; layoutFor?: string }
   | { undoId: string; threadId?: string };
 // Compare the graph itself: some workers update metadata without changing updatedAt.
 export async function commitGraphEdit(
@@ -109,6 +109,19 @@ export async function commitGraphEdit(
       actual.edges.length +
       actual.groups.length +
       Number(Boolean(actual.edgeOrder));
+    // Measured positions arrive after the turn. Undo must include them, but not concurrent edits.
+    let agentUndo: CanvasAgentUndo | undefined = "turnId" in edit && edit.turnId && changed
+      ? { messageId: edit.turnId, ...(edit.threadId ? { threadId: edit.threadId } : {}), delta: actual, userId }
+      : undefined;
+    const receipt = doc.agentUndo;
+    if ("layoutFor" in edit && receipt && edit.layoutFor === receipt.messageId && receipt.userId === userId && !conflicts) {
+      const prior = reconcileGraph(before, reverseDelta(receipt.delta));
+      if (!prior.conflicts) {
+        const positions = new Map(parsed.nodes.map(n => [n.id, n.position]));
+        const nodes = before.nodes.map(n => ({ ...n, position: positions.get(n.id) ?? n.position }));
+        agentUndo = { ...receipt, delta: graphDelta(prior.graph, { ...before, nodes }) };
+      }
+    }
     const result = await col.findOneAndUpdate(
       {
         ...owner,
@@ -129,16 +142,14 @@ export async function commitGraphEdit(
           ...("viewport" in edit && edit.viewport && !doc.editorUserIds?.length && doc.clerkUserId === userId
             ? { viewport: canvasViewportSchema.parse(edit.viewport) }
             : {}),
-          ...("turnId" in edit && edit.turnId && changed
-            ? { agentUndo: { messageId: edit.turnId, ...(edit.threadId ? { threadId: edit.threadId } : {}), delta: actual, userId } }
-            : {}),
+          ...(agentUndo ? { agentUndo } : {}),
         },
         ...("undoId" in edit ? { $unset: { agentUndo: "" as const } } : {}),
       },
       { returnDocument: "after", session },
     );
     if (result) {
-      if (session) await recordCanvasRevision(doc, result, userId, 'turnId' in edit || 'undoId' in edit ? 'assistant' : 'manual', session);
+      if (session) await recordCanvasRevision(doc, result, userId, agentUndo || 'undoId' in edit ? 'assistant' : 'manual', session);
       return { project: result, conflicts, applied: true };
     }
   }

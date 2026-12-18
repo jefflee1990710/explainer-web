@@ -93,20 +93,20 @@ export function MediaUploadPlaceholder({
       </div>
 
       <div className="p-2.5">
-        <div className="relative overflow-hidden rounded-[10px] bg-black/40">
+        <div className="relative h-[180px] overflow-hidden rounded-[10px] bg-black/40">
           {previewUrl ? (
             mediaKind === "video" ? (
               <NodeVideoPreview
                 src={previewUrl}
                 muted
                 playsInline
-                className="pointer-events-none max-h-[168px] w-full object-contain"
+                className="pointer-events-none size-full object-contain"
               />
             ) : (
-              <NodeImagePreview src={previewUrl} alt={fileName} className="max-h-[180px] w-full object-contain" />
+              <NodeImagePreview src={previewUrl} alt={fileName} className="size-full object-contain" />
             )
           ) : (
-            <div className="grid h-24 place-items-center text-white/30">
+            <div className="grid h-full place-items-center text-white/30">
               {mediaKind === "video" ? <Film className="h-6 w-6" /> : <ImageIcon className="h-6 w-6" />}
             </div>
           )}
@@ -154,7 +154,9 @@ export function MediaUploadPlaceholder({
               {isZh ? "關閉" : "Dismiss"}
             </button>
           </div>
-        ) : null}
+        ) : (
+          <div className="mt-2 text-[10.5px] uppercase tracking-wider text-white/50">{mediaKind}</div>
+        )}
       </div>
     </div>
   );

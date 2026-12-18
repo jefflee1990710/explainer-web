@@ -57,7 +57,7 @@ export function TextModelNodeCard(view: ModelNodeCardView) {
     <div
       className={`relative w-[312px] rounded-[16px] border bg-[#12161f]/95 shadow-[0_18px_42px_rgba(0,0,0,0.5)] backdrop-blur-md transition-all ${
         isBusy
-          ? "canvas-model-running border-2"
+          ? "canvas-model-running"
           : status === "failed"
             ? `border-2 border-rose-500/80 ${selected ? "ring-2 ring-rose-500/30" : ""}`
             : selected
@@ -92,26 +92,22 @@ export function TextModelNodeCard(view: ModelNodeCardView) {
         {outdated ? <OutdatedBanner reason={outdated} isZh={isZh} /> : null}
         <ModelNodeCardRun {...view} />
 
-        {outputText ? (
-          <label className="flex flex-col gap-1">
-            <span className="text-[10px] text-white/50">
-              {isZh ? "輸出文字（可改，不會重跑）" : "Output (edit without re-running)"}
-            </span>
-            <CanvasTextDialogField
-              value={outputText}
-              rows={6}
-              onValue={(text) => onUpdateNodeData(id, { text })}
-              dialogLabel={isZh ? "編輯輸出文字" : "Edit output"}
-              className="nodrag w-full resize-y rounded-[8px] border border-white/10 bg-[#0b0e14] px-2 py-1 text-[11px] text-white/90 focus:border-[#c6f24b]/60 focus:outline-none"
-            />
-          </label>
-        ) : (
-          <p className="text-[10px] leading-relaxed text-white/40">
-            {isZh
+        <label className="flex flex-col gap-1">
+          <span className="text-[10px] text-white/50">
+            {isZh ? "輸出文字（可改，不會重跑）" : "Output (edit without re-running)"}
+          </span>
+          <CanvasTextDialogField
+            value={outputText}
+            rows={6}
+            disabled={!outputText}
+            placeholder={isZh
               ? "執行後，這段文字可以接到提示詞、導演主題，或其他文字輸入。"
               : "After you run it, this text can connect to a prompt, a director topic, or any other text input."}
-          </p>
-        )}
+            onValue={(text) => onUpdateNodeData(id, { text })}
+            dialogLabel={isZh ? "編輯輸出文字" : "Edit output"}
+            className="nodrag w-full resize-y rounded-[8px] border border-white/10 bg-[#0b0e14] px-2 py-1 text-[11px] text-white/90 focus:border-[#c6f24b]/60 focus:outline-none"
+          />
+        </label>
       </div>
       <Handle
         type="source"

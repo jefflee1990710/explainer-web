@@ -174,11 +174,11 @@ export async function moveCanvasToFolderAction(
 }
 
 // Three-way save: stale tabs send intent relative to their acknowledged graph.
-export async function saveCanvasEditorAction(canvasId:string, before: import('@/model/canvas-agent').CanvasAgentGraph, after:import('@/model/canvas-agent').CanvasAgentGraph, viewport:import('@/model/canvas').CanvasViewport,scdl=false){
+export async function saveCanvasEditorAction(canvasId:string, before: import('@/model/canvas-agent').CanvasAgentGraph, after:import('@/model/canvas-agent').CanvasAgentGraph, viewport:import('@/model/canvas').CanvasViewport,scdl=false,layoutFor?:string){
   const user=await requireAppUser();
   const {commitGraphEdit,editorGraphSchema}=await import('@/service/canvas/use-cases/graph-edit');
   const {graphDelta}=await import('@/service/canvas-agent/reconcile');
-  const result=await commitGraphEdit(user.clerkUserId,canvasId,{delta:graphDelta(editorGraphSchema.parse(before),editorGraphSchema.parse(after)),viewport,...(scdl?{scdlBase:(await import('@/service/canvas/core/scdl/codec')).encodeScdl(before)}:{})});
+  const result=await commitGraphEdit(user.clerkUserId,canvasId,{delta:graphDelta(editorGraphSchema.parse(before),editorGraphSchema.parse(after)),viewport,layoutFor,...(scdl?{scdlBase:(await import('@/service/canvas/core/scdl/codec')).encodeScdl(before)}:{})});
   if(!result)return {ok:false as const};
   if (result.applied) await (await import('@/service/canvas/use-cases/notify-graph-saved')).notifyGraphSaved(result.project._id.toHexString());
   const {healFinishedCanvasRuns}=await import('@/service/canvas/use-cases/projects');

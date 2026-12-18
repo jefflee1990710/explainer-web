@@ -11,7 +11,7 @@ export function EmptyMediaInput({ id, kind }: { id: string; kind: CanvasMediaKin
   const { readOnly, locale, onUpdateNodeData } = useCanvasNodeActions();
   const [busy, setBusy] = useState(false);
   const isZh = locale.startsWith('zh');
-  const style = 'grid h-24 place-items-center rounded-[10px] border border-dashed border-white/15 text-xs';
+  const style = `grid ${kind === 'audio' ? 'h-[54px]' : 'h-[180px]'} place-items-center rounded-[10px] border border-dashed border-white/15 text-xs`;
   if (readOnly) return <div className={`${style} text-white/45`}>{isZh ? '無媒體' : 'No media'}</div>;
   async function upload(file: File) {
     const mismatch = isZh ? '檔案類型不符' : 'Wrong file type';

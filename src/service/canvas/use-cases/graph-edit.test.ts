@@ -136,6 +136,16 @@ test("CAS retry merges the latest document, persists a BSON-safe inverse, and co
     ["later", "assistant"],
   );
   assert.equal(doc.agentUndo?.messageId, "reply");
+  // The browser measures both new and existing cards after the turn has committed.
+  const layout = graphDelta(doc, {
+    ...doc,
+    nodes: doc.nodes.map((node, i) => ({
+      ...node, position: { x: 0, y: i * 750 },
+      data: i === 0 ? { text: "unrelated edit" } : node.data,
+    })),
+  });
+  await commitGraphEdit("owner", String(id), { delta: layout, layoutFor: "reply" }, undefined, deps);
+  assert.equal(doc.nodes[1].position.y, 750);
   const undo = () =>
     commitGraphEdit(
       "owner",
@@ -153,5 +163,7 @@ test("CAS retry merges the latest document, persists a BSON-safe inverse, and co
     doc.nodes.map((n) => n.id),
     ["later"],
   );
+  assert.deepEqual(doc.nodes[0].position, { x: 1, y: 2 });
+  assert.equal(doc.nodes[0].data.text, "unrelated edit");
   assert.equal(await undo(), null);
 });

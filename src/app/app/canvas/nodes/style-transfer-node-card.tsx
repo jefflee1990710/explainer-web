@@ -1,6 +1,7 @@
 "use client";
 
-import { NodeImagePreview } from './node-image-preview';
+import { ModelNodeCardPreview } from './model-node-card-preview';
+import type { ModelNodeCardView } from './model-node-card-view';
 
 // Style transfer card. Clicking it opens the image-model dialog; Run uses that choice.
 
@@ -8,7 +9,7 @@ import { useState, type MouseEvent } from "react";
 import { Handle, Position } from "@xyflow/react";
 import { NodeTitle } from "./node-title";
 import { CopyNodeButton } from "./copy-node-button";
-import { Download, Loader2, Maximize2, Play, RotateCcw, Trash2 } from "lucide-react";
+import { Loader2, Play, RotateCcw, Trash2 } from "lucide-react";
 import type { CanvasNodeData } from "@/model/canvas";
 import type { CanvasModelSpec } from "@/service/canvas/catalog/model-catalog";
 import { findCanvasModel } from "@/service/canvas/catalog/model-catalog";
@@ -19,12 +20,9 @@ import {
   readStyleTransferModelId,
   styleTransferImageModels, supportsStyleReference,
 } from "@/service/canvas/core/style-transfer";
-import { CanvasDownloadButton } from "@/app/app/canvas/canvas-download-button";
 import { CanvasModelLogo } from "@/app/app/canvas/model-logo";
 import {
   OutdatedBanner,
-  OutdatedPreviewTag,
-  PreviousResultTag,
   OUTDATED_BADGE_CLASS,
   outdatedBadgeText,
 } from "@/app/app/canvas/nodes/outdated-notice";
@@ -49,7 +47,7 @@ type Props = {
   onUpdateNodeData: (nodeId: string, patch: Partial<CanvasNodeData>) => void;
   onDeleteNode: (nodeId: string) => void;
   onRunNode: (nodeId: string) => void;
-  onOpenLightbox: (item: { url: string; kind: "image"; title?: string }) => void;
+  onOpenLightbox: ModelNodeCardView["onOpenLightbox"];
 };
 
 export function StyleTransferNodeCard({
@@ -128,7 +126,7 @@ export function StyleTransferNodeCard({
       onClick={onCardClick}
       className={`relative w-[312px] cursor-pointer rounded-[16px] border bg-[#12161f]/95 shadow-[0_18px_42px_rgba(0,0,0,0.5)] backdrop-blur-md transition-all ${
         isBusy
-          ? "canvas-model-running border-2"
+          ? "canvas-model-running"
           : status === "failed"
             ? `border-2 border-rose-500/80 ${selected ? "ring-2 ring-rose-500/30" : ""}`
             : selected
@@ -143,7 +141,7 @@ export function StyleTransferNodeCard({
             <NodeTitle label={data.label} subtitle={displayName} disabled={isBusy || isFlowRunning} onRename={(label) => onUpdateNodeData(id, { label })} />
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
-            <span className="rounded-full bg-white/7 px-1.5 py-0.5 text-white/70">
+            <span className="rounded-full border border-transparent bg-white/7 px-1.5 py-0.5 text-white/70">
               {isZh ? "Scro 工具" : "Scro Tool"}
             </span>
             {statusBadge ? (
@@ -237,7 +235,7 @@ export function StyleTransferNodeCard({
             !canRun
               ? "cursor-not-allowed bg-white/8 text-white/40"
               : isRerun
-                ? "border border-sky-400/40 bg-sky-500/12 text-sky-200 hover:bg-sky-500/20"
+                ? "inset-ring inset-ring-sky-400/40 bg-sky-500/12 text-sky-200 hover:bg-sky-500/20"
                 : "bg-[#c6f24b] text-[#11141b] shadow-[0_6px_18px_rgba(198,242,75,0.2)] hover:brightness-105"
           }`}
         >
@@ -259,36 +257,10 @@ export function StyleTransferNodeCard({
           )}
         </button>
 
-        {data.outputUrl ? (
-          <div
-            className={`relative overflow-hidden rounded-[10px] border bg-black/50 ${
-              outdated ? "border-amber-400/40 opacity-70" : "border-white/10"
-            }`}
-          >
-            {outdated ? <OutdatedPreviewTag isZh={isZh} /> : null}
-            {isBusy ? <PreviousResultTag isZh={isZh} /> : null}
-            <NodeImagePreview src={data.outputUrl} alt={displayName} className="max-h-[200px] w-full object-cover" />
-            <div className="absolute top-1.5 right-1.5 flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => onOpenLightbox({ url: data.outputUrl!, kind: "image", title: displayName })}
-                className="nodrag cursor-pointer rounded-md bg-black/70 p-1.5 text-white/90 transition hover:bg-black"
-                title={isZh ? "放大預覽" : "Expand"}
-              >
-                <Maximize2 className="h-3 w-3" />
-              </button>
-              <CanvasDownloadButton
-                url={data.outputUrl}
-                project={projectTitle}
-                title={displayName}
-                kind="image"
-                className="rounded-md bg-black/70 p-1.5 text-white/90 transition hover:bg-black"
-              >
-                <Download className="h-3 w-3" />
-              </CanvasDownloadButton>
-            </div>
-          </div>
-        ) : null}
+        <ModelNodeCardPreview
+          data={data} spec={spec} displayName={displayName} projectTitle={projectTitle}
+          isZh={isZh} isBusy={isBusy} outdated={outdated} onOpenLightbox={onOpenLightbox}
+        />
       </div>
 
       <Handle

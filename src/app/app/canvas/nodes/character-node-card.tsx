@@ -67,7 +67,7 @@ export function CharacterNodeCard({
       <div className="p-2.5 pb-2">
         {data.mediaUrl ? (
           <div className="relative overflow-hidden rounded-[10px] bg-black/40">
-            <NodeImagePreview src={data.mediaUrl} alt={name} className="max-h-[140px] w-full object-contain" />
+            <NodeImagePreview src={data.mediaUrl} alt={name} className="h-[140px] w-full object-contain" />
             <button
               type="button"
               onClick={() => onOpenLightbox({ url: data.mediaUrl!, kind: "image", title: name })}
@@ -78,7 +78,7 @@ export function CharacterNodeCard({
             </button>
           </div>
         ) : (
-          <div className="grid h-20 place-items-center rounded-[10px] border border-dashed border-white/15 text-xs text-white/45">
+          <div className="grid h-[140px] place-items-center rounded-[10px] border border-dashed border-white/15 text-xs text-white/45">
             {isZh ? "尚無角色圖" : "No character image"}
           </div>
         )}
@@ -115,9 +115,13 @@ export function CharacterNodeCard({
         {resultUrl ? (
           <div className={`relative overflow-hidden rounded-[10px] bg-black/40 ${outdated ? "opacity-70" : ""}`}>
             {outdated ? <OutdatedPreviewTag isZh={isZh} /> : null}
-            <NodeImagePreview src={resultUrl} alt={isZh ? "新造型" : "New outfit"} className="max-h-[140px] w-full object-contain" />
+            <NodeImagePreview src={resultUrl} alt={isZh ? "新造型" : "New outfit"} className="h-[140px] w-full object-contain" />
           </div>
-        ) : null}
+        ) : (
+          <div className="grid h-[140px] place-items-center rounded-[10px] border border-dashed border-white/15 text-xs text-white/45">
+            {isZh ? "新造型預覽" : "Outfit preview"}
+          </div>
+        )}
         {data.status === "failed" && data.lastError ? (
           <p className="text-[11px] leading-4 text-rose-300">{data.lastError}</p>
         ) : null}

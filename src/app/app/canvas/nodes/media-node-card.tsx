@@ -92,7 +92,7 @@ export function MediaNodeCard({
                 controls
                 muted
                 playsInline
-                className="nodrag max-h-[168px] w-full object-contain"
+                className="nodrag h-[180px] w-full object-contain"
               />
               <button
                 type="button"
@@ -119,7 +119,7 @@ export function MediaNodeCard({
               <NodeImagePreview
                 src={data.mediaUrl}
                 alt={fileName}
-                className="max-h-[180px] w-full object-contain"
+                className="h-[180px] w-full object-contain"
               />
               <button
                 type="button"

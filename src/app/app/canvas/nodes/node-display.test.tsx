@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import React, { act } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 // @ts-expect-error jsdom has no declarations here.
 import { JSDOM } from 'jsdom';
 import { ReactFlowProvider, useReactFlowStoreApi } from '@xyflow/react';
@@ -11,6 +12,29 @@ import { withPlanLock } from './director-plan-lock';
 import { CanvasTextPreview } from './canvas-text-preview';
 import { ModelNodeCardPreview } from './model-node-card-preview';
 import type { ModelNodeCardView } from './model-node-card-view';
+
+it('reserves the same output space before and after generation without empty preview actions', () => {
+  for (const type of ['image', 'video', 'audio', 'text'] as const) {
+    const view = { data: {}, spec: { output: { type } } } as ModelNodeCardView;
+    const render = () => new JSDOM(renderToStaticMarkup(
+      <I18nProvider><ModelNodeCardPreview {...view} /></I18nProvider>,
+    )).window.document.body;
+    const empty = render();
+    if (type === 'text') {
+      assert.equal(empty.childElementCount, 0);
+      continue;
+    }
+    assert.match(empty.textContent ?? '', /No preview yet/);
+    assert.equal(empty.querySelector('button, a, img, video, audio'), null);
+    const height = empty.firstElementChild?.className.match(/\bh-\[\d+px\]/)?.[0];
+    assert.ok(height);
+    view.data = { outputUrl: 'result', outputKind: type };
+    const ready = render();
+    assert.ok(ready.firstElementChild?.classList.contains(height));
+    assert.ok(ready.querySelector(type === 'image' ? 'img' : type));
+    assert.ok(ready.querySelector('button[title="Expand"]'));
+  }
+});
 
 it('keeps expanded previews at every zoom and pauses offscreen proxy video', async () => {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost' });

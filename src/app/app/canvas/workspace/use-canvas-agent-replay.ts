@@ -28,7 +28,7 @@ type Deps = {
     remote: CanvasAgentGraph,
   ) => number | null;
   readGraph: () => CanvasAgentGraph;
-  arrangeMeasuredNodes: (nodeIds:string[]) => void;
+  requestLayout: (request: { messageId: string; nodeIds?: string[] } | null) => void;
   startDirectorPlan: (
     id: string,
     graph: { nodes: FlowNode[]; edges: Edge[] },
@@ -41,7 +41,7 @@ export function useCanvasAgentReplay({
   acceptGraph,
   readGraph,
   startDirectorPlan,
-  arrangeMeasuredNodes,
+  requestLayout,
 }: Deps) {
   const sendAgentTurn = useCallback(
     async (input: SendCanvasAgentMessageInput, onText?: (text: string) => void, onProgress?: (label: string) => void) => {
@@ -72,7 +72,10 @@ export function useCanvasAgentReplay({
         };
       });
       if (result.ok && result.active) {
-        if (result.fitViewNodeIds?.length) arrangeMeasuredNodes(result.fitViewNodeIds);
+        // Approved plans also get a receipt, even when appliedNodeIds is empty.
+        if (result.undoId === result.reply.id && result.graph.nodes.length) {
+          requestLayout({ messageId: result.reply.id, nodeIds: result.fitViewNodeIds });
+        }
         const graph = readGraph();
         const touched = new Set(result.appliedNodeIds);
         const added = new Set(
@@ -99,17 +102,18 @@ export function useCanvasAgentReplay({
       }
       return result;
     },
-    [withAgentSave, acceptGraph, readGraph, startDirectorPlan, models, arrangeMeasuredNodes],
+    [withAgentSave, acceptGraph, readGraph, startDirectorPlan, models, requestLayout],
   );
   const undoAgentTurn = useCallback(
     (messageId: string, threadId?: string) =>
       withAgentSave(async (base) => {
         const res = await undoCanvasAgentTurnAction(canvasId, messageId, threadId);
         if (!res.ok) return false;
+        requestLayout(null);
         acceptGraph(base, res.graph);
         return true;
       }),
-    [canvasId, withAgentSave, acceptGraph],
+    [canvasId, withAgentSave, acceptGraph, requestLayout],
   );
   const confirmAgentExecution = useCallback((messageId:string,quoteId:string,threadId?:string) =>
     withAgentSave(async () => confirmCanvasAgentExecutionAction(canvasId,messageId,quoteId,threadId)), [canvasId,withAgentSave]);

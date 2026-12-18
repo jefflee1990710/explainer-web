@@ -212,7 +212,7 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
     );
     return result;
   }, []);
-  const flushSaveNow = useCallback(async () => {
+  const flushSaveNow = useCallback(async (layoutFor?: string) => {
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
@@ -225,6 +225,8 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
         activeProjectIdRef.current,
         ...savePair(acknowledged.current, sent),
         viewportRef.current,
+        false,
+        layoutFor,
       );
       if (!res.ok || !mounted.current) throw new Error("Canvas not saved");
       if (Date.parse(res.project.updatedAt) >= latestRevision.current) {
@@ -349,6 +351,16 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [saveStatus]);
 
+  // Apply only positions so a concurrent input edit or job update survives the layout.
+  const saveAgentLayout = useCallback((messageId: string, move: (nodes: FlowNode[]) => FlowNode[]) => {
+    const current = nodesRef.current;
+    const next = move(current);
+    if (next.every((n, i) => n.position.x === current[i].position.x && n.position.y === current[i].position.y)) return;
+    nodesRef.current = next;
+    setNodes(prev => prev === current ? next : move(prev));
+    void serialize(() => flushSaveNow(messageId)).catch(() => undefined);
+  }, [nodesRef, setNodes, serialize, flushSaveNow]);
+
   // A freshly added node group waiting for React Flow to measure its cards.
   // Explainer keeps its row layout; every other group uses the depth columns.
   const pendingGroupLayoutRef = useRef<{
@@ -356,6 +368,7 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
     edges: { source: string; target: string }[];
     origin: { x: number; y: number };
     layout: "explainer" | "depth";
+    messageId?: string;
   } | null>(null);
 
   // Re-lays out the group with real card sizes and moves it clear of other nodes.
@@ -395,13 +408,16 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
       sizeOf,
       obstacles,
     );
-    setNodes((prev) =>
+    const move = (prev: FlowNode[]) =>
       prev.map((n) => {
         const at = positions.get(n.id);
         return at ? { ...n, position: at } : n;
-      }),
-    );
-    scheduleAutosave();
+      });
+    if (pending.messageId) saveAgentLayout(pending.messageId, move);
+    else {
+      setNodes(move);
+      scheduleAutosave();
+    }
     window.setTimeout(() => {
       void reactFlow.fitView({
         nodes: [...positions.keys()].map((id) => ({ id })),
@@ -409,7 +425,7 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
         duration: 300,
       });
     }, 40);
-  }, [reactFlow, setNodes, scheduleAutosave]);
+  }, [reactFlow, setNodes, scheduleAutosave, saveAgentLayout]);
 
   const handleNodesChange = useCallback(
     (allChanges: NodeChangeset<DisplayNode>) => {
@@ -1063,7 +1079,7 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
   return {
     withAgentSave, acceptGraph, acceptRefresh, readGraph, applyScdl, historyRefreshKey, restoreHistoryVersion,
     getAcknowledgedGraph: () => acknowledged.current,
-    scheduleAutosave,
+    scheduleAutosave, saveAgentLayout,
     applyPendingGroupLayout,
     pendingGroupLayoutRef,
     handleNodesChange,

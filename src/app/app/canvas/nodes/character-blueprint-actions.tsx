@@ -40,7 +40,7 @@ export function CharacterBlueprintActions({
           !canRun
             ? "cursor-not-allowed bg-white/8 text-white/40"
             : isRerun
-              ? "border border-sky-400/40 bg-sky-500/12 text-sky-200 hover:bg-sky-500/20"
+              ? "inset-ring inset-ring-sky-400/40 bg-sky-500/12 text-sky-200 hover:bg-sky-500/20"
               : "bg-[#c6f24b] text-[#11141b] shadow-[0_6px_18px_rgba(198,242,75,0.2)] hover:brightness-105"
         }`}
       >
