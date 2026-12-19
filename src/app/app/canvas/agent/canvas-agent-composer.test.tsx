@@ -54,7 +54,6 @@ test("starters target current IDs, draft replacement is guarded and @ selects be
     }
     const sent: unknown[] = [];
     let stopped = false;
-    let mode = "";
     const accepted: number[] = [];
     const dirty: boolean[] = [];
     let cancelled = false;
@@ -68,10 +67,6 @@ test("starters target current IDs, draft replacement is guarded and @ selects be
           busy
           nodes={nodes}
           groups={[]}
-          mode="ask"
-          onMode={(m) => {
-            mode = m;
-          }}
           onStop={() => {
             stopped = true;
           }}
@@ -127,9 +122,7 @@ test("starters target current IDs, draft replacement is guarded and @ selects be
     assert.equal(field.textContent, "original");
     assert.equal(dirty.at(-1), true);
     host.querySelector<HTMLButtonElement>('[aria-label="Stop response"]')!.click();
-    host.querySelector<HTMLButtonElement>(`[title="${copy.modes.plan}"]`)!.click();
     assert.equal(stopped, true);
-    assert.equal(mode, "plan");
     field.textContent = "original @cl";
     setReferenceSelection(field, field.textContent.length);
     await act(async () => {

@@ -368,7 +368,6 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
     edges: { source: string; target: string }[];
     origin: { x: number; y: number };
     layout: "explainer" | "depth";
-    messageId?: string;
   } | null>(null);
 
   // Re-lays out the group with real card sizes and moves it clear of other nodes.
@@ -413,11 +412,8 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
         const at = positions.get(n.id);
         return at ? { ...n, position: at } : n;
       });
-    if (pending.messageId) saveAgentLayout(pending.messageId, move);
-    else {
-      setNodes(move);
-      scheduleAutosave();
-    }
+    setNodes(move);
+    scheduleAutosave();
     window.setTimeout(() => {
       void reactFlow.fitView({
         nodes: [...positions.keys()].map((id) => ({ id })),
@@ -425,7 +421,7 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
         duration: 300,
       });
     }, 40);
-  }, [reactFlow, setNodes, scheduleAutosave, saveAgentLayout]);
+  }, [reactFlow, setNodes, scheduleAutosave]);
 
   const handleNodesChange = useCallback(
     (allChanges: NodeChangeset<DisplayNode>) => {

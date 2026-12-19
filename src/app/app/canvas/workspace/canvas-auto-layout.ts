@@ -11,6 +11,11 @@ type LayoutNode = {
 };
 type LayoutEdge = { source: string; target: string };
 
+// Collapsed members are never measured by React Flow.
+export function readyForAgentLayout(nodes: readonly { hidden?: boolean; dragging?: boolean; measured?: LayoutNode['measured'] }[]) {
+  return nodes.every(n => n.hidden || (!n.dragging && n.measured?.width && n.measured.height));
+}
+
 export function autoLayoutCanvas<T extends LayoutNode>(
   nodes: readonly T[],
   edges: readonly LayoutEdge[],

@@ -65,17 +65,20 @@ test('dock scopes drafts, preserves mode on retry and recovers from a stopped st
   const click = (label: string) => act(async () => button(label).click());
   const submit = () => act(async () => host.querySelector<HTMLButtonElement>('[type="submit"]')!.click());
   const copy = canvasAgentCopy(false);
+  const reruns: string[] = [];
   try {
     await act(async () => root.render(<CanvasAgentDock locale="en" canvasId="canvas" side="right"
       initialUndoId="edit" initialMessages={['older', 'edit'].map(id => ({
         id, role: 'assistant', language: 'en', text: '', createdAt: '2026-12-01T00:00:00Z',
         activity: { labels: ['get_node_detail', 'get_node_detail'], startedAt: 1000, finishedAt: 32000 },
-        ops: [{ kind: 'remove_node', nodeId: id }],
+        ops: id === 'older' ? [{ kind: 'mark_stale', nodeIds: ['old', 'clip', 'busy'] }] : [{ kind: 'remove_node', nodeId: id }],
       }))} selectedIds={['clip']} contextNodes={[
+        { id: 'old', type: 'model', position: { x: 0, y: 0 }, data: { status: 'completed', outputUrl: '/old', staleOutputUrl: '/old' } },
+        { id: 'busy', type: 'model', position: { x: 0, y: 0 }, data: { status: 'running', outputUrl: '/busy', staleOutputUrl: '/busy' } },
         { id: 'clip', type: 'model', position: { x: 0, y: 0 }, data: { outputKind: 'video', prompt: 'Ink', outputUrl: 'https://example.org/video' } },
         { id: 'other', type: 'prompt', position: { x: 0, y: 0 }, data: {} },
       ]} contextEdges={[]} contextRefs={[]} contextGroups={[]}
-      onContextConsumed={() => {}} onRemoveContext={() => {}} onSideChange={() => {}} runDisabled
+      onContextConsumed={() => {}} onRemoveContext={() => {}} onSideChange={() => {}} runDisabled={false} onRerunNode={async id => { reruns.push(id); }}
       onUndo={async (id, thread) => { assert.deepEqual([id, thread], ['edit', 'default']); return true; }} onConfirmExecution={async () => assert.fail()} onRunAffected={async () => assert.fail()}
       onSendTurn={async (input, _text, progress) => {
         calls.push(input);
@@ -89,19 +92,19 @@ test('dock scopes drafts, preserves mode on retry and recovers from a stopped st
     assert.equal(host.textContent!.match(/Rollback/g)?.length, 1);
     assert.equal(host.textContent!.match(/Read node details ×2/g)?.length, 2);
     assert.match(host.textContent!, /0:31/);
+    assert.equal(Array.from(host.querySelectorAll('button')).filter(b => b.textContent === 'Rerun').length, 1);
+    window.confirm = () => false;
+    await click('Rerun');
+    assert.deepEqual(reruns, []);
+    window.confirm = message => /credits/i.test(message ?? '');
+    await click('Rerun');
+    assert.deepEqual(reruns, ['old']);
     await click('Rollback');
     assert.match(host.textContent!, /Undone/);
     assert.doesNotMatch(host.textContent!, /Rollback/);
     await click('New chat');
-    for (const mode of ['agent', 'ask', 'plan', 'agent', 'ask'] as const) {
-      await click(copy.modes[mode]);
-      const group = host.querySelector('[aria-label="Assistant mode"]')!;
-      const active = group.querySelectorAll('[aria-pressed="true"]');
-      assert.equal(active.length, 1);
-      assert.equal(active[0], button(copy.modes[mode]));
-      assert.ok(button(copy.modes[mode]).style.backgroundColor);
-      assert.ok(host.textContent?.includes(copy.modes[mode]));
-    }
+    assert.equal(host.querySelector('[aria-label="Assistant mode"]'), null);
+    assert.ok(host.textContent?.includes(copy.agentHint));
     await click(copy.starters.video[0]);
     assert.equal(calls.length, 0);
     assert.equal(button('New chat').disabled, true);
@@ -114,20 +117,19 @@ test('dock scopes drafts, preserves mode on retry and recovers from a stopped st
     assert.match(host.textContent!, /Response stopped/);
     assert.equal(stoppedId, calls[0].turnId);
     assert.equal(calls[0].threadId, 'second');
-    assert.equal(calls[0].askOnly, true);
-    await click(copy.modes.plan);
     await click(copy.retry);
     assert.notEqual(calls[1].turnId, stoppedId);
-    assert.equal(calls[1].askOnly, true);
     await click('Edit');
     await click(copy.cancel);
     await click('Edit');
-    await click(copy.modes.plan);
     await submit();
-    assert.equal(calls[2].planFirst, true);
+    assert.equal(calls.length, 3);
+    for (const input of calls) {
+      assert.equal(input.askOnly, false);
+      assert.equal(input.planFirst, false);
+    }
     await click('Skip');
     assert.equal(button('New chat').disabled, false);
-    await click(copy.modes.agent);
     for (const label of ['AI Video Prompt Review', 'Style Continuity Analysis']) {
       await click(label);
       const input = calls.at(-1)!;

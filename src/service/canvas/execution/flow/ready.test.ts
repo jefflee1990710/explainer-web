@@ -50,47 +50,106 @@ async function fixture(ids = ["fast", "slow", "child", "join"]) {
     targetId: canvasId, payload: { flowRunId: result.activeFlowRun.flowRunId, clerkUserId: "payer" },
     attempts: 1, maxAttempts: 5, nextAttemptAt: now, createdAt: now, updatedAt: now,
   };
-  return { project, submissions, jobs, failed, deps, step: () => executeCanvasFlowTask(task, deps) };
+  // Input resolution reads the published graph, not the job receipt.
+  const publish = (id: string) => {
+    const job = jobs.get(id)!;
+    job.status = "completed";
+    job.outputUrl = `${id}.png`;
+    project.nodes.find(n => n.id === id)!.data = { status: "completed", outputUrl: job.outputUrl, lastJobId: job._id.toHexString() };
+  };
+  return { project, submissions, jobs, publish, failed, deps, step: () => executeCanvasFlowTask(task, deps) };
 }
 
 it("starts the fast child while slow runs, persists both branches and waits for both at the join", async () => {
-  const { step, jobs, submissions, project } = await fixture();
+  const { step, jobs, publish, submissions, project } = await fixture();
   await step();
-  jobs.get("fast")!.status = "completed";
+  publish("fast");
   await step();
   assert.deepEqual(submissions, ["fast", "slow", "child"]);
   assert.deepEqual(project.activeFlowRun?.activeWaveJobIds, [jobs.get("slow")!, jobs.get("child")!].map(job => job._id.toHexString()));
-  jobs.get("child")!.status = "completed";
+  publish("child");
   await step();
   await step();
   assert.deepEqual(submissions, ["fast", "slow", "child"]);
-  jobs.get("slow")!.status = "completed";
+  publish("slow");
   await step();
   assert.deepEqual(submissions, ["fast", "slow", "child", "join"]);
-  jobs.get("join")!.status = "completed";
+  publish("join");
   await step();
   assert.equal(project.activeFlowRun?.status, "completed");
 });
 
+it("waits for the actual rerun output even when the old preview has no stale marker", async () => {
+  const { step, jobs, publish, submissions, project } = await fixture(["fast", "child"]);
+  project.nodes[0]!.data = { status: "completed", outputUrl: "old.png" };
+  await step();
+  const rerun = jobs.get("fast")!;
+  rerun.status = "completed";
+  rerun.outputUrl = "fast.png";
+  await step();
+  await step();
+  assert.deepEqual(submissions, ["fast"]);
+  publish("fast");
+  await step();
+  assert.deepEqual(submissions, ["fast", "child"]);
+});
+
+it("rechecks an already settled parent while the other input of a join finishes", async () => {
+  const { step, publish, submissions, project } = await fixture();
+  await step();
+  publish("fast");
+  await step();
+  publish("child");
+  await step();
+  const child = project.nodes.find(n => n.id === "child")!.data;
+  child.staleOutputUrl = child.outputUrl;
+  publish("slow");
+  assert.equal((await step()).outcome, "requeue");
+  assert.deepEqual(submissions, ["fast", "slow", "child"]);
+  child.outputUrl = "child-new.png";
+  await step();
+  assert.deepEqual(submissions, ["fast", "slow", "child", "join"]);
+});
+
 it("waits through a failed branch and resumes both dependents after manual recovery", async () => {
-  const { step, jobs, submissions, failed, project } = await fixture();
+  const { step, jobs, publish, submissions, failed, project } = await fixture();
   await step();
   jobs.get("fast")!.status = "failed";
   await step();
   assert.deepEqual(failed, []);
-  jobs.get("slow")!.status = "completed";
+  publish("slow");
   await step();
   assert.deepEqual(submissions, ["fast", "slow"]);
   assert.equal(project.activeFlowRun?.status, "running");
+  project.nodes[0]!.data = { status: "completed", outputUrl: "old.png", staleOutputUrl: "old.png" };
+  await step();
+  assert.deepEqual(submissions, ["fast", "slow"]);
   project.nodes[0]!.data = { status: "completed", outputUrl: "fresh.png" };
   await step();
   assert.deepEqual(submissions, ["fast", "slow", "child"]);
-  jobs.get("child")!.status = "completed";
+  publish("child");
   await step();
   assert.deepEqual(submissions, ["fast", "slow", "child", "join"]);
-  jobs.get("join")!.status = "completed";
+  publish("join");
   await step();
   assert.equal(project.activeFlowRun?.status, "completed");
+});
+
+it("keeps a late upstream wait pending until the next tick without failing the child", async () => {
+  const { step, deps, publish, submissions, failed } = await fixture(["fast", "child"]);
+  await step();
+  publish("fast");
+  const submit = deps.submitNodeQueued!;
+  let attempts = 0;
+  deps.submitNodeQueued = async () => {
+    assert.equal(++attempts, 1);
+    return { ok: false, upstreamPending: true, error: "Input changed" };
+  };
+  assert.equal((await step()).outcome, "requeue");
+  assert.deepEqual(failed, []);
+  deps.submitNodeQueued = submit;
+  await step();
+  assert.deepEqual(submissions, ["fast", "child"]);
 });
 
 it("does not pre-submit FFmpeg followers that must survive a failed head", async () => {

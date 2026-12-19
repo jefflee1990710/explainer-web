@@ -928,6 +928,40 @@ describe("canvas executor", () => {
     assert.equal(harness.wallet.creditUsd, 5.0);
   });
 
+  it("does not snapshot or charge for an old upstream version even on direct submission", async () => {
+    const harness = createHarness({
+      nodes: [
+        { id: "img", type: "model", position: { x: 0, y: 0 }, data: {
+          modelId: "mentalok:flux-2-klein-4b", status: "completed", outputUrl: "old.png", staleOutputUrl: "old.png",
+        } },
+        { id: "vid", type: "model", position: { x: 280, y: 0 }, data: {
+          modelId: "mentalok:wan-2-2", prompt: "Slow cinematic dolly-in", presetId: "wan22-portrait",
+        } },
+      ],
+      edges: [{ id: "wire", source: "img", sourceHandle: "output", target: "vid", targetHandle: "startImage" }],
+    });
+    const input = { clerkUserId: "user_1", canvasId: harness.project._id.toHexString(), nodeId: "vid", deferWorker: true };
+    const waiting = await submitCanvasNodeJob(input, harness.deps);
+    assert.ok(!waiting.ok && waiting.upstreamPending);
+    assert.deepEqual(waiting.missingUpstreamNodeIds, ["img"]);
+
+    // Losing the preview URL must not let hydration pick an even older job.
+    delete harness.project.nodes[0]!.data.outputUrl;
+    harness.deps.findCompletedJobOutputs = async () => ["old.png", "older.png"].map((outputUrl, index) => ({
+      _id: new ObjectId(), nodeId: "img", status: "completed", outputUrl, updatedAt: new Date(1000 - index),
+    } as CanvasJob));
+    const wiped = await submitCanvasNodeJob(input, harness.deps);
+    assert.ok(!wiped.ok && wiped.upstreamPending);
+    assert.equal(harness.project.nodes[0]!.data.outputUrl, undefined);
+    assert.equal(harness.jobs.size, 0);
+    assert.equal(harness.consumeCalls.length, 0);
+    harness.project.nodes[0]!.data.outputUrl = "https://blob.example/fresh.png";
+    const fresh = await submitCanvasNodeJob(input, harness.deps);
+    assert.ok(fresh.ok);
+    assert.equal(fresh.job.inputSnapshot?.startImage, "https://blob.example/fresh.png");
+    assert.equal(harness.consumeCalls.length, 1);
+  });
+
   it("runs a downstream video from a completed upstream job when the node outputUrl was wiped", async () => {
     const harness = createHarness({
       initialCreditUsd: 5,

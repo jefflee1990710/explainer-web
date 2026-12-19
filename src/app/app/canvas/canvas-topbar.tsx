@@ -43,8 +43,10 @@ export function CanvasTopbar({
   onRunFlow,
   onStopFlow,
   avatarSlot,
+  nodeActivity,
   saveBeforePlaza,
 }: {
+  nodeActivity?: React.ReactNode;
   saveBeforePlaza: () => Promise<void>;
   avatarSlot?: (el: HTMLDivElement | null) => void;
   locale: string;
@@ -117,7 +119,7 @@ export function CanvasTopbar({
     <>
     <header className="relative z-30 flex h-13 shrink-0 items-center justify-between gap-2 border-b border-white/8 bg-[#0e121a]/95 px-3 backdrop-blur-md">
       {/* Centered live flow status. Sits above the side controls without a second bar. */}
-      <CanvasHeaderFlowStatus status={flowStatus} isZh={isZh} />
+      {(!nodeActivity || flowStatus?.scope === 'flow') && <CanvasHeaderFlowStatus status={flowStatus} isZh={isZh} />}
       {/* Left: project switcher, inline rename, save pill */}
       <div className="flex min-w-0 items-center gap-2">
         {editingTitle ? (
@@ -184,6 +186,7 @@ export function CanvasTopbar({
       {/* Collaboration controls and the primary flow action. */}
       <div className="flex items-center gap-2">
         <div ref={avatarSlot} />
+        {nodeActivity}
         <button type="button" onClick={() => setSharingOpen(true)} className="h-8 rounded-[10px] border border-white/15 bg-white/4 px-3 text-xs font-semibold text-white/85 hover:border-[#c6f24b]/40">{isZh ? "分享" : "Share"}</button>
         {isFlowRunning ? (
           <button

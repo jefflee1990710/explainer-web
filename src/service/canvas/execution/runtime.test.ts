@@ -197,6 +197,27 @@ describe("service/canvas/runtime", () => {
     });
   });
 
+  it("queues a single Run if an input becomes outdated between admission and submission", async () => {
+    let attempts = 0;
+    const result = await runCanvasNodeWithPreSave({
+      clerkUserId: "user-1", canvasId: new ObjectId().toHexString(), nodeId: "child",
+    }, {
+      startCanvasNodeAfterUpstream: async () => attempts === 0 ? null : {
+        ok: true, waitingOn: ["source"], activeFlowRun: {
+          flowRunId: "wait", status: "running", waveIndex: 0, waves: [["source"], ["child"]],
+          currentWave: 1, totalWaves: 2, activeWaveJobIds: [], failedNodeIds: [], startedAt: new Date(), updatedAt: new Date(),
+        },
+      },
+      submitCanvasNodeJob: async () => {
+        attempts++;
+        return { ok: false, code: "INVALID_INPUTS", upstreamPending: true, error: "Input changed" };
+      },
+      readUserCreditUsd: async () => 10,
+    });
+    assert.ok(result.ok && "waitingForUpstream" in result);
+    assert.equal(attempts, 1);
+  });
+
   it("reads DB jobs directly in worker-queue-only mode and delegates to pollCanvasJobs in local mode", async () => {
     const canvasId = new ObjectId();
     const jobId = new ObjectId();

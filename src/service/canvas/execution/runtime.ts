@@ -127,7 +127,7 @@ function resolveRuntimeDeps(overrides?: Partial<CanvasRuntimeDeps>): CanvasRunti
   return overrides ? { ...defaults, ...overrides } : defaults;
 }
 
-// Saves any pending graph edits, checks for busy wired upstreams, or queues the node job.
+// Save pending edits, then wait for current wired outputs or queue the node job.
 export async function runCanvasNodeWithPreSave(
   input: RunCanvasNodeRuntimeInput,
   deps?: Partial<CanvasRuntimeDeps>,
@@ -160,38 +160,35 @@ export async function runCanvasNodeWithPreSave(
     }
   }
 
-  // A completed draft already has all of its inputs, even if the graph has since changed.
-  if (input.finalizeDraft !== undefined) {
-    return resolved.submitCanvasNodeJob({ clerkUserId: input.clerkUserId, canvasId: input.canvasId,
-      nodeId: input.nodeId, flowRunId: input.flowRunId, finalizeDraft: input.finalizeDraft, queueToWorker: true });
-  }
-  if (!input.flowRunId) {
-    const waiting = await resolved.startCanvasNodeAfterUpstream({
-      clerkUserId: input.clerkUserId,
-      canvasId: input.canvasId,
-      nodeId: input.nodeId,
-    });
-    if (waiting && !waiting.ok) {
-      return { ok: false, code: "INVALID_INPUTS", error: waiting.error };
-    }
-    if (waiting) {
-      const creditUsd = await resolved.readUserCreditUsd(input.clerkUserId);
-      return {
-        ok: true,
-        waitingForUpstream: true,
-        activeFlowRun: waiting.activeFlowRun,
-        creditUsd,
-      };
-    }
-  }
-
-  return resolved.submitCanvasNodeJob({
-    clerkUserId: input.clerkUserId,
-    canvasId: input.canvasId,
-    nodeId: input.nodeId,
+  const request = { clerkUserId: input.clerkUserId, canvasId: input.canvasId, nodeId: input.nodeId };
+  const submit = () => resolved.submitCanvasNodeJob({
+    ...request,
     flowRunId: input.flowRunId,
+    ...(input.finalizeDraft !== undefined ? { finalizeDraft: input.finalizeDraft } : {}),
     queueToWorker: true,
   });
+  // A draft uses frozen inputs, and flow workers already manage their own waits.
+  if (input.finalizeDraft !== undefined || input.flowRunId) return submit();
+
+  const waitForInputs = async (): Promise<RunCanvasNodeRuntimeResult | null> => {
+    const waiting = await resolved.startCanvasNodeAfterUpstream(request);
+    if (!waiting) return null;
+    if (!waiting.ok) return { ok: false, code: "INVALID_INPUTS", error: waiting.error };
+    return {
+      ok: true,
+      waitingForUpstream: true,
+      activeFlowRun: waiting.activeFlowRun,
+      creditUsd: await resolved.readUserCreditUsd(input.clerkUserId),
+    };
+  };
+  const waiting = await waitForInputs();
+  if (waiting) return waiting;
+  const result = await submit();
+  if (!result.ok && result.upstreamPending) {
+    // The upstream changed between the two reads, before any job was created.
+    return (await waitForInputs()) ?? submit();
+  }
+  return result;
 }
 
 // Reads settled jobs from MongoDB in worker-queue mode, or actively polls providers in local dev.

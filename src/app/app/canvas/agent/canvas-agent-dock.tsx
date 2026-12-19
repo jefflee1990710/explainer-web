@@ -30,7 +30,7 @@ import { CanvasVideoReviewActions } from './canvas-video-review-actions';
 import { CanvasAgentPins } from './canvas-agent-pins';
 import { CanvasAgentProgress } from './canvas-agent-progress';
 import { useAgentActivity } from './use-agent-activity';
-import { CanvasAgentComposer, type CanvasAgentComposerMode, type CanvasAgentDraft } from "@/app/app/canvas/agent/canvas-agent-composer";
+import { CanvasAgentComposer, type CanvasAgentDraft } from "@/app/app/canvas/agent/canvas-agent-composer";
 import { useCanvasAgentTurnQueue } from './use-canvas-agent-turn-queue';
 import { CanvasAgentQueuedTurns } from './canvas-agent-queued-turns';
 import { useChatNotifications } from './use-chat-notifications';
@@ -81,6 +81,8 @@ export function CanvasAgentDock({
   onSendTurn,
   onConfirmExecution,
   onRunAffected,
+  onRerunNode,
+  nodeActivity,
   runDisabled,
   contextEdges,
   contextRefs,
@@ -112,6 +114,8 @@ export function CanvasAgentDock({
   onSendTurn: (input:SendCanvasAgentMessageInput, onText?: (text: string) => void, onProgress?: (label: string) => void)=>Promise<SendCanvasAgentMessageResult>;
   onConfirmExecution: (messageId:string,quoteId:string,threadId:string)=>ReturnType<typeof import('@/presentation/actions/canvas-agent').confirmCanvasAgentExecutionAction>;
   onRunAffected: (nodeIds: string[]) => Promise<void>;
+  onRerunNode: (nodeId: string) => Promise<void>;
+  nodeActivity?: React.ReactNode;
   runDisabled: boolean;
   contextEdges: readonly CanvasEdge[];
   contextRefs: readonly CanvasAgentContextRef[];
@@ -146,14 +150,13 @@ export function CanvasAgentDock({
   const [resizing, setResizing] = useState(false);
   const [height, setHeight] = useState(DEFAULT_HEIGHT);
   const [width, setWidth] = useState(DEFAULT_WIDTH);
-  const [mode, setMode] = useState<CanvasAgentComposerMode>('agent');
   const [threadId, setThreadId] = useState(DEFAULT_CANVAS_AGENT_THREAD_ID);
   const [switching, setSwitching] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [draft, setDraft] = useState<(CanvasAgentDraft & { failedId?: number }) | null>(null);
   const draftSeq = useRef(0);
   const [previousShortcut, setPreviousShortcut] = useState<number>();
-  const [editMode, setEditMode] = useState<CanvasAgentComposerMode | null>(null);
+  const [editingFailed, setEditingFailed] = useState(false);
   const [executing, setExecuting] = useState(false);
   const { attempt, activity, stop, resetActivity } = useAgentActivity(canvasId, onSendTurn);
   const [phase, setPhase] = useState<Phase | null>(null);
@@ -255,7 +258,7 @@ export function CanvasAgentDock({
     setUndoneIds(new Set());
     setNotes(new Map());
     setDraft(null);
-    setEditMode(null);
+    setEditingFailed(false);
     setConfirmClear(false);
     setClearError('');
     resetActivity();
@@ -364,21 +367,20 @@ export function CanvasAgentDock({
         formatCanvasAgentContext(contextRefs, contextNodes, contextGroups),
       );
       if (!message.trim() && imageUrls.length === 0 && documents.length === 0) return false;
-      // Capture context and preferences now; retries reuse this exact input.
-      const selectedMode = editMode ?? mode;
+      // Only dedicated review shortcuts submit read-only requests.
       const input = { canvasId, threadId, text: message, language,
-        planFirst: selectedMode === 'plan', askOnly: selectedMode === 'ask',
+        planFirst: false, askOnly: false,
         ...(imageUrls.length ? { imageUrls } : {}),
         ...(documents.length ? { documents } : {}),
       };
-      if (editMode) {
+      if (editingFailed) {
         if (!turnQueue.queue.replaceFailed(input)) return false;
-        setEditMode(null);
+        setEditingFailed(false);
       } else turnQueue.queue.enqueue(input);
       onContextConsumed();
       return true;
     },
-    [clearing, confirmClear, canvasId, threadId, contextGroups, contextNodes, contextRefs, mode, editMode, language, onContextConsumed, turnQueue.queue],
+    [clearing, confirmClear, canvasId, threadId, contextGroups, contextNodes, contextRefs, editingFailed, language, onContextConsumed, turnQueue.queue],
   );
 
   // Reuse the workspace save barrier and graph reconciliation, including local edits.
@@ -522,6 +524,7 @@ export function CanvasAgentDock({
 
       {drawerTab===undefined && !collapsed && <CanvasDockTabs tab={tab} select={setTab} isZh={isZh} unread={notifications.count} />}
       {tab==='conversation' && !collapsed && notifications.permission==='default' && <button type="button" onClick={()=>void notifications.enable()} className="self-end px-3 py-1 text-xs text-[#c6f24b]">{isZh?'啟用桌面通知':'Enable desktop notifications'}</button>}
+      {tab === 'conversation' && !collapsed && nodeActivity}
       <CanvasConversationPanel nodes={contextNodes} groups={contextGroups} insert={shortcut?.target==='conversation'?shortcut:null} key={canvasId} canvasId={canvasId} active={tab==='conversation' && !collapsed && !hidden} isZh={isZh} />
       <div className={tab==='assistant'?'flex min-h-0 flex-1 flex-col':'hidden'}>
       {confirmClear ? (
@@ -583,12 +586,16 @@ export function CanvasAgentDock({
                 onUndo={() => void undo(message.id)}
                 actions={<>
                   {pin(message)}
-                  {message.role === 'user' && <button type="button" disabled={clearing || confirmClear || !!editMode || !!failed}
+                  {message.role === 'user' && <button type="button" disabled={clearing || confirmClear || editingFailed || !!failed}
                     className="rounded p-1 hover:bg-white/10 hover:text-white disabled:opacity-40"
                     onClick={() => setDraft({ text: message.text, imageUrls: message.imageUrls, documents: message.documents, seq: ++draftSeq.current })}>
                     {isZh ? '編輯後重送' : 'Edit & resend'}
                   </button>}
                 </>}
+                onRerun={message.role === 'assistant' && !message.proposal && !locked && !runDisabled ? async id => {
+                  setExecuting(true);
+                  try { await onRerunNode(id); } finally { setExecuting(false); }
+                } : undefined}
                 runAction={message.id === latestEditId && <CanvasAgentRunAffected
                   message={message} nodes={contextNodes} edges={contextEdges} isZh={isZh}
                   disabled={locked || runDisabled} onRun={async ids => {
@@ -623,7 +630,7 @@ export function CanvasAgentDock({
                 {activity?.stopFailed && <p role="alert" className="text-xs text-amber-200">{isZh ? '未能停止，正在等待結果。' : 'Could not stop. Waiting for the result.'}</p>}
                 {failed && <div role="alert" className="space-y-2 rounded-lg bg-white/5 p-3 text-xs text-amber-200">
                   <p>{activity?.stopped ? (isZh ? '已停止回覆。' : 'Response stopped.') : copy.error}</p>
-                  {!editMode && <div className="flex gap-4 text-[#c6f24b]">
+                  {!editingFailed && <div className="flex gap-4 text-[#c6f24b]">
                     <button type="button" onClick={() => turnQueue.queue.retry()}>{copy.retry}</button>
                     <button type="button" onClick={() => setDraft({ ...failed.input, failedId: failed.id, seq: ++draftSeq.current })}>
                       {isZh ? '編輯' : 'Edit'}
@@ -663,21 +670,21 @@ export function CanvasAgentDock({
           <CanvasVideoReviewActions models={models} isZh={isZh} disabled={locked}
             node={selectedIds.length === 1 ? contextNodes.find(node => node.id === selectedIds[0]) : undefined}
             onAsk={text => turnQueue.queue.enqueue({ canvasId, threadId, language, text, askOnly: true, planFirst: false })} />
+          {tab === 'assistant' && !collapsed && nodeActivity}
           <CanvasAgentComposer
             key={threadId} nodes={contextNodes} groups={contextGroups}
             insert={tab === 'assistant' && !collapsed && !hidden && !switching && shortcut?.seq !== previousShortcut && shortcut?.target === 'assistant' ? shortcut : null}
             isZh={isZh} copy={copy} busy={busy || hasQueue} clearing={clearing || confirmClear} onSend={send}
-            mode={editMode ?? mode} onMode={editMode ? setEditMode : setMode}
-            draft={draft} editingFailed={!!editMode} onDirtyChange={setDirty}
+            draft={draft} editingFailed={editingFailed} onDirtyChange={setDirty}
             onStop={turnQueue.active && activity && !activity.stopping && !activity.finishedAt ? stop : undefined}
             onDraftAccepted={seq => {
               if (seq !== draft?.seq) return;
               if (failed && draft.failedId === failed.id) {
-                setEditMode(failed.input.askOnly ? 'ask' : failed.input.planFirst ? 'plan' : 'agent');
+                setEditingFailed(true);
               }
               setDraft(null);
             }}
-            onCancelEdit={() => setEditMode(null)}
+            onCancelEdit={() => setEditingFailed(false)}
             context={<CanvasAgentContextChips refs={contextRefs} nodes={contextNodes} groups={contextGroups}
               isZh={isZh} onRemove={onRemoveContext} />}
           />

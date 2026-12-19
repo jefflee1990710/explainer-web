@@ -234,6 +234,8 @@ export type SubmitCanvasNodeJobResult =
       availableUsd?: number;
       missingRequiredFields?: string[];
       missingUpstreamNodeIds?: string[];
+      // No job or debit was created; the scheduler can safely wait for fresh inputs.
+      upstreamPending?: true;
       job?: CanvasJob;
     };
 

@@ -42,6 +42,7 @@ export function CanvasAgentMessage({
   onAnswer,
   actions,
   runAction,
+  onRerun,
 }: {
   copy: CanvasAgentCopy;
   isZh: boolean;
@@ -65,6 +66,7 @@ export function CanvasAgentMessage({
   onRetry?: () => void;
   actions?: React.ReactNode;
   runAction?: React.ReactNode;
+  onRerun?: (id: string) => void;
 }) {
   const [copied, setCopied] = useState<"done" | "failed" | null>(null);
   if (text && role === 'assistant') text = displayModelText(text);
@@ -127,7 +129,7 @@ export function CanvasAgentMessage({
         </div>
       )}
       {planPreview && !undone && <CanvasAgentPlanPreview plan={planPreview} isZh={isZh} />}
-      {!undone && (ops?.length ? <CanvasAgentChangeScope ops={ops} isZh={isZh} nodes={nodes} groups={groups} runAction={runAction} onRollback={canUndo ? onUndo : undefined} /> : runAction)}
+      {!undone && (ops?.length ? <CanvasAgentChangeScope ops={ops} isZh={isZh} nodes={nodes} groups={groups} runAction={runAction} onRerun={onRerun} onRollback={canUndo ? onUndo : undefined} /> : runAction)}
       {question && onAnswer && <CanvasAgentQuestion copy={copy} question={question} answered={questionAnswered} disabled={questionDisabled} onAnswer={onAnswer} />}
       {note && <span className="text-xs text-amber-300/80">{note}</span>}
       {undone && <span className="text-xs text-white/50">{copy.undone}</span>}

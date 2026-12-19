@@ -68,6 +68,39 @@ it('allows read-only waits but rejects busy writes and assistant overlap', async
   assert.equal((await start(['a'])).ok, false);
 });
 
+it('observes an outdated input outside the group without rerunning or charging it', async () => {
+  const { project, start, step, submitted } = fixture();
+  const source = project.nodes[1]!.data;
+  Object.assign(source, { status: 'completed', outputUrl: 'old.txt', staleOutputUrl: 'old.txt', text: 'old' });
+  const group = await start(['a', 'c']);
+  assert.ok(group.ok);
+  const { flowRunId, waitForNodeIds } = group.activeFlowRun;
+  assert.deepEqual(waitForNodeIds, ['b']);
+  await step(flowRunId);
+  await step(flowRunId);
+  assert.deepEqual(submitted, [`${flowRunId}:a`]);
+  source.outputUrl = 'new.txt';
+  source.text = 'new';
+  await step(flowRunId);
+  assert.deepEqual(submitted, [`${flowRunId}:a`, `${flowRunId}:c`]);
+});
+
+it('waits for another group’s scheduled rerun before it has a queued job', async () => {
+  const { project, params, deps, start, step, submitted } = fixture();
+  const source = project.nodes[1]!.data;
+  Object.assign(source, { status: 'completed', outputUrl: 'first.png' });
+  const producer = await startCanvasFlowRun({ ...params, nodeIds: ['b'], rerunAll: true }, deps);
+  const consumer = await start(['c']);
+  assert.ok(producer.ok && consumer.ok);
+  assert.deepEqual(consumer.activeFlowRun.waitForNodeIds, ['b']);
+  await step(consumer.activeFlowRun.flowRunId);
+  assert.deepEqual(submitted, []);
+  await step(producer.activeFlowRun.flowRunId);
+  source.outputUrl = 'second.png';
+  await step(consumer.activeFlowRun.flowRunId);
+  assert.deepEqual(submitted, [`${producer.activeFlowRun.flowRunId}:b`, `${consumer.activeFlowRun.flowRunId}:c`]);
+});
+
 it('keeps a full run exclusive even when a new node is added', async () => {
   const { project, start } = fixture();
   assert.ok((await start()).ok);

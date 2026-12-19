@@ -1,6 +1,9 @@
+import { isDeepStrictEqual } from 'node:util';
 import { ObjectId, type ClientSession } from 'mongodb';
 import { nodeClaimFilter, type ApprovedGraph } from './flow-claim';
 import { checkCanvasBudget, rejectUnboundedCharge } from './budget';
+import { unavailableOutputIds } from '../flow/upstream';
+import { runningFlows } from '@/service/canvas/core/active-flows';
 import { canvasJobsCollection, canvasProjectsCollection, usersCollection } from '@/dao';
 import { getClientPromise } from '@/dao/mongo';
 import type { CanvasJob, CanvasProject } from '@/model/canvas';
@@ -36,7 +39,23 @@ export async function commitCanvasSubmission(job: CanvasJob, transact: Transact)
   });
 }
 
-export async function persistCanvasSubmission(job: CanvasJob, approvedGraph?: ApprovedGraph): Promise<boolean> {
+type UpstreamSnapshot = Pick<CanvasProject, 'nodes' | 'edges'>;
+type SubmissionState = UpstreamSnapshot & Pick<CanvasProject, 'activeFlowRun' | 'parallelFlowRuns'>;
+export class UpstreamChangedError extends Error {}
+
+// Duration probes can take seconds. Only this job's wires and inputs should
+// invalidate its snapshot; other branches can keep advancing.
+function assertCurrentUpstream(expected: UpstreamSnapshot, live: SubmissionState, flowRunId?: string) {
+  const unavailable = unavailableOutputIds(live.nodes, runningFlows(live).filter(run => run.flowRunId !== flowRunId));
+  const current = new Map(live.nodes.map(node => [node.id, node.data]));
+  if (!isDeepStrictEqual(expected.edges, live.edges) || expected.nodes.some(({ id, data }) => {
+    const next = current.get(id);
+    return !next || unavailable.has(id) || next.lastJobId !== data.lastJobId ||
+      next.outputUrl !== data.outputUrl || next.text !== data.text || next.mediaUrl !== data.mediaUrl;
+  })) throw new UpstreamChangedError('上游輸出已變更，等待最新版本');
+}
+
+export async function persistCanvasSubmission(job: CanvasJob, approvedGraph?: ApprovedGraph, upstream?: UpstreamSnapshot): Promise<boolean> {
   const client = await getClientPromise();
   const [projects, jobs, users] = await Promise.all([canvasProjectsCollection(), canvasJobsCollection(), usersCollection()]);
   job.spendEventKey = `canvas:${job._id.toHexString()}`;
@@ -55,8 +74,19 @@ export async function persistCanvasSubmission(job: CanvasJob, approvedGraph?: Ap
       return result.modifiedCount === 1;
     },
     checkBudget: async () => {
-      const project = await projects.findOne<{executionBudget?:unknown}>({_id:job.canvasId}, {session,projection:{executionBudget:1}});
+      // Reuse the transaction's pre-debit read. Throwing rolls back the claim too.
+      const project = await projects.findOne<SubmissionState & { executionBudget?: unknown }>({_id:job.canvasId}, {
+        session, projection: {
+          executionBudget: 1,
+          ...(upstream ? {
+            edges: { $filter: { input: '$edges', as: 'e', cond: { $eq: ['$$e.target', { $literal: job.nodeId }] } } },
+            nodes: { $filter: { input: '$nodes', as: 'n', cond: { $in: ['$$n.id', { $literal: upstream.nodes.map(n => n.id) }] } } },
+            activeFlowRun: 1, parallelFlowRuns: 1,
+          } : {}),
+        },
+      });
       if (!project) throw new Error('Canvas missing during submission');
+      if (upstream) assertCurrentUpstream(upstream, project, job.flowRunId);
       await checkCanvasBudget(project.executionBudget,job,jobs,session);
     },
     debit: async () => { billed = await debitWallet(users,session,job.clerkUserId,job.chargedUsd,job.createdAt); },

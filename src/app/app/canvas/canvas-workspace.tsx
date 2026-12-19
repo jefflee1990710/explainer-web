@@ -62,6 +62,12 @@ import type { CanvasFolderDto } from "@/model/canvas-dto";
 import type { CanvasAgentMessageDto } from "@/model/canvas-agent";
 import { CanvasNodeShortcuts, type NodeShortcutTarget } from './canvas-node-shortcuts';
 import { CanvasAgentNavigationProvider } from "./agent/canvas-agent-navigation";
+import { buildNavigator, statusColors } from './node-navigator';
+import { useNodeNavigator } from './use-node-navigator';
+import { CanvasNodeNavigator } from './canvas-node-navigator';
+import { CanvasNodeActivity } from './canvas-node-activity';
+import { canvasModelDisplayName } from '@/service/canvas/catalog/model-names';
+import { recoveringDependencyIds } from '@/service/canvas/core/upstream-recovery';
 import { CanvasAgentDock } from "@/app/app/canvas/agent/canvas-agent-dock";
 import { generateSequenceBroll } from "@/app/app/canvas/timeline/sequence-broll-workflow";
 import type { BrollGenerationRequest } from "@/app/app/canvas/timeline/sequence-broll-model";
@@ -72,7 +78,7 @@ import { CanvasLightbox } from "@/app/app/canvas/canvas-lightbox";
 import { CanvasSidebar } from "@/app/app/canvas/canvas-sidebar";
 import { CanvasFitViewButton } from "@/app/app/canvas/canvas-fit-view-button";
 import { CanvasAutoLayoutButton } from "./canvas-auto-layout-button";
-import { autoLayoutCanvas } from "./workspace/canvas-auto-layout";
+import { autoLayoutCanvas, readyForAgentLayout } from "./workspace/canvas-auto-layout";
 import { useAnimatedAutoLayout } from "./workspace/use-animated-auto-layout";
 import { CanvasMultiSelectMenu } from "@/app/app/canvas/canvas-multi-select-menu";
 import { CanvasSelectionBox } from "@/app/app/canvas/canvas-selection-box";
@@ -85,6 +91,7 @@ import { CanvasPendingInvitations } from "./canvas-pending-invitations";
 import { CanvasCollaborators } from "./canvas-collaborators";
 import { CanvasTopbar, type SaveStatus } from "@/app/app/canvas/canvas-topbar";
 import { useCanvasFlow } from "@/app/app/canvas/workspace/use-canvas-flow";
+import { useCanvasGenerationNotices } from "./workspace/use-canvas-generation-notices";
 import { useCanvasJobs } from "@/app/app/canvas/workspace/use-canvas-jobs";
 import { useCanvasLibrary } from "@/app/app/canvas/workspace/use-canvas-library";
 import { useCanvasAgentReplay } from "@/app/app/canvas/workspace/use-canvas-agent-replay";
@@ -143,7 +150,7 @@ export function CanvasWorkspace(props: {
 }) {
   return (
     <ReactFlowProvider>
-      <CanvasWorkspaceInner {...props} />
+      <CanvasAgentNavigationProvider><CanvasWorkspaceInner {...props} /></CanvasAgentNavigationProvider>
     </ReactFlowProvider>
   );
 }
@@ -269,7 +276,12 @@ function CanvasWorkspaceInner({
   // Card inputs ignore coordinates. Saving, export and layout still use live positions.
   const [cardInputs, setCardInputs] = useState(domainNodes);
   if (!sameInputs(cardInputs, domainNodes)) setCardInputs(domainNodes);
+  useCanvasGenerationNotices(activeProjectId, activeTitle, cardInputs, models);
   const outdatedNodes = useMemo(() => outdatedNodeReasons(cardInputs, domainEdges), [cardInputs, domainEdges]);
+  const { navigatorOpen, openNavigator, closeNavigator, focusRows } = useNodeNavigator(activeProjectId, updateGroups);
+  const modelNames = useMemo(() => new Map(models.map(model => [model.id, canvasModelDisplayName(model, locale)])), [models, locale]);
+  const nodeIndex = useMemo(() => buildNavigator(cardInputs, groupsApi.groups, modelNames, outdatedNodes,
+    recoveringDependencyIds(cardInputs, domainEdges)), [cardInputs, groupsApi.groups, modelNames, outdatedNodes, domainEdges]);
   // Rows a Director is still building cannot be edited, moved, run, or rewired.
   const planLocks = useMemo(
     () => directorPlanningLocks(nodes, groupsApi.groups),
@@ -622,35 +634,26 @@ function CanvasWorkspaceInner({
     getCenterPosition,
   });
 
-  const [agentLayout, requestLayout] = useState<{ messageId: string; nodeIds?: string[] } | null>(null);
+  const [agentLayout, requestLayout] = useState<string | null>(null);
   const { sendAgentTurn, undoAgentTurn, confirmAgentExecution } = useCanvasAgentReplay({
     canvasId:activeProjectId, models, withAgentSave, acceptGraph, readGraph, startDirectorPlan,
     requestLayout,
   });
   useEffect(() => {
     if (!agentLayout || isFlowRunning || isLayoutAnimating || isSwitchingProject || planLocks.nodeIds.size) return;
-    // Collapsed members never get measured. Wait for every visible card, including new ones.
-    if (flowNodes.some(n => !n.hidden && (n.dragging || !n.measured?.width || !n.measured.height))) return;
-    const frame = requestAnimationFrame(() => {
-      requestLayout(null);
-      if (!nodes.length) return;
-      const { messageId, nodeIds } = agentLayout;
-      // Respect an explicit arrange_layout(groupId) without moving the rest of the canvas.
-      if (nodeIds?.length && nodeIds.length < nodes.length) {
-        const ids = new Set(nodeIds);
-        const members = nodes.filter(n => ids.has(n.id));
-        if (!members.length) return;
-        const origin = { x: Math.min(...members.map(n => n.position.x)), y: Math.min(...members.map(n => n.position.y)) };
-        pendingGroupLayoutRef.current = { ids, edges, origin, layout: "depth", messageId };
-        applyPendingGroupLayout();
-        return;
-      }
-      saveAgentLayout(messageId, current => autoLayoutCanvas(current, edges, groupsApi.groups));
-      requestAnimationFrame(fitLayout);
+    if (!readyForAgentLayout(flowNodes)) return;
+    // Let resized cards report their new dimensions before packing the whole canvas.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        requestLayout(null);
+        if (!nodes.length) return;
+        saveAgentLayout(agentLayout, current => autoLayoutCanvas(current, edges, groupsApi.groups));
+        requestAnimationFrame(fitLayout);
+      });
     });
     return () => cancelAnimationFrame(frame);
-  }, [agentLayout, isFlowRunning, isLayoutAnimating, isSwitchingProject, planLocks, flowNodes, nodes, edges, groupsApi.groups,
-    pendingGroupLayoutRef, applyPendingGroupLayout, saveAgentLayout, fitLayout]);
+  }, [agentLayout, isFlowRunning, isLayoutAnimating, isSwitchingProject, planLocks, flowNodes, nodes.length, edges, groupsApi.groups,
+    saveAgentLayout, fitLayout]);
 
   const handleRefreshModels = useCallback(async () => {
     setIsRefreshingModels(true);
@@ -882,7 +885,10 @@ function CanvasWorkspaceInner({
     <div onPlayCapture={handleCanvasMediaPlay} className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-[#0b0e13] text-white">
       {isSwitchingProject || isCreatingProject ? <CanvasSwitchOverlay isZh={isZh} /> : null}
       <CanvasPendingInvitations isZh={isZh} />
+      {navigatorOpen && <CanvasNodeNavigator index={nodeIndex} isZh={isZh} onClose={closeNavigator} onFocus={focusRows}
+        onRetry={isLayoutAnimating || isSwitchingProject || planLocks.nodeIds.size ? undefined : requestRunNode} />}
       <CanvasTopbar
+        nodeActivity={<CanvasNodeActivity index={nodeIndex} isZh={isZh} onOpen={openNavigator} />}
         saveBeforePlaza={() => withAgentSave(async () => undefined)}
         avatarSlot={setAvatarSlot}
         locale={locale}
@@ -1028,7 +1034,8 @@ function CanvasWorkspaceInner({
                     <CanvasFitViewButton isZh={isZh} />
                   </Panel>
                   <MiniMap
-                    nodeColor={(n) =>
+                    nodeClassName={n => nodeIndex.statuses.get(n.id) === 'running' ? 'motion-safe:animate-pulse' : ''}
+                    nodeColor={(n) => statusColors[nodeIndex.statuses.get(n.id) ?? 'idle'] ?? (
                       n.type === GROUP_FRAME_TYPE
                         ? "transparent"
                         : n.type === "media"
@@ -1036,7 +1043,7 @@ function CanvasWorkspaceInner({
                           : n.type === "prompt" || n.type === "character"
                             ? "#c6f24b"
                           : nodeCategoryColor(n.type, n.data as import("@/model/canvas").CanvasNodeData, models)
-                    }
+                    )}
                     maskColor="rgba(11, 14, 19, 0.72)"
                     className="!bottom-16 !right-3 !rounded-xl !border !border-white/10 !bg-[#12161f]/90"
                   />
@@ -1149,8 +1156,8 @@ function CanvasWorkspaceInner({
             ) : null}
           </div>
 
-          <CanvasAgentNavigationProvider>
             <CanvasAgentDock
+              nodeActivity={<CanvasNodeActivity index={nodeIndex} isZh={isZh} onOpen={openNavigator} onFocus={focusRows} />}
               key={activeProjectId}
               models={models}
               selectedIds={groupsApi.selectedIds}
@@ -1159,6 +1166,7 @@ function CanvasWorkspaceInner({
               shortcut={shortcut}
               onConfirmExecution={confirmAgentExecution}
               onRunAffected={handleUpdateAffected}
+              onRerunNode={requestRunNode}
               runDisabled={isFlowRunning || isLayoutAnimating || planLocks.nodeIds.size > 0}
               contextEdges={domainEdges}
               locale={locale}
@@ -1177,7 +1185,6 @@ function CanvasWorkspaceInner({
               onUndo={undoAgentTurn}
               onSideChange={() => {}}
             />
-          </CanvasAgentNavigationProvider>
           {drawer==='history' && <CanvasHistoryPanel key={activeProjectId} canvasId={activeProjectId} isZh={isZh} refreshKey={historyRefreshKey} onClose={()=>{setDrawer(null);requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('button[aria-label="'+(isZh?'版本紀錄':'History')+'"]')?.focus());}} onRestore={async (version) => {
             const result = await restoreHistoryVersion(version);
             if (result.ok) {

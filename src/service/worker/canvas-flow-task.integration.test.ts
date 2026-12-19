@@ -9,8 +9,10 @@ import { createServer } from 'node:net';
 import { once } from 'node:events';
 import { MongoClient, ObjectId } from 'mongodb';
 import { getClientPromise } from '@/dao/mongo';
-import { canvasProjectsCollection, workerTasksCollection } from '@/dao';
+import { canvasJobsCollection, canvasProjectsCollection, workerTasksCollection } from '@/dao';
 import { mongoSharingRepository } from '@/dao/canvas-sharing';
+import { STATIC_CANVAS_MODELS } from '@/service/canvas/catalog/model-catalog';
+import { submitCanvasNodeJob } from '@/service/canvas/execution/jobs/submit';
 import { recoverCanvasWorkerTasks } from '@/service/canvas/execution/worker-recovery';
 import { enqueueWorkerTask } from './task-queue';
 import { canvasFlowTask } from './canvas-flow-task';
@@ -20,7 +22,7 @@ import { nodeClaimFilter } from '@/service/canvas/execution/jobs/flow-claim';
 
 test('local replica set: concurrent recovery deduplicates per flow and revocation keeps the other payer queued', {
   timeout: 60_000, skip: !existsSync('/usr/local/bin/mongod') && 'Local mongod is unavailable',
-}, async () => {
+}, async (t) => {
   const server = createServer();
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -80,6 +82,43 @@ test('local replica set: concurrent recovery deduplicates per flow and revocatio
     assert.deepEqual(remaining.map(run => run.flowRunId), [second.activeFlowRun.flowRunId]);
     assert.equal(await canClaim('first'), 1);
     assert.equal(await canClaim('second'), 0);
+
+    await t.test('an upstream change after preflight rolls back the claim before inserting a job', async () => {
+      const id = new ObjectId();
+      const jobs = await canvasJobsCollection();
+      await projects.insertOne({ _id: id, clerkUserId: 'owner', title: 'upstream', viewport: { x: 0, y: 0, zoom: 1 },
+        nodes: [
+          { id: 'source', type: 'model', position: { x: 0, y: 0 }, data: { status: 'completed', outputUrl: 'old.mp4' } },
+          { id: 'frame', type: 'model', position: { x: 1, y: 0 }, data: { modelId: 'ffmpeg:frame-grab' } },
+        ],
+        edges: [{ id: 'wire', source: 'source', sourceHandle: 'output', target: 'frame', targetHandle: 'video' }],
+        createdAt: new Date(), updatedAt: new Date() });
+      // Use a fixed preflight read while the submission transaction sees newer edits.
+      let snapshot = await projects.findOne({ _id: id });
+      const submit = () => submitCanvasNodeJob({ clerkUserId: 'owner', canvasId: String(id), nodeId: 'frame', deferWorker: true }, {
+        findCanvasProject: async () => snapshot, getCatalog: async () => [...STATIC_CANVAS_MODELS], getUserCreditUsd: async () => 10,
+      });
+      await projects.updateOne({ _id: id }, { $set: { 'nodes.0.data.staleOutputUrl': 'old.mp4' } });
+      const stale = await submit();
+      assert.ok(!stale.ok && stale.upstreamPending, JSON.stringify(stale));
+      await projects.updateOne({ _id: id }, { $set: { 'nodes.0.data.outputUrl': 'fresh.mp4' } });
+      const replaced = await submit();
+      assert.ok(!replaced.ok && replaced.upstreamPending);
+      snapshot = await projects.findOne({ _id: id });
+      const producer = { ...run('producer', 'owner'), rerunAll: true, waves: [['source', 'other']] };
+      await projects.updateOne({ _id: id }, { $set: { activeFlowRun: producer } });
+      const scheduled = await submit();
+      assert.ok(!scheduled.ok && scheduled.upstreamPending);
+      assert.equal((await projects.findOne({ _id: id }))?.nodes[1].data.lastJobId, undefined);
+      assert.equal(await jobs.countDocuments({ canvasId: id }), 0);
+
+      // An unrelated unfinished branch must not block the published source.
+      await projects.updateOne({ _id: id }, { $set: { 'activeFlowRun.settledNodeIds': ['source'] } });
+      const ready = await submit();
+      assert.ok(ready.ok, JSON.stringify(ready));
+      assert.equal(ready.job.inputSnapshot?.video, 'fresh.mp4');
+      assert.equal(await jobs.countDocuments({ canvasId: id }), 1);
+    });
   } finally {
     await client?.close();
     await direct.close();

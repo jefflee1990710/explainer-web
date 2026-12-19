@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { groupFrameBounds } from "@/service/canvas/core/groups";
 import { canvasNodeRect, COLLAPSED_FRAME_SIZE } from "../groups/group-frames";
-import { autoLayoutCanvas } from "./canvas-auto-layout";
+import { autoLayoutCanvas, readyForAgentLayout } from "./canvas-auto-layout";
+
+test('agent layout waits for visible card sizes and drags, not collapsed members', () => {
+  const visible = { measured: { width: 320, height: 500 } };
+  assert.equal(readyForAgentLayout([visible, {}]), false);
+  assert.equal(readyForAgentLayout([{ ...visible, dragging: true }]), false);
+  assert.equal(readyForAgentLayout([visible, { hidden: true }]), true);
+});
 
 const node = (id: string, x = 0, y = 0) => ({ id, position: { x, y }, measured: { width: 320, height: 300 } });
 

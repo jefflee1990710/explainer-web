@@ -28,7 +28,7 @@ export function canvasAgentCopy(isZh: boolean) {
         mention: "引用節點",
         stop: "停止回覆",
         shortcuts: "Enter 送出，Shift+Enter 換行",
-        modes: { ask: "詢問，不修改畫布", plan: "先規劃，確認後再修改", agent: "直接編輯畫布" },
+        agentHint: "直接編輯畫布",
         starters: {
           image: ["將這張圖片做成 5 秒的推鏡短片", "以這張圖為參考，設計三個不同角度的畫面"],
           video: ["分析這段影片的開場和節奏", "為這段影片設計下一個鏡頭"],
@@ -88,7 +88,7 @@ export function canvasAgentCopy(isZh: boolean) {
         mention: "Mention a node",
         stop: "Stop response",
         shortcuts: "Enter to send, Shift+Enter for a new line",
-        modes: { ask: "Ask without editing", plan: "Review a plan before editing", agent: "Edit the canvas directly" },
+        agentHint: "Edit the canvas directly",
         starters: {
           image: ["Turn this image into a 5-second push-in shot", "Design three new camera angles using this image"],
           video: ["Analyze the opening and pacing of this video", "Plan the next shot for this video"],

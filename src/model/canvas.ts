@@ -132,6 +132,8 @@ export type CanvasFlowRunState = {
   waves: string[][];
   activeWaveJobIds: string[];
   failedNodeIds: string[];
+  // Finished branches can be ahead of the earliest unfinished wave.
+  settledNodeIds?: string[];
   // Completed previews this run must regenerate, including nodes downstream of one.
   rerunNodeIds?: string[];
   // Run Flow regenerates every node, including ones that already have a preview.
@@ -447,6 +449,7 @@ export const canvasFlowRunStateSchema: z.ZodType<CanvasFlowRunState> = z.object(
   waves: z.array(z.array(z.string())),
   activeWaveJobIds: z.array(z.string()),
   failedNodeIds: z.array(z.string()),
+  settledNodeIds: z.array(z.string()).optional(),
   rerunNodeIds: z.array(z.string()).optional(),
   rerunAll: z.boolean().optional(),
   requestedNodeIds: z.array(z.string()).optional(),

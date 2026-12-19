@@ -3,7 +3,9 @@ import { describe, it } from "node:test";
 import { ObjectId } from "mongodb";
 import type { CanvasFlowRunState, CanvasJob, CanvasNode, CanvasProject } from "@/model/canvas";
 import type { WorkerTask } from "@/model/worker-task";
+import { STATIC_CANVAS_MODELS } from "@/service/canvas/catalog/model-catalog";
 import {
+  type CanvasFlowWorkerDeps,
   busyUpstreamModelIds,
   executeCanvasFlowTask,
   executeCanvasNodeTask,
@@ -438,6 +440,10 @@ describe("canvas worker runner — multi-wave flow", () => {
     for (const job of jobs.values()) job.status = "completed";
     const step2 = await executeCanvasFlowTask(task, flowDeps);
     assert.equal(step2.outcome, "requeue");
+    // A job receipt alone does not replace the old preview used by input resolution.
+    assert.deepEqual(submitted, ["frame"]);
+    project.nodes[0]!.data.outputUrl = "https://blob.example/frame-v2";
+    await executeCanvasFlowTask(task, flowDeps);
     assert.deepEqual(submitted, ["frame", "video"]);
   });
 
@@ -681,6 +687,45 @@ describe("waiting for a running upstream node", () => {
     assert.deepEqual(busyUpstreamModelIds(nodes, edges, "img"), []);
   });
 
+  it("queues just the requested node until a completed but outdated input is regenerated", async () => {
+    const project = makeProject(structuredClone(nodes), edges);
+    const source = project.nodes[0]!.data;
+    Object.assign(source, { status: "completed", outputUrl: "old.png", staleOutputUrl: "old.png", lastJobId: new ObjectId().toHexString() });
+    project.nodes[2]!.data.prompt = "A fox running";
+    const input = { clerkUserId: project.clerkUserId, canvasId: project._id.toHexString(), nodeId: "vid" };
+    const submitted: string[] = [];
+    const deps: Partial<CanvasFlowWorkerDeps> = {
+      getCatalog: async () => [...STATIC_CANVAS_MODELS],
+      findCanvasProject: async () => ({ ...project }),
+      setActiveFlowRun: async (_id, _uid, run, options) => {
+        project.activeFlowRun = run;
+        if (!options?.onlyIfRunningFlowId) assert.equal(options?.queueNodeId, "vid");
+      },
+      scheduleFlowTask: () => {}, claimFlowStep: async () => true,
+      submitNodeQueued: async ({ nodeId }) => {
+        submitted.push(nodeId);
+        return { ok: true, job: { _id: new ObjectId(), nodeId, status: "completed" } as CanvasJob, creditUsd: 9 };
+      },
+    };
+    const started = await startCanvasNodeAfterUpstream(input, deps);
+    assert.ok(started?.ok, JSON.stringify(started));
+    assert.deepEqual(started.waitingOn, ["img"]);
+    assert.deepEqual(started.activeFlowRun.waitForNodeIds, ["img"]);
+    const task: WorkerTask = {
+      _id: new ObjectId(), kind: "canvas_flow", lane: "cpu", status: "in_progress",
+      targetId: input.canvasId, payload: { flowRunId: started.activeFlowRun.flowRunId, clerkUserId: input.clerkUserId },
+      attempts: 1, maxAttempts: 5, nextAttemptAt: new Date(), createdAt: new Date(), updatedAt: new Date(),
+    };
+    assert.equal((await executeCanvasFlowTask(task, deps)).outcome, "requeue");
+    assert.deepEqual(submitted, []);
+    assert.equal(source.outputUrl, "old.png");
+    assert.equal(await startCanvasNodeAfterUpstream({ ...input, nodeId: "img" }, deps), null);
+    source.outputUrl = "new.png";
+    await executeCanvasFlowTask(task, deps);
+    await executeCanvasFlowTask(task, deps);
+    assert.deepEqual(submitted, ["vid"]);
+  });
+
   it("watches the upstream job already running instead of submitting it again, then runs the target", async () => {
     const upstreamJobId = new ObjectId();
     const project = makeProject(
@@ -908,6 +953,9 @@ describe("waiting for a running upstream node", () => {
   it("accepts a completed text output without a media URL", () => {
     const text: CanvasNode = { ...nodes[0]!, data: { status: "completed", text: "ready" } };
     assert.deepEqual(busyUpstreamModelIds([text], edges, "vid"), []);
+    // A wiped URL does not make the remaining text of an old version current.
+    text.data.staleOutputUrl = "old.txt";
+    assert.deepEqual(busyUpstreamModelIds([text], edges, "vid"), ["img"]);
   });
 
   it("returns null when nothing upstream is running", async () => {

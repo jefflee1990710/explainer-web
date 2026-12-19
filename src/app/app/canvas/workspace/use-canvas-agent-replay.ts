@@ -28,7 +28,7 @@ type Deps = {
     remote: CanvasAgentGraph,
   ) => number | null;
   readGraph: () => CanvasAgentGraph;
-  requestLayout: (request: { messageId: string; nodeIds?: string[] } | null) => void;
+  requestLayout: (messageId: string | null) => void;
   startDirectorPlan: (
     id: string,
     graph: { nodes: FlowNode[]; edges: Edge[] },
@@ -74,7 +74,7 @@ export function useCanvasAgentReplay({
       if (result.ok && result.active) {
         // Approved plans also get a receipt, even when appliedNodeIds is empty.
         if (result.undoId === result.reply.id && result.graph.nodes.length) {
-          requestLayout({ messageId: result.reply.id, nodeIds: result.fitViewNodeIds });
+          requestLayout(result.reply.id);
         }
         const graph = readGraph();
         const touched = new Set(result.appliedNodeIds);

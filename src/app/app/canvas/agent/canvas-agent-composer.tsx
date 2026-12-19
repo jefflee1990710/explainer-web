@@ -5,7 +5,6 @@
 
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, AtSign, Plus, Square, X } from "lucide-react";
-import { CanvasAgentModeSwitch, modeAccent } from './canvas-agent-mode-switch';
 import { put } from "@vercel/blob/client";
 import { prepareCanvasAgentDocumentUploadAction } from "@/presentation/actions/canvas-agent";
 import { checkAgentAttachment, MAX_AGENT_ATTACHMENTS } from "./canvas-agent-attachment-rules";
@@ -18,7 +17,6 @@ import type { CanvasAgentCopy } from "@/app/app/canvas/agent/canvas-agent-copy";
 
 import { CANVAS_AGENT_MESSAGE_MAX as MESSAGE_MAX } from "@/service/canvas-agent/context-block";
 
-export type CanvasAgentComposerMode = "ask" | "plan" | "agent";
 export type CanvasAgentDraft = {
   text: string;
   seq: number;
@@ -38,8 +36,6 @@ function releasePreviews(items: readonly Attachment[]) {
 }
 
 export function CanvasAgentComposer({
-  mode,
-  onMode,
   context,
   onStop,
   draft,
@@ -56,8 +52,6 @@ export function CanvasAgentComposer({
   groups,
   isZh,
 }: {
-  mode: CanvasAgentComposerMode;
-  onMode: (mode: CanvasAgentComposerMode) => void;
   context?: ReactNode;
   onStop?: () => void;
   draft?: CanvasAgentDraft | null;
@@ -327,12 +321,10 @@ export function CanvasAgentComposer({
         setDragging(false);
         addFiles(event.dataTransfer.files);
       }}
-      style={{ '--mode-accent': modeAccent[mode] } as React.CSSProperties}
-      className={`mx-2.5 mb-2.5 mt-1 flex shrink-0 flex-col gap-1 rounded-2xl border border-white/15 bg-[#151b26] p-2 shadow-lg focus-within:border-[var(--mode-accent)] ${
-        dragging ? "ring-2 ring-inset ring-[var(--mode-accent)]" : ""
+      className={`mx-2.5 mb-2.5 mt-1 flex shrink-0 flex-col gap-1 rounded-2xl border border-white/15 bg-[#151b26] p-2 shadow-lg focus-within:border-[#c6f24b] ${
+        dragging ? "ring-2 ring-inset ring-[#c6f24b]" : ""
       }`}
     >
-      <CanvasAgentModeSwitch mode={mode} onMode={onMode} disabled={waiting} copy={copy} isZh={isZh} />
       {context}
       {dragging ? <p className="text-center text-[12px] text-[#c6f24b]">{copy.dropAttachment}</p> : null}
       {attachments.length > 0 ? (
@@ -449,7 +441,7 @@ export function CanvasAgentComposer({
           <AtSign className="size-4" />
         </button>
         <span aria-live="polite" className="min-w-0 flex-1 px-1 text-[11px] leading-4 text-slate-300">
-          {copy.modes[mode]}
+          {copy.agentHint}
         </span>
         {busy && onStop && (
           <button
@@ -467,7 +459,7 @@ export function CanvasAgentComposer({
           disabled={!canSend}
           aria-label={sendLabel}
           title={`${sendLabel} · ${copy.shortcuts}`}
-          className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[10px] bg-[var(--mode-accent)] text-[#11141b] motion-safe:transition hover:brightness-105 focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-40"
+          className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[10px] bg-[#c6f24b] text-[#11141b] motion-safe:transition hover:brightness-105 focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-40"
         >
           {waiting ? <Spinner className="h-3.5 w-3.5" /> : <ArrowUp className="h-4 w-4" />}
         </button>

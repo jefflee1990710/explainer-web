@@ -7,6 +7,7 @@ import { ObjectId } from "mongodb";
 import { lockedOutputMessage } from '@/service/canvas/review';
 import { findFlow, flowWriteIds, runningFlows } from '@/service/canvas/core/active-flows';
 import { CanvasBudgetError } from './budget';
+import { UpstreamChangedError } from './submission';
 import { executionSettings } from '@/service/canvas-agent/execution-approval';
 import { canvasTextUserRates } from '@/service/canvas/catalog/text-token-price';
 import type { CanvasJob, CanvasNode, CanvasProject } from "@/model/canvas";
@@ -40,6 +41,7 @@ import { canvasProviderAdapter } from "@/service/canvas/execution/providers";
 import { SEQUENCE_MODEL_ID } from "@/model/canvas-sequence";
 import { readSequence, syncSequenceWithEdges } from "@/service/canvas/core/sequence";
 import { fusedOutputRef } from "@/service/canvas/core/chain-fusion";
+import { busyUpstreamModelIds, isBusyStatus } from "../flow/upstream";
 
 // Restores outputUrl from the newest completed job when a stale graph save wiped it.
 async function hydrateMissingModelOutputs(
@@ -57,10 +59,12 @@ async function hydrateMissingModelOutputs(
     actorUserId,
     missingNodeIds,
   );
-  // A lastJobId points at the current run, not whichever old output finished most recently.
+  // A pending or stale node can only recover the exact replacement job, never an older preview.
   const jobs = completedJobs.filter((job) => {
-    const current = project.nodes.find((node) => node.id === job.nodeId);
-    return current && (!current.data.lastJobId || current.data.lastJobId === job._id.toHexString());
+    const data = project.nodes.find((node) => node.id === job.nodeId)?.data;
+    if (!data || data.status === "failed" || data.staleOutputUrl === job.outputUrl) return false;
+    if (data.lastJobId) return data.lastJobId === job._id.toHexString();
+    return !data.staleOutputUrl && !isBusyStatus(data.status);
   });
   const hydrated = applyCompletedJobOutputs(project.nodes, jobs);
   const now = deps.now();
@@ -114,7 +118,8 @@ export async function submitCanvasNodeJob(
       (run.runnerUserId ?? project.clerkUserId) !== input.clerkUserId || !flowWriteIds(run).includes(input.nodeId))) {
     return { ok: false, code: 'INVALID_INPUTS', error: '工作流付款者、節點或狀態不符，請重新執行' };
   }
-  if (runningFlows(project).some(other => other.flowRunId !== input.flowRunId && flowWriteIds(other).includes(input.nodeId) &&
+  const otherRuns = runningFlows(project).filter(other => other.flowRunId !== input.flowRunId);
+  if (otherRuns.some(other => flowWriteIds(other).includes(input.nodeId) &&
     (input.flowRunId || other.assistantApproval || !other.failedNodeIds.includes(input.nodeId)))) {
     return { ok: false, code: 'INVALID_INPUTS', error: '節點已在工作流中排程，請等待執行完成' };
   }
@@ -194,6 +199,18 @@ export async function submitCanvasNodeJob(
     project.edges,
     catalog,
   );
+  // Recheck the graph used for the paid snapshot, including optional wired inputs.
+  const waitingOn = busyUpstreamModelIds(projectNodes, project.edges, node.id, otherRuns);
+  if (waitingOn.length) {
+    return {
+      ok: false,
+      code: "INVALID_INPUTS",
+      error: "等待上游節點產生最新輸出",
+      upstreamPending: true,
+      missingUpstreamNodeIds: inputCheck.ok ? waitingOn : [...new Set([...waitingOn, ...inputCheck.missingUpstreamNodeIds])],
+      ...(!inputCheck.ok ? { missingRequiredFields: inputCheck.missingRequiredFields } : {}),
+    };
+  }
   if (!inputCheck.ok) {
     const creditUsd = await resolved.getUserCreditUsd(input.clerkUserId);
     const details: string[] = inputCheck.reason ? [inputCheck.reason] : [];
@@ -509,23 +526,30 @@ export async function submitCanvasNodeJob(
     updatedAt: now,
   };
 
+  // Approved runs already compare the full graph. Fused inputs are produced inside the job.
+  const edges = project.edges.filter(edge => edge.target === node.id);
+  const sources = new Set(edges.map(edge => edge.source));
+  const upstream = projectNodes.filter(source => sources.has(source.id) && !fusedUpstream.has(source.id));
   return persistAndDispatch(initialJob, input, resolved, () => executeDispatchedCanvasJob({
     initialJob, spec: activeSpec, inputs: activeInputs, presetId,
     node: resolvedDurationSeconds !== undefined
       ? { ...node, data: { ...node.data, durationSeconds: resolvedDurationSeconds } } : node,
-  }, resolved), approval ? {nodes:project.nodes,edges:project.edges,approval} : undefined);
+  }, resolved), approval ? { nodes: project.nodes, edges: project.edges, approval } : undefined,
+    !approval && upstream.length ? { nodes: upstream, edges } : undefined);
 }
 
 // Both generation and finalization share the atomic claim, budget check and debit.
 async function persistAndDispatch(initialJob: CanvasJob, input: SubmitCanvasNodeJobInput,
   resolved: CanvasExecutorDeps, dispatch: () => Promise<SubmitCanvasNodeJobResult>,
-  approvedGraph?: import('./flow-claim').ApprovedGraph): Promise<SubmitCanvasNodeJobResult> {
+  approvedGraph?: import('./flow-claim').ApprovedGraph,
+  upstream?: Pick<CanvasProject, "nodes" | "edges">): Promise<SubmitCanvasNodeJobResult> {
   const { _id: jobId, chargedUsd: costUsd } = initialJob;
   try {
-    if (!await resolved.persistCanvasSubmission(initialJob, approvedGraph)) {
+    if (!await resolved.persistCanvasSubmission(initialJob, approvedGraph, upstream)) {
       return { ok: false, code: 'INVALID_INPUTS', error: '節點正在執行或畫布權限已變更，請重新整理' };
     }
   } catch (error) {
+    if (error instanceof UpstreamChangedError) return { ok: false, code: 'INVALID_INPUTS', error: error.message, upstreamPending: true };
     if (error instanceof CanvasBudgetError) return { ok: false, code: 'INVALID_INPUTS', error: error.message };
     // Never compensate an ambiguous commit: a committed queued job is recovered by the worker.
     if (isInsufficientCreditError(error)) {

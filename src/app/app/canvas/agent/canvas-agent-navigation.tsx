@@ -38,7 +38,7 @@ export function CanvasAgentNavigationProvider({ children }: { children: ReactNod
             { outline, outlineOffset: "5px", offset: 0 },
             { outline, outlineOffset: "5px", offset: 0.75 },
             { outline: select && !reduced ? "3px solid transparent" : outline, outlineOffset: "5px" },
-          ], { duration: select ? 1700 : 1, fill: select ? "none" : "forwards" }));
+          ], { duration: select ? 2000 : 1, fill: select ? "none" : "forwards" }));
         }
       },
     };

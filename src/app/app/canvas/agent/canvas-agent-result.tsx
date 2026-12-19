@@ -3,10 +3,13 @@
 import { useRef, useState } from "react";
 import { Expand, X } from "lucide-react";
 import type { CanvasNode } from "@/model/canvas";
+import { isOutputStale } from "@/service/canvas/core/stale-outputs";
+import { isExplainerPlannerNode } from "@/service/canvas/directors/explainer-planner";
+import { isScroDirectorNode } from "@/service/canvas/directors/scro-director";
 import { CanvasAgentNodeLink } from "./canvas-agent-node-link";
 
 // Only show live outputs. Never fall back to prompt or tool inputs from an edit.
-export function CanvasAgentResult({ node, isZh }: { node: CanvasNode; isZh: boolean }) {
+export function CanvasAgentResult({ node, isZh, onRerun }: { node: CanvasNode; isZh: boolean; onRerun?: (id: string) => void }) {
   const { data, id } = node;
   const name = data.label || data.fileName || id;
   const dialog = useRef<HTMLDialogElement>(null);
@@ -14,7 +17,7 @@ export function CanvasAgentResult({ node, isZh }: { node: CanvasNode; isZh: bool
   const [expanded, setExpanded] = useState(false);
   const url = data.outputUrl || data.mediaUrl;
   const kind = data.outputKind || data.mediaKind;
-  const stale = !!url && data.staleOutputUrl === url;
+  const stale = isOutputStale(data);
   const status = data.mediaUpload?.phase === "uploading" ? "running" : data.mediaUpload?.phase ?? data.status;
   const busy = status === "running" || status === "queued";
   const error = status === "failed";
@@ -37,6 +40,14 @@ export function CanvasAgentResult({ node, isZh }: { node: CanvasNode; isZh: bool
     <div className="flex items-center gap-2">
       <div className="min-w-0 flex-1 font-medium"><CanvasAgentNodeLink ids={[id]} title={id}>{name}</CanvasAgentNodeLink></div>
       {label && <span className={error ? "text-rose-300" : "text-white/60"}>{label}</span>}
+      {onRerun && stale && !busy && node.type === 'model' && !isExplainerPlannerNode(node) && !isScroDirectorNode(node) && (
+        <button type="button" className="rounded px-1.5 py-1 font-semibold text-[#c6f24b] hover:bg-white/10"
+          aria-label={`${isZh ? '重新執行' : 'Rerun'} · ${name}`}
+          onClick={() => {
+            // The workspace's single-node action can charge immediately.
+            if (window.confirm(isZh ? `只重新執行「${name}」？將依實際用量扣除 credits。` : `Rerun only “${name}”? Credits will be charged based on usage.`)) onRerun(id);
+          }}>{isZh ? '重新執行' : 'Rerun'}</button>
+      )}
       {content && <button type="button" aria-label={`${isZh ? "放大預覽" : "Expand preview"} · ${name}`} className="rounded p-1 hover:bg-white/10" onClick={() => {
         inline.current?.querySelector<HTMLMediaElement>("audio, video")?.pause();
         setExpanded(true);
