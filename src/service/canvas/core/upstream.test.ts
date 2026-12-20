@@ -1,9 +1,20 @@
 import { it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { CanvasNode, CanvasNodeData } from '@/model/canvas';
-import { upstreamRunState } from './upstream';
+import { upstreamRerunIds, upstreamRunState } from './upstream';
 
 const source = (id: string, data: CanvasNodeData): CanvasNode => ({ id, type: 'model', position: { x: 0, y: 0 }, data });
+it('includes shared stale ancestors and fresh intermediates only on paths to the target', () => {
+  const nodes = ['image','left','right','cut','side','end'].map(id => source(id, {outputUrl:id}));
+  const wires = [['image','left'],['image','right'],['left','cut'],['right','cut'],['image','side'],['cut','end']]
+    .map(([source,target]) => ({id:source+target,source,target,sourceHandle:'output',targetHandle:'videos'}));
+  nodes[3].data.staleOutputUrl = 'cut';
+  assert.deepEqual(upstreamRerunIds(nodes,wires,'cut'), []);
+  nodes[0].data.staleOutputUrl = 'image';
+  assert.deepEqual(upstreamRerunIds(nodes,wires,'cut'), ['image','left','right','cut']);
+  assert.deepEqual(upstreamRerunIds(nodes,[...wires,{...wires[0],source:'cut',target:'image'}],'cut'), []);
+});
+
 const stale = source('a', { status: 'completed', outputUrl: 'a.png', staleOutputUrl: 'a.png' });
 const edges = ['a', 'b'].map(id => ({ id, source: id, target: 'child', sourceHandle: 'output', targetHandle: 'image' }));
 

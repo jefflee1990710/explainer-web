@@ -1,7 +1,8 @@
 import type { CanvasEdge, CanvasNode } from '@/model/canvas';
 import { isExplainerPlannerNode } from '@/service/canvas/directors/explainer-planner';
 import { isScroDirectorNode } from '@/service/canvas/directors/scro-director';
-import { isOutputStale } from './stale-outputs';
+import { downstreamNodeIds, isOutputStale, outdatedNodeReasons } from './stale-outputs';
+import { computeExecutionWaves } from './graph/waves';
 import { extractMediaUrl } from './graph/inputs';
 
 const mediaHandles = new Set(['image', 'startImage', 'endImage', 'video', 'refAudio', 'overlayVideo', 'refImages', 'videos', 'audios']);
@@ -25,6 +26,19 @@ function outputState(node: CanvasNode) {
 export function needsOutput(node: CanvasNode): boolean {
   // An intact outdated output is usable; only unavailable inputs hold the queue.
   return outputState(node) === 'waiting';
+}
+
+// Intersect stale descendants with executable ancestors so sibling branches never get billed.
+export function upstreamRerunIds(nodes: readonly CanvasNode[], edges: readonly CanvasEdge[], target: string,
+  outdated = outdatedNodeReasons(nodes, edges)): string[] {
+  if (!outdated.size) return [];
+  let path: string[];
+  try { path = computeExecutionWaves(nodes, edges, [target]).flat(); }
+  catch { return []; } // Cyclic graphs cannot be scheduled.
+  const seeds = path.filter(id => id !== target && outdated.has(id));
+  if (!seeds.length) return [];
+  const affected = new Set(downstreamNodeIds(edges, seeds));
+  return path.filter(id => affected.has(id));
 }
 
 // null means a hard blocker; [] means an ordinary Run.
