@@ -20,8 +20,9 @@ export function isFusedOutputRef(url: string | undefined): boolean {
 // Long chains still fit one 15-minute worker slot.
 export const MAX_FUSED_STEPS = 6;
 
-// These write something other than one mp4, so nothing can read their file mid-chain.
+// Sequence has its own worker lease; other entries do not produce a reusable mp4.
 const NOT_A_CHAIN_SOURCE = new Set([
+  "ffmpeg:sequence",
   "ffmpeg:split",
   "ffmpeg:export",
   "ffmpeg:extract-audio",

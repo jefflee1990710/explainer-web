@@ -1768,6 +1768,26 @@ describe("canvas executor", () => {
     });
   }
 
+  for (const state of ['pending', 'expired', 'healthy', 'failed', 'starting'] as const) {
+    it(`checks the dedicated Sequence worker lease: ${state}`, async () => {
+      const h = createHarness({ nodes: [{ id: 'seq', type: 'model', position: { x: 0, y: 0 }, data: {} }] });
+      const now = Date.now();
+      h.deps.now = () => new Date(now);
+      const createdAt = new Date(now - (state === 'starting' ? 1000 : state === 'healthy' ? 1900000 : 180000));
+      const job: CanvasJob = { _id: new ObjectId(), canvasId: h.project._id, clerkUserId: 'user_1', nodeId: 'seq',
+        modelId: 'ffmpeg:sequence', providerModelId: 'sequence', provider: 'ffmpeg', status: 'queued',
+        outputKind: 'video', chargedUsd: 0, inputSnapshot: {}, createdAt, updatedAt: createdAt };
+      const id = job._id.toHexString();
+      h.jobs.set(id, job);
+      h.project.nodes[0].data.lastJobId = id;
+      h.deps.findSequenceTask = async () => state === 'starting' ? null :
+        state === 'healthy' || state === 'expired' ? { status: 'in_progress', lockedUntil: new Date(now + (state === 'healthy' ? 60000 : -1000)) } : { status: state };
+      const result = await pollCanvasJobs({ canvasId: String(job.canvasId), clerkUserId: 'user_1', jobIds: [id] }, h.deps);
+      assert.equal(result.jobs[0].status, state === 'healthy' || state === 'starting' ? 'queued' : 'failed');
+      assert.equal(h.refundCalls.length, 0);
+    });
+  }
+
   for (const remoteStatus of ['completed', 'in_progress', 'unreachable', 'storage-unavailable'] as const) {
     it(`checks overdue jobs with the provider before timing out: ${remoteStatus}`, async () => {
       let polls = 0;

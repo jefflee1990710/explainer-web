@@ -45,6 +45,11 @@ export function shouldUseWorkerQueueOnly(
   return raw === "true" || raw === "1";
 }
 
+// Keep local development usable without running a separate render process.
+export function sequenceWorkerOnly(modelId: string, env: Record<string, string | undefined> = process.env) {
+  return modelId === 'ffmpeg:sequence' && (env.VERCEL === '1' || env.NODE_ENV === 'production' || shouldUseWorkerQueueOnly(env));
+}
+
 export function inferWorkerTaskLane(
   kind: WorkerTaskKind,
   hints?: {
@@ -74,9 +79,11 @@ export function computeWorkerRetryBackoffMs(attempt: number): number {
 export function buildWorkerTaskClaimFilter(
   lane: WorkerTaskLane,
   now: Date = new Date(),
+  sequenceOnly = false,
 ): Filter<WorkerTask> & { $or: Array<Filter<WorkerTask>> } {
   return {
     lane,
+    ...(sequenceOnly ? { kind: 'canvas_node' as const, 'payload.modelId': 'ffmpeg:sequence' } : {}),
     $expr: { $lt: ["$attempts", "$maxAttempts"] },
     $or: [
       { status: "pending", nextAttemptAt: { $lte: now } },
@@ -195,6 +202,7 @@ export async function claimNextWorkerTask(input: {
   lane: WorkerTaskLane;
   workerId: string;
   leaseMs?: number;
+  sequenceOnly?: boolean;
 }): Promise<WorkerTask | null> {
   await ensureWorkerTaskIndexes();
   const col = await workerTasksCollection();
@@ -205,7 +213,7 @@ export async function claimNextWorkerTask(input: {
   const lockedUntil = new Date(now.getTime() + leaseMs);
 
   const claimed = await col.findOneAndUpdate(
-    buildWorkerTaskClaimFilter(input.lane, now),
+    buildWorkerTaskClaimFilter(input.lane, now, input.sequenceOnly),
     {
       $set: {
         status: "in_progress",

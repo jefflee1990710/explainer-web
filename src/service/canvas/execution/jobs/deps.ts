@@ -25,7 +25,7 @@ import {
 import { persistBuffer, persistMedia } from "@/service/higgsfield/persist";
 import { hasHiggsfieldKey, submitHiggsfieldCanvasVideo, fetchHiggsfieldCanvasVideo } from "@/service/higgsfield/canvas-video";
 import { scheduleCanvasNodeWorkerTask } from "@/service/worker/schedule";
-import { enqueueWorkerTask } from "@/service/worker/task-queue";
+import { enqueueWorkerTask, sequenceWorkerOnly } from "@/service/worker/task-queue";
 import {
   type MentalokCreateJobPayload,
   type MentalokJobRecord,
@@ -190,7 +190,8 @@ export type CanvasExecutorDeps = {
     workerTaskId: string,
   ) => Promise<{ status: string; error?: string } | null>;
   findCanvasJobById?: (jobId: ObjectId) => Promise<CanvasJob | null>;
-  enqueueCanvasNodeWorkerTask?: (jobId: ObjectId) => Promise<void> | void;
+  enqueueCanvasNodeWorkerTask?: (jobId: ObjectId, modelId: string) => Promise<void> | void;
+  findSequenceTask?: (jobId: ObjectId) => Promise<Pick<import('@/model/worker-task').WorkerTask, 'status' | 'lockedUntil'> | null>;
   probeAudioDurationSec?: (audioUrl: string) => Promise<number | null>;
   probeVideoDurationSec?: (videoUrl: string) => Promise<number | null>;
   now: () => Date;
@@ -365,7 +366,12 @@ function createDefaultDeps(): CanvasExecutorDeps {
       const col = await canvasJobsCollection();
       return col.findOne({ _id: jobId });
     },
-    enqueueCanvasNodeWorkerTask: (jobId) => scheduleCanvasNodeWorkerTask(jobId),
+    enqueueCanvasNodeWorkerTask: scheduleCanvasNodeWorkerTask,
+    findSequenceTask: sequenceWorkerOnly('ffmpeg:sequence') ? async jobId => {
+      const col = await workerTasksCollection();
+      return col.findOne({ kind: 'canvas_node', targetId: jobId.toHexString() },
+        { sort: { createdAt: -1 }, projection: { status: 1, lockedUntil: 1 } });
+    } : undefined,
     probeVideoDurationSec: async (videoUrl) => {
       const { probeRemoteDurationSec } = await import("@/service/canvas/execution/caption-transcribe");
       return probeRemoteDurationSec(videoUrl);

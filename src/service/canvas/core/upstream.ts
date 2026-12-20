@@ -4,7 +4,7 @@ import { isScroDirectorNode } from '@/service/canvas/directors/scro-director';
 import { isOutputStale } from './stale-outputs';
 import { extractMediaUrl } from './graph/inputs';
 
-const mediaHandles = new Set(['image', 'startImage', 'endImage', 'video', 'refAudio', 'overlayVideo', 'refImages', 'videos']);
+const mediaHandles = new Set(['image', 'startImage', 'endImage', 'video', 'refAudio', 'overlayVideo', 'refImages', 'videos', 'audios']);
 
 export type OutdatedInputs = readonly { id: string; outputUrl: string }[];
 

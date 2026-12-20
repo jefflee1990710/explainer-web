@@ -64,6 +64,7 @@ export function ModelNodeCard({
     projectTitle,
     isFlowRunning: anyFlowRunning,
     flowNodeIds,
+    pendingWriterIds,
     waits,
     onResolveWait,
     onUpdateNodeData,
@@ -315,7 +316,7 @@ export function ModelNodeCard({
   }
 
   const pendingOutfits = pendingCharacterOutfitSources(id, nodes, edges);
-  const upstreamState = upstreamRunState(nodes, edges, id, flowNodeIds);
+  const upstreamState = upstreamRunState(nodes, edges, id, pendingWriterIds ?? flowNodeIds);
   // A queued request has no job until all wired outputs are ready.
   const waiting = status === "queued" && !data.lastJobId && edges.some(edge => edge.target === id);
   const canRun =

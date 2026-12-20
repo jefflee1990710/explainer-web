@@ -18,6 +18,7 @@ import type { CanvasModelSpec } from "@/model/canvas-model";
 import { busyUpstreamModelIds, isBusyStatus, needsOutput, unavailableOutputIds } from "./upstream";
 import { flowRerunNodeIds, isOutputStale } from "@/service/canvas/core/stale-outputs";
 import { planFusedChain } from "@/service/canvas/core/chain-fusion";
+import { pollSingleCanvasJobById } from '../jobs/poll';
 import { submitFusedChain, type FusedChainSubmitResult } from "@/service/canvas/execution/flow/fused-submit";
 import { scheduleCanvasFlowWorkerTask } from "@/service/worker/schedule";
 import type { WorkerTaskExecutionResult } from "@/service/worker/task-executor";
@@ -249,7 +250,10 @@ function defaultFlowDeps(): CanvasFlowWorkerDeps {
       const projects = await canvasProjectsCollection();
       if (!await projects.findOne({ _id: canvasId, ...canvasMemberFilter(clerkUserId) })) return [];
       const col = await canvasJobsCollection();
-      return col.find({ _id: { $in: jobIds }, canvasId }).toArray();
+      const jobs = await col.find({ _id: { $in: jobIds }, canvasId }).toArray();
+      // A background flow must detect a lost render even with the editor closed.
+      return Promise.all(jobs.map(async job => job.modelId === 'ffmpeg:sequence' && job.status === 'queued'
+        ? await pollSingleCanvasJobById(job._id) ?? job : job));
     },
     findFlowNodeJobs: async (canvasId, clerkUserId, flowRunId, nodeIds) => {
       if (nodeIds.length === 0) return [];

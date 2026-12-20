@@ -7,14 +7,20 @@ type Blocker = { id: string; reason: 'outdated' | 'missing' | 'failed' | 'cycle'
 export type WaitInfo = { flowRunId: string; blockers: Blocker[]; outdatedInputs?: OutdatedInputs; canResolve: boolean };
 export type WaitMap = ReadonlyMap<string, WaitInfo>;
 
-// Trace only scheduled work. An idle, unscheduled input cannot fix itself.
-export function executionWaits(nodes: readonly CanvasNode[], edges: readonly CanvasEdge[], runs: readonly CanvasFlowRunDto[]): WaitMap {
-  const waits = new Map<string, WaitInfo>();
+// Settled nodes remain locked by the flow but their outputs are safe to read.
+export function pendingFlowWriters(runs: readonly CanvasFlowRunDto[]) {
   const writers = new Map<string, CanvasFlowRunDto>();
   for (const run of runs) {
     if (run.status !== 'running') continue;
     for (const id of run.pendingNodeIds ?? run.nodeIds ?? []) if (!run.failedNodeIds.includes(id)) writers.set(id, run);
   }
+  return writers;
+}
+
+// Trace only scheduled work. An idle, unscheduled input cannot fix itself.
+export function executionWaits(nodes: readonly CanvasNode[], edges: readonly CanvasEdge[], runs: readonly CanvasFlowRunDto[]): WaitMap {
+  const waits = new Map<string, WaitInfo>();
+  const writers = pendingFlowWriters(runs);
   if (!writers.size) return waits;
   const byId = new Map(nodes.map(node => [node.id, node]));
   const incoming = new Map<string, CanvasEdge[]>();

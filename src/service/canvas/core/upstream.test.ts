@@ -24,6 +24,11 @@ it('requires media on media wires, even when old text remains', () => {
   assert.equal(upstreamRunState([stale, { ...source('b', {}), type: 'media' }], edges, 'child'), null);
 });
 
+it('requires an actual audio file for a sequence even when old text remains', () => {
+  const audio = [{ ...edges[0], targetHandle: 'audios' }];
+  assert.equal(upstreamRunState([source('a', { status: 'completed', text: 'old' })], audio, 'child'), null);
+});
+
 it('waits when even one wired source is missing, cleared, busy or failed', () => {
   for (const data of [{}, { staleOutputUrl: 'old.png', text: 'old' }, ...(['queued','running','failed'] as const).map(status => ({ ...stale.data, status }))]) {
     assert.equal(upstreamRunState([stale, source('b', data)], edges, 'child'), null);

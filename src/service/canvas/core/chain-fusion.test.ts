@@ -19,6 +19,10 @@ const nodes = [
 ];
 
 describe("planFusedChain", () => {
+  it('keeps export independent of a dedicated sequence render', () => {
+    assert.deepEqual(planFusedChain({ nodes: [...nodes, model('seq', 'ffmpeg:sequence')],
+      headId: 'seq', edges: [wire('seq', 'export')], willRun: () => true }), ['seq']);
+  });
   it("follows a straight run of single-input FFmpeg nodes, ending at an export", () => {
     const edges = [wire("src", "trim"), wire("trim", "crop"), wire("crop", "fade"), wire("fade", "export")];
     const chain = planFusedChain({ nodes, edges, headId: "trim", willRun: () => true });

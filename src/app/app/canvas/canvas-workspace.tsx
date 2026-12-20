@@ -118,6 +118,7 @@ import { useCanvasProxies } from "@/app/app/canvas/workspace/use-canvas-proxies"
 import { useCanvasPaneDrop } from "@/app/app/canvas/workspace/use-canvas-pane-drop";
 import { guardCanvasHistorySwipe } from "@/app/app/canvas/workspace/canvas-gesture-guard";
 import { reservedFlowNodes } from './groups/group-run-state';
+import { pendingFlowWriters } from '@/service/canvas/core/execution-monitor';
 import { useCanvasGroupActions } from "@/app/app/canvas/groups/use-canvas-group-actions";
 import { FAILED_EDGE_STROKE } from "@/app/app/canvas/workspace/canvas-timing";
 import {
@@ -522,6 +523,7 @@ function CanvasWorkspaceInner({
   useEffect(() => { runBeforeGraphRef.current = getAcknowledgedGraph; }, [getAcknowledgedGraph]);
 
   const flowNodeIds = useMemo(() => reservedFlowNodes(activeFlowRuns), [activeFlowRuns]);
+  const pendingWriterIds = useMemo(() => new Set(pendingFlowWriters(activeFlowRuns).keys()), [activeFlowRuns]);
   const onResolveWait = useExecutionMonitor(activeProjectId, waits, isZh, openNavigator);
   const nodeIndex = useMemo(() => buildNavigator(cardInputs, groupsApi.groups, modelNames, outdatedNodes,
     recoveringDependencyIds(cardInputs, domainEdges), waits), [cardInputs, groupsApi.groups, modelNames, outdatedNodes, domainEdges, waits]);
@@ -837,6 +839,7 @@ function CanvasWorkspaceInner({
       projectTitle: activeTitle,
       isFlowRunning,
       flowNodeIds,
+      pendingWriterIds,
       waits, onResolveWait,
       onUpdateNodeData,
       onDeleteNode,
@@ -865,6 +868,7 @@ function CanvasWorkspaceInner({
       activeTitle,
       isFlowRunning,
       flowNodeIds,
+      pendingWriterIds,
       waits, onResolveWait,
       onUpdateNodeData,
       onDeleteNode,

@@ -4,6 +4,7 @@ import { ObjectId } from "mongodb";
 import {
   enqueueWorkerTask,
   shouldUseWorkerQueueOnly,
+  sequenceWorkerOnly,
 } from "@/service/worker/task-queue";
 
 function runInAfterIfLocal(fn: () => void | Promise<unknown>) {
@@ -111,9 +112,11 @@ export function scheduleLifeShotWorkerTask(input: {
   });
 }
 
-export async function scheduleCanvasNodeWorkerTask(jobId: ObjectId) {
+export async function scheduleCanvasNodeWorkerTask(jobId: ObjectId, modelId: string) {
+  const dedicated = sequenceWorkerOnly(modelId);
   await enqueueWorkerTask({
     kind: "canvas_node",
+    ...(dedicated ? { payload: { modelId }, maxAttempts: 1 } : {}),
     targetId: jobId,
     lane: "cpu",
   }).catch((error) => {
@@ -123,6 +126,7 @@ export async function scheduleCanvasNodeWorkerTask(jobId: ObjectId) {
     });
   });
 
+  if (dedicated) return;
   runInAfterIfLocal(async () => {
     const { executeCanvasNodeTask } = await import("@/service/canvas/execution/worker-runner");
     const res = await executeCanvasNodeTask(jobId);

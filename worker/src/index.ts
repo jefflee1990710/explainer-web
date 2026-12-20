@@ -23,11 +23,12 @@ async function main() {
     return;
   }
 
-  const gpuConcurrency = Math.max(
+  const sequenceOnly = process.env.WORKER_SEQUENCE_ONLY === '1';
+  const gpuConcurrency = sequenceOnly ? 0 : Math.max(
     1,
     Number(process.env.WORKER_GPU_CONCURRENCY || 1),
   );
-  const cpuConcurrency = Math.max(
+  const cpuConcurrency = sequenceOnly ? 1 : Math.max(
     1,
     Number(process.env.WORKER_CPU_CONCURRENCY || 6),
   );
@@ -60,7 +61,7 @@ async function main() {
 
   await ensureWorkerTaskIndexes();
 
-  const webApiBaseUrl = process.env.WORKER_WEB_API_URL?.trim();
+  const webApiBaseUrl = sequenceOnly ? undefined : process.env.WORKER_WEB_API_URL?.trim();
   const workerApiKey =
     process.env.WORKER_API_KEY?.trim() || process.env.COMFY_API_KEY?.trim();
   const apiClient =

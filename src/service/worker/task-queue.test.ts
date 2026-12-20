@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   buildWorkerTaskClaimFilter,
+  sequenceWorkerOnly,
   computeWorkerRetryBackoffMs,
   inferWorkerTaskLane,
   shouldUseWorkerQueueOnly,
@@ -40,11 +41,25 @@ test("buildWorkerTaskClaimFilter matches due pending tasks and expired in_progre
   assert.equal(filter.$or.length, 2);
 });
 
+test('sequence-only claims exclude the legacy backlog and unrelated jobs', () => {
+  const filter = buildWorkerTaskClaimFilter('cpu', new Date(), true);
+  assert.equal(filter.kind, 'canvas_node');
+  assert.equal(filter['payload.modelId'], 'ffmpeg:sequence');
+  assert.equal(buildWorkerTaskClaimFilter('cpu').kind, undefined);
+});
+
 test("computeWorkerRetryBackoffMs grows exponentially and caps at 5 minutes", () => {
   assert.equal(computeWorkerRetryBackoffMs(1), 5_000);
   assert.equal(computeWorkerRetryBackoffMs(2), 15_000);
   assert.equal(computeWorkerRetryBackoffMs(3), 45_000);
   assert.equal(computeWorkerRetryBackoffMs(10), 300_000);
+});
+
+test('production sequences never render in the request process', () => {
+  assert.equal(sequenceWorkerOnly('ffmpeg:sequence', { VERCEL: '1' }), true);
+  assert.equal(sequenceWorkerOnly('ffmpeg:sequence', { NODE_ENV: 'production' }), true);
+  assert.equal(sequenceWorkerOnly('ffmpeg:export', { VERCEL: '1' }), false);
+  assert.equal(sequenceWorkerOnly('ffmpeg:sequence', { NODE_ENV: 'development' }), false);
 });
 
 test("shouldUseWorkerQueueOnly reads WORKER_QUEUE_ENABLED env flag", () => {

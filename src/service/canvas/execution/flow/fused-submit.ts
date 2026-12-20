@@ -10,7 +10,7 @@ import { scheduleCanvasNodeWorkerTask } from "@/service/worker/schedule";
 export type FusedChainSubmitDeps = {
   submit: typeof submitCanvasNodeJob;
   linkFollowers: (headJobId: ObjectId, followerJobIds: string[]) => Promise<void>;
-  startWorker: (headJobId: ObjectId) => Promise<void> | void;
+  startWorker: (headJobId: ObjectId, modelId: string) => Promise<void> | void;
 };
 
 export type FusedChainSubmitResult =
@@ -24,7 +24,7 @@ function defaultDeps(): FusedChainSubmitDeps {
       const col = await canvasJobsCollection();
       await col.updateOne({ _id: headJobId }, { $set: { fusedJobIds: followerJobIds, updatedAt: new Date() } });
     },
-    startWorker: (headJobId) => scheduleCanvasNodeWorkerTask(headJobId),
+    startWorker: scheduleCanvasNodeWorkerTask,
   };
 }
 
@@ -58,6 +58,6 @@ export async function submitFusedChain(
   if (followers.length > 0) {
     await resolved.linkFollowers(headJobId, followers.map((j) => j._id.toHexString()));
   }
-  await resolved.startWorker(headJobId);
+  await resolved.startWorker(headJobId, head.job.modelId);
   return { ok: true, jobs: [head.job, ...followers] };
 }

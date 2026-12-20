@@ -29,7 +29,10 @@ export async function claimAndExecuteTask(input: {
   workerId: string;
   apiClient?: WorkerApiClient;
 }): Promise<boolean> {
-  const { lane, workerId, apiClient } = input;
+  const { lane, workerId } = input;
+  // The HTTP broker only filters by lane, not by model.
+  const sequenceOnly = process.env.WORKER_SEQUENCE_ONLY === '1';
+  const apiClient = sequenceOnly ? undefined : input.apiClient;
 
   // Prefer HTTP API claim when `apiClient` is provided, falling back to direct MongoDB claim.
   let task: WorkerTask | null = null;
@@ -57,7 +60,7 @@ export async function claimAndExecuteTask(input: {
     }
   }
   if (!task) {
-    task = await claimNextWorkerTask({ lane, workerId });
+    task = await claimNextWorkerTask({ lane, workerId, sequenceOnly });
   }
   if (!task) return false;
 
@@ -122,8 +125,9 @@ export async function runTwoLaneWorkerLoop(options: {
   apiClient?: WorkerApiClient;
   claimAndRunOne?: (lane: WorkerTaskLane, slot: number) => Promise<boolean>;
 }): Promise<void> {
-  const gpuConcurrency = Math.max(1, options.gpuConcurrency ?? 1);
-  const cpuConcurrency = Math.max(1, options.cpuConcurrency ?? 6);
+  const sequenceOnly = process.env.WORKER_SEQUENCE_ONLY === '1';
+  const gpuConcurrency = sequenceOnly ? 0 : Math.max(1, options.gpuConcurrency ?? 1);
+  const cpuConcurrency = sequenceOnly ? 1 : Math.max(1, options.cpuConcurrency ?? 6);
   const idleSleepMs = options.idleSleepMs ?? 1_500;
   const { workerId, signal, apiClient } = options;
 
@@ -148,7 +152,7 @@ export async function runTwoLaneWorkerLoop(options: {
 
   // Periodic background sweep of any orphaned domain jobs into `workerTasks` + stale ComfyUI files
   const sweepLoop = async () => {
-    if (options.claimAndRunOne) return;
+    if (sequenceOnly || options.claimAndRunOne) return;
     while (!signal?.aborted) {
       try {
         await Promise.all([

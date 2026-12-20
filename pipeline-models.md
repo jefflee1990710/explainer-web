@@ -8,6 +8,8 @@ Canvas `ffmpeg:frame-grab` 預設 JPEG，可設定 `ffmpegFrameFormat: "png"` �
 
 ### Sequence 原生剪輯與 AI 草稿
 
+正式環境的 `ffmpeg:sequence` 使用獨立 CPU `canvas_node` 任務，不在 Next.js `after()` 渲染，也不與 Export 合併。渲染主機使用 `WORKER_QUEUE_ENABLED=1 WORKER_SEQUENCE_ONLY=1 npm run worker:start`，直連 MongoDB 和 Blob，單一併發。輪詢時，兩分鐘未接單或五分鐘租約失效會提示重試；有效心跳不受一般 30 分鐘期限截斷。費用仍為 $0。
+
 - 每條時間軸可加 12 個 Motion、Blur、Callout、Spotlight 效果。影片和媒體疊層合成後先運鏡再套用區域效果，最後疊文字和字幕。瀏覽器即時預覽，匯出共用一次 FFmpeg 工作。字幕支援 static、active-word、karaoke 與高亮色。沿用 Auto Captions 逐字時間，修改或貼上後估算，單段超過 1,024 UTF-16 code units 維持靜態。
 - Timeline Ask AI 與 Auto Editor 共用 Canvas Assistant 的 Gemini 3.8 Flash，使用者規劃費用為零。依已接線素材分析字幕、最多兩個影片區間（每段最多 120 秒、3 幀，影片上限 32 MiB）與一條音軌節拍。取樣與節拍按使用者、畫布、節點、來源版本在程序內快取 5 分鐘。每次重新驗權。
 - 選區只追加區間內效果、標題、B-roll 和音效。全片 Auto 可另選精華保留或節拍剪接，不能混用，含轉場時停用裁剪。草稿通過伺服器及本機驗證後預覽，Apply 一次寫入，輸出仍須另行確認。

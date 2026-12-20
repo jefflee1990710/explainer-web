@@ -54,6 +54,20 @@ async function pollSingleCanvasJob(
     return job;
   }
 
+  // Sequence runs as canvas_node, so there is no provider externalJobId to poll.
+  if (job.modelId === 'ffmpeg:sequence' && job.status === 'queued' && resolved.findSequenceTask) {
+    const task = await resolved.findSequenceTask(job._id);
+    const now = resolved.now().getTime();
+    if (task?.status === 'in_progress' && task.lockedUntil && task.lockedUntil.getTime() > now) return job;
+    if (!task || task.status === 'pending') {
+      if (now - job.createdAt.getTime() < 120_000) return job;
+      return settleFailedJob(job, 'Sequence 渲染 Worker 未接單，請確認服務已啟動後重試。', resolved);
+    }
+    // The worker publishes its result before closing the task. Never fail a completed render.
+    if (task.status === 'completed') return await resolved.findCanvasJobById?.(job._id) ?? job;
+    return settleFailedJob(job, 'Sequence 渲染 Worker 執行中斷，請重新執行。', resolved);
+  }
+
   // A paused poller may return after the provider finished; check once before expiry.
   let receivedOutput = false;
   const polled = await pollAdapterFor(job.provider).poll(job, {

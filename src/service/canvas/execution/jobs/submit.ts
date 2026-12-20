@@ -570,8 +570,8 @@ async function persistAndDispatch(initialJob: CanvasJob, input: SubmitCanvasNode
     return { ok: false, code: 'PROVIDER_ERROR', error: '無法確認任務提交結果，請重新整理查看任務狀態' };
   }
 
-  if (input.queueToWorker || input.deferWorker) {
-    if (!input.deferWorker) await resolved.enqueueCanvasNodeWorkerTask?.(jobId);
+  if (input.queueToWorker || input.deferWorker || initialJob.modelId === 'ffmpeg:sequence') {
+    if (!input.deferWorker) await resolved.enqueueCanvasNodeWorkerTask?.(jobId, initialJob.modelId);
     const creditUsd = await resolved.getUserCreditUsd(input.clerkUserId);
     return { ok: true, job: initialJob, creditUsd };
   }
