@@ -26,6 +26,7 @@ const WARDROBE_LINE = /^(?:Hair|Top|Pants|Shoes|Accessory):/;
 
 export type OutfitWire = {
   handle: string;
+  url?: string;
   name?: string;
   prompt?: string;
 };
@@ -124,14 +125,16 @@ export function outfitWiresFromGraph(
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const wires: OutfitWire[] = [];
   for (const edge of edges) {
-    if (edge.target !== nodeId) continue;
+    if (edge.target !== nodeId || !characterOutfitPort(edge.targetHandle)) continue;
     const source = byId.get(edge.source);
     if (!source) continue;
+    const url = (source.type === 'media' ? source.data.mediaUrl : source.data.outputUrl)?.trim();
     const params = source.data.toolParams ?? {};
     const prompt = typeof params.outfitPrompt === "string" ? params.outfitPrompt : undefined;
     wires.push({
       handle: edge.targetHandle,
-      name: source.data.label || source.data.fileName,
+      ...(url ? { url } : {}),
+      name: source.data.label || source.data.fileName || (url ? 'match the attached reference' : undefined),
       prompt,
     });
   }

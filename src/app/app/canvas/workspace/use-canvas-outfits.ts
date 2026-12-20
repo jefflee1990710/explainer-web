@@ -35,6 +35,10 @@ export function useCanvasOutfits({ nodes, isZh, setNodes, scheduleAutosave, node
         toDomainNodes(nodesRef.current),
         toDomainEdges(edgesRef.current),
       );
+      if (wires.some(wire => !wire.url)) {
+        toast.error(isZh ? "穿搭圖片尚未就緒，請先完成上游圖片" : "Finish the connected outfit images first");
+        return;
+      }
       const instruction = characterOutfitEditInstruction(wires);
       if (!instruction) {
         toast.error(isZh ? "先把穿搭接到角色節點" : "Connect an outfit to the character first");
@@ -51,6 +55,7 @@ export function useCanvasOutfits({ nodes, isZh, setNodes, scheduleAutosave, node
       const result = await generateCanvasCharacterOutfitAction({
         characterId,
         instruction,
+        outfitImages: wires.flatMap(({ handle, url }) => url ? [{ handle, url }] : []),
         updateDefaultOutfit,
       });
       if (!result.ok) {
@@ -85,7 +90,7 @@ export function useCanvasOutfits({ nodes, isZh, setNodes, scheduleAutosave, node
       scheduleAutosave();
       toast.success(isZh ? "已開始生成新造型" : "Outfit generation started");
     },
-    [isZh, scheduleAutosave, setNodes],
+    [isZh, scheduleAutosave, setNodes, nodesRef, edgesRef],
   );
 
   const outfitWatchKey = useMemo(
@@ -94,9 +99,10 @@ export function useCanvasOutfits({ nodes, isZh, setNodes, scheduleAutosave, node
         .filter(
           (node) =>
             node.type === "character" &&
-            (node.data.status === "queued" || node.data.status === "running"),
+            node.data.status === "running" && node.data.toolParams?.versionId,
         )
-        .map((node) => node.id)
+        // Restart polling for a new version; a queued node still has the previous ID.
+        .map((node) => `${node.id}:${node.data.toolParams?.versionId}`)
         .join(","),
     [nodes],
   );
@@ -114,7 +120,7 @@ export function useCanvasOutfits({ nodes, isZh, setNodes, scheduleAutosave, node
       const pending = nodesRef.current.filter(
         (node) =>
           node.type === "character" &&
-          (node.data.status === "queued" || node.data.status === "running") &&
+          node.data.status === "running" &&
           node.data.characterId &&
           typeof node.data.toolParams?.versionId === "string",
       );
@@ -141,7 +147,8 @@ export function useCanvasOutfits({ nodes, isZh, setNodes, scheduleAutosave, node
             });
             continue;
           }
-          const url = version.blueprintUrl || version.portraitUrl || version.profileUrl;
+          // The standing view shows the entire outfit, unlike the composite or portrait.
+          const url = version.profileUrl || version.blueprintUrl || version.portraitUrl;
           if (version.status !== "completed" || !url) {
             updates.set(node.id, { status: "running" });
             continue;
@@ -157,7 +164,8 @@ export function useCanvasOutfits({ nodes, isZh, setNodes, scheduleAutosave, node
         setNodes((prev) =>
           prev.map((node) => {
             const patch = updates.get(node.id);
-            if (!patch) return node;
+            if (!patch || node.data.status !== "running" || node.data.toolParams?.versionId !==
+              group.find(item => item.id === node.id)?.data.toolParams?.versionId) return node;
             return { ...node, data: { ...node.data, ...patch } };
           }),
         );
@@ -176,7 +184,7 @@ export function useCanvasOutfits({ nodes, isZh, setNodes, scheduleAutosave, node
       alive = false;
       window.clearInterval(timer);
     };
-  }, [outfitWatchKey, isZh, scheduleAutosave, setNodes]);
+  }, [outfitWatchKey, isZh, scheduleAutosave, setNodes, nodesRef]);
 
   return { onGenerateOutfit };
 }

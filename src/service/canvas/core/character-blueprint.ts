@@ -179,7 +179,9 @@ export function characterBlueprintPrompt(input: {
   const lines = [
     "Character blueprint, centered editorial portrait, facing the camera.",
     "Plain light background, soft even studio lighting, clean composition.",
-    "Use the reference as inspiration for the character's overall appearance style, hairstyle, expression, and clothing.",
+    input.outfitWires.length
+      ? "Use identity photos for likeness only. The assigned wardrobe images override clothing in those photos. Copy cut, colour, fabric and print placement; never copy the garment model's face."
+      : "Use the reference as inspiration for the character's overall appearance style, hairstyle, expression, and clothing.",
   ];
   if (input.photoCount > 0) {
     const noun = input.photoCount === 1 ? "image" : "images";

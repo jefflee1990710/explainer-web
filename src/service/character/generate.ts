@@ -12,6 +12,7 @@ import { loadRenderableStyle } from "@/service/style/renderable-style";
 import { isRealisticStyle } from "@/service/style/realistic-light";
 import { resolveBaseVersion, versionStyleId } from "@/service/character/character-styles";
 import { characterReferenceUrls, rootVersionOf } from "@/service/character/reference-urls";
+import { outfitReferencePlan } from "./outfit-references";
 import { cumulativeWardrobeEdit, portraitWardrobeEditText } from "@/service/character/wardrobe-edit";
 import { toSent, type Sent } from "@/service/generation/sent";
 import { PermanentJobError } from "@/service/generation/task-policy";
@@ -89,37 +90,41 @@ export async function sendCharacterVersion(
     const effectiveEdit = version.editInstruction
       ? cumulativeWardrobeEdit(character.versions, version) || version.editInstruction
       : undefined;
+    const plan = outfitReferencePlan(baseImages, photos, version.outfitImages, true);
     const submitted = await submitImage({
       model: BLUEPRINT_MODEL,
       prompt: buildPortraitPrompt({
+        wardrobeGuide: plan.guide,
         style,
         description: version.prompt,
         spec: version.spec,
-        photoCount: photos.length + (version.sourceRealisticVersionId ? baseImages.length : 0),
+        photoCount: plan.photoCount + (version.sourceRealisticVersionId ? baseImages.length : 0),
         editInstruction: effectiveEdit,
         parentImageCount: version.sourceRealisticVersionId ? 0 : baseImages.length,
       }),
       aspectRatio: "1:1",
       quality: BOARD_QUALITY,
       resolution: BOARD_RESOLUTION,
-      referenceImageUrls: [...baseImages, ...photos],
+      referenceImageUrls: plan.urls,
     });
     return toSent(BLUEPRINT_MODEL, submitted);
   }
   const refs = characterReferenceUrls(version);
+  const sheet = outfitReferencePlan(refs.slice(0, 1), refs.slice(1), version.outfitImages);
   const realistic = isRealisticStyle(style);
   const submitted = await submitImage({
     model: BLUEPRINT_MODEL,
     prompt: buildBlueprintPrompt({
       style,
       description: version.prompt,
-      referenceCount: refs.length,
+      referenceCount: sheet.identityCount,
+      wardrobeGuide: sheet.guide,
       editInstruction: version.editInstruction,
     }),
     aspectRatio: "16:9",
     quality: realistic ? BOARD_QUALITY : "medium",
     resolution: realistic ? BOARD_RESOLUTION : "1k",
-    referenceImageUrls: refs,
+    referenceImageUrls: sheet.urls,
   });
   return toSent(BLUEPRINT_MODEL, submitted);
 }
@@ -145,20 +150,22 @@ export async function sendCharacterFullBody(
   const effectiveEdit = version.editInstruction
     ? cumulativeWardrobeEdit(character.versions, version) || version.editInstruction
     : undefined;
+  const plan = outfitReferencePlan(parentImages, photos, version.outfitImages);
   const submitted = await submitImage({
     model: BLUEPRINT_MODEL,
     prompt: buildFullBodyPrompt({
+      wardrobeGuide: plan.guide,
       style,
       description: version.prompt,
       spec: version.spec,
-      photoCount: photos.length + (version.sourceRealisticVersionId && baseFullBody ? 1 : 0),
+      photoCount: plan.photoCount + (version.sourceRealisticVersionId && baseFullBody ? 1 : 0),
       editInstruction: effectiveEdit,
       parentImageCount: version.sourceRealisticVersionId ? 1 : parentImages.length,
     }),
     aspectRatio: "9:16",
     quality: BOARD_QUALITY,
     resolution: BOARD_RESOLUTION,
-    referenceImageUrls: [...parentImages, ...photos],
+    referenceImageUrls: plan.urls,
   });
   return toSent(BLUEPRINT_MODEL, submitted);
 }

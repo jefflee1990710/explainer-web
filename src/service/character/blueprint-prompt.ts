@@ -157,6 +157,7 @@ export function buildBlueprintPrompt(input: {
   hasReference?: boolean;
   referenceCount?: number;
   editInstruction?: string;
+  wardrobeGuide?: string;
 }) {
   const description = input.description.trim();
   const referenceCount = input.referenceCount ?? (input.hasReference ? 1 : 0);
@@ -170,6 +171,7 @@ export function buildBlueprintPrompt(input: {
     ...(lightGround ? [LIGHT_SHEET_GROUND] : []),
     ...(realistic ? [REALISTIC_CHARACTER_RENDER_RULE] : []),
   ];
+  if (input.wardrobeGuide) lines.push(input.wardrobeGuide);
   if (description) lines.push(`Character: ${description}`);
   if (input.editInstruction) {
     lines.push(
@@ -183,7 +185,7 @@ export function buildBlueprintPrompt(input: {
     if (referenceCount > 1) {
       lines.push(
         "The first reference image is that current character sheet.",
-        "Every reference image after the first is an original photo of this character. Match 五官比例, 整體氣質, and source skin texture to those original photos so the face does not drift away from them.",
+        `The next ${referenceCount - 1} image(s) after the sheet are original character photos. Match 五官比例, 整體氣質, and source skin texture to those original photos so the face does not drift away from them.`,
       );
     }
     lines.push(`Change: ${input.editInstruction.trim()}`);
@@ -248,6 +250,7 @@ type BoardPromptInput = {
   photoCount: number;
   // Set when branching from a finished board: the parent's image(s) come first.
   editInstruction?: string;
+  wardrobeGuide?: string;
   parentImageCount?: number;
 };
 
@@ -269,6 +272,7 @@ export function buildPortraitPrompt(input: BoardPromptInput) {
       : "Even soft front light so every facial feature reads clearly: eye shape, brows, nose, lips, jaw, natural skin texture from the source image, hair line, and any marks.",
     ...boardStyleLines(input.style, lightGround),
   ];
+  if (input.wardrobeGuide) lines.push(input.wardrobeGuide);
   if (description) lines.push(`Character: ${description}`);
   if (input.editInstruction && input.parentImageCount) {
     const change = portraitWardrobeEditText(input.editInstruction);
@@ -283,7 +287,7 @@ export function buildPortraitPrompt(input: BoardPromptInput) {
       FACE_GEOMETRY_LOCK,
       ...(input.photoCount > 0
         ? [
-            `Every attached image after the first is an original photo of this character. Keep 五官比例, 整體氣質, and source skin texture anchored to those photos so the face does not drift. ${IGNORE_PHOTO_LOOK}`,
+            `The next ${input.photoCount} image(s) after the first are original photos of this character. Keep 五官比例, 整體氣質, and source skin texture anchored to those photos so the face does not drift. ${IGNORE_PHOTO_LOOK}`,
           ]
         : []),
       `Change: ${change}`,
@@ -328,6 +332,7 @@ export function buildFullBodyPrompt(input: BoardPromptInput) {
     ...(realistic ? [REALISTIC_BOARD_RENDER_RULE] : []),
     ...boardStyleLines(input.style, lightGround),
   ];
+  if (input.wardrobeGuide) lines.push(input.wardrobeGuide);
   if (description) lines.push(`Character: ${description}`);
   if (change && input.parentImageCount && input.parentImageCount > 1) {
     lines.push(
@@ -340,7 +345,7 @@ export function buildFullBodyPrompt(input: BoardPromptInput) {
   if (input.photoCount > 0) {
     lines.push(
       change
-        ? `The remaining attached images are original photos of this character, for face and body proportions only. ${IGNORE_PHOTO_LOOK}`
+        ? `The next ${input.photoCount} image(s) after the ${input.parentImageCount || 1} base image(s) are original photos of this character, for face and body proportions only. ${IGNORE_PHOTO_LOOK}`
         : "The remaining attached images are original photos of this character. Use them for body proportions, skin texture, outfit, shoes, and accessories; the face and skin texture stay faithful to the portrait and source photos.",
     );
   }

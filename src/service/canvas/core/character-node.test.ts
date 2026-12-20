@@ -65,13 +65,13 @@ describe("canvas character nodes", () => {
           id: "media-1",
           type: "media",
           position: { x: 0, y: 0 },
-          data: { label: "Navy blazer", toolParams: { outfitPrompt: "a navy wool blazer" } },
+          data: { label: "Navy blazer", mediaUrl: "https://img.example/blazer.webp", toolParams: { outfitPrompt: "a navy wool blazer" } },
         },
       ],
       [{ source: "media-1", target: "character-1", targetHandle: "top" }],
     );
     assert.deepEqual(wires, [
-      { handle: "top", name: "Navy blazer", prompt: "a navy wool blazer" },
+      { handle: "top", url: "https://img.example/blazer.webp", name: "Navy blazer", prompt: "a navy wool blazer" },
     ]);
     assert.equal(
       findCharacterNodeAt(

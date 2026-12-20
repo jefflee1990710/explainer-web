@@ -25,7 +25,7 @@ export function characterOutfitPending(
   if (node.data.status === "queued" || node.data.status === "running") {
     return { nodeId: node.id, name, state: "generating" };
   }
-  if (!node.data.outputUrl?.trim()) return { nodeId: node.id, name, state: "not_generated" };
+  if (node.data.status === "failed" || !node.data.outputUrl?.trim()) return { nodeId: node.id, name, state: "not_generated" };
   return undefined;
 }
 
@@ -89,6 +89,14 @@ export function canvasWardrobeLockLine(positions: readonly number[]): string {
 export function withCanvasWardrobeLock(prompt: string, positions?: readonly number[]): string {
   if (!positions || positions.length === 0) return prompt;
   const line = canvasWardrobeLockLine(positions);
-  const base = prompt.trim();
+  // A standalone outfit sentence can override even a trailing lock. Keep the saved prompt intact.
+  const base = positions.length === 1 ? prompt.replace(
+    /(^|[.!?。！？]\s+)(?:she|he|they)\s+(?:wears?|(?:is|are) wearing|(?:is|are) dressed in)\s+[^.!?。！？\n]+(?:[.!?。！？]|$)/gi,
+    (sentence: string, boundary: string) => {
+      const clothing = /\b(?:spacesuit|suit|dress|shirt|blouse|jacket|coat|sweater|uniform|hoodie|pants|jeans|skirt|boots|hat|helmet|outfit)\b/i;
+      const mixedAction = /\b(?:stands?|sits?|walks?|runs?|looks?|holds?|rides?|dances?|while|as|standing|sitting|walking|running|looking|holding|and (?:she|he|they))\b/i;
+      return clothing.test(sentence) && !mixedAction.test(sentence) ? boundary : sentence;
+    },
+  ).trim() : prompt.trim();
   return base ? `${base}\n\n${line}` : line;
 }

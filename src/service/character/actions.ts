@@ -11,6 +11,7 @@ import {
 import { resolveUserUsdBalance } from "@/service/billing/credit-balance";
 import { BLUEPRINT_COST_USD, FRAME_COST_USD } from "@/service/production-plan";
 import { deleteExplainerBlobUrls } from "@/util/blob/delete-urls";
+import { validatedOutfitImages } from "./outfit-references";
 import { enqueueCharacterVersion, isBoardVersion } from "@/service/character/generate";
 import {
   characterStyleIds,
@@ -235,8 +236,8 @@ export async function editCharacterVersionAction(
   characterId: string,
   fromVersionId: string,
   editInstruction: string,
-  options?: { canvasOneOff?: boolean },
-): Promise<CharacterResult> {
+  options?: { canvasOneOff?: boolean; outfitImages?: import("@/model/character").CharacterOutfitImage[] },
+): Promise<CharacterResult & { createdVersionId?: string }> {
   try {
     const user = await requireAppUser();
     const instruction = editInstruction.trim().slice(0, PROMPT_MAX);
@@ -251,6 +252,7 @@ export async function editCharacterVersionAction(
     if (parent.status !== "completed" || !parent.blueprintUrl) {
       return { ok: false, error: "只能從已完成的版本編輯" };
     }
+    const outfitImages = validatedOutfitImages(options?.outfitImages);
     // A sheet parent keeps the legacy single-image edit; a board parent edits both images.
     const board = isBoardVersion(parent);
     const cost = board ? BLUEPRINT_COST_USD : FRAME_COST_USD;
@@ -291,6 +293,7 @@ export async function editCharacterVersionAction(
       creditsCharged: true,
       chargedUsd: cost,
       ...(options?.canvasOneOff ? { canvasOneOff: true } : {}),
+      ...(outfitImages.length ? { outfitImages } : {}),
       createdAt: now,
       submittedAt: now,
     };
@@ -314,7 +317,8 @@ export async function editCharacterVersionAction(
 
     await enqueueOrFail(character, version);
     revalidateCharacter(characterId);
-    return reload(character._id);
+    const result = await reload(character._id);
+    return result.ok ? { ...result, createdVersionId: newVersionId.toHexString() } : result;
   } catch (error) {
     return fail(error, "產生新版本失敗");
   }

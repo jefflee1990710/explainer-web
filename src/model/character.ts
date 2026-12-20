@@ -28,6 +28,8 @@ export type CharacterBlueprintKind = "sheet" | "board";
 // Which image a board version is waiting on. Unset once the board is composed.
 export type CharacterBlueprintStage = "portrait" | "fullBody";
 
+export type CharacterOutfitImage = { handle: string; url: string };
+
 // One generated blueprint. Versions are append-only.
 export type CharacterVersion = {
   id: ObjectId;
@@ -44,6 +46,8 @@ export type CharacterVersion = {
   // Full effective description used for this generation.
   prompt: string;
   editInstruction?: string;
+  // Never treat a garment or a model wearing it as an identity photo.
+  outfitImages?: CharacterOutfitImage[];
   // Uploaded references. Legacy sheet edits store the parent sheet first, then the
   // root photos; board versions always store the root photos only.
   // `referenceImageUrl` is the first photo; keep both so older rows still read.
@@ -160,6 +164,7 @@ export const characterVersionSchema: z.ZodType<CharacterVersion> = z.object({
   sourceRealisticVersionId: objectIdSchema.optional(),
   isBaseCandidate: z.boolean().optional(),
   canvasOneOff: z.boolean().optional(),
+  outfitImages: z.array(z.object({ handle: z.string(), url: z.string() })).optional(),
   prompt: z.string(),
   editInstruction: z.string().optional(),
   referenceImageUrl: z.string().optional(),

@@ -389,6 +389,7 @@ export async function saveCanvasCharacterBlueprintAction(input: {
 // Character node: branch a new outfit from the pieces wired into that person.
 export async function generateCanvasCharacterOutfitAction(input: {
   characterId: string;
+  outfitImages?: import("@/model/character").CharacterOutfitImage[];
   instruction: string;
   updateDefaultOutfit?: boolean;
 }) {

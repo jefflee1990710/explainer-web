@@ -45,6 +45,16 @@ describe("canvas wardrobe lock prompt", () => {
     assert.match(line, /ignore any clothing wording in the text/);
   });
 
+  it("keeps Alice on the moon without a competing spacesuit or helmet instruction", () => {
+    const prompt = "Alice stands on the moon. She wears a white astronaut pressure suit, helmet visor reflecting stars. Earth rises.";
+    const result = withCanvasWardrobeLock(prompt, [1]);
+    assert.match(result, /Alice stands on the moon/);
+    assert.match(result, /Earth rises/);
+    assert.doesNotMatch(result, /pressure suit|helmet visor/);
+    assert.equal(withCanvasWardrobeLock(prompt), prompt);
+    assert.match(withCanvasWardrobeLock("A bystander wears a coat. Alice smiles.", [1]), /bystander wears a coat/);
+  });
+
   it("lists several character references", () => {
     assert.match(canvasWardrobeLockLine([1, 3]), /Reference images 1 and 3 are the characters; each one is/);
     assert.match(canvasWardrobeLockLine([1, 2, 4]), /Reference images 1, 2 and 4/);
@@ -89,7 +99,7 @@ describe("pending character outfit guard", () => {
   it("flags wired outfit pieces that were never generated, or failed", () => {
     const wires = [edge("blazer", "jim", "top")];
     assert.deepEqual(characterOutfitPending(jim(), wires), { nodeId: "jim", name: "Jim", state: "not_generated" });
-    assert.equal(characterOutfitPending(jim({ status: "failed" }), wires)?.state, "not_generated");
+    assert.equal(characterOutfitPending(jim({ status: "failed", outputUrl: "https://blob.example/old.png" }), wires)?.state, "not_generated");
   });
 
   it("flags an outfit that is still generating, even over an older look", () => {

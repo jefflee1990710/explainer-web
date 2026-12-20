@@ -34,6 +34,7 @@ function completedParent(character: Character): CharacterVersion | undefined {
 export async function generateCanvasCharacterOutfit(input: {
   characterId: string;
   instruction: string;
+  outfitImages?: import("@/model/character").CharacterOutfitImage[];
   updateDefaultOutfit?: boolean;
 }): Promise<GenerateCanvasCharacterOutfitResult> {
   const instruction = input.instruction.trim();
@@ -55,19 +56,16 @@ export async function generateCanvasCharacterOutfit(input: {
     input.characterId,
     parent.id.toHexString(),
     instruction,
-    canvasOutfitVersionFlags(input.updateDefaultOutfit === true),
+    { ...canvasOutfitVersionFlags(input.updateDefaultOutfit === true), outfitImages: input.outfitImages },
   );
   if (!result.ok) return result;
 
-  const parentId = parent.id.toHexString();
-  const created = [...result.character.versions]
-    .reverse()
-    .find((version) => version.parentVersionId === parentId);
-  if (!created) return { ok: false, error: "沒有產生新造型" };
+  // Sibling edits share a parent. Only the inserted ID identifies this specific run.
+  if (!result.createdVersionId) return { ok: false, error: "沒有產生新造型" };
 
   return {
     ok: true,
-    versionId: created.id,
+    versionId: result.createdVersionId,
     chargedUsd: parent.blueprintKind === "board" ? BLUEPRINT_COST_USD : FRAME_COST_USD,
   };
 }

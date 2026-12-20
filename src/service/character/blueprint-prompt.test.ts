@@ -18,6 +18,19 @@ function loadedStyle(id: "doodle" | "chalkboard") {
   return renderableFromSystem(resolvedStyle(id));
 }
 
+test("wardrobe images stay distinct from identity photos in both board passes and sheet edits", () => {
+  const common = { style: loadedStyle("doodle"), description: "Alice", editInstruction: "Top: navy tee", photoCount: 1 };
+  const prompts = [
+    buildPortraitPrompt({ ...common, parentImageCount: 1, wardrobeGuide: "Wardrobe references (3: top)" }),
+    buildFullBodyPrompt({ ...common, parentImageCount: 2, wardrobeGuide: "Wardrobe references (4: top)" }),
+    buildBlueprintPrompt({ ...common, referenceCount: 2, wardrobeGuide: "Wardrobe references (3: top)" }),
+  ];
+  for (const prompt of prompts) {
+    assert.match(prompt, /Wardrobe references \([34]: top\)/);
+    assert.doesNotMatch(prompt, /Every .*image after the first|remaining attached images are original photos/i);
+  }
+});
+
 test("blueprint prompt lays out turnaround, walk cycle, and expression grid", () => {
   const prompt = buildBlueprintPrompt({
     style: loadedStyle("doodle"),

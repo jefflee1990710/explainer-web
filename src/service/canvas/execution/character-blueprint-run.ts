@@ -1,4 +1,4 @@
-// Draws one character blueprint with Seedream 5.0 Pro. Photos, then outfit images, stay within 14 references.
+// Draws one character blueprint with Seedream 5.0 Pro. Photos, then outfit images, stay within 8 references.
 
 import type { CanvasNode } from "@/model/canvas";
 import type { ResolvedCanvasInputs } from "@/service/canvas/core/graph";
