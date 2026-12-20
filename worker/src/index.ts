@@ -24,7 +24,8 @@ async function main() {
   }
 
   const sequenceOnly = process.env.WORKER_SEQUENCE_ONLY === '1';
-  const gpuConcurrency = sequenceOnly ? 0 : Math.max(
+  const cpuOnly = process.env.WORKER_CPU_ONLY === '1';
+  const gpuConcurrency = sequenceOnly || cpuOnly ? 0 : Math.max(
     1,
     Number(process.env.WORKER_GPU_CONCURRENCY || 1),
   );
@@ -36,12 +37,12 @@ async function main() {
   // Point ComfyUI client directly at local loopback ComfyUI if running on the Vast GPU box
   const explicitLocalComfyUrl = process.env.COMFY_LOCAL_URL?.trim();
   const localComfyUrl = explicitLocalComfyUrl || "http://127.0.0.1:8188";
-  let comfyCheck = await checkLocalComfyUi(localComfyUrl);
-  for (let i = 0; i < 6 && !comfyCheck.ok && explicitLocalComfyUrl; i += 1) {
+  let comfyCheck: Awaited<ReturnType<typeof checkLocalComfyUi>> = cpuOnly ? { ok: false, url: localComfyUrl, error: 'CPU-only worker' } : await checkLocalComfyUi(localComfyUrl);
+  for (let i = 0; i < 6 && !cpuOnly && !comfyCheck.ok && explicitLocalComfyUrl; i += 1) {
     await new Promise((r) => setTimeout(r, 2000));
     comfyCheck = await checkLocalComfyUi(localComfyUrl);
   }
-  if (comfyCheck.ok || explicitLocalComfyUrl) {
+  if (!cpuOnly && (comfyCheck.ok || explicitLocalComfyUrl)) {
     process.env.COMFY_BASE_URL = localComfyUrl;
     process.env.COMFY_CLIP_VIDEO_ENABLED =
       process.env.COMFY_CLIP_VIDEO_ENABLED || "true";

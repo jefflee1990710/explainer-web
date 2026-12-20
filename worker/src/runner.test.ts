@@ -4,6 +4,26 @@ import { WorkerApiClient } from "./api-client";
 import { checkLocalComfyUi, cleanupComfyLocalJobFiles } from "./comfy-local";
 import { runTwoLaneWorkerLoop } from "./runner";
 
+test('CPU-only worker never starts GPU slots even when GPU concurrency is requested', async () => {
+  const previous = process.env.WORKER_CPU_ONLY;
+  process.env.WORKER_CPU_ONLY = '1';
+  const controller = new AbortController();
+  const lanes: string[] = [];
+  try {
+    await runTwoLaneWorkerLoop({ workerId: 'cpu-only', gpuConcurrency: 2, cpuConcurrency: 2,
+      signal: controller.signal, claimAndRunOne: async lane => {
+        lanes.push(lane);
+        controller.abort();
+        return false;
+      } });
+    assert.ok(lanes.length > 0);
+    assert.ok(lanes.every(lane => lane === 'cpu'));
+  } finally {
+    if (previous === undefined) delete process.env.WORKER_CPU_ONLY;
+    else process.env.WORKER_CPU_ONLY = previous;
+  }
+});
+
 test("WorkerApiClient sends Authorization Bearer header for claim, progress, and complete", async () => {
   const calls: Array<{ url: string; method: string; auth: string | null; body: unknown }> = [];
   const fakeFetch: typeof fetch = async (input, init) => {

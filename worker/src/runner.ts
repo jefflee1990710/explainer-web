@@ -126,7 +126,8 @@ export async function runTwoLaneWorkerLoop(options: {
   claimAndRunOne?: (lane: WorkerTaskLane, slot: number) => Promise<boolean>;
 }): Promise<void> {
   const sequenceOnly = process.env.WORKER_SEQUENCE_ONLY === '1';
-  const gpuConcurrency = sequenceOnly ? 0 : Math.max(1, options.gpuConcurrency ?? 1);
+  const cpuOnly = process.env.WORKER_CPU_ONLY === '1';
+  const gpuConcurrency = sequenceOnly || cpuOnly ? 0 : Math.max(1, options.gpuConcurrency ?? 1);
   const cpuConcurrency = sequenceOnly ? 1 : Math.max(1, options.cpuConcurrency ?? 6);
   const idleSleepMs = options.idleSleepMs ?? 1_500;
   const { workerId, signal, apiClient } = options;
@@ -157,7 +158,7 @@ export async function runTwoLaneWorkerLoop(options: {
       try {
         await Promise.all([
           syncPendingDomainJobsToWorkerQueue(40),
-          cleanupStaleComfyFiles(),
+          ...(cpuOnly ? [] : [cleanupStaleComfyFiles()]),
         ]);
       } catch (error) {
         console.error(`[worker:${workerId}] domain sweep error`, error);
