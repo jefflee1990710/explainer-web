@@ -16,6 +16,16 @@ test('reuse excludes old outputs and affected consumers, uncapped tokens are sep
   assert.equal(runPreview(nodes,edges,TEXT_STATIC_MODELS,'reuse').ids.length,0);
 });
 
+test('scoped rerun prices only confirmed nodes, never silently drops a locked or busy input',()=>{
+  const ids=['a','b'];
+  const plan=runPreview(nodes,[],TEXT_STATIC_MODELS,'all',new Set(),ids);
+  assert.deepEqual(plan.ids,ids);
+  assert.equal(plan.variable,2);
+  assert.throws(()=>runPreview(nodes,[],TEXT_STATIC_MODELS,'all',new Set(['a']),ids));
+  assert.throws(()=>runPreview(nodes.slice(1),[],TEXT_STATIC_MODELS,'all',new Set(),ids));
+  assert.throws(()=>runPreview([{...nodes[0],data:{status:'running'}},...nodes.slice(1)],[],TEXT_STATIC_MODELS,'all',new Set(),ids));
+});
+
 test('retry excludes idle siblings and completed branches',()=>{
   const graph = nodes.map(({id,...node})=>({...node,id,data:{...node.data,status:id==='b'?'failed' as const:'idle' as const}}));
   assert.deepEqual(runPreview(graph,[],TEXT_STATIC_MODELS,'failed').ids,['b']);

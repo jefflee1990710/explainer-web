@@ -7,7 +7,8 @@ import { flowRerunNodeIds } from '@/service/canvas/core/stale-outputs';
 export type RunMode = 'reuse' | 'all' | 'draft' | 'failed';
 
 // Draft stops before video generation and its dependants. Keep the saved settings intact.
-export function runPreview(nodes: CanvasNode[], edges: CanvasEdge[], catalog: readonly CanvasModelSpec[], mode: RunMode, locked: ReadonlySet<string> = new Set()) {
+export function runPreview(nodes: CanvasNode[], edges: CanvasEdge[], catalog: readonly CanvasModelSpec[], mode: RunMode, locked: ReadonlySet<string> = new Set(), upstreamIds?: readonly string[]) {
+  const scope = upstreamIds && new Set(upstreamIds);
   const specs = new Map(catalog.map(spec => [spec.id,spec]));
   const byId = new Map(nodes.map(node => [node.id,node]));
   const rerun = new Set(flowRerunNodeIds(nodes,edges));
@@ -24,6 +25,8 @@ export function runPreview(nodes: CanvasNode[], edges: CanvasEdge[], catalog: re
   const ids: string[] = [];
   for (const id of computeExecutionWaves(nodes,edges).flat()) {
     const {data} = byId.get(id)!;
+    if (scope && !scope.has(id)) continue;
+    if (scope && (data.status === 'queued' || data.status === 'running')) throw new Error('Upstream busy');
     const spec = specs.get(data.modelId ?? '');
     if (locked.has(id) || parents.get(id)?.some(source=>skipped.has(source)) ||
         (mode === 'draft' && spec?.output.type !== 'text' && spec?.output.type !== 'image')) {
@@ -40,5 +43,7 @@ export function runPreview(nodes: CanvasNode[], edges: CanvasEdge[], catalog: re
     if (!spec || spec.category === 'text') variable++;
     else estimate += estimateCanvasModelCostUsd(spec, {...data,referenceImages:references.get(id) ?? 0});
   }
+  // A scoped confirmation must never omit a locked or missing step.
+  if (scope && ids.length !== scope.size) throw new Error('Upstream scope changed');
   return {ids,variable,reused,estimate};
 }

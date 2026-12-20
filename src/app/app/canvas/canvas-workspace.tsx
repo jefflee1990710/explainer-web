@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDeferredCanvasAssets } from './workspace/use-deferred-canvas-assets';
 import { handleCanvasMediaPlay } from './workspace/canvas-media-playback';
 import { appendVariationGraph, canVaryVideo, stageVideoVariations, variationScopeMatches, type VideoVariations } from './workspace/video-variations';
+import { upstreamRerunIds } from '@/service/canvas/core/upstream';
 import { CanvasRunPreview } from './canvas-run-preview';
 import { sameInputs } from './workspace/save-pair';
 import { useRouter } from "next/navigation";
@@ -786,6 +787,28 @@ function CanvasWorkspaceInner({
     return () => window.clearTimeout(timer);
   }, [replannedRunId, onRunNode]);
 
+  const [upstreamPreview, setUpstreamPreview] = useState<{
+    canvasId: string; target: string; ids: string[];
+  } | null>(null);
+  const onRunUpstream = useCallback((target: string) => {
+    const ids = upstreamRerunIds(toDomainNodes(nodesRef.current), toDomainEdges(edgesRef.current), target);
+    if (ids.length) setUpstreamPreview({ canvasId: activeProjectIdRef.current, target, ids });
+  }, [nodesRef, edgesRef, activeProjectIdRef]);
+
+  const confirmUpstream = (ids: string[]) => {
+    if (!upstreamPreview) return;
+    setUpstreamPreview(null);
+    const current = upstreamRerunIds(toDomainNodes(nodesRef.current), toDomainEdges(edgesRef.current), upstreamPreview.target);
+    const scope = new Set(current);
+    if (activeProjectIdRef.current !== upstreamPreview.canvasId || isLayoutAnimating || !ids.length ||
+        ids.length !== scope.size || ids.some(id => !scope.has(id) || planLockRef.current.nodeIds.has(id) || flowNodeIds.has(id))) {
+      toast.error(isZh ? '畫布已變更或忙碌中，請重新預覽。' : 'Canvas changed or busy. Preview again.');
+      return;
+    }
+    // Force fresh intermediates only inside the explicitly confirmed list.
+    void startFlowRun(ids, true);
+  };
+
   const confirmVariations = (ids: string[]) => {
     if (!variations) return;
     setVariations(null);
@@ -840,7 +863,7 @@ function CanvasWorkspaceInner({
       isFlowRunning,
       flowNodeIds,
       pendingWriterIds,
-      waits, onResolveWait,
+      waits, onResolveWait, onRunUpstream,
       onUpdateNodeData,
       onDeleteNode,
     onCopyNode,
@@ -869,7 +892,7 @@ function CanvasWorkspaceInner({
       isFlowRunning,
       flowNodeIds,
       pendingWriterIds,
-      waits, onResolveWait,
+      waits, onResolveWait, onRunUpstream,
       onUpdateNodeData,
       onDeleteNode,
     onCopyNode,
@@ -927,6 +950,10 @@ function CanvasWorkspaceInner({
         onClose={() => setVariations(null)}
         onRun={confirmVariations}
       />}
+      {upstreamPreview && upstreamPreview.canvasId === activeProjectId && <CanvasRunPreview
+        upstreamIds={upstreamPreview.ids} nodes={domainNodes} edges={domainEdges} models={models}
+        locked={new Set([...planLocks.nodeIds, ...flowNodeIds])} isZh={isZh}
+        onClose={() => setUpstreamPreview(null)} onRun={confirmUpstream} />}
       {previewRun && !isFlowRunning && <CanvasRunPreview
         nodes={domainNodes} edges={domainEdges} models={models} locked={planLocks.nodeIds} isZh={isZh}
         onClose={() => setPreviewRun(false)}
