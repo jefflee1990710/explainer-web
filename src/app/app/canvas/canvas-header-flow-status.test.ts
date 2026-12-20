@@ -4,7 +4,22 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CanvasHeaderFlowStatus } from "./canvas-header-flow-status";
 import { CanvasTopbar } from "./canvas-topbar";
-import type { CanvasFlowHeaderStatus } from "./flow-header-status";
+import { deriveCanvasFlowHeaderStatus, type CanvasFlowHeaderStatus } from "./flow-header-status";
+
+test("open flows separate waiting, attention, running and queued without counting stale failures", () => {
+  const blocked = { flowRunId: "flow", canResolve: false, blockers: [{ id: "a", reason: "failed" as const }] };
+  const result = deriveCanvasFlowHeaderStatus({
+    nodes: ["running", "queued", "failed", "idle"].map((status, i) => ({ id: String(i), type: "model", data: { status } })),
+    models: [], locale: "en", isFlowRunning: true, settled: null, wave: { current: 2, total: 3 }, runFailureIds: ["2"],
+    waits: new Map([["2", blocked], ["3", { ...blocked, blockers: [] }]]),
+  });
+  assert.equal(result?.status, "attention");
+  assert.equal(result?.failedCount, 0);
+  const render = (isZh: boolean) => renderToStaticMarkup(createElement(CanvasHeaderFlowStatus, { status: result, isZh }));
+  assert.match(render(false), /1 needs attention · 1 running · 1 queued · 1 waiting · 2\/3/);
+  assert.match(render(true), /1 個需要處理 · 1 個執行中 · 1 個排隊中 · 1 個等待中/);
+  assert.doesNotMatch(render(false), /Flow running/);
+});
 
 function status(
   partial: Pick<CanvasFlowHeaderStatus, "status" | "scope" | "current" | "total"> &

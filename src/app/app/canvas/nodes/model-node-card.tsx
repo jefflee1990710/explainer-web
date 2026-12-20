@@ -64,6 +64,8 @@ export function ModelNodeCard({
     projectTitle,
     isFlowRunning: anyFlowRunning,
     flowNodeIds,
+    waits,
+    onResolveWait,
     onUpdateNodeData,
     onDeleteNode,
     onRunNode,
@@ -328,7 +330,10 @@ export function ModelNodeCard({
   // Finished and current: running again is optional, so the button reads Re-run.
   const isRerun = status === "completed" && Boolean(data.outputUrl?.trim()) && !outdated;
 
-  const statusBadge = recovering || waiting
+  const wait = waits?.get(id);
+  const statusBadge = wait?.blockers.length
+    ? { text: isZh ? '需要處理' : 'Needs Attention', cls: 'border-amber-400/50 text-amber-200' }
+    : wait || recovering || waiting
     ? { text: isZh ? "等待上游" : "Waiting for upstream", cls: "border-sky-500/40 text-sky-300" }
     : outdated
     ? { text: outdatedBadgeText(isZh), cls: OUTDATED_BADGE_CLASS }
@@ -394,6 +399,8 @@ export function ModelNodeCard({
     missingRequiredLabels,
     pendingOutfits,
     upstreamState,
+    wait,
+    onResolveWait,
     canRun,
     referenceUploading,
     setReferenceUploading,
@@ -414,7 +421,9 @@ export function ModelNodeCard({
   return withTextSettings(
     <div
       className={`relative w-[312px] rounded-[16px] border bg-[#12161f]/95 shadow-[0_18px_42px_rgba(0,0,0,0.5)] backdrop-blur-md transition-all ${
-        isBusy
+        wait?.blockers.length
+          ? 'border-amber-400/60'
+          : isBusy
           ? "canvas-model-running"
           : status === "failed"
             ? `border-2 border-rose-500/80 ${selected ? "ring-2 ring-rose-500/30" : ""}`

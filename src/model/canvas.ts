@@ -141,6 +141,8 @@ export type CanvasFlowRunState = {
   // Explicit single-node requests appended while the scheduler is already running.
   requestedNodeIds?: string[];
   waitForNodeIds?: string[];
+  // Server-only consent for one consumer and its exact outdated previews.
+  outdatedApprovals?: { nodeId: string; inputs: { id: string; outputUrl: string }[] }[];
   requestRevision?: number;
   aborted?: boolean;
   error?: string;
@@ -454,6 +456,7 @@ export const canvasFlowRunStateSchema: z.ZodType<CanvasFlowRunState> = z.object(
   rerunAll: z.boolean().optional(),
   requestedNodeIds: z.array(z.string()).optional(),
   waitForNodeIds: z.array(z.string()).optional(),
+  outdatedApprovals: z.array(z.object({ nodeId: z.string(), inputs: z.array(z.object({ id: z.string(), outputUrl: z.string() })) })).optional(),
   requestRevision: z.number().int().min(0).optional(),
   aborted: z.boolean().optional(),
   error: z.string().optional(),

@@ -928,7 +928,7 @@ describe("canvas executor", () => {
     assert.equal(harness.wallet.creditUsd, 5.0);
   });
 
-  it('Run Anyway accepts only the confirmed outdated version and charges once', async () => {
+  for (const queued of [false, true]) it(`Run Anyway accepts only the confirmed outdated version and charges once (queued=${queued})`, async () => {
     const harness = createHarness({
       nodes: [
         { id: 'img', type: 'model', position: { x: 0, y: 0 }, data: {
@@ -940,7 +940,16 @@ describe("canvas executor", () => {
       ],
       edges: [{ id: 'wire', source: 'img', sourceHandle: 'output', target: 'vid', targetHandle: 'startImage' }],
     });
-    const run = (outputUrl: string) => submitCanvasNodeJob({ clerkUserId: 'user_1', canvasId: harness.project._id.toHexString(), nodeId: 'vid', deferWorker: true, queueToWorker: true, outdatedInputs: [{ id: 'img', outputUrl }] }, harness.deps);
+    const run = (outputUrl: string) => {
+      const inputs = [{ id: 'img', outputUrl }];
+      if (queued) harness.project.activeFlowRun = {
+        flowRunId:'flow', runnerUserId:'user_1', status:'running', currentWave:1, totalWaves:2, waveIndex:0,
+        waves:[['img'],['vid']], waitForNodeIds:['img'], activeWaveJobIds:[], failedNodeIds:[],
+        startedAt:new Date(), updatedAt:new Date(), outdatedApprovals:[{ nodeId:'vid', inputs }],
+      };
+      return submitCanvasNodeJob({ clerkUserId:'user_1', canvasId:harness.project._id.toHexString(), nodeId:'vid',
+        deferWorker:true, queueToWorker:true, ...(queued ? { flowRunId:'flow' } : { outdatedInputs:inputs }) }, harness.deps);
+    };
     assert.equal((await run('different.png')).ok, false);
     const result = await run('old.png');
     assert.ok(result.ok, JSON.stringify(result));

@@ -3,6 +3,12 @@ import { flowWriteIds } from '@/service/canvas/core/active-flows';
 import { confirmedOutdated, needsOutput, type OutdatedInputs } from '@/service/canvas/core/upstream';
 export { isBusyStatus, needsOutput } from '@/service/canvas/core/upstream';
 
+// Observers and completed waves never reserve an upstream generation.
+export function pendingWrites(run: CanvasFlowRunState) {
+  const done = new Set([...run.waves.slice(0, run.waveIndex).flat(), ...(run.settledNodeIds ?? []), ...run.failedNodeIds]);
+  return new Set(flowWriteIds(run).filter(id => !done.has(id)));
+}
+
 export function unavailableOutputIds(
   nodes: readonly CanvasNode[],
   running: readonly CanvasFlowRunState[],

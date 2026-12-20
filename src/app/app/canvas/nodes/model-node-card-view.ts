@@ -48,6 +48,8 @@ export type ModelNodeCardView = {
   // Wired characters whose outfit is not generated yet; Run stays off until they finish.
   pendingOutfits: CharacterOutfitPending[];
   upstreamState?: import('@/service/canvas/core/upstream').OutdatedInputs | null;
+  wait?: import('@/service/canvas/core/execution-monitor').WaitInfo;
+  onResolveWait?: CanvasNodeActionsContextValue['onResolveWait'];
   canRun: boolean;
   referenceUploading: boolean;
   setReferenceUploading: (uploading: boolean) => void;

@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { planWaitChange } from './wait';
+import { executionWaits } from '@/service/canvas/core/execution-monitor';
+import { serializeCanvasFlowRun } from '@/presentation/serialize/canvas';
+import { SEQUENCE_MODEL_ID } from '@/model/canvas-sequence';
 import { ObjectId } from "mongodb";
 import type { CanvasJob, CanvasProject } from "@/model/canvas";
 import type { WorkerTask } from "@/model/worker-task";
@@ -59,6 +63,141 @@ async function fixture(ids = ["fast", "slow", "child", "join"]) {
   };
   return { project, submissions, jobs, publish, failed, deps, step: () => executeCanvasFlowTask(task, deps) };
 }
+
+async function waitingFixture() {
+  const f = await fixture(['fast', 'child', 'slow']);
+  const run = f.project.activeFlowRun!;
+  run.waitForNodeIds = ['fast'];
+  f.project.nodes[0]!.data = { status: 'completed', outputUrl: 'old.png', staleOutputUrl: 'old.png' };
+  f.project.nodes[1]!.data = { status: 'queued' };
+  const input = { clerkUserId: 'payer', flowRunId: run.flowRunId, nodeId: 'child' };
+  const outdatedInputs = [{ id: 'fast', outputUrl: 'old.png' }];
+  return { ...f, run, input, outdatedInputs };
+}
+
+it('resumes an already queued FFmpeg Sequence once with four stale clips and a current audio track', async () => {
+  const clips = Array.from({ length: 9 }, (_, i) => `clip-${i}`);
+  const stale = clips.slice(4, 8);
+  const sources = [...clips, 'music'];
+  const { project, step, submissions, publish } = await fixture(['cut', ...sources]);
+  const run = project.activeFlowRun!;
+  Object.assign(run, { waves: [stale, ['cut']], waitForNodeIds: stale, rerunAll: false, rerunNodeIds: ['cut'] });
+  project.nodes[0].data = { modelId: SEQUENCE_MODEL_ID, status: 'queued', outputUrl: 'previous.mp4', staleOutputUrl: 'previous.mp4' };
+  project.edges = sources.map((id, i) => {
+    const outputUrl = id === 'music' ? 'music.mp3' : `${id}.mp4`;
+    project.nodes[i + 1].data = { status: 'completed', outputUrl, ...(stale.includes(id) ? { staleOutputUrl: outputUrl } : {}) };
+    return { id, source: id, sourceHandle: 'output', target: 'cut', targetHandle: id === 'music' ? 'refAudio' : 'videos' };
+  });
+  assert.equal((await step()).outcome, 'requeue');
+  assert.deepEqual(submissions, []);
+  const dto = serializeCanvasFlowRun(project.activeFlowRun!, 'payer');
+  const wait = executionWaits(project.nodes, project.edges, [dto]).get('cut');
+  assert.deepEqual(wait?.outdatedInputs?.map(v => v.id), stale);
+  const change = planWaitChange(project, { clerkUserId: 'payer', flowRunId: dto.flowRunId, nodeId: 'cut', outdatedInputs: wait?.outdatedInputs });
+  assert.ok(change);
+  project.activeFlowRun = change.run;
+  await step();
+  await step();
+  assert.deepEqual(submissions, ['cut']);
+  publish('cut');
+  assert.equal((await step()).outcome, 'completed');
+  assert.equal(project.activeFlowRun.flowRunId, dto.flowRunId);
+  assert.deepEqual(submissions, ['cut']);
+});
+
+it('cancels just one waiting write without losing requested siblings or charging the target', async () => {
+  const { project, run, input, step, submissions } = await waitingFixture();
+  run.requestedNodeIds = ['child', 'slow'];
+  const change = planWaitChange(project, input);
+  assert.ok(change);
+  assert.deepEqual(change.run.requestedNodeIds, ['slow']);
+  project.activeFlowRun = change.run;
+  await step();
+  assert.deepEqual(submissions, ['slow']);
+});
+
+it('allows cancelling a downstream wait on a scheduled parent with a cached result', async () => {
+  const { project, input, run } = await waitingFixture();
+  run.waitForNodeIds = [];
+  run.rerunAll = false;
+  run.rerunNodeIds = ['child'];
+  project.nodes[0]!.data = { status: 'completed', outputUrl: 'current.png' };
+  assert.ok(planWaitChange(project, input));
+});
+
+it('releases an idle step projected as queued by flow polling', async () => {
+  const { project, input } = await waitingFixture();
+  project.nodes[1]!.data = {};
+  assert.equal(planWaitChange(project, input)?.release, 'idle');
+});
+
+it('finishes the last wait without regenerating or clearing an existing preview', async () => {
+  const { project, input, run, step, submissions } = await waitingFixture();
+  run.settledNodeIds = ['slow'];
+  project.nodes[1]!.data.outputUrl = 'previous.png';
+  const change = planWaitChange(project, input);
+  assert.ok(change);
+  assert.equal(change.release, 'completed');
+  assert.equal(change.run.status, 'stopped');
+  project.activeFlowRun = change.run;
+  await step();
+  assert.deepEqual(submissions, []);
+});
+
+it('does not override a parallel upstream reservation even before its job is queued', async () => {
+  const { project, input, run, outdatedInputs } = await waitingFixture();
+  project.parallelFlowRuns = { 'parallel-upstream': { ...run, flowRunId:'parallel-upstream', waves:[['fast']], waitForNodeIds:[] } };
+  assert.ok(!planWaitChange(project, { ...input, outdatedInputs }));
+});
+
+it('authorizes only one consumer, rechecks versions and finishes after the other consumer recovers', async () => {
+  const { project, input, outdatedInputs, step, submissions, publish } = await waitingFixture();
+  project.edges.push({ ...project.edges[0]!, id:'shared', source:'fast', target:'slow' });
+  const change = planWaitChange(project, { ...input, outdatedInputs });
+  assert.ok(change);
+  project.activeFlowRun = change.run;
+  project.nodes[0]!.data = { status:'completed', outputUrl:'changed', staleOutputUrl:'changed' };
+  await step();
+  assert.deepEqual(submissions, []);
+  project.nodes[0]!.data = { status:'completed', outputUrl:'old.png', staleOutputUrl:'old.png' };
+  await step();
+  await step();
+  assert.deepEqual(submissions, ['child']);
+  publish('child');
+  project.nodes[0]!.data = { status:'completed', outputUrl:'new.png' };
+  await step();
+  assert.deepEqual(submissions, ['child','slow']);
+});
+
+it('rejects another payer, active jobs, assistant approval, scheduled parents and wrong previews', async () => {
+  const { project, run, input, outdatedInputs } = await waitingFixture();
+  assert.ok(!planWaitChange(project, { ...input, clerkUserId:'other' }));
+  assert.ok(!planWaitChange(project, { ...input, outdatedInputs: [] }));
+  assert.ok(!planWaitChange(project, { ...input, outdatedInputs: [{ id:'fast', outputUrl:'wrong' }] }));
+  project.nodes[1]!.data.lastJobId = new ObjectId().toHexString();
+  assert.ok(!planWaitChange(project,input));
+  delete project.nodes[1]!.data.lastJobId;
+  run.waitForNodeIds = [];
+  assert.ok(!planWaitChange(project, { ...input, outdatedInputs }));
+  run.assistantApproval = { settings:'', costs:{} };
+  assert.ok(!planWaitChange(project,input));
+});
+
+it('drops obsolete observers and does not inherit a failed external job', async () => {
+  const { project, run, step, jobs, submissions, publish } = await waitingFixture();
+  const job = { _id:new ObjectId(), nodeId:'fast', status:'failed' } as CanvasJob;
+  jobs.set('fast', job);
+  run.activeWaveJobIds = [job._id.toHexString()];
+  project.nodes[0]!.data.status = 'failed';
+  await step();
+  assert.deepEqual(project.activeFlowRun!.failedNodeIds, []);
+  assert.deepEqual(submissions,['slow']);
+  project.edges = [];
+  await step();
+  publish('slow'); publish('child');
+  await step();
+  assert.equal(project.activeFlowRun!.status,'completed');
+});
 
 it("starts the fast child while slow runs, persists both branches and waits for both at the join", async () => {
   const { step, jobs, publish, submissions, project } = await fixture();

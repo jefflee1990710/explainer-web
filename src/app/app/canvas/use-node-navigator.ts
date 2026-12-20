@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { CanvasGroup } from '@/model/canvas';
 import { useAgentNavigation } from './agent/canvas-agent-navigation';
 import type { NodeRow } from './node-navigator';
@@ -27,5 +27,6 @@ export function useNodeNavigator(canvasId: string, updateGroups: (change: (group
     // Let React Flow measure previously hidden cards before fitting the viewport.
     requestAnimationFrame(() => requestAnimationFrame(() => navigation?.show(ids, true)));
   }
-  return { navigatorOpen: openId === canvasId, openNavigator: () => setOpenId(canvasId), closeNavigator: () => setOpenId(null), focusRows };
+  const openNavigator = useCallback(() => setOpenId(canvasId), [canvasId]);
+  return { navigatorOpen: openId === canvasId, openNavigator, closeNavigator: () => setOpenId(null), focusRows };
 }

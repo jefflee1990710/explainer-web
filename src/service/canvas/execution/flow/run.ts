@@ -2,6 +2,9 @@
 // Callers keep importing these from "@/service/canvas/execution/worker-runner".
 
 import { ObjectId, type Filter } from "mongodb";
+import { isDeepStrictEqual } from 'node:util';
+import { upstreamRunState } from '@/service/canvas/core/upstream';
+import { pendingWrites } from './upstream';
 import { findFlow, flowPath, flowWriteIds, runningFlows } from '@/service/canvas/core/active-flows';
 import { lockedOutputMessage } from '@/service/canvas/review';
 import { canvasMemberFilter } from "@/service/canvas/sharing/access";
@@ -578,9 +581,14 @@ export async function executeCanvasFlowTask(
   if (owned && ownedRun?.status === "running" && ownedRun.requestedNodeIds?.length) {
     // Only the step owner changes waves. Requests survive navigation and a concurrent save.
     const planned = new Set(ownedRun.waves.flat());
-    const additions = ownedRun.requestedNodeIds.filter((id) => !planned.has(id));
-    // A later explicit Run promotes a watched intermediate node to a requested step.
+    // A formerly obsolete observer may already be behind the wave cursor.
     const requested = new Set(ownedRun.requestedNodeIds);
+    const promoted = new Set(ownedRun.waitForNodeIds?.filter(id => requested.has(id)));
+    if (promoted.size) {
+      ownedRun.waves = ownedRun.waves.map(wave => wave.filter(id => !promoted.has(id)));
+      ownedRun.settledNodeIds = (ownedRun.settledNodeIds ?? []).filter(id => !promoted.has(id));
+    }
+    const additions = ownedRun.requestedNodeIds.filter(id => !planned.has(id) || promoted.has(id));
     ownedRun.waitForNodeIds = (ownedRun.waitForNodeIds ?? []).filter(id => !requested.has(id));
     const waiting = ownedRun.waitForNodeIds.filter((id) => !planned.has(id));
     const ordered = filterFlowWaves(computeExecutionWaves(owned.nodes, owned.edges), [...waiting, ...additions]);
@@ -607,7 +615,9 @@ export async function executeCanvasFlowTask(
     }
     return { outcome: "completed", stage: "flow_aborted" };
   };
-  const failedSet = new Set(ownedRun.failedNodeIds ?? []);
+  // A watched job belongs to another run. Its failure is a blocker, not our failure.
+  const watched = new Set(ownedRun.waitForNodeIds);
+  const failedSet = new Set(ownedRun.failedNodeIds.filter(id => !watched.has(id)));
   const settled = new Set(ownedRun.settledNodeIds);
   const byId = new Map(owned.nodes.map(node => [node.id, node]));
   const upstreamIds = new Set(owned.edges.map(edge => edge.source));
@@ -621,10 +631,29 @@ export async function executeCanvasFlowTask(
   }
   const pending = new Set(ownedRun.waves.slice(ownedRun.waveIndex).flat()
     .filter(id => !settled.has(id) && !failedSet.has(id)));
+  // An observer must not keep a flow alive after rewiring, cancellation or consent.
+  const approvals = new Map<string, Set<string>>();
+  if (!ownedRun.assistantApproval && ownedRun.outdatedApprovals?.length) {
+    const reserved = new Set(runningFlows(owned).flatMap(r => [...pendingWrites(r)]));
+    for (const { nodeId, inputs } of ownedRun.outdatedApprovals) {
+      if (isDeepStrictEqual(inputs, upstreamRunState(owned.nodes, owned.edges, nodeId, reserved))) {
+        approvals.set(nodeId, new Set(inputs.map(input => input.id)));
+      }
+    }
+  }
+  const needed = new Set(owned.edges.filter(edge => byId.has(edge.target) && pending.has(edge.target) && !watched.has(edge.target) &&
+    !approvals.get(edge.target)?.has(edge.source)).map(edge => edge.source));
+  for (const id of watched) {
+    if (!needed.has(id)) {
+      pending.delete(id);
+      settled.add(id);
+    }
+  }
   const active = new Map<string, string>();
   const deferred = new Set<string>();
   const record = (job: CanvasJob) => {
     const jobId = job._id.toHexString();
+    if (watched.has(job.nodeId) && (!pending.has(job.nodeId) || job.status === 'failed')) return;
     if (job.status === "completed") {
       // A forced rerun can leave an unmarked preview. Keep tracking the job until
       // its file is published, unless a newer job has already taken over.
@@ -672,7 +701,9 @@ export async function executeCanvasFlowTask(
     for (const nodeId of pending) {
       if (active.has(nodeId) || deferred.has(nodeId)) continue;
       const inputs = parents.get(nodeId) ?? [];
-      if (inputs.some(id => failedSet.has(id) || pending.has(id) || unavailable.has(id))) continue;
+      // A confirmed preview is local to the consumer; siblings still wait for publication.
+      if (!watched.has(nodeId) && inputs.some(id => !approvals.get(nodeId)?.has(id) &&
+          (failedSet.has(id) || pending.has(id) || unavailable.has(id)))) continue;
       const node = fresh.nodes.find((n) => n.id === nodeId);
       if (ownedRun.waitForNodeIds?.includes(nodeId)) {
         // Observe only. An idle input may have no job for many scheduler ticks.

@@ -10,15 +10,17 @@ import { canvasAgentCopy } from './canvas-agent-copy';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { CanvasNodeData } from '@/model/canvas';
 
-test('review is available before generation, while continuity requires a current video', async () => {
+test('only continuity is available and requires a current video', async () => {
   Object.assign(globalThis, { React });
   const { CanvasVideoReviewActions } = await import('./canvas-video-review-actions');
   const { STATIC_CANVAS_MODELS } = await import('@/service/canvas/catalog/model-catalog');
   const modelId = STATIC_CANVAS_MODELS.find(spec => spec.category === 'video' && spec.output.type === 'video')!.id;
   const render = (data: CanvasNodeData) => renderToStaticMarkup(<CanvasVideoReviewActions
     node={{ id: 'clip', type: 'model', position: { x: 0, y: 0 }, data }} isZh disabled={false} onAsk={() => assert.fail()} />);
-  assert.match(render({ modelId }), /AI 影片提示詞審查/);
-  assert.doesNotMatch(render({ modelId }), /風格連貫性分析/);
+  assert.equal(render({ modelId }), '');
+  const current = render({ modelId, outputUrl: 'clip.mp4', status: 'completed' });
+  assert.doesNotMatch(current, /AI 影片提示詞審查/);
+  assert.match(current, /風格連貫性分析/);
   assert.doesNotMatch(render({ modelId, outputUrl: 'old', staleOutputUrl: 'old' }), /風格連貫性分析/);
   assert.doesNotMatch(render({ modelId, outputUrl: 'old', status: 'running' }), /風格連貫性分析/);
   assert.equal(render({ outputKind: 'image', outputUrl: 'still' }), '');
@@ -130,16 +132,15 @@ test('dock scopes drafts, preserves mode on retry and recovers from a stopped st
     }
     await click('Skip');
     assert.equal(button('New chat').disabled, false);
-    for (const label of ['AI Video Prompt Review', 'Style Continuity Analysis']) {
-      await click(label);
-      const input = calls.at(-1)!;
-      assert.equal(input.askOnly, true);
-      assert.equal(input.planFirst, false);
-      assert.match(input.text, /^\[node:clip\] /);
-      assert.match(input.text, label.startsWith('AI') ? /timeline.*style.*actionable fixes/ : /inspect_output.*continuity=true.*timestamps/);
-      assert.doesNotMatch(input.text, /node:other|https:/);
-      await click('Skip');
-    }
+    assert.doesNotMatch(host.textContent!, /AI Video Prompt Review/);
+    await click('Style Continuity Analysis');
+    const input = calls.at(-1)!;
+    assert.equal(input.askOnly, true);
+    assert.equal(input.planFirst, false);
+    assert.match(input.text, /^\[node:clip\] /);
+    assert.match(input.text, /inspect_output.*continuity=true.*timestamps/);
+    assert.doesNotMatch(input.text, /node:other|https:/);
+    await click('Skip');
   } finally {
     await act(async () => root.unmount());
     dom.window.close();

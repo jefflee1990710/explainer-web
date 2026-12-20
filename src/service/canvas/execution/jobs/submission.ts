@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { ObjectId, type ClientSession } from 'mongodb';
 import { nodeClaimFilter, type ApprovedGraph } from './flow-claim';
 import { checkCanvasBudget, rejectUnboundedCharge } from './budget';
-import { unavailableOutputIds } from '../flow/upstream';
+import { pendingWrites, unavailableOutputIds } from '../flow/upstream';
 import { runningFlows } from '@/service/canvas/core/active-flows';
 import { canvasJobsCollection, canvasProjectsCollection, usersCollection } from '@/dao';
 import { getClientPromise } from '@/dao/mongo';
@@ -47,7 +47,16 @@ export class UpstreamChangedError extends Error {}
 
 // Duration probes can take seconds. Only this job's wires and inputs should
 // invalidate its snapshot; other branches can keep advancing.
-function assertCurrentUpstream(expected: UpstreamSnapshot, live: SubmissionState, flowRunId?: string) {
+function assertCurrentUpstream(expected: UpstreamSnapshot, live: SubmissionState, nodeId: string, flowRunId?: string) {
+  if (expected.outdatedInputs) {
+    const runs = runningFlows(live);
+    const consent = runs.find(run => run.flowRunId === flowRunId)?.outdatedApprovals?.find(entry => entry.nodeId === nodeId);
+    if ((flowRunId && !isDeepStrictEqual(consent?.inputs, expected.outdatedInputs)) ||
+        runs.some(run => {
+          const scheduled = pendingWrites(run);
+          return expected.nodes.some(node => scheduled.has(node.id));
+        })) throw new UpstreamChangedError('上游已排程或授權已變更');
+  }
   const unavailable = unavailableOutputIds(live.nodes, runningFlows(live).filter(run => run.flowRunId !== flowRunId), expected.outdatedInputs);
   const current = new Map(live.nodes.map(node => [node.id, node.data]));
   if (!isDeepStrictEqual(expected.edges, live.edges) || expected.nodes.some(({ id, data }) => {
@@ -88,7 +97,7 @@ export async function persistCanvasSubmission(job: CanvasJob, approvedGraph?: Ap
         },
       });
       if (!project) throw new Error('Canvas missing during submission');
-      if (upstream) assertCurrentUpstream(upstream, project, job.flowRunId);
+      if (upstream) assertCurrentUpstream(upstream, project, job.nodeId, job.flowRunId);
       await checkCanvasBudget(project.executionBudget,job,jobs,session);
     },
     debit: async () => { billed = await debitWallet(users,session,job.clerkUserId,job.chargedUsd,job.createdAt); },

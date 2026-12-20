@@ -20,10 +20,18 @@ export function serializeCanvasFlowRun(
   run: Pick<
     CanvasFlowRunState,
     "flowRunId" | "status" | "currentWave" | "totalWaves" | "failedNodeIds" | "error"
-  > & Partial<Pick<CanvasFlowRunState, 'waves' | 'requestedNodeIds' | 'waitForNodeIds'>>,
+  > & Partial<CanvasFlowRunState>,
+  viewerUserId?: string,
 ): CanvasFlowRunDto {
+  const nodeIds = run.waves && flowWriteIds({ ...run, waves: run.waves });
+  const done = new Set([...(run.waves?.slice(0, run.waveIndex ?? 0).flat() ?? []), ...(run.settledNodeIds ?? []), ...run.failedNodeIds]);
   return {
-    ...(run.waves ? { nodeIds: flowWriteIds({ ...run, waves: run.waves }) } : {}),
+    ...(nodeIds ? { nodeIds } : {}),
+    ...(nodeIds && run.status === 'running' ? {
+      pendingNodeIds: nodeIds.filter(id => !done.has(id)),
+      canResolveWait: !run.assistantApproval && !!viewerUserId && (!run.runnerUserId || run.runnerUserId === viewerUserId),
+      ...(run.outdatedApprovals?.length ? { outdatedApprovals: run.outdatedApprovals } : {}),
+    } : {}),
     flowRunId: run.flowRunId,
     status: run.status,
     currentWave: run.currentWave,
@@ -36,7 +44,7 @@ export function serializeCanvasFlowRun(
 // Serializes a MongoDB CanvasProject into a plain JSON-safe DTO for Client Components.
 export function serializeCanvasProject(project: CanvasProject, viewerUserId?: string): CanvasProjectDto {
   const runs = runningFlows(project);
-  const activeFlowRuns = runs.map(serializeCanvasFlowRun);
+  const activeFlowRuns = runs.map(run => serializeCanvasFlowRun(run, viewerUserId));
   const latest = currentFlow(project, runs);
   const current = activeFlowRuns[0] ?? (latest && serializeCanvasFlowRun(latest));
   return {

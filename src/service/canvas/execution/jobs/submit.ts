@@ -41,7 +41,7 @@ import { canvasProviderAdapter } from "@/service/canvas/execution/providers";
 import { SEQUENCE_MODEL_ID } from "@/model/canvas-sequence";
 import { readSequence, syncSequenceWithEdges } from "@/service/canvas/core/sequence";
 import { fusedOutputRef } from "@/service/canvas/core/chain-fusion";
-import { busyUpstreamModelIds, isBusyStatus } from "../flow/upstream";
+import { busyUpstreamModelIds, isBusyStatus, pendingWrites } from "../flow/upstream";
 import { upstreamRunState } from '@/service/canvas/core/upstream';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -202,8 +202,13 @@ export async function submitCanvasNodeJob(
     catalog,
   );
   // Recheck the graph used for the paid snapshot, including optional wired inputs.
-  const outdatedInputs = !input.flowRunId && !preview ? input.outdatedInputs : undefined;
-  if (outdatedInputs && !isDeepStrictEqual(outdatedInputs, upstreamRunState(projectNodes, project.edges, node.id))) {
+  // Flow consent is read from the payer's reservation, never from a submit payload.
+  const approved = run?.assistantApproval ? undefined : run?.outdatedApprovals?.find(entry => entry.nodeId === node.id)?.inputs;
+  const consent = preview ? undefined : run ? approved : input.outdatedInputs;
+  const reserved = consent && new Set(runningFlows(project).flatMap(flow => [...pendingWrites(flow)]));
+  const outdatedInputs = consent && isDeepStrictEqual(consent, upstreamRunState(projectNodes, project.edges, node.id, reserved))
+    ? consent : undefined;
+  if (!run && consent && !outdatedInputs) {
     return { ok: false, code: 'INVALID_INPUTS', error: '上游輸出已變更，請重新確認後執行' };
   }
   const waitingOn = busyUpstreamModelIds(projectNodes, project.edges, node.id, otherRuns, outdatedInputs);

@@ -647,7 +647,7 @@ export function CanvasAgentDock({
             ) : null}
 
             {turnQueue.active && turnQueue.provisional ? (
-              <CanvasAgentMessage copy={copy} isZh={isZh} role="assistant" text={turnQueue.provisional} note={isZh ? '處理中，尚未儲存' : 'Processing · not saved yet'} />
+              <CanvasAgentMessage copy={copy} isZh={isZh} role="assistant" nodes={contextNodes} groups={contextGroups} text={turnQueue.provisional} note={isZh ? '處理中，尚未儲存' : 'Processing · not saved yet'} />
             ) : null}
             {phase === "applying" ? (
               <CanvasAgentMessage

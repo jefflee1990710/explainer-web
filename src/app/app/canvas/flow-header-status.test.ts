@@ -139,6 +139,17 @@ test("a failed card with no flow yet still shows the current failure", () => {
   assert.equal(status?.failedCount, 1);
 });
 
+test("waiting alone supersedes a finished wave or a stale queued card", () => {
+  for (const isFlowRunning of [true, false]) {
+    const status = deriveCanvasFlowHeaderStatus({
+      ...base, isFlowRunning, settled: "finished", nodes: [node("a", "queued")],
+      waits: new Map([["a", { flowRunId: "flow", blockers: [], canResolve: true }]]),
+    });
+    assert.equal(status?.status, "waiting");
+    assert.deepEqual(status?.counts, { running: 0, queued: 0, waiting: 1, attention: 0 });
+  }
+});
+
 test("an untouched canvas has no flow pill", () => {
   const status = deriveCanvasFlowHeaderStatus({
     ...base,

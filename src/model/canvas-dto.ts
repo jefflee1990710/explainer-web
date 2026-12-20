@@ -36,6 +36,10 @@ export type CanvasProjectSummaryDto = {
 
 export type CanvasFlowRunDto = {
   nodeIds?: string[];
+  // Unsettled writers only: watching an upstream does not schedule it.
+  pendingNodeIds?: string[];
+  canResolveWait?: boolean;
+  outdatedApprovals?: { nodeId: string; inputs: { id: string; outputUrl: string }[] }[];
   flowRunId: string;
   status: CanvasFlowRunStatus;
   currentWave: number;

@@ -50,6 +50,8 @@ export type CanvasNodeActionsContextValue = {
   projectTitle: string;
   isFlowRunning: boolean;
   flowNodeIds?: ReadonlySet<string>;
+  waits?: import('@/service/canvas/core/execution-monitor').WaitMap;
+  onResolveWait?: (nodeId: string, runAnyway: boolean) => void;
   onUpdateNodeData: (nodeId: string, patch: Partial<CanvasNodeData>) => void;
   onDeleteNode: (nodeId: string) => void;
   onCopyNode: (nodeId: string) => void;

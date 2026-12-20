@@ -13,6 +13,7 @@ import { computeExecutionWaves } from "@/service/canvas/core/graph";
 import type { CanvasModelSpec } from "@/service/canvas/catalog/model-catalog";
 import { isScroDirectorNode } from "@/service/canvas/directors/scro-director";
 import { flowPatch } from './flow-patch';
+import { executionWaits } from '@/service/canvas/core/execution-monitor';
 import { outdatedNodeReasons } from "@/service/canvas/core/stale-outputs";
 import { directorPlanningLocks } from "@/service/canvas/directors/director-plan-lock";
 import { deriveCanvasFlowHeaderStatus } from "@/app/app/canvas/flow-header-status";
@@ -30,6 +31,8 @@ export type CanvasFlowHookDeps = {
   getBeforeGraph: () => import("@/model/canvas-agent").CanvasAgentGraph;
   initialFlowRun: CanvasProjectDto["activeFlowRun"];
   initialFlowRuns?: CanvasProjectDto["activeFlowRuns"];
+  cardInputs: CanvasProjectDto['nodes'];
+  domainEdges: CanvasProjectDto['edges'];
   nodes: FlowNode[];
   edges: Edge[];
   models: readonly CanvasModelSpec[];
@@ -99,6 +102,10 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
       : [],
   );
 
+  const [activeFlowRuns, setActiveFlowRuns] = useState(() => deps.initialFlowRuns ??
+    (initialFlowRun?.status === 'running' ? [initialFlowRun] : []));
+  const { cardInputs, domainEdges } = deps;
+  const waits = useMemo(() => executionWaits(cardInputs, domainEdges, activeFlowRuns), [cardInputs, domainEdges, activeFlowRuns]);
   // Header status tracks the cards on screen, including retries after a flow has finished.
   const flowStatus = useMemo(
     () =>
@@ -110,13 +117,11 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
         isFlowRunning,
         wave: flowWaveProgress,
         settled: flowSettled,
-        runFailureIds,
+        runFailureIds, waits,
       }),
-    [nodes, edges, models, locale, isFlowRunning, flowWaveProgress, flowSettled, runFailureIds],
+    [nodes, edges, models, locale, isFlowRunning, flowWaveProgress, flowSettled, runFailureIds, waits],
   );
 
-  const [activeFlowRuns, setActiveFlowRuns] = useState(() => deps.initialFlowRuns ??
-    (initialFlowRun?.status === 'running' ? [initialFlowRun] : []));
   const flowRevision = useRef(0);
   const refreshRuns = useCallback((project: Pick<CanvasProjectDto, 'activeFlowRuns' | 'activeFlowRun'>) => {
     flowRevision.current++;
@@ -361,7 +366,7 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
   }, [activeFlowRuns, activeProjectIdRef, isZh, jobOutputRef, setNodes]);
 
   return {
-    activeFlowRuns, busyIds, refreshRuns, registerRun, handleStopRun,
+    activeFlowRuns, waits, busyIds, refreshRuns, registerRun, handleStopRun,
     isFlowRunning,
     flowWaveProgress,
     setIsFlowRunning,

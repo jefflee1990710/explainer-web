@@ -13,6 +13,17 @@ function flowStatusLabel(status: CanvasFlowHeaderStatus, isZh: boolean): string 
         ? ` · ${status.failedCount} 個失敗`
         : ` · ${status.failedCount} failed`
       : "";
+  const counts = status.counts;
+  if (counts && (counts.attention || counts.waiting || counts.queued || status.scope === "nodes")) {
+    const summary = [
+      counts.attention && (isZh ? `${counts.attention} 個需要處理` : `${counts.attention} need${counts.attention === 1 ? "s" : ""} attention`),
+      counts.running && (isZh ? `${counts.running} 個執行中` : `${counts.running} running`),
+      counts.queued && (isZh ? `${counts.queued} 個排隊中` : `${counts.queued} queued`),
+      counts.waiting && (isZh ? `${counts.waiting} 個等待中` : `${counts.waiting} waiting`),
+    ].filter(Boolean).join(" · ");
+    const wave = status.scope === "flow" && status.total > 0 ? ` · ${status.current}/${status.total}` : "";
+    return `${summary}${failed}${wave}`;
+  }
   if (status.status === "running") {
     if (status.scope === "nodes") {
       const running = isZh
@@ -60,6 +71,7 @@ export function CanvasHeaderFlowStatus({
     <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
       <div
         ref={rootRef}
+        title={label}
         className="pointer-events-auto relative"
         onBlur={(event) => {
           if (!rootRef.current?.contains(event.relatedTarget as Node | null)) setOpen(false);

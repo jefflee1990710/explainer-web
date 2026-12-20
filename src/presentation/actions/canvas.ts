@@ -269,7 +269,7 @@ export async function runCanvasNodeAction(
     return {
       ok: true,
       waitingForUpstream: true,
-      activeFlowRun: serializeCanvasFlowRun(result.activeFlowRun),
+      activeFlowRun: serializeCanvasFlowRun(result.activeFlowRun, user.clerkUserId),
       creditUsd: result.creditUsd,
     };
   }
@@ -338,7 +338,7 @@ export async function runCanvasFlowAction(input: {
 
   return {
     ok: true,
-    activeFlowRun: serializeCanvasFlowRun(started.activeFlowRun),
+    activeFlowRun: serializeCanvasFlowRun(started.activeFlowRun, user.clerkUserId),
     creditUsd: started.creditUsd,
   };
 }
@@ -363,9 +363,9 @@ export async function pollCanvasFlowAction(canvasId: string): Promise<{
   });
   return {
     nodes: polled.nodes,
-    activeFlowRuns: (polled.activeFlowRuns ?? []).map(serializeCanvasFlowRun),
+    activeFlowRuns: (polled.activeFlowRuns ?? []).map(run => serializeCanvasFlowRun(run, user.clerkUserId)),
     ...(polled.activeFlowRun
-      ? { activeFlowRun: serializeCanvasFlowRun(polled.activeFlowRun) }
+      ? { activeFlowRun: serializeCanvasFlowRun(polled.activeFlowRun, user.clerkUserId) }
       : {}),
     creditUsd: polled.creditUsd,
   };

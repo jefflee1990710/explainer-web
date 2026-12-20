@@ -1,7 +1,7 @@
 "use client";
 
 import { CanvasAgentNodeLink } from "./canvas-agent-node-link";
-import { Fragment } from "react";
+import { Fragment, useMemo } from "react";
 import type { CanvasGroup, CanvasNode } from "@/model/canvas";
 import { contextChipLabel } from "@/service/canvas-agent/context-block";
 
@@ -15,8 +15,9 @@ export function CanvasReferenceText({ text, nodes = [], groups = [], compactCont
 }) {
   // Context metadata is sent to the assistant; only inline references appear in the bubble.
   const shown = compactContext ? visibleReferenceText(text) : text;
-  const renderText = (value: string) => names ? value.split(names.pattern).map((part, i) => {
-    const id = i % 2 ? names.byName.get(part) : null;
+  const references = useMemo(() => names ?? agentNodeNames(nodes, false), [names, nodes]);
+  const renderText = (value: string) => references ? value.split(references.pattern).map((part, i) => {
+    const id = i % 2 ? references.byName.get(part) : null;
     return id ? <CanvasAgentNodeLink key={i} ids={[id]} title={id}>{part}</CanvasAgentNodeLink> : part;
   }) : value;
   const parts = [];
@@ -32,16 +33,20 @@ export function CanvasReferenceText({ text, nodes = [], groups = [], compactCont
 }
 
 // Link exact, unambiguous names only. Prefer the longest match for shared prefixes.
-export function agentNodeNames(nodes: readonly CanvasNode[]) {
+export function agentNodeNames(nodes: readonly CanvasNode[], includeLabels = true) {
   const byName = new Map<string, string | null>();
-  for (const node of nodes) {
-    const name = node.data.label?.trim() || node.data.fileName?.trim();
-    if (name) byName.set(name, byName.has(name) ? null : node.id);
+  if (includeLabels) {
+    for (const node of nodes) {
+      const name = node.data.label?.trim() || node.data.fileName?.trim();
+      if (name) byName.set(name, byName.has(name) ? null : node.id);
+    }
   }
+  // IDs always identify the actual node, even if another node uses that ID as a label.
+  for (const { id } of nodes) if (id) byName.set(id, id);
   const names = [...byName.keys()].filter(name => byName.get(name)).sort((a, b) => b.length - a.length)
     .map(name => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   if (!names.length) return undefined;
-  return { byName, pattern: new RegExp(`(?<![a-zA-Z0-9_])(${names.join("|")})(?![a-zA-Z0-9_])`, "gu") };
+  return { byName, pattern: new RegExp(`(?<![a-zA-Z0-9_-])(${names.join("|")})(?![a-zA-Z0-9_-])`, "gu") };
 }
 
 export function visibleReferenceText(text: string) {

@@ -5,7 +5,10 @@ import { Crosshair, Search, X } from 'lucide-react';
 import { formatCanvasJobError } from './format-canvas-job-error';
 import { searchNodes, statusColors, type NodeFilter, type NodeIndex, type NodeRow } from './node-navigator';
 
-export function CanvasNodeNavigator({ index, isZh, onFocus, onRetry, onClose }: {
+import { CanvasNodeWaitDetails } from './canvas-node-wait-details';
+
+export function CanvasNodeNavigator({ index, isZh, onFocus, onRetry, onClose, onResolveWait }: {
+  onResolveWait?: (nodeId: string, runAnyway: boolean) => void;
   index: NodeIndex; isZh: boolean; onFocus: (rows: NodeRow[]) => void;
   onRetry?: (id: string) => Promise<void>; onClose: () => void;
 }) {
@@ -18,8 +21,8 @@ export function CanvasNodeNavigator({ index, isZh, onFocus, onRetry, onClose }: 
   const rows = searchNodes(index.rows, filter, query);
   const active = Math.max(0, rows.findIndex(row => row.id === selected));
   const labels = isZh
-    ? { all: '全部', running: '執行中', queued: '排隊中', failed: '失敗', outdated: '已過期', completed: '已完成', idle: '閒置' }
-    : { all: 'All', running: 'Running', queued: 'Queued', failed: 'Failed', outdated: 'Outdated', completed: 'Completed', idle: 'Idle' };
+    ? { all: '全部', attention: '需要處理', waiting: '等待中', running: '執行中', queued: '排隊中', failed: '失敗', outdated: '已過期', completed: '已完成', idle: '閒置' }
+    : { all: 'All', attention: 'Needs attention', waiting: 'Waiting', running: 'Running', queued: 'Queued', failed: 'Failed', outdated: 'Outdated', completed: 'Completed', idle: 'Idle' };
   useEffect(() => {
     const el = dialog.current!;
     el.showModal();
@@ -50,14 +53,16 @@ export function CanvasNodeNavigator({ index, isZh, onFocus, onRetry, onClose }: 
         <button type="button" aria-label={isZh ? '關閉' : 'Close'} onClick={onClose}><X className="size-4" /></button>
       </div>
       <div className="flex flex-wrap gap-1 p-3">
-        {(['all','running','queued','failed','outdated','completed'] as const).map(key => <button type="button" key={key}
+        {(['all','attention','running','queued','waiting','failed','outdated','completed'] as const).map(key => <button type="button" key={key}
           aria-pressed={filter === key} onClick={() => { setFilter(key); setSelected(''); input.current?.focus(); }}
           className="rounded-lg px-2 py-1.5 text-xs text-white/65 hover:bg-white/10 aria-pressed:bg-[#c6f24b]/10 aria-pressed:text-[#c6f24b]">
           {labels[key]} {key === 'all' ? index.rows.length : index.counts[key]}</button>)}
       </div>
       <div className="min-h-0 overflow-y-auto overscroll-contain px-3 pb-2">
         {!rows.length && <p className="p-6 text-center text-sm text-white/55">{isZh ? '沒有符合的節點' : 'No matching nodes'}</p>}
-        {rows.map((row, i) => <div key={row.id} id={`${listId}-${i}`} className={`flex items-center gap-2 rounded-lg px-3 hover:bg-white/5 ${active === i ? 'bg-white/10' : ''}`}>
+        {rows.map((row, i) => {
+          const wait = index.waits?.get(row.id);
+          return <div key={row.id} id={`${listId}-${i}`} className={`flex flex-wrap items-center gap-x-2 rounded-lg px-3 hover:bg-white/5 ${active === i ? 'bg-white/10' : ''}`}>
           <button type="button" onClick={() => go([row])} title={row.id} className="flex min-w-0 flex-1 items-center gap-3 py-2.5 text-left">
             <span className="size-2 shrink-0 rounded-full" style={{ background: statusColors[row.status] ?? '#94a3b8' }} />
             <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{row.name}</span>
@@ -70,7 +75,10 @@ export function CanvasNodeNavigator({ index, isZh, onFocus, onRetry, onClose }: 
               if (!onRetry || !window.confirm(isZh ? `重試「${row.name}」？將依用量扣除 credits。` : `Retry “${row.name}”? Credits will be charged based on usage.`)) return;
               onClose(); void onRetry(row.id);
             }}>{isZh ? '重試' : 'Retry'}</button>}
-        </div>)}
+          {wait && <CanvasNodeWaitDetails wait={wait} nodeId={row.id} byId={index.byId} isZh={isZh} onFocus={go}
+            onResolveWait={onResolveWait && ((id, runAnyway) => { onClose(); onResolveWait(id, runAnyway); })} />}
+        </div>;
+        })}
       </div>
       <div className="flex items-center justify-between gap-2 border-t border-white/10 p-3 text-xs text-white/60">
         <span aria-live="polite">{rows.length ? `${active + 1}/${rows.length} · ${rows[active].name}` : '0'}</span>

@@ -26,6 +26,19 @@ test("live previews deduplicate targets and preserve the supplied run control", 
   assert.equal(html.match(/Expand preview/g)?.length, 4);
 });
 
+test('chat links exact node IDs in inline code and plain text without matching longer IDs', () => {
+  const id = 'model-910e190c';
+  const targets = [{ ...nodes[0], id, data: {} }, { ...nodes[1], data: { label: id } }];
+  for (const role of ['assistant', 'user'] as const) {
+    const html = renderToStaticMarkup(<ReactFlowProvider><CanvasAgentNavigationProvider>
+      <CanvasAgentMessage {...props} nodes={targets} role={role}
+        text={`節點 \`${id}\`，${id}。${id}-other old-${id} model-deleted`} />
+    </CanvasAgentNavigationProvider></ReactFlowProvider>);
+    assert.equal(html.match(/<button[^>]*title="model-910e190c"[^>]*>model-910e190c<\/button>/g)?.length, 2);
+    assert.doesNotMatch(html, /title="image"|title="model-deleted"/);
+  }
+});
+
 test("navigation bridge links names and references and skips removed targets", () => {
   const html = renderToStaticMarkup(<ReactFlowProvider><CanvasAgentNavigationProvider>
     <CanvasAgentMessage {...props} text="**My image** and [node:video]" ops={[{ kind: "move_node", nodeId: "image", position: { x: 2, y: 4 } }]} />

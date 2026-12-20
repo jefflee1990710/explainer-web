@@ -4,7 +4,10 @@ import type { ModelNodeCardView } from "@/app/app/canvas/nodes/model-node-card-v
 import { CharacterOutfitPendingNotice } from "@/app/app/canvas/nodes/character-outfit-pending-notice";
 import { characterOutfitPendingMessage } from "@/service/canvas/core/character-wardrobe";
 
+import { ModelNodeWaitActions } from './model-node-wait-actions';
+
 export function ModelNodeCardRun(view: ModelNodeCardView) {
+  if (view.wait) return <ModelNodeWaitActions wait={view.wait} id={view.id} isZh={view.isZh} onResolveWait={view.onResolveWait} />;
   const { id, onRunNode, isZh, isBusy, missingRequiredLabels, pendingOutfits, canRun, isRerun } = view;
   const restrictions = nodeRestrictionIssues({ id, type: 'model', position: { x: 0, y: 0 }, data: view.data }, view.edges, view.spec, view.catalog);
   const outdatedInputs = view.upstreamState?.length ? view.upstreamState : undefined;

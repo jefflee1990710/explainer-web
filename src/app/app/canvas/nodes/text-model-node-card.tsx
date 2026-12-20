@@ -56,7 +56,9 @@ export function TextModelNodeCard(view: ModelNodeCardView) {
   return (
     <div
       className={`relative w-[312px] rounded-[16px] border bg-[#12161f]/95 shadow-[0_18px_42px_rgba(0,0,0,0.5)] backdrop-blur-md transition-all ${
-        isBusy
+        view.wait?.blockers.length
+          ? 'border-amber-400/60'
+          : isBusy
           ? "canvas-model-running"
           : status === "failed"
             ? `border-2 border-rose-500/80 ${selected ? "ring-2 ring-rose-500/30" : ""}`

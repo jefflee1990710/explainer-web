@@ -22,6 +22,18 @@ describe("presentation/serialize/canvas", () => {
     assert.equal(serializeCanvasProject(project, 'owner-secret').agentUndoId, 'private-turn');
     assert.equal(serializeCanvasProjectSummary(project, "owner-secret").folderId, project.folderId!.toHexString());
   });
+  it('exposes only pending writers and scopes waiting controls to the payer', () => {
+    const run = { flowRunId: 'f', runnerUserId: 'payer', status: 'running' as const, currentWave: 2, totalWaves: 2,
+      waves: [['done'], ['external', 'failed', 'settled', 'cut']], waveIndex: 1, failedNodeIds: ['failed'],
+      settledNodeIds: ['settled'], waitForNodeIds: ['external'], requestedNodeIds: ['added'] };
+    const dto = serializeCanvasFlowRun(run, 'payer');
+    assert.deepEqual(dto.pendingNodeIds, ['cut', 'added']);
+    assert.equal(dto.canResolveWait, true);
+    assert.equal(serializeCanvasFlowRun(run, 'guest').canResolveWait, false);
+    assert.equal(serializeCanvasFlowRun({ ...run, assistantApproval: { settings: '', costs: {} } }, 'payer').canResolveWait, false);
+    assert.ok(!('runnerUserId' in dto));
+  });
+
   it("serializes flow run state with defaulted failedNodeIds and optional error", () => {
     const dto = serializeCanvasFlowRun({
       flowRunId: "flow-1",

@@ -4,6 +4,7 @@
 import { findCanvasModel, type CanvasModelSpec } from "@/service/canvas/catalog/model-catalog";
 import { canvasModelDisplayName } from "@/service/canvas/catalog/model-names";
 
+import type { WaitMap } from "@/service/canvas/core/execution-monitor";
 import { recoveringDependencyIds } from "@/service/canvas/core/upstream-recovery";
 import { formatCanvasJobError } from "./format-canvas-job-error";
 
@@ -13,7 +14,8 @@ export type CanvasFlowFailure = {
 };
 
 export type CanvasFlowHeaderStatus = {
-  status: "running" | "completed" | "failed" | "stopped";
+  status: "running" | "waiting" | "attention" | "completed" | "failed" | "stopped";
+  counts?: { running: number; queued: number; waiting: number; attention: number };
   /** flow = Run Flow waves; nodes = individual cards still working or failed. */
   scope: "flow" | "nodes";
   current: number;
@@ -79,10 +81,6 @@ export function describeFlowFailures(
   });
 }
 
-function isBusyStatus(status: string | undefined): boolean {
-  return status === "queued" || status === "running";
-}
-
 // Builds the header status from the cards the user can see right now.
 // While Run Flow is in progress, failures are only the ones this run has recorded.
 // After it settles, a card that is retried or fails on its own updates the count.
@@ -95,35 +93,35 @@ export function deriveCanvasFlowHeaderStatus(input: {
   wave: { current: number; total: number } | null;
   settled: "finished" | "stopped" | null;
   runFailureIds?: readonly string[];
+  waits?: WaitMap;
 }): CanvasFlowHeaderStatus | null {
-  const modelNodes = input.nodes.filter((node) => node.type === "model");
-  const busyCount = modelNodes.filter((node) => isBusyStatus(node.data.status)).length;
-  const liveFailedIds = modelNodes
-    .filter((node) => node.data.status === "failed")
-    .map((node) => node.id);
-  const failedIds = input.isFlowRunning ? [...(input.runFailureIds ?? [])] : liveFailedIds;
+  const counts = { running: 0, queued: 0, waiting: 0, attention: 0 };
+  const liveFailedIds: string[] = [];
+  for (const node of input.nodes) {
+    const wait = input.waits?.get(node.id);
+    if (wait) {
+      counts[wait.blockers.length ? "attention" : "waiting"]++;
+    } else if (node.type === "model") {
+      const status = node.data.status;
+      if (status === "running" || status === "queued") counts[status]++;
+      if (status === "failed") liveFailedIds.push(node.id);
+    }
+  }
+  const busyCount = counts.running + counts.queued + counts.waiting + counts.attention;
+  const failedIds = input.isFlowRunning ? (input.runFailureIds ?? []).filter(id => !input.waits?.has(id)) : liveFailedIds;
   const recovering = recoveringDependencyIds(input.nodes, input.edges ?? []);
   const failures = describeFlowFailures(input.nodes, failedIds.filter(id => !recovering.has(id)), input.models, input.locale);
   const current = input.wave?.current ?? 0;
   const total = input.wave?.total ?? 0;
 
-  if (input.isFlowRunning) {
+  if (input.isFlowRunning || busyCount > 0) {
+    // A flow may still be open while every remaining node is blocked.
     return {
-      status: "running",
-      scope: "flow",
-      current,
-      total,
-      failedCount: failures.length,
-      failures,
-    };
-  }
-
-  if (busyCount > 0) {
-    return {
-      status: "running",
-      scope: "nodes",
-      current: busyCount,
-      total: busyCount,
+      status: counts.attention ? "attention" : counts.waiting && !counts.running ? "waiting" : "running",
+      counts,
+      scope: input.isFlowRunning ? "flow" : "nodes",
+      current: input.isFlowRunning ? current : busyCount,
+      total: input.isFlowRunning ? total : busyCount,
       failedCount: failures.length,
       failures,
     };

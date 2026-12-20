@@ -5,6 +5,7 @@ import test from 'node:test';
 import React, { act } from 'react';
 // @ts-expect-error jsdom is an existing transitive dependency without declarations.
 import { JSDOM } from 'jsdom';
+import { CanvasNodeActivity } from './canvas-node-activity';
 import { CanvasNodeNavigator } from './canvas-node-navigator';
 import { buildNavigator } from './node-navigator';
 
@@ -43,6 +44,29 @@ test('navigator keyboard, running focus, filter and paid retry use exact node ID
     window.confirm = () => true;
     await click('Retry');
     assert.deepEqual(retries, ['c']);
+
+    const reserved = buildNavigator(['parent', 'child', 'later', 'locked'].map(id => ({ id, type: 'model', position: { x: 0, y: 0 },
+      data: { label: id, status: 'completed' } })), [], new Map(), new Set(['parent', 'child']), new Set(), new Map([
+      ['child', { flowRunId: 'f', canResolve: true, blockers: [{ id: 'parent', reason: 'outdated' as const }],
+        outdatedInputs: [{ id: 'parent', outputUrl: 'preview' }] }],
+      ['later', { flowRunId: 'f', canResolve: true, blockers: [] }],
+      ['locked', { flowRunId: 'f', canResolve: false, blockers: [] }],
+    ]));
+    const resolved: [string, boolean][] = [];
+    await act(async () => root.render(<CanvasNodeNavigator index={reserved} isZh={false} onClose={() => {}}
+      onFocus={rows => focused.push(rows.map(row => row.id))} onResolveWait={(id, run) => resolved.push([id, run])} />));
+    await click('Needs attention 1');
+    await click('parent · Outdated output');
+    assert.deepEqual(focused.at(-1), ['parent']);
+    await click('Run Anyway');
+    await click('Waiting 2');
+    assert.doesNotMatch(host.textContent!, /Run Anyway/);
+    assert.equal(host.textContent!.match(/Cancel Waiting/g)?.length, 1);
+    await click('Cancel Waiting');
+    assert.deepEqual(resolved, [['child', true], ['later', false]]);
+    await act(async () => root.render(<CanvasNodeActivity index={reserved} isZh onOpen={() => {}} onFocus={() => {}} />));
+    assert.match(host.textContent!, /1 需要處理 · 2 等待中/);
+    assert.doesNotMatch(host.textContent!, /執行中|排隊中/);
   } finally {
     await act(async () => root.unmount());
     window.close();

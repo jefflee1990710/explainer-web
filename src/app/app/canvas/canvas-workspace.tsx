@@ -64,6 +64,7 @@ import { CanvasNodeShortcuts, type NodeShortcutTarget } from './canvas-node-shor
 import { CanvasAgentNavigationProvider } from "./agent/canvas-agent-navigation";
 import { buildNavigator, statusColors } from './node-navigator';
 import { useNodeNavigator } from './use-node-navigator';
+import { useExecutionMonitor } from './workspace/use-execution-monitor';
 import { CanvasNodeNavigator } from './canvas-node-navigator';
 import { CanvasNodeActivity } from './canvas-node-activity';
 import { canvasModelDisplayName } from '@/service/canvas/catalog/model-names';
@@ -280,8 +281,6 @@ function CanvasWorkspaceInner({
   const outdatedNodes = useMemo(() => outdatedNodeReasons(cardInputs, domainEdges), [cardInputs, domainEdges]);
   const { navigatorOpen, openNavigator, closeNavigator, focusRows } = useNodeNavigator(activeProjectId, updateGroups);
   const modelNames = useMemo(() => new Map(models.map(model => [model.id, canvasModelDisplayName(model, locale)])), [models, locale]);
-  const nodeIndex = useMemo(() => buildNavigator(cardInputs, groupsApi.groups, modelNames, outdatedNodes,
-    recoveringDependencyIds(cardInputs, domainEdges)), [cardInputs, groupsApi.groups, modelNames, outdatedNodes, domainEdges]);
   // Rows a Director is still building cannot be edited, moved, run, or rewired.
   const planLocks = useMemo(
     () => directorPlanningLocks(nodes, groupsApi.groups),
@@ -417,11 +416,12 @@ function CanvasWorkspaceInner({
     handleUpdateAffected,
     handleRunGroup,
     handleStopFlow,
-    activeFlowRuns, busyIds, refreshRuns, registerRun, handleStopRun,
+    activeFlowRuns, waits, busyIds, refreshRuns, registerRun, handleStopRun,
   } = useCanvasFlow({
     getBeforeGraph: () => runBeforeGraphRef.current(),
     initialFlowRun: initialProject.activeFlowRun,
     initialFlowRuns: initialProject.activeFlowRuns,
+    cardInputs, domainEdges,
     nodes,
     edges,
     models,
@@ -522,6 +522,9 @@ function CanvasWorkspaceInner({
   useEffect(() => { runBeforeGraphRef.current = getAcknowledgedGraph; }, [getAcknowledgedGraph]);
 
   const flowNodeIds = useMemo(() => reservedFlowNodes(activeFlowRuns), [activeFlowRuns]);
+  const onResolveWait = useExecutionMonitor(activeProjectId, waits, isZh, openNavigator);
+  const nodeIndex = useMemo(() => buildNavigator(cardInputs, groupsApi.groups, modelNames, outdatedNodes,
+    recoveringDependencyIds(cardInputs, domainEdges), waits), [cardInputs, groupsApi.groups, modelNames, outdatedNodes, domainEdges, waits]);
   const { onRunNode } = useCanvasJobs({
     getBeforeGraph: getAcknowledgedGraph,
     nodes,
@@ -834,6 +837,7 @@ function CanvasWorkspaceInner({
       projectTitle: activeTitle,
       isFlowRunning,
       flowNodeIds,
+      waits, onResolveWait,
       onUpdateNodeData,
       onDeleteNode,
     onCopyNode,
@@ -861,6 +865,7 @@ function CanvasWorkspaceInner({
       activeTitle,
       isFlowRunning,
       flowNodeIds,
+      waits, onResolveWait,
       onUpdateNodeData,
       onDeleteNode,
     onCopyNode,
@@ -885,7 +890,7 @@ function CanvasWorkspaceInner({
     <div onPlayCapture={handleCanvasMediaPlay} className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-[#0b0e13] text-white">
       {isSwitchingProject || isCreatingProject ? <CanvasSwitchOverlay isZh={isZh} /> : null}
       <CanvasPendingInvitations isZh={isZh} />
-      {navigatorOpen && <CanvasNodeNavigator index={nodeIndex} isZh={isZh} onClose={closeNavigator} onFocus={focusRows}
+      {navigatorOpen && <CanvasNodeNavigator index={nodeIndex} onResolveWait={onResolveWait} isZh={isZh} onClose={closeNavigator} onFocus={focusRows}
         onRetry={isLayoutAnimating || isSwitchingProject || planLocks.nodeIds.size ? undefined : requestRunNode} />}
       <CanvasTopbar
         nodeActivity={<CanvasNodeActivity index={nodeIndex} isZh={isZh} onOpen={openNavigator} />}
