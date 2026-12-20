@@ -340,6 +340,9 @@ export async function startCanvasNodeAfterUpstream(
     runs.find(run => run.waitForNodeIds?.includes(target.id)) ??
     runs.find(run => (run.runnerUserId ?? project.clerkUserId) === params.clerkUserId);
   if (runs.some(run => run.assistantApproval)) return {ok:false,error:'Assistant-approved scope is locked. Wait for it to finish.'};
+  // A manual retry pays separately; a failed reservation must not inherit its payer.
+  if (!waitingOn.length && active?.failedNodeIds.includes(target.id) &&
+      !isBusyStatus(target.data.status)) return null;
   if (active?.status === "running" && (active.runnerUserId ?? project.clerkUserId) !== params.clerkUserId) {
     return { ok: false, error: "此工作流由其他使用者付款，不能追加執行" };
   }

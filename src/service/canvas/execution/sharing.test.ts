@@ -247,6 +247,41 @@ describe("shared canvas execution", () => {
     assert.equal(result?.ok, false);
   });
 
+  for (const retry of [true, false]) it(`runs independently as the editor without changing another payer's workflow (retry=${retry})`, async () => {
+    const { project, deps, charges, jobs } = fixture();
+    project.nodes[0].data.status = retry ? 'failed' : 'idle';
+    const run = project.activeFlowRun = { flowRunId: 'flow-owner', runnerUserId: 'owner', status: 'running',
+      waves: [[retry ? 'image' : 'other']], waveIndex: 0, currentWave: 1, totalWaves: 1,
+      activeWaveJobIds: [], failedNodeIds: retry ? ['image'] : [], startedAt: new Date(), updatedAt: new Date() };
+    const result = await runCanvasNodeWithPreSave({ clerkUserId: 'editor', canvasId: String(project._id), nodeId: 'image' }, {
+      startCanvasNodeAfterUpstream: input => startCanvasNodeAfterUpstream(input, { findCanvasProject: async () => project }),
+      submitCanvasNodeJob: input => submitCanvasNodeJob(input, deps),
+    });
+    assert.equal(result.ok, true);
+    assert.deepEqual(charges, ['editor']);
+    assert.equal(jobs[0]?.flowRunId, undefined);
+    assert.equal(jobs[0]?.clerkUserId, 'editor');
+    assert.equal(project.activeFlowRun, run);
+    assert.equal(run.runnerUserId, 'owner');
+  });
+
+  it('does not bypass an active job or an approved quote when retrying another payer\'s failed node', async () => {
+    for (const approved of [false, true]) {
+      const { project, deps, charges } = fixture();
+      project.nodes[0].data.status = approved ? 'failed' : 'running';
+      project.activeFlowRun = { flowRunId: 'flow-owner', runnerUserId: 'owner', status: 'running',
+        waves: [['image']], waveIndex: 0, currentWave: 1, totalWaves: 1, activeWaveJobIds: [],
+        failedNodeIds: ['image'], startedAt: new Date(), updatedAt: new Date(),
+        ...(approved ? { assistantApproval: { settings: '', costs: {} } } : {}) };
+      const result = await runCanvasNodeWithPreSave({ clerkUserId: 'editor', canvasId: String(project._id), nodeId: 'image' }, {
+        startCanvasNodeAfterUpstream: input => startCanvasNodeAfterUpstream(input, { findCanvasProject: async () => project }),
+        submitCanvasNodeJob: input => submitCanvasNodeJob(input, deps),
+      });
+      assert.equal(result.ok, false);
+      assert.deepEqual(charges, []);
+    }
+  });
+
   it("refuses a worker task whose identity differs from the persisted runner", async () => {
     const { project } = fixture();
     project.activeFlowRun = { flowRunId: "flow-editor", runnerUserId: "editor", status: "running", waves: [["image"]], waveIndex: 0, currentWave: 1, totalWaves: 1, activeWaveJobIds: [], failedNodeIds: [], startedAt: new Date(), updatedAt: new Date() };
