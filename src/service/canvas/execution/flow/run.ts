@@ -628,7 +628,7 @@ export async function executeCanvasFlowTask(
   // A manual retry runs outside the original flow. Only its published output unblocks children.
   for (const id of failedSet) {
     const node = byId.get(id);
-    if (node?.data.status === "completed" && !needsOutput(node)) {
+    if (node?.data.status === "completed" && !needsOutput(node) && !isOutputStale(node.data)) {
       failedSet.delete(id);
       settled.add(id);
     }
@@ -662,7 +662,8 @@ export async function executeCanvasFlowTask(
       // A forced rerun can leave an unmarked preview. Keep tracking the job until
       // its file is published, unless a newer job has already taken over.
       const data = byId.get(job.nodeId)?.data;
-      if (data && upstreamIds.has(job.nodeId) && job.outputUrl && data.outputUrl !== job.outputUrl &&
+      if (data && upstreamIds.has(job.nodeId) &&
+          (job.outputUrl ? data.outputUrl !== job.outputUrl : isOutputStale(data)) &&
           !isNewerJob(data.lastJobId, jobId)) {
         active.set(job.nodeId, jobId);
         return;

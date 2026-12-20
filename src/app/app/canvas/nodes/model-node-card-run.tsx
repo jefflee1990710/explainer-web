@@ -5,9 +5,19 @@ import { CharacterOutfitPendingNotice } from "@/app/app/canvas/nodes/character-o
 import { characterOutfitPendingMessage } from "@/service/canvas/core/character-wardrobe";
 
 import { ModelNodeWaitActions } from './model-node-wait-actions';
+import { isOutputStale } from '@/service/canvas/core/stale-outputs';
+import { needsOutput } from '@/service/canvas/core/upstream';
 
 export function ModelNodeCardRun(view: ModelNodeCardView) {
-  if (view.wait) return <ModelNodeWaitActions wait={view.wait} id={view.id} isZh={view.isZh} onResolveWait={view.onResolveWait} />;
+  // A missing or running sibling can hide usable previews from upstreamState.
+  const incoming = view.upstreamState === null && new Set(view.edges.filter(edge => edge.target === view.id).map(edge => edge.source));
+  const outdatedCount = incoming
+    ? view.nodes?.filter(node => incoming.has(node.id) && isOutputStale(node.data) && !needsOutput(node)).length
+    : view.upstreamState?.length;
+  const notice = outdatedCount ? <p role="status" className="text-xs text-amber-300">
+    {view.isZh ? `有 ${outdatedCount} 個上游輸出已過期，將沿用現有版本。` : `Outdated upstream outputs: ${outdatedCount}. Existing versions will be reused.`}
+  </p> : null;
+  if (view.wait) return <>{notice}<ModelNodeWaitActions wait={view.wait} id={view.id} isZh={view.isZh} onResolveWait={view.onResolveWait} /></>;
   const { id, onRunNode, isZh, isBusy, missingRequiredLabels, pendingOutfits, canRun, isRerun } = view;
   const restrictions = nodeRestrictionIssues({ id, type: 'model', position: { x: 0, y: 0 }, data: view.data }, view.edges, view.spec, view.catalog);
   const outdatedInputs = view.upstreamState?.length ? view.upstreamState : undefined;
@@ -21,8 +31,6 @@ export function ModelNodeCardRun(view: ModelNodeCardView) {
   const waiting = view.status === "queued" && !view.data.lastJobId && view.edges.some(edge => edge.target === id);
   const runLabel = waiting || (!isBusy && view.upstreamState === null)
     ? isZh ? "等候上游完成…" : "Waiting for upstream…"
-    : runnable && outdatedInputs
-    ? isZh ? "上游已過期，仍要執行" : "Upstream Outdated, Run Anyway"
     : isBusy
     ? isZh
       ? "執行中…"
@@ -37,6 +45,7 @@ export function ModelNodeCardRun(view: ModelNodeCardView) {
 
   return (
     <div className="flex flex-col gap-1.5">
+      {notice}
       <CharacterOutfitPendingNotice pending={pendingOutfits} isZh={isZh} />
       {restrictions.length > 0 && <p role="alert" className="text-xs text-rose-300">{restrictions.join(' ')}</p>}
       <button
@@ -47,8 +56,6 @@ export function ModelNodeCardRun(view: ModelNodeCardView) {
         className={`nodrag flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-[10px] px-3 py-2 text-center text-[12px] font-bold leading-tight transition ${
           !runnable
             ? "cursor-not-allowed bg-white/8 text-white/40"
-            : outdatedInputs
-              ? "inset-ring inset-ring-amber-400/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
             : isRerun
               ? "inset-ring inset-ring-sky-400/40 bg-sky-500/12 text-sky-200 hover:bg-sky-500/20"
               : "bg-[#c6f24b] text-[#11141b] shadow-[0_6px_18px_rgba(198,242,75,0.2)] hover:brightness-105"

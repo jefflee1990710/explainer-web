@@ -23,7 +23,8 @@ function outputState(node: CanvasNode) {
 }
 
 export function needsOutput(node: CanvasNode): boolean {
-  return outputState(node) !== 'ready';
+  // An intact outdated output is usable; only unavailable inputs hold the queue.
+  return outputState(node) === 'waiting';
 }
 
 // null means a hard blocker; [] means an ordinary Run.
@@ -40,8 +41,4 @@ export function upstreamRunState(nodes: readonly CanvasNode[], edges: readonly C
   }
   // Node ordering is not part of the user's consent.
   return [...versions.keys()].sort().map(id => ({ id, outputUrl: versions.get(id)! }));
-}
-
-export function confirmedOutdated(node: CanvasNode, versions?: OutdatedInputs): boolean {
-  return outputState(node) === 'outdated' && !!versions?.some(v => v.id === node.id && v.outputUrl === node.data.outputUrl);
 }

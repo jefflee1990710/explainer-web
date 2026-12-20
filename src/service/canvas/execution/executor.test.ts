@@ -957,7 +957,7 @@ describe("canvas executor", () => {
     assert.equal(harness.project.nodes[0].data.staleOutputUrl, 'old.png');
   });
 
-  it("does not snapshot or charge for an old upstream version even on direct submission", async () => {
+  it("reuses an intact outdated input on direct submission but never restores a cleared preview", async () => {
     const harness = createHarness({
       nodes: [
         { id: "img", type: "model", position: { x: 0, y: 0 }, data: {
@@ -970,10 +970,6 @@ describe("canvas executor", () => {
       edges: [{ id: "wire", source: "img", sourceHandle: "output", target: "vid", targetHandle: "startImage" }],
     });
     const input = { clerkUserId: "user_1", canvasId: harness.project._id.toHexString(), nodeId: "vid", deferWorker: true };
-    const waiting = await submitCanvasNodeJob(input, harness.deps);
-    assert.ok(!waiting.ok && waiting.upstreamPending);
-    assert.deepEqual(waiting.missingUpstreamNodeIds, ["img"]);
-
     // Losing the preview URL must not let hydration pick an even older job.
     delete harness.project.nodes[0]!.data.outputUrl;
     harness.deps.findCompletedJobOutputs = async () => ["old.png", "older.png"].map((outputUrl, index) => ({
@@ -984,10 +980,10 @@ describe("canvas executor", () => {
     assert.equal(harness.project.nodes[0]!.data.outputUrl, undefined);
     assert.equal(harness.jobs.size, 0);
     assert.equal(harness.consumeCalls.length, 0);
-    harness.project.nodes[0]!.data.outputUrl = "https://blob.example/fresh.png";
-    const fresh = await submitCanvasNodeJob(input, harness.deps);
-    assert.ok(fresh.ok);
-    assert.equal(fresh.job.inputSnapshot?.startImage, "https://blob.example/fresh.png");
+    harness.project.nodes[0]!.data.outputUrl = "old.png";
+    const reused = await submitCanvasNodeJob(input, harness.deps);
+    assert.ok(reused.ok);
+    assert.equal(reused.job.inputSnapshot?.startImage, "old.png");
     assert.equal(harness.consumeCalls.length, 1);
   });
 

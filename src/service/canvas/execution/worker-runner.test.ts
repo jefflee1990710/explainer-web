@@ -687,7 +687,7 @@ describe("waiting for a running upstream node", () => {
     assert.deepEqual(busyUpstreamModelIds(nodes, edges, "img"), []);
   });
 
-  it("queues just the requested node until a completed but outdated input is regenerated", async () => {
+  it("skips the wait queue for an outdated input unless a new job is running", async () => {
     const project = makeProject(structuredClone(nodes), edges);
     const source = project.nodes[0]!.data;
     Object.assign(source, { status: "completed", outputUrl: "old.png", staleOutputUrl: "old.png", lastJobId: new ObjectId().toHexString() });
@@ -707,6 +707,9 @@ describe("waiting for a running upstream node", () => {
         return { ok: true, job: { _id: new ObjectId(), nodeId, status: "completed" } as CanvasJob, creditUsd: 9 };
       },
     };
+    assert.equal(await startCanvasNodeAfterUpstream(input, deps), null);
+    source.status = 'running';
+    delete source.lastJobId;
     const started = await startCanvasNodeAfterUpstream(input, deps);
     assert.ok(started?.ok, JSON.stringify(started));
     assert.deepEqual(started.waitingOn, ["img"]);
@@ -720,6 +723,7 @@ describe("waiting for a running upstream node", () => {
     assert.deepEqual(submitted, []);
     assert.equal(source.outputUrl, "old.png");
     assert.equal(await startCanvasNodeAfterUpstream({ ...input, nodeId: "img" }, deps), null);
+    source.status = 'completed';
     source.outputUrl = "new.png";
     await executeCanvasFlowTask(task, deps);
     await executeCanvasFlowTask(task, deps);

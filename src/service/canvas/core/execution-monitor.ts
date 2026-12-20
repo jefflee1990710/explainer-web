@@ -1,7 +1,6 @@
 import type { CanvasNode, CanvasEdge } from '@/model/canvas';
 import type { CanvasFlowRunDto } from '@/model/canvas-dto';
-import { isOutputStale } from './stale-outputs';
-import { needsOutput, upstreamRunState, type OutdatedInputs } from './upstream';
+import { needsOutput, type OutdatedInputs } from './upstream';
 
 type Blocker = { id: string; reason: 'outdated' | 'missing' | 'failed' | 'cycle' };
 export type WaitInfo = { flowRunId: string; blockers: Blocker[]; outdatedInputs?: OutdatedInputs; canResolve: boolean };
@@ -52,7 +51,7 @@ export function executionWaits(nodes: readonly CanvasNode[], edges: readonly Can
       if (parent && scheduled.has(source)) {
         for (const root of trace(source)) roots.set(root.id, root);
       } else {
-        const reason = parent?.data.status === 'failed' ? 'failed' : parent && isOutputStale(parent.data) ? 'outdated' : 'missing';
+        const reason = parent?.data.status === 'failed' ? 'failed' : 'missing';
         roots.set(source, { id: source, reason });
       }
     }
@@ -61,14 +60,7 @@ export function executionWaits(nodes: readonly CanvasNode[], edges: readonly Can
     if (!waiting) return [];
     const blockers = [...roots.values()];
     const canResolve = !!run.canResolveWait && target.type === 'model';
-    const versions = blockers.length && blockers.every(b => b.reason === 'outdated')
-      ? upstreamRunState(nodes, wires, id, scheduled) : null;
-    // Consent applies only while the same versions remain on the same direct inputs.
-    const approved = run.outdatedApprovals?.find(item => item.nodeId === id)?.inputs;
-    if (versions?.length && approved?.length === versions.length && versions.every((v, i) =>
-      v.id === approved[i].id && v.outputUrl === approved[i].outputUrl)) return [];
-    waits.set(id, { flowRunId: run.flowRunId, blockers, canResolve,
-      ...(versions?.length && canResolve ? { outdatedInputs: versions } : {}) });
+    waits.set(id, { flowRunId: run.flowRunId, blockers, canResolve });
     return blockers;
   }
   for (const id of writers.keys()) trace(id);

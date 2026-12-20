@@ -1,6 +1,7 @@
 import type { CanvasEdge, CanvasFlowRunState, CanvasNode } from '@/model/canvas';
 import { flowWriteIds } from '@/service/canvas/core/active-flows';
-import { confirmedOutdated, needsOutput, type OutdatedInputs } from '@/service/canvas/core/upstream';
+import { needsOutput } from '@/service/canvas/core/upstream';
+import { isOutputStale } from '@/service/canvas/core/stale-outputs';
 export { isBusyStatus, needsOutput } from '@/service/canvas/core/upstream';
 
 // Observers and completed waves never reserve an upstream generation.
@@ -12,15 +13,15 @@ export function pendingWrites(run: CanvasFlowRunState) {
 export function unavailableOutputIds(
   nodes: readonly CanvasNode[],
   running: readonly CanvasFlowRunState[],
-  confirmed?: OutdatedInputs,
 ): Set<string> {
-  const unavailable = new Set(nodes.filter(node => needsOutput(node) && !(confirmed && confirmedOutdated(node, confirmed))).map(node => node.id));
-  // Scheduled reruns still block even when the visible preview was confirmed.
+  const unavailable = new Set(nodes.filter(needsOutput).map(node => node.id));
+  // A scheduled writer will replace its stale preview, unlike an idle input.
+  const stale = new Set(nodes.filter(node => isOutputStale(node.data)).map(node => node.id));
   for (const run of running) {
     const settled = new Set([...run.waves.slice(0, run.waveIndex).flat(), ...(run.settledNodeIds ?? [])]);
     const reruns = new Set([...(run.rerunNodeIds ?? []), ...(run.requestedNodeIds ?? [])]);
     for (const id of flowWriteIds(run)) {
-      if (!settled.has(id) && (run.rerunAll || reruns.has(id))) unavailable.add(id);
+      if (!settled.has(id) && (run.rerunAll || reruns.has(id) || stale.has(id))) unavailable.add(id);
     }
   }
   return unavailable;
@@ -31,9 +32,8 @@ export function busyUpstreamModelIds(
   edges: readonly CanvasEdge[],
   nodeId: string,
   running: readonly CanvasFlowRunState[] = [],
-  confirmed?: OutdatedInputs,
 ): string[] {
-  const unavailable = unavailableOutputIds(nodes, running, confirmed);
+  const unavailable = unavailableOutputIds(nodes, running);
   const waiting = new Set<string>();
   for (const edge of edges) {
     if (edge.target === nodeId && unavailable.has(edge.source)) waiting.add(edge.source);

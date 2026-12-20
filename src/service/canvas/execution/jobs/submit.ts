@@ -208,10 +208,10 @@ export async function submitCanvasNodeJob(
   const reserved = consent && new Set(runningFlows(project).flatMap(flow => [...pendingWrites(flow)]));
   const outdatedInputs = consent && isDeepStrictEqual(consent, upstreamRunState(projectNodes, project.edges, node.id, reserved))
     ? consent : undefined;
-  if (!run && consent && !outdatedInputs) {
+  if (consent && !outdatedInputs) {
     return { ok: false, code: 'INVALID_INPUTS', error: '上游輸出已變更，請重新確認後執行' };
   }
-  const waitingOn = busyUpstreamModelIds(projectNodes, project.edges, node.id, otherRuns, outdatedInputs);
+  const waitingOn = busyUpstreamModelIds(projectNodes, project.edges, node.id, otherRuns);
   if (waitingOn.length) {
     return {
       ok: false,

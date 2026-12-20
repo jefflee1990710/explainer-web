@@ -68,7 +68,7 @@ async function waitingFixture() {
   const f = await fixture(['fast', 'child', 'slow']);
   const run = f.project.activeFlowRun!;
   run.waitForNodeIds = ['fast'];
-  f.project.nodes[0]!.data = { status: 'completed', outputUrl: 'old.png', staleOutputUrl: 'old.png' };
+  f.project.nodes[0]!.data = { status: 'idle' };
   f.project.nodes[1]!.data = { status: 'queued' };
   const input = { clerkUserId: 'payer', flowRunId: run.flowRunId, nodeId: 'child' };
   const outdatedInputs = [{ id: 'fast', outputUrl: 'old.png' }];
@@ -88,20 +88,14 @@ it('resumes an already queued FFmpeg Sequence once with four stale clips and a c
     project.nodes[i + 1].data = { status: 'completed', outputUrl, ...(stale.includes(id) ? { staleOutputUrl: outputUrl } : {}) };
     return { id, source: id, sourceHandle: 'output', target: 'cut', targetHandle: id === 'music' ? 'refAudio' : 'videos' };
   });
-  assert.equal((await step()).outcome, 'requeue');
-  assert.deepEqual(submissions, []);
   const dto = serializeCanvasFlowRun(project.activeFlowRun!, 'payer');
-  const wait = executionWaits(project.nodes, project.edges, [dto]).get('cut');
-  assert.deepEqual(wait?.outdatedInputs?.map(v => v.id), stale);
-  const change = planWaitChange(project, { clerkUserId: 'payer', flowRunId: dto.flowRunId, nodeId: 'cut', outdatedInputs: wait?.outdatedInputs });
-  assert.ok(change);
-  project.activeFlowRun = change.run;
+  assert.equal(executionWaits(project.nodes, project.edges, [dto]).has('cut'), false);
   await step();
   await step();
   assert.deepEqual(submissions, ['cut']);
   publish('cut');
   assert.equal((await step()).outcome, 'completed');
-  assert.equal(project.activeFlowRun.flowRunId, dto.flowRunId);
+  assert.equal(project.activeFlowRun?.flowRunId, dto.flowRunId);
   assert.deepEqual(submissions, ['cut']);
 });
 
@@ -150,23 +144,15 @@ it('does not override a parallel upstream reservation even before its job is que
   assert.ok(!planWaitChange(project, { ...input, outdatedInputs }));
 });
 
-it('authorizes only one consumer, rechecks versions and finishes after the other consumer recovers', async () => {
-  const { project, input, outdatedInputs, step, submissions, publish } = await waitingFixture();
+it('resumes both consumers automatically when a shared outdated preview becomes available', async () => {
+  const { project, step, submissions } = await waitingFixture();
   project.edges.push({ ...project.edges[0]!, id:'shared', source:'fast', target:'slow' });
-  const change = planWaitChange(project, { ...input, outdatedInputs });
-  assert.ok(change);
-  project.activeFlowRun = change.run;
-  project.nodes[0]!.data = { status:'completed', outputUrl:'changed', staleOutputUrl:'changed' };
   await step();
   assert.deepEqual(submissions, []);
-  project.nodes[0]!.data = { status:'completed', outputUrl:'old.png', staleOutputUrl:'old.png' };
+  project.nodes[0]!.data = { outputUrl:'old.png', staleOutputUrl:'old.png' };
   await step();
   await step();
-  assert.deepEqual(submissions, ['child']);
-  publish('child');
-  project.nodes[0]!.data = { status:'completed', outputUrl:'new.png' };
-  await step();
-  assert.deepEqual(submissions, ['child','slow']);
+  assert.deepEqual(submissions.sort(), ['child','slow']);
 });
 
 it('rejects another payer, active jobs, assistant approval, scheduled parents and wrong previews', async () => {
@@ -242,6 +228,7 @@ it("rechecks an already settled parent while the other input of a join finishes"
   await step();
   const child = project.nodes.find(n => n.id === "child")!.data;
   child.staleOutputUrl = child.outputUrl;
+  delete child.outputUrl;
   publish("slow");
   assert.equal((await step()).outcome, "requeue");
   assert.deepEqual(submissions, ["fast", "slow", "child"]);

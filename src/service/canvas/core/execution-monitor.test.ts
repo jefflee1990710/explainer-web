@@ -10,16 +10,14 @@ const run: CanvasFlowRunDto = { flowRunId: 'flow', status: 'running', nodeIds: [
 const cut = node('cut', { status: 'queued' });
 const old = node('old', { status: 'completed', outputUrl: 'clip', staleOutputUrl: 'clip' });
 
-test('queued sequence can reuse stale clips only when no other dependency is pending', () => {
-  const ready = executionWaits([cut, old], [wire('old')], [run]).get('cut');
-  assert.deepEqual(ready?.outdatedInputs, [{ id: 'old', outputUrl: 'clip' }]);
-  assert.deepEqual(ready?.blockers, [{ id: 'old', reason: 'outdated' }]);
+test('outdated clips do not trigger Needs Attention even alongside a running clip', () => {
+  assert.equal(executionWaits([cut, old], [wire('old')], [run]).size, 0);
   const approved = { ...run, outdatedApprovals: [{ nodeId: 'cut', inputs: [{ id: 'old', outputUrl: 'clip' }] }] };
   assert.equal(executionWaits([cut, old], [wire('old')], [approved]).size, 0);
-  assert.equal(executionWaits([cut, node('old', { outputUrl: 'other', staleOutputUrl: 'other' })], [wire('old')], [approved]).size, 1);
+  assert.equal(executionWaits([cut, node('old', { outputUrl: 'other', staleOutputUrl: 'other' })], [wire('old')], [approved]).size, 0);
   const mixed = executionWaits([cut, old, node('busy', { status: 'running' })], [wire('old'), wire('busy')], [run]);
   assert.equal(mixed.get('cut')?.outdatedInputs, undefined);
-  assert.equal(mixed.get('cut')?.blockers.length, 1);
+  assert.deepEqual(mixed.get('cut')?.blockers, []);
   assert.equal(executionWaits([node('cut', { status: 'queued', lastJobId: 'job' }), old], [wire('old')], [run]).size, 0);
 });
 

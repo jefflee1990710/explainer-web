@@ -57,7 +57,7 @@ function assertCurrentUpstream(expected: UpstreamSnapshot, live: SubmissionState
           return expected.nodes.some(node => scheduled.has(node.id));
         })) throw new UpstreamChangedError('上游已排程或授權已變更');
   }
-  const unavailable = unavailableOutputIds(live.nodes, runningFlows(live).filter(run => run.flowRunId !== flowRunId), expected.outdatedInputs);
+  const unavailable = unavailableOutputIds(live.nodes, runningFlows(live).filter(run => run.flowRunId !== flowRunId));
   const current = new Map(live.nodes.map(node => [node.id, node.data]));
   if (!isDeepStrictEqual(expected.edges, live.edges) || expected.nodes.some(({ id, data }) => {
     const next = current.get(id);
