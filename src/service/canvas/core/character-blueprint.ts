@@ -18,7 +18,7 @@ export const CHARACTER_BLUEPRINT_PROVIDER_MODEL_ID = "bytedance-seed/seedream-5-
 
 export const CHARACTER_BLUEPRINT_REF_MAX = 8;
 
-// ArgoLink Seedream accepts 8 references. Photos come first; outfit images fill what is left.
+// Scro Seedream accepts 8 references. Photos come first; outfit images fill what is left.
 export const CHARACTER_BLUEPRINT_REFERENCE_CAP = 8;
 
 const NODE_WIDTH = 280;
@@ -212,7 +212,7 @@ export function characterBlueprintReferenceUrls(input: {
     if (!trimmed || urls.includes(trimmed)) continue;
     urls.push(trimmed);
     if (urls.length > CHARACTER_BLUEPRINT_REFERENCE_CAP) {
-      throw new Error("ArgoLink Seedream 最多支援 8 張參考圖，請減少照片或穿搭參考圖");
+      throw new Error("Scro Seedream 最多支援 8 張參考圖，請減少照片或穿搭參考圖");
     }
   }
   return urls;

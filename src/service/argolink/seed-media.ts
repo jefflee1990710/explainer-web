@@ -3,7 +3,7 @@ import type { GenerationSubmitResult } from "@/service/alicloud/generate";
 import { providerErrorMessage } from "@/service/generation/provider-error";
 import { ARGOLINK_API, argolinkApiKey, parseArgolinkVideoStatus } from "@/service/argolink/client";
 
-import { argolinkSeedModel, seedVideoCapabilities, SEED_IMAGE_MODELS, SEED_IMAGE_ASPECTS, SEED_VIDEO_ASPECTS } from "./seed-capabilities";
+import { argolinkSeedModel, seedVideoCapabilities, SEED_VIDEO_ASPECTS } from "./seed-capabilities";
 export { argolinkSeedModel } from "./seed-capabilities";
 
 export function isArgolinkMediaStatusUrl(url?: string): boolean {
@@ -25,7 +25,7 @@ async function request(url: string, body: Record<string, unknown> | undefined, f
     method: body ? "POST" : "GET",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     ...(body ? { body: JSON.stringify(body) } : {}),
-    signal: AbortSignal.timeout(body && url.includes("/images/") ? 600_000 : 120_000),
+    signal: AbortSignal.timeout(120_000),
   });
   // Keep plain-text gateway errors too; a malformed success remains ambiguous, never retryable.
   const text = await response.text();
@@ -34,30 +34,6 @@ async function request(url: string, body: Record<string, unknown> | undefined, f
   catch { payload = { error: text }; }
   if (!response.ok) throw new ArgolinkMediaHttpError(response.status, payload, body ? "submit" : "poll");
   return payload;
-}
-
-export async function submitArgolinkSeedImage(input: {
-  model: string; prompt: string; aspectRatio: string; resolution?: string;
-  referenceImageUrls?: Array<string | undefined>;
-}, fetchFn: typeof fetch = fetch): Promise<GenerationSubmitResult> {
-  const model = argolinkSeedModel(input.model);
-  if (!model || !SEED_IMAGE_MODELS.includes(model)) throw new Error(`ArgoLink 未提供圖片模型 ${input.model}，請選擇 Seedream 5.0 Pro、Flash 或 5.5`);
-  if (!SEED_IMAGE_ASPECTS.includes(input.aspectRatio)) throw new Error("Seedream 不支援此圖片比例");
-  // Saved 4K graphs use the highest supported tier, matching the visible resolution picker.
-  const resolution = input.resolution?.toLowerCase() === "1k" ? "1k" : "2k";
-  const refs = [...new Set((input.referenceImageUrls ?? []).map(url => url?.trim()).filter((url): url is string => Boolean(url)))];
-  // Fail explicitly rather than silently dropping identity/outfit references.
-  if (refs.length > 8) throw new Error("ArgoLink Seedream 最多支援 8 張參考圖");
-  const body = await request(`${ARGOLINK_API}/v1/images/${refs.length ? "edits" : "generations"}`, {
-    model, prompt: input.prompt, aspect_ratio: input.aspectRatio,
-    resolution, n: 1, response_format: "url",
-    ...(refs.length ? { images: refs.map(image_url => ({ image_url })) } : {}),
-  }, fetchFn);
-  const image = (body.data as Array<{ url?: string; b64_json?: string }> | undefined)?.[0];
-  const mime = model === "seedream-5.5" ? "image/png" : "image/jpeg";
-  const url = image?.url || (image?.b64_json ? `data:${mime};base64,${image.b64_json}` : undefined);
-  if (!url) throw new Error(providerErrorMessage(body) || "ArgoLink 未回傳圖片");
-  return { request_id: typeof body.id === "string" ? body.id : crypto.randomUUID(), status: "completed", images: [{ url }] };
 }
 
 // ArgoLink documents both native fields and OpenRouter aliases. Validate either spelling.

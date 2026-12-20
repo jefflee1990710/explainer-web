@@ -16,7 +16,7 @@ export const openRouterProvider: CanvasProviderAdapter = {
   provider: "openrouter",
   presetFromCatalog: false,
   credentialError: (spec, resolved) =>
-    argolinkSeedModel(spec.providerModelId)
+    spec.category === "video" && argolinkSeedModel(spec.providerModelId)
       ? resolved.hasArgolinkKey() ? undefined : "ArgoLink 尚未設定 API Key（ARGOLINK_API_KEY）。"
       : resolved.hasOpenRouterKey()
         ? undefined

@@ -1176,7 +1176,7 @@ export const ACCOUNT_IMAGE_SNAPSHOT: readonly OpenRouterAccountImageModel[] = [
   }
 ];
 
-// Seed capabilities come from ArgoLink docs, independently of the older account snapshot.
+// Keep the existing Scro subset of OpenRouter Seedream options for saved graphs.
 export const OPENROUTER_ACCOUNT_IMAGE_MODELS: readonly OpenRouterAccountImageModel[] = ACCOUNT_IMAGE_SNAPSHOT.map(model => {
   if (!argolinkSeedModel(model.id)) return model;
   return { ...model, refMax: 8, aspects: [...SEED_IMAGE_ASPECTS], resolutions: ["1K", "2K"] };

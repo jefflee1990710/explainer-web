@@ -16,7 +16,7 @@ const project: ClipStageSource = {
 };
 
 test("mixed storyboard costs follow the dispatched SKU and refunds keep the original quote", () => {
-  assert.deepEqual(clipStillQuote(project, 1), { resolution: "2k", chargedUsd: 0.135 });
+  assert.deepEqual(clipStillQuote(project, 1), { resolution: "2k", chargedUsd: 0.162 });
   const paid = clipStillQuote(project, 2);
   assert.deepEqual(paid, { resolution: "2k", chargedUsd: 0.0907 });
   assert.deepEqual(clipStillQuote(project, 3), { resolution: "1k", chargedUsd: 0.0605 });

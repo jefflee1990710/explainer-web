@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { argolinkSeedModel, argolinkSeedVideoBody, submitArgolinkSeedImage, submitArgolinkSeedVideo, fetchArgolinkSeedStatus } from "./seed-media";
+import { argolinkSeedModel, argolinkSeedVideoBody, submitArgolinkSeedVideo, fetchArgolinkSeedStatus } from "./seed-media";
 
 test("Seed aliases retain model versions", () => {
   assert.equal(argolinkSeedModel("bytedance-seed/seedream-5-0-pro"), "seedream-5.0-pro");
@@ -68,65 +68,45 @@ test("all Seedance reference caps accept their boundary and reject overflow", ()
 });
 
 test("all supported Seedream models preserve eight references and normalize saved 4K", async () => {
-  const previous = process.env.ARGOLINK_API_KEY;
-  process.env.ARGOLINK_API_KEY = "test-argo";
+  const { submitOpenRouterImage } = await import("@/service/openrouter/generate");
+  const previous = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = "test-or";
   try {
     for (const model of ["seedream-5.0-pro", "seedream-5.0-flash", "seedream-5.5"]) {
       const referenceImageUrls = Array.from({ length: 8 }, (_, index) => `https://example.com/${index}.jpg`);
-      const result = await submitArgolinkSeedImage({
+      const result = await submitOpenRouterImage({
         model, prompt: "portrait", aspectRatio: "9:21", resolution: "4k", referenceImageUrls,
-      }, async (url, init) => {
-        assert.equal(url, "https://argolink.io/v1/images/edits");
+      }, { fetch: async (url, init) => {
+        assert.equal(url, "https://openrouter.ai/api/v1/images");
+        assert.equal(new Headers(init?.headers).get("authorization"), "Bearer test-or");
         const body = JSON.parse(String(init?.body));
-        assert.equal(body.model, model);
-        assert.equal(body.images.length, 8);
+        assert.equal(body.model, `bytedance-seed/${model.replace(".", "-")}`);
+        assert.equal(body.input_references.length, 8);
         assert.equal(body.aspect_ratio, "9:21");
-        assert.equal(body.resolution, "2k");
-        assert.equal(body.n, 1);
+        assert.equal(body.resolution, "2K");
         return Response.json({ data: [{ b64_json: "aW1hZ2U=" }] });
-      });
-      const mime = model === "seedream-5.5" ? "image/png" : "image/jpeg";
-      assert.equal(result.images?.[0]?.url, `data:${mime};base64,aW1hZ2U=`);
-      await assert.rejects(submitArgolinkSeedImage({
+      } });
+      assert.equal(result.images?.[0]?.url, "data:image/png;base64,aW1hZ2U=");
+      await assert.rejects(submitOpenRouterImage({
         model, prompt: "portrait", aspectRatio: "1:1", referenceImageUrls: [...referenceImageUrls, "https://example.com/ninth.jpg"],
-      }), /8/);
-    }
-    for (const model of ["seedream-5.0-lite", "seedream-4.5"]) {
-      await assert.rejects(submitArgolinkSeedImage({ model, prompt: "portrait", aspectRatio: "1:1" }), /未提供圖片模型/);
+      }, { fetch: async () => assert.fail("must not submit") }), /8/);
     }
   } finally {
-    if (previous === undefined) delete process.env.ARGOLINK_API_KEY;
-    else process.env.ARGOLINK_API_KEY = previous;
+    if (previous === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = previous;
   }
 });
 
-test("Seedream edits send references and use the ArgoLink key", async () => {
-  const previous = process.env.ARGOLINK_API_KEY;
-  process.env.ARGOLINK_API_KEY = "test-argo";
-  try {
-    const result = await submitArgolinkSeedImage({model:"bytedance-seed/seedream-5-0-pro",prompt:"portrait",aspectRatio:"1:1",resolution:"2k",referenceImageUrls:["https://example.com/a.png"]}, async (url, init) => {
-      assert.equal(url, "https://argolink.io/v1/images/edits");
-      assert.equal((init?.headers as Record<string,string>).Authorization, "Bearer test-argo");
-      assert.deepEqual(JSON.parse(String(init?.body)), {model:"seedream-5.0-pro",prompt:"portrait",aspect_ratio:"1:1",resolution:"2k",n:1,response_format:"url",images:[{image_url:"https://example.com/a.png"}]});
-      return Response.json({data:[{url:"https://example.com/out.jpg"}]});
-    });
-    assert.equal(result.images?.[0]?.url,"https://example.com/out.jpg");
-    await assert.rejects(submitArgolinkSeedImage({model:"seedream-5.0-pro",prompt:"portrait",aspectRatio:"1:1",referenceImageUrls:Array.from({length:9},(_,i)=>`https://example.com/${i}`)}), /8/);
-  } finally { if(previous === undefined) delete process.env.ARGOLINK_API_KEY; else process.env.ARGOLINK_API_KEY = previous; }
-});
-
-test("legacy OpenRouter entry points route Seed requests without an OpenRouter key", async () => {
+test("only Seedance can submit with an ArgoLink key alone", async () => {
   const { submitOpenRouterImage, submitOpenRouterCanvasVideo, fetchOpenRouterStatus } = await import("@/service/openrouter/generate");
   const oldArgo = process.env.ARGOLINK_API_KEY;
   const oldOpen = process.env.OPENROUTER_API_KEY;
   process.env.ARGOLINK_API_KEY = "argo-only";
   delete process.env.OPENROUTER_API_KEY;
   try {
-    const image = await submitOpenRouterImage({model:"bytedance-seed/seedream-5-0-pro",prompt:"portrait",aspectRatio:"1:1"},{fetch:async url=>{
-      assert.equal(url,"https://argolink.io/v1/images/generations");
-      return Response.json({data:[{url:"https://example.com/portrait.jpg"}]});
-    }});
-    assert.equal(image.status,"completed");
+    await assert.rejects(submitOpenRouterImage({
+      model: "bytedance-seed/seedream-5-0-pro", prompt: "portrait", aspectRatio: "1:1",
+    }, { fetch: async () => assert.fail("must not contact ArgoLink") }), /OPENROUTER_API_KEY/);
     const video = await submitOpenRouterCanvasVideo({model:"bytedance/seedance-2.0",prompt:"walk",aspectRatio:"1:1",referenceImageUrls:["https://example.com/ref.jpg"]},{fetch:async(url,init)=>{
       assert.equal(url,"https://argolink.io/v1/videos/generations");
       assert.equal(JSON.parse(String(init?.body)).input_references.length,1);

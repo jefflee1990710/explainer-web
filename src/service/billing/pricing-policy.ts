@@ -1,11 +1,10 @@
 // Shared by browser quotes and server debits. Provider catalogs own raw USD rates.
 export const MODEL_MARKUP = 1.8;
 const VARIABLE_COST_MARKUP = 2;
-const SEEDREAM_CATALOG_MARKUP = 1.5;
 
 export function mediaMarkup(id: string): number {
-  // Keep the existing OpenRouter-based list price on both Seedream routes.
-  if (id.startsWith("bytedance-seed/seedream-")) return SEEDREAM_CATALOG_MARKUP;
+  // Active Seedream models use standard markup; preserve old estimates for retired nodes.
+  if (id === "bytedance-seed/seedream-5-0-lite" || id === "bytedance-seed/seedream-4.5") return 1.5;
   // Token volume varies with frame geometry and input video. Verified 2026-12-17.
   switch (id) {
     case "bytedance/seedance-2.0":

@@ -57,7 +57,7 @@ test("fills gaps only: frames for empty/failed, video for frames_ready/video_fai
     ],
     clips: [clip(1, "completed"), clip(4, "failed")],
   };
-  assert.equal(FRAMES_COST_USD, 0.27);
+  assert.equal(FRAMES_COST_USD, 0.324);
   assert.deepEqual(planRemaining(project), {
     frames: [5, 6],
     videos: [2, 4],

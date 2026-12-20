@@ -1,4 +1,4 @@
-import { argolinkSeedModel, argolinkSeedVideoBody, submitArgolinkSeedImage, submitArgolinkSeedVideo, isArgolinkMediaStatusUrl, fetchArgolinkSeedStatus } from "@/service/argolink/seed-media";
+import { argolinkSeedModel, argolinkSeedVideoBody, submitArgolinkSeedVideo, isArgolinkMediaStatusUrl, fetchArgolinkSeedStatus } from "@/service/argolink/seed-media";
 import { assertOpenRouterMediaPricing } from "./media-price";
 import { canFallbackFromArgolink, sharedSeedOpenRouterModel } from "./seed-fallback";
 import type { GenerationStatus } from "@/model/generation-job";
@@ -9,7 +9,6 @@ import { providerErrorMessage } from "@/service/generation/provider-error";
 import { talkingHeadLanguageName } from "@/service/minimax/talking-head-reference";
 import {
   OPENROUTER_ACCOUNT_IMAGE_MODELS,
-  ACCOUNT_IMAGE_SNAPSHOT,
   openRouterAccountVideoAspect,
   openRouterAccountVideoDuration,
   openRouterAccountVideoListsDuration,
@@ -139,9 +138,9 @@ export function openRouterImageBody(input: {
   quality?: "low" | "medium" | "high";
   resolution?: "1k" | "2k" | "4k";
   referenceImageUrls?: Array<string | undefined>;
-}, provider: "argolink" | "openrouter" = "argolink") {
+}) {
   const refs = (input.referenceImageUrls || []).filter((url): url is string => Boolean(url));
-  const account = (provider === "openrouter" ? ACCOUNT_IMAGE_SNAPSHOT : OPENROUTER_ACCOUNT_IMAGE_MODELS).find((row) => row.id === input.model);
+  const account = OPENROUTER_ACCOUNT_IMAGE_MODELS.find((row) => row.id === input.model);
   const isOpenAiImage = /^openai\//i.test(input.model);
   // Seedream 5.0 Lite only accepts 2K / 4K; Seedream 5.0 Pro accepts 1K / 2K;
   // Nano Banana 2.1 accepts 1K / 2K / 4K.
@@ -206,19 +205,20 @@ export async function submitOpenRouterImage(
   },
   options?: FetchOptions,
 ): Promise<GenerationSubmitResult> {
-  let seedFallback = false;
-  if (argolinkSeedModel(input.model)) {
-    try { return await submitArgolinkSeedImage(input, options?.fetch); }
-    catch (error) {
-      const model = sharedSeedOpenRouterModel(input.model, "image");
-      if (!model || !hasOpenRouterKey() || !canFallbackFromArgolink(error)) throw error;
-      input = { ...input, model };
-      seedFallback = true;
-    }
+  // Normalize saved Seedream aliases before the only paid request.
+  const seed = argolinkSeedModel(input.model);
+  if (seed) {
+    const model = sharedSeedOpenRouterModel(input.model, "image");
+    if (!model) throw new Error(`不支援的 Seedream 圖片模型：${input.model}`);
+    const account = OPENROUTER_ACCOUNT_IMAGE_MODELS.find(row => row.id === model);
+    if (!account?.aspects.includes(input.aspectRatio)) throw new Error("Seedream 不支援此圖片比例");
+    const refs = [...new Set(input.referenceImageUrls?.map(url => url?.trim()).filter(Boolean))];
+    if (refs.length > account.refMax) throw new Error(`Seedream 最多支援 ${account.refMax} 張參考圖`);
+    input = { ...input, model, referenceImageUrls: refs };
   }
   const key = assertOpenRouterKey();
   const fetchFn = options?.fetch ?? fetch;
-  const payload = JSON.stringify(openRouterImageBody(input, seedFallback ? "openrouter" : "argolink"));
+  const payload = JSON.stringify(openRouterImageBody(input));
   let response: Response | undefined;
   try {
     response = await fetchFn(OPENROUTER_IMAGES_URL, {
@@ -231,7 +231,8 @@ export async function submitOpenRouterImage(
       signal: AbortSignal.timeout(180_000),
     });
   } catch (error) {
-    if (seedFallback || options?.fetch) throw error;
+    // Never resubmit a Seedream request after ambiguous network failure.
+    if (seed || options?.fetch) throw error;
     const fallbackBody = JSON.stringify(
       openRouterImageBody({
         ...input,

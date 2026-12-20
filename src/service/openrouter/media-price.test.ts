@@ -20,12 +20,19 @@ describe("OpenRouter media price markup", () => {
     assert.equal(markedUpOpenRouterUsd(0.05), 0.09);
   });
 
+  it("charges standard markup on Seedream output and references", () => {
+    const model = "openrouter:bytedance-seed/seedream-5-5";
+    assert.equal(openRouterImageUserUsd(model, { resolution: "1k", referenceImages: 8 }), 0.1512);
+    assert.equal(openRouterImageUserUsd(model, { resolution: "2k" }), 0.063);
+    assert.equal(openRouterImageUserUsd("bytedance-seed/seedream-5-0-flash", { referenceImages: 8 }), 0.0324);
+  });
+
   it("prices Seedream 5.0 Pro at the 2K high-resolution SKU and bills each reference image", () => {
-    assert.equal(openRouterImageUserUsd(SEEDREAM_5_PRO_IMAGE_MODEL, { resolution: "1k" }), 0.0675);
-    assert.equal(openRouterImageUserUsd(SEEDREAM_5_PRO_IMAGE_MODEL, { resolution: "2k" }), 0.135);
+    assert.equal(openRouterImageUserUsd(SEEDREAM_5_PRO_IMAGE_MODEL, { resolution: "1k" }), 0.081);
+    assert.equal(openRouterImageUserUsd(SEEDREAM_5_PRO_IMAGE_MODEL, { resolution: "2k" }), 0.162);
     assert.equal(
       openRouterImageUserUsd(SEEDREAM_5_PRO_IMAGE_MODEL, { resolution: "2k", referenceImages: 1 }),
-      0.1395,
+      0.1674,
     );
     assert.equal(openRouterImageUserUsd("bytedance-seed/seedream-5-0-lite"), 0.0525);
   });

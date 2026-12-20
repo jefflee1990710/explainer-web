@@ -41,7 +41,7 @@ test("plans charge the list price and refill 1.1× that price in USD Credit", ()
   for (const plan of Object.values(PLANS)) {
     assert.equal(plan.monthlyCreditUsd, mulUsd(plan.amountUsd, 1.1));
     assert.equal(invoiceRefillCreditUsd(plan.id), plan.monthlyCreditUsd);
-    assert.equal(planMarginPct(plan), 37);
+    assert.equal(planMarginPct(plan), 39);
   }
 });
 
@@ -90,10 +90,10 @@ test("a stored Stripe pack price is replaced when its creditUsd or amountUsd cha
 });
 
 test("image, frame, and blueprint USD constants are OpenRouter price × 1.5", () => {
-  assert.equal(IMAGE_COST_USD, 0.135);
-  assert.equal(FRAME_COST_USD, 0.135);
-  assert.equal(FRAMES_COST_USD, 0.27);
-  assert.equal(BLUEPRINT_COST_USD, 0.27);
+  assert.equal(IMAGE_COST_USD, 0.162);
+  assert.equal(FRAME_COST_USD, 0.162);
+  assert.equal(FRAMES_COST_USD, 0.324);
+  assert.equal(BLUEPRINT_COST_USD, 0.324);
 });
 
 test("standard video is billed Hailuo 3 × 1.8 with a 5s minimum across styles and quality tiers", () => {
@@ -118,12 +118,12 @@ test("talking-head video is billed HeyGen Avatar IV × 1.8 up to 120 seconds", (
 });
 
 test("scroSwapCostUsd and teleportCostUsd charge the Seedream still plus Hailuo seconds", () => {
-  assert.equal(scroSwapCostUsd({ mediaKind: "image", durationSeconds: 6 }), 0.135);
-  assert.equal(scroSwapCostUsd({ mediaKind: "video", durationSeconds: 6 }), 1.539);
-  assert.equal(scroSwapCostUsd({ mediaKind: "gif", durationSeconds: 5 }), 1.305);
-  assert.equal(scroSwapCostUsd({ mediaKind: "video", durationSeconds: 2 }), 0.603);
-  assert.equal(teleportCostUsd({ durationSeconds: 6 }), 1.539);
-  assert.equal(teleportCostUsd({ durationSeconds: 10 }), 2.475);
+  assert.equal(scroSwapCostUsd({ mediaKind: "image", durationSeconds: 6 }), 0.162);
+  assert.equal(scroSwapCostUsd({ mediaKind: "video", durationSeconds: 6 }), 1.566);
+  assert.equal(scroSwapCostUsd({ mediaKind: "gif", durationSeconds: 5 }), 1.332);
+  assert.equal(scroSwapCostUsd({ mediaKind: "video", durationSeconds: 2 }), 0.63);
+  assert.equal(teleportCostUsd({ durationSeconds: 6 }), 1.566);
+  assert.equal(teleportCostUsd({ durationSeconds: 10 }), 2.502);
 });
 
 test("chargedClipUsd reads chargedUsd first, falls back to legacy creditsCharged, then duration estimate", () => {

@@ -399,7 +399,7 @@ describe("canvas executor", () => {
     assert.equal(result.ok, false);
     if (!result.ok) {
       assert.equal(result.code, "INSUFFICIENT_CREDIT");
-      assert.equal(result.requiredUsd, 0.0675);
+      assert.equal(result.requiredUsd, 0.081);
       assert.equal(result.availableUsd, 0.05);
       assert.equal(result.creditUsd, 0.05);
     }
@@ -460,7 +460,7 @@ describe("canvas executor", () => {
     const harness = createHarness({nodes:[{id:'preview',type:'model',position:{x:0,y:0},data:{modelId:'openrouter:bytedance-seed/seedream-5-0-pro',prompt:'A mug',resolution:'2k'}}]});
     const marker = new Error('prepared'); let cost = -1;
     await assert.rejects(submitCanvasNodeJob({clerkUserId:'user_1',canvasId:harness.project._id.toHexString(),nodeId:'preview'},harness.deps,{prepared:value=>{cost=value;throw marker;}}),error=>error===marker);
-    assert.equal(cost,0.135); assert.equal(harness.jobs.size,0); assert.equal(harness.consumeCalls.length,0); assert.equal(harness.persistedCalls.length,0);
+    assert.equal(cost,0.162); assert.equal(harness.jobs.size,0); assert.equal(harness.consumeCalls.length,0); assert.equal(harness.persistedCalls.length,0);
   });
 
   it("submits OpenRouter image synchronously, persists to Blob, updates node outputUrl & thumbnailUrl, and keeps chargedUsd", async () => {
@@ -493,10 +493,10 @@ describe("canvas executor", () => {
     assert.equal(result.ok, true);
     if (result.ok) {
       assert.equal(result.job.status, "completed");
-      assert.equal(result.job.chargedUsd, 0.135);
+      assert.equal(result.job.chargedUsd, 0.162);
       assert.equal(result.job.outputKind, "image");
       assert.match(result.job.outputUrl || "", /^https:\/\/blob\.vercel-storage\.com\/canvas\/user_1\/.+\.png$/);
-      assert.equal(result.creditUsd, 0.865);
+      assert.equal(result.creditUsd, 0.838);
     }
     assert.equal(harness.persistedCalls.length, 1);
     assert.equal(harness.persistedCalls[0]?.url, "data:image/png;base64,aGVsbG8=");
@@ -505,7 +505,7 @@ describe("canvas executor", () => {
     const updatedNode = harness.project.nodes.find((n) => n.id === "img-node");
     assert.equal(updatedNode?.data.status, "completed");
     assert.equal(updatedNode?.data.outputKind, "image");
-    assert.equal(updatedNode?.data.lastCostUsd, 0.135);
+    assert.equal(updatedNode?.data.lastCostUsd, 0.162);
     assert.equal(updatedNode?.data.outputUrl, harness.project.thumbnailUrl);
   });
 
@@ -741,7 +741,7 @@ describe("canvas executor", () => {
     }
     assert.equal(harness.consumeCalls.length, 1);
     assert.equal(harness.refundCalls.length, 1);
-    assert.equal(harness.refundCalls[0]?.costUsd, 0.0675);
+    assert.equal(harness.refundCalls[0]?.costUsd, 0.081);
     assert.equal(harness.refundCalls[0]?.spendEventKey, `canvas:${[...harness.jobs.values()][0]!._id.toHexString()}`);
     assert.equal(harness.wallet.creditUsd, 1.0);
 

@@ -59,7 +59,7 @@ export function evaluateCreditSpendGate({
     return sub;
   }
   // Users who have enough USD credit in their wallet (including the $1.50 free welcome grant)
-  // can spend it on affordable actions (blueprint $0.27, image $0.135, preview clip $0.975+).
+  // can spend it on affordable actions (blueprint $0.324, image $0.162, preview clip $0.975+).
   if (toUsdUnits(creditUsd) >= toUsdUnits(costUsd)) {
     return sub;
   }

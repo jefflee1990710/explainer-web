@@ -50,11 +50,11 @@ test("503 service unavailable falls back once to the same OpenRouter model with 
   } });
 });
 
-test("Seedream aliases fallback once with original references and provider resolution", async () => {
+test("Seedream aliases go directly to OpenRouter with original references and resolution", async () => {
   let calls = 0;
   const result = await submitOpenRouterImage({ model: "openrouter:bytedance-seed/seedream-5-5", prompt: "portrait", aspectRatio: "1:1", resolution: "4k", referenceImageUrls: [frame] }, { fetch: async (url, init) => {
     calls++;
-    if (calls === 1) return Response.json({ error: "rate limit exceeded" }, { status: 429 });
+    assert.equal(calls, 1);
     assert.equal(url, "https://openrouter.ai/api/v1/images");
     const body = JSON.parse(String(init?.body));
     assert.equal(body.model, "bytedance-seed/seedream-5-5");
@@ -62,7 +62,7 @@ test("Seedream aliases fallback once with original references and provider resol
     assert.deepEqual(body.input_references, [{ type: "image_url", image_url: { url: frame } }]);
     return Response.json({ data: [{ url: "https://example.com/out.jpg" }] });
   } });
-  assert.equal(calls, 2);
+  assert.equal(calls, 1);
   assert.equal(result.status, "completed");
 });
 
@@ -184,8 +184,8 @@ test("sync images do not retry ambiguous results or OpenRouter network failures"
   }
   let calls = 0;
   await assert.rejects(submitOpenRouterImage({ model: "bytedance-seed/seedream-5-0-pro", prompt: "portrait", aspectRatio: "1:1" }, { fetch: async () => {
-    if (++calls === 1) return Response.json({ error: "Service unavailable" }, { status: 503 });
-    throw new TypeError("fetch failed");
+    calls++;
+    return Response.json({ error: "Service unavailable" }, { status: 503 });
   } }));
-  assert.equal(calls, 2);
+  assert.equal(calls, 1);
 });

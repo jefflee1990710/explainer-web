@@ -79,8 +79,8 @@ describe("canvas USD pricing", () => {
     assert.ok(seedream && seedreamLite);
 
     // Unset resolution follows the image request: Pro 1K $0.045, Lite only accepts 2K at $0.035.
-    assert.equal(estimateCanvasModelCostUsd(seedream), 0.0675);
-    assert.equal(estimateCanvasModelCostUsd(seedream, { resolution: "2k" }), 0.135);
+    assert.equal(estimateCanvasModelCostUsd(seedream), 0.081);
+    assert.equal(estimateCanvasModelCostUsd(seedream, { resolution: "2k" }), 0.162);
     assert.equal(estimateCanvasModelCostUsd(seedreamLite), 0.0525);
   });
 
@@ -125,7 +125,7 @@ describe("canvas USD pricing", () => {
   it("prices the Director Frame like one Seedream 2K still", () => {
     const frame = findCanvasModel("scro:director-frame");
     assert.ok(frame);
-    assert.equal(estimateCanvasModelCostUsd(frame), 0.135);
+    assert.equal(estimateCanvasModelCostUsd(frame), 0.162);
   });
 
   it("formats estimated costs cleanly with formatUsd", () => {
@@ -134,7 +134,7 @@ describe("canvas USD pricing", () => {
     assert.ok(flux && seedream);
 
     assert.equal(formatCanvasModelCostUsd(flux, { markup: 1.5 }), "$0.005");
-    assert.equal(formatCanvasModelCostUsd(seedream), "$0.0675");
+    assert.equal(formatCanvasModelCostUsd(seedream), "$0.081");
   });
 
   it("prices Scro tools and FFmpeg utility nodes accurately", () => {
@@ -151,11 +151,11 @@ describe("canvas USD pricing", () => {
     assert.equal(estimateCanvasModelCostUsd(concat), 0);
     assert.equal(estimateCanvasModelCostUsd(tts), 0.02);
     assert.equal(estimateCanvasModelCostUsd(talking, { durationSeconds: 90 }), 8.1);
-    assert.equal(estimateCanvasModelCostUsd(swap, { durationSeconds: 6 }), 1.539);
-    assert.equal(estimateCanvasModelCostUsd(teleport, { durationSeconds: 6 }), 1.539);
-    assert.equal(estimateCanvasModelCostUsd(life), 0.135);
-    assert.equal(estimateCanvasModelCostUsd(poster), 0.135);
-    assert.equal(estimateCanvasModelCostUsd(findCanvasModel("scro:character")!), 0.135);
+    assert.equal(estimateCanvasModelCostUsd(swap, { durationSeconds: 6 }), 1.566);
+    assert.equal(estimateCanvasModelCostUsd(teleport, { durationSeconds: 6 }), 1.566);
+    assert.equal(estimateCanvasModelCostUsd(life), 0.162);
+    assert.equal(estimateCanvasModelCostUsd(poster), 0.162);
+    assert.equal(estimateCanvasModelCostUsd(findCanvasModel("scro:character")!), 0.162);
     // 30s explainer = 5 Nano Banana 1K stills + 30s of video.
     assert.equal(estimateCanvasModelCostUsd(explainer, { durationSeconds: 30 }), 7.3225);
   });
@@ -164,7 +164,7 @@ describe("canvas USD pricing", () => {
     const style = findCanvasModel("scro:style-transfer");
     assert.ok(style);
     assert.equal(style.output.type, "image");
-    assert.equal(estimateCanvasModelCostUsd(style), 0.135);
+    assert.equal(estimateCanvasModelCostUsd(style), 0.162);
   });
 
   it("prices scro:explainer-frame at one Nano Banana 1K still", () => {
@@ -180,7 +180,7 @@ describe("canvas USD pricing", () => {
     assert.ok(swapRender && teleportRender);
     assert.equal(swapRender.hiddenInSidebar, true);
     assert.equal(teleportRender.hiddenInSidebar, true);
-    assert.equal(estimateCanvasModelCostUsd(swapRender, { durationSeconds: 6 }), 1.539);
+    assert.equal(estimateCanvasModelCostUsd(swapRender, { durationSeconds: 6 }), 1.566);
     assert.equal(estimateCanvasModelCostUsd(teleportRender, { durationSeconds: 6 }), 1.404);
     assert.equal(estimateCanvasModelCostUsd(teleportRender, { durationSeconds: 20 }), 3.51);
     assert.equal(estimateCanvasModelCostUsd(teleportRender, { durationSeconds: 1 }), 0.468);
