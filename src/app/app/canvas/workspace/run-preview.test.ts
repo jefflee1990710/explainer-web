@@ -26,6 +26,13 @@ test('scoped rerun prices only confirmed nodes, never silently drops a locked or
   assert.throws(()=>runPreview([{...nodes[0],data:{status:'running'}},...nodes.slice(1)],[],TEXT_STATIC_MODELS,'all',new Set(),ids));
 });
 
+test('scoped style transfer never quotes the placeholder tool price',()=>{
+  const tool={...TEXT_STATIC_MODELS[0],id:'scro:style-transfer',category:'image' as const};
+  const plan=runPreview([{...nodes[0],data:{modelId:tool.id}}],[],[tool],'all',new Set(),['a']);
+  assert.equal(plan.variable,1);
+  assert.equal(plan.estimate,0);
+});
+
 test('retry excludes idle siblings and completed branches',()=>{
   const graph = nodes.map(({id,...node})=>({...node,id,data:{...node.data,status:id==='b'?'failed' as const:'idle' as const}}));
   assert.deepEqual(runPreview(graph,[],TEXT_STATIC_MODELS,'failed').ids,['b']);

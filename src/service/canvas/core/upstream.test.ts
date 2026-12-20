@@ -10,6 +10,7 @@ it('includes shared stale ancestors and fresh intermediates only on paths to the
     .map(([source,target]) => ({id:source+target,source,target,sourceHandle:'output',targetHandle:'videos'}));
   nodes[3].data.staleOutputUrl = 'cut';
   assert.deepEqual(upstreamRerunIds(nodes,wires,'cut'), []);
+  assert.deepEqual(upstreamRerunIds(nodes,wires,'cut',new Map([['image','settings']])), []);
   nodes[0].data.staleOutputUrl = 'image';
   assert.deepEqual(upstreamRerunIds(nodes,wires,'cut'), ['image','left','right','cut']);
   assert.deepEqual(upstreamRerunIds(nodes,[...wires,{...wires[0],source:'cut',target:'image'}],'cut'), []);

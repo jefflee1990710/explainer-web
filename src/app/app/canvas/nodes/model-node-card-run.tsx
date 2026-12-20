@@ -23,7 +23,8 @@ export function ModelNodeCardRun(view: ModelNodeCardView) {
   const restrictions = nodeRestrictionIssues({ id, type: 'model', position: { x: 0, y: 0 }, data: view.data }, view.edges, view.spec, view.catalog);
   const outdatedInputs = view.upstreamState?.length ? view.upstreamState : undefined;
   const run = () => outdatedInputs ? onRunNode(id, outdatedInputs) : onRunNode(id);
-  const runnable = canRun && view.upstreamState !== null && !view.referenceUploading && !restrictions.length;
+  const eligible = canRun && !view.referenceUploading && !restrictions.length;
+  const runnable = eligible && view.upstreamState !== null;
   const missingTitle =
     missingRequiredLabels.length > 0
       ? `${isZh ? "缺少必要輸入：" : "Missing required: "}${missingRequiredLabels.join(", ")}`
@@ -50,7 +51,7 @@ export function ModelNodeCardRun(view: ModelNodeCardView) {
       {notice}
       <CharacterOutfitPendingNotice pending={pendingOutfits} isZh={isZh} />
       {restrictions.length > 0 && <p role="alert" className="text-xs text-rose-300">{restrictions.join(' ')}</p>}
-      <ModelNodeRunMenu id={id} isZh={isZh} disabled={!runnable} onRun={run}>
+      <ModelNodeRunMenu id={id} isZh={isZh} disabled={!eligible} singleDisabled={!runnable} onRun={run}>
       <button
         type="button"
         disabled={!runnable}

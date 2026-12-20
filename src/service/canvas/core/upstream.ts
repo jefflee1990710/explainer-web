@@ -2,6 +2,7 @@ import type { CanvasEdge, CanvasNode } from '@/model/canvas';
 import { isExplainerPlannerNode } from '@/service/canvas/directors/explainer-planner';
 import { isScroDirectorNode } from '@/service/canvas/directors/scro-director';
 import { downstreamNodeIds, isOutputStale, outdatedNodeReasons } from './stale-outputs';
+import { replanBeforeRun } from '../directors/director-replan-run';
 import { computeExecutionWaves } from './graph/waves';
 import { extractMediaUrl } from './graph/inputs';
 
@@ -35,8 +36,8 @@ export function upstreamRerunIds(nodes: readonly CanvasNode[], edges: readonly C
   let path: string[];
   try { path = computeExecutionWaves(nodes, edges, [target]).flat(); }
   catch { return []; } // Cyclic graphs cannot be scheduled.
-  const seeds = path.filter(id => id !== target && outdated.has(id));
-  if (!seeds.length) return [];
+  const seeds = path.filter(id => id !== target && outdated.get(id) === 'inputs');
+  if (!seeds.length || replanBeforeRun(nodes, edges, target)) return [];
   const affected = new Set(downstreamNodeIds(edges, seeds));
   return path.filter(id => affected.has(id));
 }

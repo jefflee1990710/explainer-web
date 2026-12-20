@@ -6,7 +6,8 @@ import { upstreamRerunIds } from '@/service/canvas/core/upstream';
 import { CanvasNodeActionsContext } from './port-colors';
 
 // Keep the original button as the single-node shortcut, including its input checks.
-export function ModelNodeRunMenu({ id, isZh, disabled, onRun, children }: {
+export function ModelNodeRunMenu({ id, isZh, disabled, singleDisabled, onRun, children }: {
+  singleDisabled?: boolean;
   id: string; isZh: boolean; disabled: boolean; onRun: () => void; children: ReactNode;
 }) {
   const {nodes, edges, outdatedNodes, onRunUpstream} = useContext(CanvasNodeActionsContext) ?? {};
@@ -62,7 +63,7 @@ export function ModelNodeRunMenu({ id, isZh, disabled, onRun, children }: {
     </button>
     {visible && <div ref={panel} id={panelId} popover="manual" role="group" aria-label={isZh ? '執行選項' : 'Run options'}
       className="nodrag nopan nowheel fixed inset-auto m-0 rounded-xl border border-white/15 bg-[#10141c] p-1 text-xs font-semibold text-white shadow-xl">
-      <button type="button" className={item} onClick={() => { setOpen(false); onRun(); }}>
+      <button type="button" disabled={singleDisabled} className={`${item} disabled:opacity-40`} onClick={() => { setOpen(false); onRun(); }}>
         <Play size={14} />{isZh ? '只執行此節點' : 'Run this node only'}
       </button>
       <button type="button" className={`${item} text-[#c6f24b]`} onClick={() => { setOpen(false); onRunUpstream(id); }}>
