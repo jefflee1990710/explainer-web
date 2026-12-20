@@ -172,6 +172,7 @@ export function CharacterBlueprintNodeCard({ id, data, selected }: Props) {
       </div>
 
       <CharacterBlueprintActions
+        id={id}
         isZh={isZh}
         busy={busy}
         canRun={canRun}

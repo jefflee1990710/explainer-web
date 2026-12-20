@@ -1,5 +1,6 @@
 "use client";
 
+import { ModelNodeRunMenu } from './model-node-run-menu';
 import { ModelNodeCardPreview } from './model-node-card-preview';
 import type { ModelNodeCardView } from './model-node-card-view';
 
@@ -226,6 +227,7 @@ export function StyleTransferNodeCard({
           <p className="line-clamp-3 text-[11px] leading-4 text-rose-300">{data.lastError}</p>
         ) : null}
 
+        <ModelNodeRunMenu id={id} isZh={isZh} disabled={!canRun} onRun={() => onRunNode(id)}>
         <button
           type="button"
           disabled={!canRun}
@@ -257,6 +259,7 @@ export function StyleTransferNodeCard({
           )}
         </button>
 
+        </ModelNodeRunMenu>
         <ModelNodeCardPreview
           data={data} spec={spec} displayName={displayName} projectTitle={projectTitle}
           isZh={isZh} isBusy={isBusy} outdated={outdated} onOpenLightbox={onOpenLightbox}

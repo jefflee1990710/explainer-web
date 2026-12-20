@@ -4,6 +4,7 @@ import type { ModelNodeCardView } from "@/app/app/canvas/nodes/model-node-card-v
 import { CharacterOutfitPendingNotice } from "@/app/app/canvas/nodes/character-outfit-pending-notice";
 import { characterOutfitPendingMessage } from "@/service/canvas/core/character-wardrobe";
 
+import { ModelNodeRunMenu } from './model-node-run-menu';
 import { ModelNodeWaitActions } from './model-node-wait-actions';
 import { isOutputStale } from '@/service/canvas/core/stale-outputs';
 import { needsOutput } from '@/service/canvas/core/upstream';
@@ -21,6 +22,7 @@ export function ModelNodeCardRun(view: ModelNodeCardView) {
   const { id, onRunNode, isZh, isBusy, missingRequiredLabels, pendingOutfits, canRun, isRerun } = view;
   const restrictions = nodeRestrictionIssues({ id, type: 'model', position: { x: 0, y: 0 }, data: view.data }, view.edges, view.spec, view.catalog);
   const outdatedInputs = view.upstreamState?.length ? view.upstreamState : undefined;
+  const run = () => outdatedInputs ? onRunNode(id, outdatedInputs) : onRunNode(id);
   const runnable = canRun && view.upstreamState !== null && !view.referenceUploading && !restrictions.length;
   const missingTitle =
     missingRequiredLabels.length > 0
@@ -48,10 +50,11 @@ export function ModelNodeCardRun(view: ModelNodeCardView) {
       {notice}
       <CharacterOutfitPendingNotice pending={pendingOutfits} isZh={isZh} />
       {restrictions.length > 0 && <p role="alert" className="text-xs text-rose-300">{restrictions.join(' ')}</p>}
+      <ModelNodeRunMenu id={id} isZh={isZh} disabled={!runnable} onRun={run}>
       <button
         type="button"
         disabled={!runnable}
-        onClick={() => outdatedInputs ? onRunNode(id, outdatedInputs) : onRunNode(id)}
+        onClick={run}
         title={missingTitle}
         className={`nodrag flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-[10px] px-3 py-2 text-center text-[12px] font-bold leading-tight transition ${
           !runnable
@@ -70,6 +73,7 @@ export function ModelNodeCardRun(view: ModelNodeCardView) {
         )}
         <span>{runLabel}</span>
       </button>
+      </ModelNodeRunMenu>
     </div>
   );
 }

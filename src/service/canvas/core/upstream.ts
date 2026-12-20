@@ -30,7 +30,7 @@ export function needsOutput(node: CanvasNode): boolean {
 
 // Intersect stale descendants with executable ancestors so sibling branches never get billed.
 export function upstreamRerunIds(nodes: readonly CanvasNode[], edges: readonly CanvasEdge[], target: string,
-  outdated = outdatedNodeReasons(nodes, edges)): string[] {
+  outdated: ReadonlyMap<string, string> = outdatedNodeReasons(nodes, edges)): string[] {
   if (!outdated.size) return [];
   let path: string[];
   try { path = computeExecutionWaves(nodes, edges, [target]).flat(); }

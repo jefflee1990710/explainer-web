@@ -2,7 +2,10 @@
 
 import { Loader2, Play, RotateCcw, UserRound } from "lucide-react";
 
+import { ModelNodeRunMenu } from './model-node-run-menu';
+
 type Props = {
+  id: string;
   isZh: boolean;
   busy: boolean;
   canRun: boolean;
@@ -17,6 +20,7 @@ type Props = {
 };
 
 export function CharacterBlueprintActions({
+  id,
   isZh,
   busy,
   canRun,
@@ -31,6 +35,7 @@ export function CharacterBlueprintActions({
 }: Props) {
   return (
     <div className="space-y-2 p-2.5">
+      <ModelNodeRunMenu id={id} isZh={isZh} disabled={!canRun} onRun={onRun}>
       <button
         type="button"
         disabled={!canRun}
@@ -61,6 +66,7 @@ export function CharacterBlueprintActions({
           </>
         )}
       </button>
+      </ModelNodeRunMenu>
       <p className="text-center text-[10px] tracking-wide text-white/40">Seedream 5.0 Pro</p>
       <button
         type="button"
