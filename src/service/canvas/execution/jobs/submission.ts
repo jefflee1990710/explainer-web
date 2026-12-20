@@ -39,14 +39,16 @@ export async function commitCanvasSubmission(job: CanvasJob, transact: Transact)
   });
 }
 
-type UpstreamSnapshot = Pick<CanvasProject, 'nodes' | 'edges'>;
+export type UpstreamSnapshot = Pick<CanvasProject, 'nodes' | 'edges'> & {
+  outdatedInputs?: import('@/service/canvas/core/upstream').OutdatedInputs;
+};
 type SubmissionState = UpstreamSnapshot & Pick<CanvasProject, 'activeFlowRun' | 'parallelFlowRuns'>;
 export class UpstreamChangedError extends Error {}
 
 // Duration probes can take seconds. Only this job's wires and inputs should
 // invalidate its snapshot; other branches can keep advancing.
 function assertCurrentUpstream(expected: UpstreamSnapshot, live: SubmissionState, flowRunId?: string) {
-  const unavailable = unavailableOutputIds(live.nodes, runningFlows(live).filter(run => run.flowRunId !== flowRunId));
+  const unavailable = unavailableOutputIds(live.nodes, runningFlows(live).filter(run => run.flowRunId !== flowRunId), expected.outdatedInputs);
   const current = new Map(live.nodes.map(node => [node.id, node.data]));
   if (!isDeepStrictEqual(expected.edges, live.edges) || expected.nodes.some(({ id, data }) => {
     const next = current.get(id);

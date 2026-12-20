@@ -25,6 +25,7 @@ import { SwapDirectorCard } from "@/app/app/canvas/nodes/swap-director-card";
 import { TeleportDirectorCard } from "@/app/app/canvas/nodes/teleport-director-card";
 import { isExplainerDirectorNode } from "@/service/canvas/directors/explainer-director";
 import { isSwapDirectorNode, isTeleportDirectorNode } from "@/service/canvas/directors/scro-director";
+import { upstreamRunState } from '@/service/canvas/core/upstream';
 import {
   OUTDATED_BADGE_CLASS,
   outdatedBadgeText,
@@ -312,6 +313,7 @@ export function ModelNodeCard({
   }
 
   const pendingOutfits = pendingCharacterOutfitSources(id, nodes, edges);
+  const upstreamState = upstreamRunState(nodes, edges, id, flowNodeIds);
   // A queued request has no job until all wired outputs are ready.
   const waiting = status === "queued" && !data.lastJobId && edges.some(edge => edge.target === id);
   const canRun =
@@ -391,6 +393,7 @@ export function ModelNodeCard({
     activePreset,
     missingRequiredLabels,
     pendingOutfits,
+    upstreamState,
     canRun,
     referenceUploading,
     setReferenceUploading,

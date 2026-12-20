@@ -42,6 +42,8 @@ import { SEQUENCE_MODEL_ID } from "@/model/canvas-sequence";
 import { readSequence, syncSequenceWithEdges } from "@/service/canvas/core/sequence";
 import { fusedOutputRef } from "@/service/canvas/core/chain-fusion";
 import { busyUpstreamModelIds, isBusyStatus } from "../flow/upstream";
+import { upstreamRunState } from '@/service/canvas/core/upstream';
+import { isDeepStrictEqual } from 'node:util';
 
 // Restores outputUrl from the newest completed job when a stale graph save wiped it.
 async function hydrateMissingModelOutputs(
@@ -200,7 +202,11 @@ export async function submitCanvasNodeJob(
     catalog,
   );
   // Recheck the graph used for the paid snapshot, including optional wired inputs.
-  const waitingOn = busyUpstreamModelIds(projectNodes, project.edges, node.id, otherRuns);
+  const outdatedInputs = !input.flowRunId && !preview ? input.outdatedInputs : undefined;
+  if (outdatedInputs && !isDeepStrictEqual(outdatedInputs, upstreamRunState(projectNodes, project.edges, node.id))) {
+    return { ok: false, code: 'INVALID_INPUTS', error: '上游輸出已變更，請重新確認後執行' };
+  }
+  const waitingOn = busyUpstreamModelIds(projectNodes, project.edges, node.id, otherRuns, outdatedInputs);
   if (waitingOn.length) {
     return {
       ok: false,
@@ -535,14 +541,14 @@ export async function submitCanvasNodeJob(
     node: resolvedDurationSeconds !== undefined
       ? { ...node, data: { ...node.data, durationSeconds: resolvedDurationSeconds } } : node,
   }, resolved), approval ? { nodes: project.nodes, edges: project.edges, approval } : undefined,
-    !approval && upstream.length ? { nodes: upstream, edges } : undefined);
+    !approval && upstream.length ? { nodes: upstream, edges, ...(outdatedInputs ? { outdatedInputs } : {}) } : undefined);
 }
 
 // Both generation and finalization share the atomic claim, budget check and debit.
 async function persistAndDispatch(initialJob: CanvasJob, input: SubmitCanvasNodeJobInput,
   resolved: CanvasExecutorDeps, dispatch: () => Promise<SubmitCanvasNodeJobResult>,
   approvedGraph?: import('./flow-claim').ApprovedGraph,
-  upstream?: Pick<CanvasProject, "nodes" | "edges">): Promise<SubmitCanvasNodeJobResult> {
+  upstream?: import('./submission').UpstreamSnapshot): Promise<SubmitCanvasNodeJobResult> {
   const { _id: jobId, chargedUsd: costUsd } = initialJob;
   try {
     if (!await resolved.persistCanvasSubmission(initialJob, approvedGraph, upstream)) {

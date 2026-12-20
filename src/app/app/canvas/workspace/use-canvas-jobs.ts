@@ -167,7 +167,7 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
   }, [hasActiveJobs, activeProjectIdRef, applyJobUpdates, syncWallet, nodesRef, viewportRef]);
 
   const onRunNode = useCallback(
-    async (nodeId: string, finalizeDraft?: {jobId: string; confirmedUsd: number}) => {
+    async (nodeId: string, finalizeDraft?: {jobId: string; confirmedUsd: number}, outdatedInputs?: import('@/service/canvas/core/upstream').OutdatedInputs) => {
       const canvasId = activeProjectIdRef.current;
       const runKey = `${canvasId}:${nodeId}`;
       if (planLockRef.current.nodeIds.has(nodeId) || pendingRuns.current.has(runKey)) return;
@@ -187,6 +187,7 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
       try {
         const res = await runCanvasNodeAction({
           finalizeDraft,
+          outdatedInputs,
           // Intent is relative to the last acknowledged server graph, not a stale full replacement.
           before: getBeforeGraph(),
           canvasId,

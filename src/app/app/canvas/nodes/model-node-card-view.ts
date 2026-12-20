@@ -47,6 +47,7 @@ export type ModelNodeCardView = {
   missingRequiredLabels: string[];
   // Wired characters whose outfit is not generated yet; Run stays off until they finish.
   pendingOutfits: CharacterOutfitPending[];
+  upstreamState?: import('@/service/canvas/core/upstream').OutdatedInputs | null;
   canRun: boolean;
   referenceUploading: boolean;
   setReferenceUploading: (uploading: boolean) => void;

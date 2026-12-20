@@ -97,7 +97,7 @@ export type CanvasDirectorsHookDeps = {
   viewportRef: MutableRefObject<import("@/model/canvas").CanvasViewport>;
   activeProjectIdRef: MutableRefObject<string>;
   planLockRef: MutableRefObject<ReturnType<typeof directorPlanningLocks>>;
-  onRunNode: (nodeId: string) => void | Promise<void>;
+  onRunNode: (nodeId: string, draft?: undefined, outdatedInputs?: import('@/service/canvas/core/upstream').OutdatedInputs) => void | Promise<void>;
   replanRun: ReplanRun;
   setReplanRun: Dispatch<SetStateAction<ReplanRun>>;
   runAfterReplanRef: MutableRefObject<Map<string, string>>;
@@ -223,8 +223,9 @@ export function useCanvasDirectors(deps: CanvasDirectorsHookDeps) {
 
   // Run / Re-run on a card: a Director changed since its last plan asks to Replan first.
   const requestRunNode = useCallback(
-    async (nodeId: string) => {
+    async (nodeId: string, outdatedInputs?: import('@/service/canvas/core/upstream').OutdatedInputs) => {
       if (planLockRef.current.nodeIds.has(nodeId)) return;
+      if (outdatedInputs?.length) return onRunNode(nodeId, undefined, outdatedInputs);
       const need = replanBeforeRun(toDomainNodes(nodesRef.current), toDomainEdges(edgesRef.current), nodeId);
       if (!need) return onRunNode(nodeId);
       setReplanRun({

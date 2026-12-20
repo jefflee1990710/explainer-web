@@ -197,6 +197,7 @@ export type CanvasExecutorDeps = {
 };
 
 export type SubmitCanvasNodeJobInput = {
+  outdatedInputs?: import('@/service/canvas/core/upstream').OutdatedInputs;
   finalizeDraft?: { jobId: string; confirmedUsd: number };
   clerkUserId: string;
   canvasId: string;

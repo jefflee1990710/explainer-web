@@ -7,7 +7,8 @@ import { characterOutfitPendingMessage } from "@/service/canvas/core/character-w
 export function ModelNodeCardRun(view: ModelNodeCardView) {
   const { id, onRunNode, isZh, isBusy, missingRequiredLabels, pendingOutfits, canRun, isRerun } = view;
   const restrictions = nodeRestrictionIssues({ id, type: 'model', position: { x: 0, y: 0 }, data: view.data }, view.edges, view.spec, view.catalog);
-  const runnable = canRun && !view.referenceUploading && !restrictions.length;
+  const outdatedInputs = view.upstreamState?.length ? view.upstreamState : undefined;
+  const runnable = canRun && view.upstreamState !== null && !view.referenceUploading && !restrictions.length;
   const missingTitle =
     missingRequiredLabels.length > 0
       ? `${isZh ? "缺少必要輸入：" : "Missing required: "}${missingRequiredLabels.join(", ")}`
@@ -15,8 +16,10 @@ export function ModelNodeCardRun(view: ModelNodeCardView) {
         ? characterOutfitPendingMessage(pendingOutfits, isZh)
         : undefined;
   const waiting = view.status === "queued" && !view.data.lastJobId && view.edges.some(edge => edge.target === id);
-  const runLabel = waiting
+  const runLabel = waiting || (!isBusy && view.upstreamState === null)
     ? isZh ? "等候上游完成…" : "Waiting for upstream…"
+    : runnable && outdatedInputs
+    ? isZh ? "上游已過期，仍要執行" : "Upstream Outdated, Run Anyway"
     : isBusy
     ? isZh
       ? "執行中…"
@@ -36,11 +39,13 @@ export function ModelNodeCardRun(view: ModelNodeCardView) {
       <button
         type="button"
         disabled={!runnable}
-        onClick={() => onRunNode(id)}
+        onClick={() => outdatedInputs ? onRunNode(id, outdatedInputs) : onRunNode(id)}
         title={missingTitle}
         className={`nodrag flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-[10px] px-3 py-2 text-center text-[12px] font-bold leading-tight transition ${
           !runnable
             ? "cursor-not-allowed bg-white/8 text-white/40"
+            : outdatedInputs
+              ? "inset-ring inset-ring-amber-400/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
             : isRerun
               ? "inset-ring inset-ring-sky-400/40 bg-sky-500/12 text-sky-200 hover:bg-sky-500/20"
               : "bg-[#c6f24b] text-[#11141b] shadow-[0_6px_18px_rgba(198,242,75,0.2)] hover:brightness-105"

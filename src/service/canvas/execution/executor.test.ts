@@ -928,6 +928,26 @@ describe("canvas executor", () => {
     assert.equal(harness.wallet.creditUsd, 5.0);
   });
 
+  it('Run Anyway accepts only the confirmed outdated version and charges once', async () => {
+    const harness = createHarness({
+      nodes: [
+        { id: 'img', type: 'model', position: { x: 0, y: 0 }, data: {
+          modelId: 'mentalok:flux-2-klein-4b', status: 'completed', outputUrl: 'old.png', staleOutputUrl: 'old.png',
+        } },
+        { id: 'vid', type: 'model', position: { x: 280, y: 0 }, data: {
+          modelId: 'mentalok:wan-2-2', prompt: 'Slow cinematic dolly-in', presetId: 'wan22-portrait',
+        } },
+      ],
+      edges: [{ id: 'wire', source: 'img', sourceHandle: 'output', target: 'vid', targetHandle: 'startImage' }],
+    });
+    const run = (outputUrl: string) => submitCanvasNodeJob({ clerkUserId: 'user_1', canvasId: harness.project._id.toHexString(), nodeId: 'vid', deferWorker: true, queueToWorker: true, outdatedInputs: [{ id: 'img', outputUrl }] }, harness.deps);
+    assert.equal((await run('different.png')).ok, false);
+    const result = await run('old.png');
+    assert.ok(result.ok, JSON.stringify(result));
+    assert.equal(harness.consumeCalls.length, 1);
+    assert.equal(harness.project.nodes[0].data.staleOutputUrl, 'old.png');
+  });
+
   it("does not snapshot or charge for an old upstream version even on direct submission", async () => {
     const harness = createHarness({
       nodes: [

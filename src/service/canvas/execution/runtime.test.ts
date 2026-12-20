@@ -197,6 +197,23 @@ describe("service/canvas/runtime", () => {
     });
   });
 
+  it('submits Run Anyway once without creating a wait even if the input changes', async () => {
+    let attempts = 0;
+    const outdatedInputs = [{ id: 'img', outputUrl: 'old.png' }];
+    const result = await runCanvasNodeWithPreSave({
+      clerkUserId: 'user-1', canvasId: new ObjectId().toHexString(), nodeId: 'child', outdatedInputs,
+    }, {
+      startCanvasNodeAfterUpstream: async () => assert.fail('unexpected wait'),
+      submitCanvasNodeJob: async input => {
+        attempts++;
+        assert.deepEqual(input.outdatedInputs, outdatedInputs);
+        return { ok: false, code: 'INVALID_INPUTS', upstreamPending: true, error: 'Input changed' };
+      },
+    });
+    assert.equal(result.ok, false);
+    assert.equal(attempts, 1);
+  });
+
   it("queues a single Run if an input becomes outdated between admission and submission", async () => {
     let attempts = 0;
     const result = await runCanvasNodeWithPreSave({

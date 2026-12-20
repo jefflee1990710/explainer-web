@@ -41,6 +41,7 @@ import { shouldUseWorkerQueueOnly } from "@/service/worker/task-queue";
 export { readUserCreditUsd };
 
 export type RunCanvasNodeRuntimeInput = {
+  outdatedInputs?: import('@/service/canvas/core/upstream').OutdatedInputs;
   finalizeDraft?: { jobId: string; confirmedUsd: number };
   clerkUserId: string;
   canvasId: string;
@@ -161,6 +162,10 @@ export async function runCanvasNodeWithPreSave(
   }
 
   const request = { clerkUserId: input.clerkUserId, canvasId: input.canvasId, nodeId: input.nodeId };
+  // Explicit reuse is a one-shot request, never a deferred flow or automatic retry.
+  if (!input.flowRunId && input.finalizeDraft === undefined && Array.isArray(input.outdatedInputs) && input.outdatedInputs.length) {
+    return resolved.submitCanvasNodeJob({ ...request, outdatedInputs: input.outdatedInputs, queueToWorker: true });
+  }
   const submit = () => resolved.submitCanvasNodeJob({
     ...request,
     flowRunId: input.flowRunId,
