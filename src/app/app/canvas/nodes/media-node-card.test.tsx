@@ -17,7 +17,7 @@ it('refreshes output handle bounds when an upload finishes on the same node', as
     requestAnimationFrame: (callback: FrameRequestCallback) => frames.push(callback),
   });
   const { createRoot } = await import('react-dom/client');
-  const host = document.getElementById('root')!;
+  const host = document.querySelector<HTMLDivElement>('#root')!;
   const root = createRoot(host);
   const refreshed: string[] = [];
   const actions = {
