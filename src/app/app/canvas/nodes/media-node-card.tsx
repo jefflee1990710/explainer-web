@@ -6,7 +6,8 @@ import { EmptyMediaInput } from './empty-media-input';
 import { NodeImagePreview } from './node-image-preview';
 import { NodeVideoPreview } from './node-video-preview';
 import { NodeTitle } from "./node-title";
-import { Handle, Position, type NodeProps } from "@xyflow/react";
+import { Handle, Position, useUpdateNodeInternals, type NodeProps } from "@xyflow/react";
+import { useEffect } from "react";
 import { CopyNodeButton } from "./copy-node-button";
 import { Film, Image as ImageIcon, Maximize2, Music, Trash2 } from "lucide-react";
 import { isUnsettledMediaUpload, type CanvasNodeData } from "@/model/canvas";
@@ -28,6 +29,10 @@ export function MediaNodeCard({
   const defaultName = data.fileName || kind.toUpperCase();
   const fileName = data.label || defaultName;
   const subtitle = { image: "Image", video: "Video", audio: "Audio" }[kind];
+  const unsettled = isUnsettledMediaUpload(data);
+  const refresh = useUpdateNodeInternals();
+  // Upload completion adds a handle that React Flow must measure before dragging.
+  useEffect(() => { refresh(id); }, [refresh, id, unsettled, kind]);
 
   // Same node id: the card swaps to the real preview once mediaUrl replaces mediaUpload.
   if (isUnsettledMediaUpload(data) && data.mediaUpload && kind !== "audio") {

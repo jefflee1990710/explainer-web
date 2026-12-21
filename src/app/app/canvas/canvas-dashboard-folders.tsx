@@ -42,12 +42,12 @@ export function CanvasDashboardFolders({ folders, isZh, selection, select, run }
     </div>
     {editing === 'new' && input()}
     {folders.map(folder => editing === folder.id ? input(folder) : (
-      <div key={folder.id} className={`group flex items-center rounded-xl ${selection === folder.id ? 'bg-[#c6f24b]/15 text-[#c6f24b]' : 'text-white/75 hover:bg-white/5'}`}>
+      <div key={folder.id} className="group relative">
         <button aria-current={selection === folder.id ? 'page' : undefined} onClick={() => select(folder.id)} title={folder.name}
-          className="flex min-h-10 min-w-0 flex-1 cursor-pointer items-center gap-3 pl-3 text-sm font-medium">
+          className="flex min-h-10 w-full min-w-0 cursor-pointer items-center gap-3 rounded-xl bg-transparent px-3 pr-16 text-left text-sm font-medium text-white/75 transition-colors hover:bg-white/5 aria-[current=page]:bg-[#c6f24b]/15 aria-[current=page]:text-[#c6f24b]">
           <Folder className="size-4 shrink-0" /><span className="truncate">{folder.name}</span>
         </button>
-        <div className="flex group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0">
+        <div className="absolute inset-y-0 right-0 flex items-center text-white/60 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0">
           <button title={isZh ? '重新命名' : 'Rename'} onClick={() => setEditing(folder.id)} className="grid size-8 cursor-pointer place-items-center hover:text-white"><Pencil className="size-3.5" /></button>
           <button title={isZh ? '刪除資料夾' : 'Delete folder'} className="grid size-8 cursor-pointer place-items-center hover:text-rose-300" onClick={() => {
             if (!window.confirm(isZh ? `刪除「${folder.name}」？裡面的畫布會回到未分類。` : `Delete “${folder.name}”? Its canvases move to Unfiled.`)) return;
