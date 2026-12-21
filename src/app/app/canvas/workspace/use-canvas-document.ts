@@ -1073,6 +1073,11 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
   }, [serialize, planLockRef, activeProjectIdRef, saveTimerRef, nodesRef, edgesRef, jobOutputRef, setNodes, setEdges, setProjects, setSaveStatus, resetGroups, models]);
 
   return {
+    // Do not leave if another edit arrived while the final save was in flight.
+    saveBeforeLeaving: () => serialize(async () => {
+      await flushSaveNow();
+      if (saveTimerRef.current) throw new Error("Canvas changed during save");
+    }),
     withAgentSave, acceptGraph, acceptRefresh, readGraph, applyScdl, historyRefreshKey, restoreHistoryVersion,
     getAcknowledgedGraph: () => acknowledged.current,
     scheduleAutosave, saveAgentLayout,

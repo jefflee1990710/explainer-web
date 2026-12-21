@@ -24,7 +24,8 @@ function resolveUxStageFromPath(pathname: string): string {
   if (pathname.startsWith("/sign-in")) return "auth_sign_in";
   if (pathname.startsWith("/sign-up")) return "auth_sign_up";
   if (pathname.startsWith("/legal/accept")) return "onboarding_legal";
-  if (pathname === "/app/canvas") return "canvas_editor";
+  if (pathname === "/app/canvas") return "canvas_dashboard";
+  if (pathname.startsWith("/app/canvas/")) return "canvas_editor";
   if (pathname === "/app") return "studio_redirect";
   if (pathname === "/app/characters/generate") return "character_wizard";
   if (pathname.startsWith("/app/characters/")) return "character_detail";

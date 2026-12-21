@@ -38,7 +38,15 @@ export function proxy(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = "/sign-in";
     url.search = "";
-    url.searchParams.set("next", pathname);
+    // Keep legacy links, template launches and locale across login, never invitation tokens.
+    const next = new URLSearchParams();
+    if (pathname === "/app/canvas" || pathname.startsWith("/app/canvas/")) {
+      for (const key of ["id", "template", "hl"]) {
+        const value = request.nextUrl.searchParams.get(key);
+        if (value) next.set(key, value);
+      }
+    }
+    url.searchParams.set("next", next.size ? `${pathname}?${next}` : pathname);
     const code = referralCodeOrNull(request.nextUrl.searchParams.get("ref"));
     if (code) url.searchParams.set("ref", code);
     return withReferral(request, NextResponse.redirect(url));

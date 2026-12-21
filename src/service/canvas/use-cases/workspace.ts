@@ -17,7 +17,7 @@ import {
 import { ensureSettingsNodes } from "@/service/canvas/legacy/explainer-settings-migrate";
 import {
   createCanvasProject,
-  getOrCreateDefaultCanvasProject,
+  getCanvasProject,
   characterLibraryImages,
   listCanvasProjects,
 } from "@/service/canvas/use-cases/projects";
@@ -40,13 +40,10 @@ export async function createCanvasFromStarterTemplate(
   return created._id.toHexString();
 }
 
-// Opens the requested canvas (or the default one) with older groups migrated to their settings nodes.
-export async function openCanvasProject(
-  clerkUserId: string,
-  requestedId: string | undefined,
-): Promise<CanvasProject> {
-  const loadedProject = await getOrCreateDefaultCanvasProject(clerkUserId, requestedId);
-  return ensureSettingsNodes(loadedProject);
+// Migrate older groups only after checking access.
+export async function openCanvasProject(clerkUserId: string, requestedId: string) {
+  const loadedProject = await getCanvasProject(clerkUserId, requestedId);
+  return loadedProject ? ensureSettingsNodes(loadedProject) : null;
 }
 
 export function referencedCharacterIds(project: CanvasProject) {

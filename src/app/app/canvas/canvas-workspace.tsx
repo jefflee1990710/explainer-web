@@ -11,7 +11,8 @@ import { appendVariationGraph, canVaryVideo, stageVideoVariations, variationScop
 import { upstreamRerunIds } from '@/service/canvas/core/upstream';
 import { CanvasRunPreview } from './canvas-run-preview';
 import { sameInputs } from './workspace/save-pair';
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { canvasDashboardHref } from "./canvas-href";
 import {
   Background,
   BackgroundVariant,
@@ -28,7 +29,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import { toast } from "sonner";
 import type { CanvasViewport } from "@/model/canvas";
-import { refreshCanvasModelsAction } from "@/presentation/actions/canvas";
+import { recordCanvasOpenAction, refreshCanvasModelsAction } from "@/presentation/actions/canvas";
 import { notifyCreditsChanged } from "@/presentation/components/app/billing/credits-changed";
 import { useI18n } from "@/presentation/components/i18n-provider";
 import { BLUEPRINT_COST_USD } from "@/service/production-plan";
@@ -180,6 +181,7 @@ function CanvasWorkspaceInner({
 }) {
   const { locale } = useI18n();
   const router = useRouter();
+  const dashboardHref = canvasDashboardHref(useSearchParams().toString());
   const isZh = locale === "zh-Hant" || locale === "zh-Hans";
   const reactFlow = useReactFlow<DisplayNode, Edge>();
 
@@ -262,6 +264,16 @@ function CanvasWorkspaceInner({
   }, [edges]);
   useEffect(() => {
     activeProjectIdRef.current = activeProjectId;
+  }, [activeProjectId]);
+
+  // Count mounted editors, not route prefetches or Strict Mode effect replays.
+  const lastOpenedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (lastOpenedRef.current === activeProjectId) return;
+    lastOpenedRef.current = activeProjectId;
+    void recordCanvasOpenAction(activeProjectId).catch(() => {
+      // History is best-effort and must not interrupt editing.
+    });
   }, [activeProjectId]);
 
   const domainNodes = useMemo(() => toDomainNodes(nodes), [nodes]);
@@ -445,7 +457,7 @@ function CanvasWorkspaceInner({
   });
 
   const {
-    withAgentSave, acceptGraph, acceptRefresh, readGraph, applyScdl, getAcknowledgedGraph, historyRefreshKey, restoreHistoryVersion,
+    saveBeforeLeaving, withAgentSave, acceptGraph, acceptRefresh, readGraph, applyScdl, getAcknowledgedGraph, historyRefreshKey, restoreHistoryVersion,
     scheduleAutosave, saveAgentLayout,
     applyPendingGroupLayout,
     pendingGroupLayoutRef,
@@ -914,6 +926,26 @@ function CanvasWorkspaceInner({
     ],
   );
 
+  // Keep the workspace mounted until pending edits have reached the server.
+  async function leaveCanvas(navigate: () => void) {
+    if (isUploading) {
+      toast.info(isZh ? "請等候上傳完成。" : "Wait for uploads to finish.");
+      return;
+    }
+    if (saveStatus !== "saved" || saveTimerRef.current) {
+      setIsSwitchingProject(true);
+      try {
+        await saveBeforeLeaving();
+      } catch {
+        toast.error(isZh ? "儲存失敗，請重試後再離開。" : "Save failed. Please retry before leaving.");
+        return;
+      } finally {
+        setIsSwitchingProject(false);
+      }
+    }
+    navigate();
+  }
+
   return (
     <div onPlayCapture={handleCanvasMediaPlay} className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-[#0b0e13] text-white">
       {isSwitchingProject || isCreatingProject ? <CanvasSwitchOverlay isZh={isZh} /> : null}
@@ -921,6 +953,11 @@ function CanvasWorkspaceInner({
       {navigatorOpen && <CanvasNodeNavigator index={nodeIndex} onResolveWait={onResolveWait} isZh={isZh} onClose={closeNavigator} onFocus={focusRows}
         onRetry={isLayoutAnimating || isSwitchingProject || planLocks.nodeIds.size ? undefined : requestRunNode} />}
       <CanvasTopbar
+        dashboardHref={dashboardHref}
+        onBackToDashboard={() => void leaveCanvas(() => {
+          setIsSwitchingProject(true);
+          router.push(dashboardHref);
+        })}
         nodeActivity={<CanvasNodeActivity index={nodeIndex} isZh={isZh} onOpen={openNavigator} />}
         saveBeforePlaza={() => withAgentSave(async () => undefined)}
         avatarSlot={setAvatarSlot}
@@ -935,8 +972,8 @@ function CanvasWorkspaceInner({
         activeFlowCount={activeFlowRuns.length}
         flowWaveProgress={flowWaveProgress}
         flowStatus={flowStatus}
-        onSelectProject={handleSelectProject}
-        onCreateProject={handleCreateProject}
+        onSelectProject={(id) => void leaveCanvas(() => handleSelectProject(id))}
+        onCreateProject={(folderId) => void leaveCanvas(() => handleCreateProject(folderId))}
         onRenameProject={handleRenameProject}
         onDeleteProject={handleDeleteProject}
         onMoveProject={handleMoveProject}

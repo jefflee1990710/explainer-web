@@ -1,14 +1,22 @@
-// The open canvas is always `/app/canvas?id=...`, so a reload or a shared link
-// opens that canvas. Other query params (such as hl) stay.
+// Keep the project in the path and preserve reusable query parameters on navigation.
 
 export function canvasPageHref(
   projectId: string,
   search: string | URLSearchParams | Record<string, string | string[] | undefined> = "",
 ): string {
+  return `/app/canvas/${encodeURIComponent(projectId)}${canvasQuery(search)}`;
+}
+
+export function canvasDashboardHref(search: string | URLSearchParams = ""): string {
+  return `/app/canvas${canvasQuery(search)}`;
+}
+
+function canvasQuery(search: Parameters<typeof searchParamsOf>[0]): string {
   const params = searchParamsOf(search);
   params.delete("template");
-  params.set("id", projectId);
-  return `/app/canvas?${params.toString()}`;
+  params.delete("id");
+  const query = params.toString();
+  return query ? `?${query}` : "";
 }
 
 function searchParamsOf(

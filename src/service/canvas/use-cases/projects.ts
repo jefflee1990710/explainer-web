@@ -17,6 +17,7 @@ import {
 import {
   type CanvasNode,
   type CanvasProject,
+  type CanvasProjectListItem,
   type CanvasViewport,
   canvasEdgeSchema,
   canvasGroupSchema,
@@ -58,9 +59,12 @@ function normalizeCanvasTitle(raw?: string): string {
 export async function listCanvasProjects(
   clerkUserId: string,
   deps: ProjectDeps = projectDeps,
-): Promise<CanvasProject[]> {
+) {
   const projects = await deps.projects();
-  return projects.find(canvasMemberFilter(clerkUserId)).sort({ updatedAt: -1 }).toArray();
+  // Both the dashboard and switcher need counts, never the full graphs.
+  return projects.find<CanvasProjectListItem>(canvasMemberFilter(clerkUserId), {
+    projection: { clerkUserId: 1, title: 1, thumbnailUrl: 1, folderId: 1, createdAt: 1, updatedAt: 1, nodeCount: { $size: { $ifNull: ['$nodes', []] } } },
+  }).sort({ updatedAt: -1 }).toArray();
 }
 
 // Creates a new canvas project owned by `clerkUserId`.
@@ -113,35 +117,15 @@ export async function createCanvasProject(
   return doc;
 }
 
-// Loads a specific canvas project by ID (if valid and owned), or falls back to the
-// user's most recently updated project, creating a default canvas if none exist yet.
-export async function getOrCreateDefaultCanvasProject(
+// A stale link must never silently open another project.
+export async function getCanvasProject(
   clerkUserId: string,
-  canvasId?: string,
+  canvasId: string,
   deps: ProjectDeps = projectDeps,
-): Promise<CanvasProject> {
+): Promise<CanvasProject | null> {
+  if (!ObjectId.isValid(canvasId)) return null;
   const projects = await deps.projects();
-
-  if (canvasId && ObjectId.isValid(canvasId)) {
-    const requested = await projects.findOne({
-      _id: new ObjectId(canvasId),
-      ...canvasMemberFilter(clerkUserId),
-    });
-    if (requested) {
-      return requested;
-    }
-  }
-
-  const latest = await projects
-    .find({ clerkUserId })
-    .sort({ updatedAt: -1 })
-    .limit(1)
-    .toArray();
-  if (latest[0]) {
-    return latest[0];
-  }
-
-  return createCanvasProject(clerkUserId);
+  return projects.findOne({ _id: new ObjectId(canvasId), ...canvasMemberFilter(clerkUserId) });
 }
 
 // Saves partial updates (title, nodes, edges, groups, viewport, thumbnailUrl) to an owned canvas.

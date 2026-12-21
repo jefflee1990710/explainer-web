@@ -34,7 +34,13 @@ export function CanvasPendingInvitations({ isZh }: { isZh: boolean }) {
       const result = await respondCanvasInvitationAction({ invitationId, response, token });
       if (!result.ok) { setError(sharingError(result.code, isZh)); return; }
       setInvitations((items) => items.filter((item) => item.id !== invitationId));
-      if (response === "accept") { router.push(canvasPageHref(result.data.canvasId, "")); router.refresh(); }
+      if (response === "accept") {
+        // Keep locale and other preferences, not the consumed invitation credentials.
+        params.delete("invitation");
+        params.delete("token");
+        router.push(canvasPageHref(result.data.canvasId, params));
+        router.refresh();
+      }
     } catch { setError(isZh ? "連線失敗，請重試。" : "Connection failed. Please retry."); }
     finally { setBusy(null); }
   }

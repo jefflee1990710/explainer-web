@@ -4,6 +4,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import {
+  ArrowLeft,
   Check,
   Loader2,
   Play,
@@ -45,7 +46,11 @@ export function CanvasTopbar({
   avatarSlot,
   nodeActivity,
   saveBeforePlaza,
+  dashboardHref,
+  onBackToDashboard,
 }: {
+  dashboardHref: string;
+  onBackToDashboard: () => void;
   nodeActivity?: React.ReactNode;
   saveBeforePlaza: () => Promise<void>;
   avatarSlot?: (el: HTMLDivElement | null) => void;
@@ -122,6 +127,20 @@ export function CanvasTopbar({
       {(!nodeActivity || flowStatus?.scope === 'flow') && <CanvasHeaderFlowStatus status={flowStatus} isZh={isZh} />}
       {/* Left: project switcher, inline rename, save pill */}
       <div className="flex min-w-0 items-center gap-2">
+        <a
+          href={dashboardHref}
+          data-save-before-navigation
+          aria-label={isZh ? "返回畫布總覽" : "Back to canvas dashboard"}
+          title={isZh ? "返回畫布總覽" : "Back to canvas dashboard"}
+          className="grid size-8 shrink-0 place-items-center rounded-lg text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline-[#c6f24b]"
+          onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            onBackToDashboard();
+          }}
+        >
+          <ArrowLeft className="size-4" aria-hidden="true" />
+        </a>
         {editingTitle ? (
           <div className="flex items-center gap-1">
             <ComposedInput

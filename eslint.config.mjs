@@ -19,7 +19,7 @@ const eslintConfig = defineConfig([
   // Canvas UI runs in the browser. Type-only imports are erased, so they stay allowed.
   {
     files: ["src/app/app/canvas/**/*.{ts,tsx}"],
-    ignores: ["src/app/app/canvas/page.tsx", "src/app/app/canvas/**/*.test.ts"],
+    ignores: ["src/app/app/canvas/page.tsx", "src/app/app/canvas/\\[id\\]/page.tsx", "src/app/app/canvas/**/*.test.ts"],
     rules: {
       "@typescript-eslint/no-restricted-imports": [
         "error",

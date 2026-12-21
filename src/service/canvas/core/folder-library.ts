@@ -17,3 +17,14 @@ export function canvasesInFolder<T extends { folderId?: string }>(
   if (selection === "unfiled") return projects.filter((project) => !project.folderId);
   return projects.filter((project) => project.folderId === selection);
 }
+
+export function dashboardCanvases<T extends { id: string; title: string; folderId?: string }>(
+  projects: readonly T[], selection: string, opened: Record<string, string>, query: string,
+): T[] {
+  // Start with current memberships, not historical IDs that may have lost access.
+  const list = selection === 'recent'
+    ? projects.filter(p => opened[p.id]).sort((a, b) => opened[b.id].localeCompare(opened[a.id]))
+    : canvasesInFolder(projects, selection);
+  const search = query.trim().toLowerCase();
+  return search ? list.filter(p => p.title.toLowerCase().includes(search)) : list;
+}

@@ -31,7 +31,7 @@ function writeCollapsed(collapsed: boolean) {
 
 export function StudioChromeProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname() || "";
-  const onCanvas = pathname.startsWith("/app/canvas");
+  const onCanvas = pathname.startsWith("/app/canvas/");
   const [collapsed, setCollapsed] = useState(onCanvas);
 
   useEffect(() => {

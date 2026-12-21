@@ -21,6 +21,9 @@ describe("presentation/serialize/canvas", () => {
   it("derives viewer capability without exposing owner identity or personal folders", () => {
     const project: CanvasProject = { _id: new ObjectId(), clerkUserId: "owner-secret", editorUserIds: ["editor"], folderId: new ObjectId(), title: "Shared", viewport: { x: 0, y: 0, zoom: 1 }, nodes: [], edges: [], createdAt: new Date(), updatedAt: new Date() };
     const editor = serializeCanvasProjectSummary(project, "editor");
+    const { _id, clerkUserId, title, folderId, createdAt, updatedAt } = project;
+    const projected = serializeCanvasProjectSummary({ _id, clerkUserId, title, folderId, createdAt, updatedAt, nodeCount: 7 }, 'editor');
+    assert.deepEqual(projected, { ...editor, nodeCount: 7 });
     assert.equal(editor.role, "editor");
     assert.equal(editor.folderId, undefined);
     assert.equal(JSON.stringify(editor).includes("owner-secret"), false);

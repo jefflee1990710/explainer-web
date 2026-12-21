@@ -49,6 +49,8 @@ function renderTopbar(flowStatus: CanvasFlowHeaderStatus | null, locale = "en") 
   return renderToStaticMarkup(
     createElement(CanvasTopbar, {
       saveBeforePlaza: async () => {},
+      dashboardHref: "/app/canvas?hl=en",
+      onBackToDashboard: () => {},
       locale,
       projects: [],
       folders: [],
@@ -142,6 +144,7 @@ test("other live states stay in the header and keep their counts", () => {
 test("canvas name is plain text beside a separate list button", () => {
   const { header } = headerOf(renderTopbar(null));
   assert.match(header, />Untitled Canvas</);
+  assert.match(header, /<a href="\/app\/canvas\?hl=en"[^>]*data-save-before-navigation[^>]*aria-label="Back to canvas dashboard"/);
   const opener = header.match(
     /<button(?=[^>]*title="Open or manage canvases")[^>]*>[\s\S]*?<\/button>/,
   );

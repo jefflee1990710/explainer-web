@@ -4,7 +4,7 @@ import { showBrowserGenerationNotice } from "./browser-generation-notice";
 
 const input = {
   title: "Scene · Image is ready", body: "Storyboard", tag: "image",
-  href: "/app/canvas?id=board", image: "https://assets.example.com/scene.png",
+  href: "/app/canvas/board", image: "https://assets.example.com/scene.png",
 };
 
 test("permission gates the service worker preview and simultaneous updates share one tag", async t => {
@@ -31,7 +31,7 @@ test("page fallback focuses the open canvas without reloading and tolerates unav
     onclick?: () => void;
     close() {}
   }
-  const location = { pathname: "/app/canvas", search: "?id=board", assign: () => assert.fail("reloaded canvas") };
+  const location = { pathname: "/app/canvas/board", search: "", assign: () => assert.fail("reloaded canvas") };
   Object.assign(globalThis, { window: { location, focus: () => { focused = true; } }, Notification: Notice });
   await showBrowserGenerationNotice({ ...input, tag: "fallback" });
   clicked();

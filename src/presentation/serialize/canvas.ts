@@ -4,6 +4,7 @@ import type {
   CanvasFlowRunState,
   CanvasJob,
   CanvasProject,
+  CanvasProjectListItem,
 } from "@/model/canvas";
 import type {
   CanvasFlowRunDto,
@@ -86,7 +87,7 @@ export function serializeCanvasProject(project: CanvasProject, viewerUserId?: st
 
 // Serializes a CanvasProject into a lightweight list item for the project switcher dropdown.
 export function serializeCanvasProjectSummary(
-  project: CanvasProject,
+  project: CanvasProject | CanvasProjectListItem,
   viewerUserId?: string,
 ): CanvasProjectSummaryDto {
   const isOwner = !viewerUserId || viewerUserId === project.clerkUserId;
@@ -95,7 +96,7 @@ export function serializeCanvasProjectSummary(
     role: isOwner ? "owner" : "editor",
     title: project.title,
     ...(project.thumbnailUrl ? { thumbnailUrl: project.thumbnailUrl } : {}),
-    nodeCount: project.nodes.length,
+    nodeCount: 'nodeCount' in project ? project.nodeCount : project.nodes.length,
     ...(isOwner && project.folderId ? { folderId: project.folderId.toHexString() } : {}),
     createdAt: project.createdAt.toISOString(),
     updatedAt: project.updatedAt.toISOString(),

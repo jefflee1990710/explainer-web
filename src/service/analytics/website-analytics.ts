@@ -177,7 +177,9 @@ export function isAuthPath(cleanPath: string): boolean {
 }
 
 export function isCanvasPath(path: string): boolean {
-  return normalizeWebsitePath(path) === "/app/canvas";
+  // Page views redact private editor IDs before leaving the browser.
+  const clean = normalizeWebsitePath(path);
+  return clean === "/app/canvas" || clean === "/app/canvas/[id]";
 }
 
 export const BOT_USER_AGENT_REGEX =
@@ -684,7 +686,7 @@ export function buildWebsiteAnalyticsFromEvents(
       v.authNextTargets.some(
         (t) =>
           t.startsWith("/scroadmin") ||
-          (t.startsWith("/app/") && t !== "/app/canvas" && !t.startsWith("/app/canvas?")),
+          (t.startsWith("/app/") && !isCanvasPath(t)),
       )
     ) {
       return {
@@ -733,7 +735,7 @@ export function buildWebsiteAnalyticsFromEvents(
     return {
       id: "proceeded_into_studio",
       label: "已觀察到 Canvas 頁面瀏覽",
-      description: "觀察到 `/app/canvas` page_view，僅代表到達編輯器，不代表建立內容、產生輸出或啟用成功。",
+      description: "觀察到畫布總覽或編輯器的 page_view，僅代表到達 Canvas，不代表建立內容、產生輸出或啟用成功。",
     };
   }
 

@@ -25,6 +25,7 @@ import {
   serializeCanvasProject,
 } from "@/presentation/serialize/canvas";
 import { requireAppUser } from "@/service/auth";
+import { recordCanvasOpen } from "@/service/canvas/use-cases/recent-canvases";
 import { generateCanvasCharacterOutfit } from "@/service/canvas/use-cases/character-outfit";
 import { saveCanvasCharacterBlueprint } from "@/service/canvas/use-cases/save-character-blueprint";
 import { toPublicCharacter, type PublicCharacter } from "@/presentation/serialize";
@@ -107,6 +108,11 @@ export type PollCanvasJobsActionResult = {
   jobs: ReturnType<typeof serializeCanvasJob>[];
   creditUsd: number;
 };
+
+export async function recordCanvasOpenAction(canvasId: string): Promise<void> {
+  const user = await requireAppUser();
+  await recordCanvasOpen(user.clerkUserId, canvasId);
+}
 
 // Creates a new Canvas project owned by the signed-in user.
 export async function createCanvasProjectAction(

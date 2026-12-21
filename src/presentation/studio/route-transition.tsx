@@ -28,6 +28,8 @@ export function RouteTransitionProvider({ children }: { children: React.ReactNod
   const [clientState, setClientState] = useState<{ from: string; target: string } | null>(null);
   const instantHandlerRef = useRef<((nextPath: string) => boolean) | null>(null);
 
+  // A dashboard → editor transition must not revive when router.push returns home.
+  if (pendingState && pendingState.from !== pathname) setPendingState(null);
   const pendingHref = pendingState && pendingState.from === pathname ? pendingState.target : null;
   const clientPathname = clientState && clientState.from === pathname ? clientState.target : null;
 
@@ -71,7 +73,8 @@ export function RouteTransitionProvider({ children }: { children: React.ReactNod
       const anchor = target?.closest?.("a[href]") as HTMLAnchorElement | null;
       if (!anchor) return;
       if (anchor.target && anchor.target !== "_self") return;
-      if (anchor.hasAttribute("download")) return;
+      // A guarded link must keep its editor mounted until saving succeeds.
+      if (anchor.hasAttribute("download") || anchor.hasAttribute("data-save-before-navigation")) return;
       const nextPath = resolvePendingAppHref({
         rawHref: anchor.getAttribute("href"),
         resolvedHref: anchor.href,

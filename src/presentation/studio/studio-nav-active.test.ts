@@ -24,6 +24,7 @@ test("character pages, including the generator, highlight Characters", () => {
 
 test("canvas page highlights Canvas and not Home", () => {
   assert.equal(isStudioNavActive("/app/canvas", "/app/canvas"), true);
+  assert.equal(isStudioNavActive("/app/canvas/project", "/app/canvas"), true);
   assert.equal(isStudioNavActive("/app/canvas", "/app"), false);
   assert.equal(isStudioNavActive("/app", "/app/canvas"), false);
 });

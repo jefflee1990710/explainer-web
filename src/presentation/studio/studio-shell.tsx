@@ -86,16 +86,19 @@ function StudioShellInner({
   children: React.ReactNode;
 }) {
   const { theme } = useStudioTheme();
+  const { activePathname } = useRouteTransition();
+  // Only the editor owns the full viewport; the dashboard keeps studio navigation.
+  const canvasEditor = /^\/app\/canvas\/[^/]+\/?$/.test(activePathname);
 
   return (
     <div
       data-studio-theme={theme}
       className="studio-app flex h-dvh w-full flex-col"
     >
-      {banner}
-      <StudioHeader taskBadge={taskBadge} account={toolbar} />
+      {!canvasEditor && banner}
+      {!canvasEditor && <StudioHeader taskBadge={taskBadge} account={toolbar} />}
       <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--studio-canvas)]">
-        {headerEnd}
+        {!canvasEditor && headerEnd}
         <StudioMainSlot>{children}</StudioMainSlot>
       </main>
       {/* Dialogs portal here so the scrim covers the header, not only the editor.

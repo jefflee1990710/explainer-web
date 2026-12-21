@@ -13,7 +13,7 @@ const node = (id: string, data: CanvasNodeData, type: CanvasNode["type"] = "mode
   ({ id, type, data, position: { x: 0, y: 0 } });
 
 async function workspace(t: TestContext, locale: "en" | "zh-Hant") {
-  const dom = new JSDOM('<div id="root"></div>', { url: `https://example.com/app/canvas?id=c&hl=${locale}` });
+  const dom = new JSDOM('<div id="root"></div>', { url: `https://example.com/app/canvas/c?hl=${locale}` });
   const notices: { title: string; options: NotificationOptions & { image?: string } }[] = [];
   class Notice {
     static permission = "granted";
@@ -57,7 +57,7 @@ test("notifies once per completed job, including running jobs on load and fast f
   assert.equal(notices[0].title, "片頭 · 生圖 完成");
   assert.deepEqual(notices[0].options, {
     body: "Nano Banana 3 · 2K · 16:9 · $0.0907 · Demo", tag: "gen:canvas:c:a", icon: image, image,
-    data: { href: "/app/canvas?id=c&hl=zh-Hant" },
+    data: { href: "/app/canvas/c?hl=zh-Hant" },
   });
   assert.match(notices[1].title, /預告 · 影片/);
   assert.equal(notices[1].options.body, "1920×1080 · 6s · Demo");

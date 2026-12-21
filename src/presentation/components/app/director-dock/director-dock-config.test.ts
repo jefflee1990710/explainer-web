@@ -211,16 +211,16 @@ test("AppShell consolidates tools into Canvas and platform slogan is updated", a
   assert.match(navSource, /grid-cols-2/);
 
   const appShellSource = fs.readFileSync(
-    path.join(process.cwd(), "src/presentation/components/app-shell.tsx"),
+    path.join(process.cwd(), "src/presentation/studio/studio-header.tsx"),
     "utf8",
   );
-  assert.match(appShellSource, /href:\s*"\/app\/canvas"/);
-  assert.doesNotMatch(appShellSource, /href:\s*"\/app\/talking-heads"/);
-  assert.doesNotMatch(appShellSource, /href:\s*"\/app\/explainers"/);
-  assert.doesNotMatch(appShellSource, /href:\s*"\/app\/scroswap"/);
-  assert.doesNotMatch(appShellSource, /href:\s*"\/app\/teleport"/);
-  assert.doesNotMatch(appShellSource, /href:\s*"\/app\/life"/);
-  assert.doesNotMatch(appShellSource, /href:\s*"\/app\/posts"/);
+  assert.match(appShellSource, /href="\/app\/canvas"/);
+  assert.doesNotMatch(appShellSource, /href="\/app\/talking-heads"/);
+  assert.doesNotMatch(appShellSource, /href="\/app\/explainers"/);
+  assert.doesNotMatch(appShellSource, /href="\/app\/scroswap"/);
+  assert.doesNotMatch(appShellSource, /href="\/app\/teleport"/);
+  assert.doesNotMatch(appShellSource, /href="\/app\/life"/);
+  assert.doesNotMatch(appShellSource, /href="\/app\/posts"/);
 
   const { en } = await import("@/util/i18n/messages/en");
   const { zhHant } = await import("@/util/i18n/messages/zh-Hant");
@@ -240,6 +240,7 @@ test("LIFE_REMARK_STAGE_CLASS includes w-fit and tokens.css preserves rounded-fu
 });
 
 test("isFullBleedStudioPath matches all 5 Director Dock studios, video editor routes, and fitting room", () => {
+  assert.equal(isFullBleedStudioPath("/app/canvas/674a1b2c3d4e5f6789012345"), true);
   assert.equal(isFullBleedStudioPath("/app/explainers"), true);
   assert.equal(isFullBleedStudioPath("/app/talking-heads"), true);
   assert.equal(isFullBleedStudioPath("/app/videos/new"), true);

@@ -1,81 +1,46 @@
-// Server Component entrypoint for the Interactive Node Canvas Editor (/app/canvas).
+import { redirect } from 'next/navigation';
+import { getAuthSession, requireAppUser } from '@/service/auth';
+import { serializeCanvasProjectSummary } from '@/presentation/serialize/canvas';
+import { listCanvasFolders, serializeCanvasFolder } from '@/service/canvas/use-cases/folders';
+import { listCanvasProjects } from '@/service/canvas/use-cases/projects';
+import { listRecentCanvasOpens } from '@/service/canvas/use-cases/recent-canvases';
+import { createCanvasFromStarterTemplate } from '@/service/canvas/use-cases/workspace';
+import { getRequestLocale } from '@/util/i18n/request-locale';
+import { canvasPageHref } from './canvas-href';
+import { CanvasDashboard } from './canvas-dashboard';
 
-import { redirect } from "next/navigation";
-import { getAuthSession, requireAppUser } from "@/service/auth";
-import { resolveUserUsdBalance } from "@/service/billing/credit-balance";
-import {
-  safeCanvasAgentMessage,
-  serializeCanvasProject,
-  serializeCanvasProjectSummary,
-} from "@/presentation/serialize/canvas";
-import {
-  createCanvasFromStarterTemplate,
-  loadCanvasWorkspaceData,
-  openCanvasProject,
-} from "@/service/canvas/use-cases/workspace";
-import { canvasPageHref } from "@/app/app/canvas/canvas-href";
-import { CanvasWorkspace } from "@/app/app/canvas/canvas-workspace";
-import { getRequestLocale } from "@/util/i18n/request-locale";
-
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic';
 export const maxDuration = 800;
 
-export default async function CanvasPage({
-  searchParams,
-}: {
+export default async function CanvasPage({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
-  // Preserve the invitation destination through sign-in and registration switches.
+  // Keep links from old shares and notifications working without opening a default canvas.
+  const id = Array.isArray(params.id) ? params.id[0] : params.id;
+  if (id) redirect(/^[a-f\d]{24}$/i.test(id) ? canvasPageHref(id, params) : '/app/canvas');
   if (!(await getAuthSession())) {
     const next = new URLSearchParams();
     for (const [key, value] of Object.entries(params)) {
-      if (typeof value === "string") next.set(key, value);
+      if (typeof value === 'string') next.set(key, value);
     }
-    const destination = `/app/canvas${next.size ? `?${next.toString()}` : ""}`;
+    const destination = `/app/canvas${next.size ? `?${next}` : ''}`;
     redirect(`/sign-in?next=${encodeURIComponent(destination)}`);
   }
-  const user = await requireAppUser();
+  const { clerkUserId } = await requireAppUser();
   const requestedLocale = await getRequestLocale();
-  const requestedId = firstQueryValue(params.id);
-  const requestedTemplate = firstQueryValue(params.template);
-
-  if (!requestedId) {
-    const templateCanvasId = await createCanvasFromStarterTemplate(
-      user.clerkUserId,
-      requestedTemplate,
-      requestedLocale,
-    );
-    if (templateCanvasId) redirect(canvasPageHref(templateCanvasId, params));
+  const template = Array.isArray(params.template) ? params.template[0] : params.template;
+  if (template) {
+    const created = await createCanvasFromStarterTemplate(clerkUserId, template, requestedLocale);
+    if (created) redirect(canvasPageHref(created, params));
   }
-
-  const activeProject = await openCanvasProject(user.clerkUserId, requestedId);
-  const canvasId = activeProject._id.toHexString();
-  // The address bar names the open canvas, including the first visit with no id.
-  if (requestedId !== canvasId) redirect(canvasPageHref(canvasId, params));
-
-  const { catalog, assets, projects, agentPage } = await loadCanvasWorkspaceData(
-    user.clerkUserId,
-    activeProject,
-  );
-  const balance = resolveUserUsdBalance(user);
-
-  return (
-    <CanvasWorkspace
-      key={canvasId}
-      initialProject={serializeCanvasProject(activeProject, user.clerkUserId)}
-      initialProjects={projects.map((project) => serializeCanvasProjectSummary(project, user.clerkUserId))}
-      initialModels={catalog}
-      initialAssets={assets}
-      initialCreditUsd={balance.creditUsd}
-      initialCreditLimitUsd={balance.creditLimitUsd}
-      initialAgentMessages={agentPage.messages.map(safeCanvasAgentMessage)}
-      initialAgentHasMore={agentPage.hasMore}
-    />
-  );
-}
-
-function firstQueryValue(value: string | string[] | undefined): string | undefined {
-  if (typeof value === "string") return value;
-  return value?.[0];
+  const [projects, folders, opened] = await Promise.all([
+    listCanvasProjects(clerkUserId), listCanvasFolders(clerkUserId), listRecentCanvasOpens(clerkUserId),
+  ]);
+  return <CanvasDashboard locale={requestedLocale} folders={folders.map(serializeCanvasFolder)}
+    projects={projects.map(project => serializeCanvasProjectSummary(project, clerkUserId))}
+    opened={Object.fromEntries(projects.flatMap(({ _id }) => {
+      const key = _id.toHexString();
+      return opened[key] ? [[key, opened[key]]] : [];
+    }))} />;
 }

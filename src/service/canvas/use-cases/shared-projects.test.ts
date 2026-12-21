@@ -5,7 +5,7 @@ import type { CanvasProject } from "@/model/canvas";
 import { decodeScdl, encodeScdl } from '../core/scdl/codec';
 import { validateScdlGraph } from '../core/scdl/validate';
 import { encryptScdl, decryptScdl } from '../scdl-file';
-import { createCanvasProject, listCanvasProjects, getOrCreateDefaultCanvasProject, deleteCanvasProject, saveCanvasProject } from "./projects";
+import { createCanvasProject, listCanvasProjects, getCanvasProject, deleteCanvasProject, saveCanvasProject } from "./projects";
 
 test('encrypted SCDL imports persist grouped nodes and coordinates together', async () => {
   const key = '42'.repeat(32);
@@ -42,7 +42,12 @@ const member = (filter: Filter<CanvasProject>) => assert.deepEqual(filter.$or, [
 test('shared projects list and explicit lookup use accepted membership', async () => {
  const projects = async () => ({ find: (filter: Filter<CanvasProject>) => {member(filter); return {sort:()=>({toArray:async()=>[doc]})};}, findOne:async(filter:Filter<CanvasProject>)=>{member(filter);return doc;} }) as unknown as Collection<CanvasProject>;
  assert.equal((await listCanvasProjects('editor', {projects}))[0], doc);
- assert.equal(await getOrCreateDefaultCanvasProject('editor', String(id), {projects}), doc);
+ assert.equal(await getCanvasProject('editor', String(id), {projects}), doc);
+});
+test('missing canvas links never open or create an unrelated project', async () => {
+ const projects = async () => ({ findOne: async () => null }) as unknown as Collection<CanvasProject>;
+ assert.equal(await getCanvasProject('editor', String(id), {projects}), null);
+ assert.equal(await getCanvasProject('editor', 'invalid', {projects}), null);
 });
 test('shared snapshot writes require delta save and cannot overwrite other editors', async () => {
  const projects=async()=>({findOne:async()=>doc,findOneAndUpdate:async()=>assert.fail('unsafe shared snapshot must not write')}) as unknown as Collection<CanvasProject>;

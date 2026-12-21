@@ -192,7 +192,11 @@ export type CanvasFolder = {
   updatedAt: Date;
 };
 
-// Persisted multi-project canvas document in the `canvas_projects` collection.
+// Lightweight projection for the dashboard and editor switcher.
+export type CanvasProjectListItem = Pick<CanvasProject,
+  '_id' | 'clerkUserId' | 'title' | 'thumbnailUrl' | 'folderId' | 'createdAt' | 'updatedAt'
+> & { nodeCount: number };
+
 export type CanvasProject = {
   // Server-managed approval locks are independent of editable graph history.
   outputLocks?: import('./canvas-review').OutputLock[];

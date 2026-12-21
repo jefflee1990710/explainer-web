@@ -159,14 +159,14 @@ test("buildWebsiteAnalyticsFromEvents links anonId to sign-up and studio flow ac
 });
 
 test("Canvas entry requires a normalized Canvas page view, never legal or generic app events", () => {
-  const paths = ["/app", "/app/videos/new", "/legal/accept", "/app/canvas/other", "/app/canvas?project=private", "/app/canvas/?hl=en", "/app/canvas#node"];
+  const paths = ["/app", "/app/videos/new", "/legal/accept", "/app/canvas/other", "/app/canvas/[id]", "/app/canvas?project=private", "/app/canvas/?hl=en", "/app/canvas#node"];
   const events: WebsiteAnalyticsEventInput[] = paths.map((path, index) => ({
     event: "page_view", path, anonId: `visitor_${index}`, createdAt: new Date(),
   }));
   events.push({ event: "legal_accepted", path: "/legal/accept", anonId: "legal", createdAt: new Date() });
   events.push({ event: "canvas_action", category: "editor", path: "/app/canvas", anonId: "action_only", createdAt: new Date() });
   const report = buildWebsiteAnalyticsFromEvents(events);
-  assert.equal(report.kpis.visitorsEnteredStudio, 3);
+  assert.equal(report.kpis.visitorsEnteredStudio, 4);
   assert.equal(report.observation.eventCount, events.length);
   assert.ok(!report.recentVisitors.find((v) => v.anonId === "legal")?.reachedStudio);
   assert.ok(!report.recentVisitors.find((v) => v.anonId === "action_only")?.reachedStudio);

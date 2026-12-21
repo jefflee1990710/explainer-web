@@ -19,7 +19,7 @@ export default async function ScroAdminWebsiteAnalyticsPage() {
           官網進站與註冊 / 登入轉換分析
         </h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-zinc-600">
-          觀察官網來源、註冊與回訪登入，以及 `/app/canvas` 編輯器到達。保留驗證與流失診斷；Canvas 到達不代表啟用成功或完成創作。
+          觀察官網來源、註冊與回訪登入，以及 畫布總覽或編輯器的到達情況。保留驗證與流失診斷；Canvas 到達不代表啟用成功或完成創作。
         </p>
       </div>
       <WebsiteAnalyticsDashboard report={report} />
