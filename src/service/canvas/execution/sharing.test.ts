@@ -21,6 +21,7 @@ function fixture() {
   const jobs: CanvasJob[] = [];
   let claimed = false;
   const deps: Partial<CanvasExecutorDeps> = {
+    claimCanvasDispatch: async () => true,
     persistCanvasSubmission: async (job) => {
       if (!await deps.claimCanvasNode!(job.canvasId,job.clerkUserId,job.nodeId,job._id.toHexString(),job.flowRunId)) return false;
       try {

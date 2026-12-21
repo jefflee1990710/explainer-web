@@ -1,4 +1,5 @@
 import { refreshSubmittedJobs } from "@/service/generation/task-runner";
+import { checkCpuHeartbeat } from '@/service/worker/cpu-health';
 import { isCronAuthorized } from "@/service/generation/cron-auth";
 import { advanceExtendJobs } from "@/service/extend/pipeline";
 import { advanceJutsuJobs } from "@/service/jutsu/pipeline";
@@ -13,7 +14,10 @@ import {
 export async function GET(request: Request) {
   if (!isCronAuthorized(request)) return new Response("Unauthorized", { status: 401 });
   if (shouldUseWorkerQueueOnly()) {
-    const synced = await syncPendingDomainJobsToWorkerQueue();
+    const [synced] = await Promise.all([
+      syncPendingDomainJobsToWorkerQueue(),
+      checkCpuHeartbeat().catch(error => console.error('[worker] CPU health check failed', error)),
+    ]);
     return Response.json({ workerQueueOnly: true, ...synced });
   }
   const [result, swapAdvanced, teleportAdvanced, extendAdvanced] = await Promise.all([

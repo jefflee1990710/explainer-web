@@ -72,19 +72,23 @@ export async function dispatchQueuedCanvasJobById(
   deps?: Partial<CanvasExecutorDeps>,
 ): Promise<CanvasJob | null> {
   const resolved = resolveDeps(deps);
-  const job = resolved.findCanvasJobById
-    ? await resolved.findCanvasJobById(jobId)
-    : await (await canvasJobsCollection()).findOne({ _id: jobId });
+  const readJob = async () => resolved.findCanvasJobById
+    ? resolved.findCanvasJobById(jobId)
+    : (await canvasJobsCollection()).findOne({ _id: jobId });
+  const job = await readJob();
   if (!job || job.status !== "queued") return job;
 
   const project = resolved.findTrustedJobProject
     ? await resolved.findTrustedJobProject(job)
     : await resolved.findCanvasProject(job.canvasId, job.clerkUserId);
+  const catalog = await resolved.getCatalog();
+  // Only one of after() and the CPU worker may dispatch or fail this queued job.
+  if (!await resolved.claimCanvasDispatch(jobId)) return readJob();
+
   if (project?.outputLocks?.some(lock=>lock.nodeId===job.nodeId)) {
     return settleFailedJob(job,lockedOutputMessage,resolved);
   }
   const node = project?.nodes.find((n) => n.id === job.nodeId);
-  const catalog = await resolved.getCatalog();
   // A queued job must use the provider that was quoted at submission.
   const spec = job.provider === 'argolink' && job.providerModelId === LEGACY_ARGOLINK_KLING_JOB_SPEC.providerModelId
     ? LEGACY_ARGOLINK_KLING_JOB_SPEC

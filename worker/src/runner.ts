@@ -1,4 +1,5 @@
 import { ObjectId } from "mongodb";
+import { recordCpuHeartbeat } from '@/service/worker/cpu-health';
 import type { WorkerTask, WorkerTaskLane } from "@/model/worker-task";
 import { executeWorkerTask, processClaimedWorkerTask } from "@/service/worker/task-executor";
 import {
@@ -158,6 +159,7 @@ export async function runTwoLaneWorkerLoop(options: {
       try {
         await Promise.all([
           syncPendingDomainJobsToWorkerQueue(40),
+          ...(cpuOnly ? [recordCpuHeartbeat()] : []),
           ...(cpuOnly ? [] : [cleanupStaleComfyFiles()]),
         ]);
       } catch (error) {

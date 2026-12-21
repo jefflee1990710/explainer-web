@@ -72,6 +72,7 @@ test('finalize bills the immutable draft and dispatches only its server request 
   assert.equal(job.inputSnapshot.prompt,'original');
   let sent;
   await dispatchQueuedCanvasJobById(job._id,{...deps,findCanvasJobById:async()=>job,
+    claimCanvasDispatch:async()=>true,
     submitHiggsfieldCanvasVideo:async request=>{sent=request;return {request_id:'final',status:'queued'};},
     updateCanvasJob:async()=>{},updateCanvasNodeState:async()=>{},
   });

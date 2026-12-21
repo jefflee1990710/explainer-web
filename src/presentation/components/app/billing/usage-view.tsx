@@ -72,7 +72,7 @@ export function UsageView({
   const usedLabel = locale === "zh-Hant" ? "已使用" : locale === "zh-Hans" ? "已使用" : "Used";
 
   return (
-    <div className="@container mx-auto max-w-6xl space-y-6 pb-12 tabular-nums">
+    <div className="@container mx-auto w-full min-w-0 max-w-6xl space-y-6 pb-12 tabular-nums">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-3xl font-bold">{title}</h1>
         <nav className="flex flex-wrap gap-2">

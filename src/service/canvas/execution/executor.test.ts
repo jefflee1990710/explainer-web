@@ -110,6 +110,7 @@ function createHarness(options: {
   const baseDeps: CanvasExecutorDeps = {
     ownsCanvasResource: async () => false,
     findCanvasFrameProject: async () => null,
+    claimCanvasDispatch: async () => true,
     settleCanvasTextCharge: async () => 'mock:text',
     persistCanvasSubmission: async (job) => {
       if (jobs.has(job._id.toHexString())) return true;
@@ -1727,7 +1728,17 @@ describe("canvas executor", () => {
     const seedream = findCanvasModel("openrouter:bytedance-seed/seedream-5-0-pro")!;
     assert.equal(queued.job.chargedUsd, estimateCanvasModelCostUsd(seedream, { referenceImages: 1 }));
 
-    const settled = await dispatchQueuedCanvasJobById(queued.job._id, harness.deps);
+    // Web after() and the CPU worker can both observe the same queued job.
+    let claimed = false;
+    const deps = { ...harness.deps, claimCanvasDispatch: async () => {
+      if (claimed) return false;
+      claimed = true;
+      return true;
+    } };
+    const [settled] = await Promise.all([
+      dispatchQueuedCanvasJobById(queued.job._id, deps),
+      dispatchQueuedCanvasJobById(queued.job._id, deps),
+    ]);
     assert.equal(calls.length, 1);
     assert.equal(calls[0]?.model, "bytedance-seed/seedream-5-0-pro");
     assert.equal(calls[0]?.prompt, STYLE_TRANSFER_PROMPT);

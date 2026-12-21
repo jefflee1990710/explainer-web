@@ -189,6 +189,7 @@ export type CanvasExecutorDeps = {
   findWorkerTaskStatus: (
     workerTaskId: string,
   ) => Promise<{ status: string; error?: string } | null>;
+  claimCanvasDispatch: (jobId: ObjectId) => Promise<boolean>;
   findCanvasJobById?: (jobId: ObjectId) => Promise<CanvasJob | null>;
   enqueueCanvasNodeWorkerTask?: (jobId: ObjectId, modelId: string) => Promise<void> | void;
   findSequenceTask?: (jobId: ObjectId) => Promise<Pick<import('@/model/worker-task').WorkerTask, 'status' | 'lockedUntil'> | null>;
@@ -361,6 +362,14 @@ function createDefaultDeps(): CanvasExecutorDeps {
       const doc = await col.findOne({ _id: new ObjectId(workerTaskId) });
       if (!doc) return null;
       return { status: doc.status, error: doc.error };
+    },
+    claimCanvasDispatch: async (jobId) => {
+      const col = await canvasJobsCollection();
+      const result = await col.updateOne(
+        { _id: jobId, status: 'queued', refundedAt: { $exists: false } },
+        { $set: { status: 'running', updatedAt: new Date() } },
+      );
+      return result.modifiedCount === 1;
     },
     findCanvasJobById: async (jobId) => {
       const col = await canvasJobsCollection();

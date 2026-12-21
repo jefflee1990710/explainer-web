@@ -61,7 +61,9 @@ function assertCurrentUpstream(expected: UpstreamSnapshot, live: SubmissionState
   const current = new Map(live.nodes.map(node => [node.id, node.data]));
   if (!isDeepStrictEqual(expected.edges, live.edges) || expected.nodes.some(({ id, data }) => {
     const next = current.get(id);
+    // A preview can become stale without its URL changing during preflight.
     return !next || unavailable.has(id) || next.lastJobId !== data.lastJobId ||
+      next.staleOutputUrl !== data.staleOutputUrl ||
       next.outputUrl !== data.outputUrl || next.text !== data.text || next.mediaUrl !== data.mediaUrl;
   })) throw new UpstreamChangedError('上游輸出已變更，等待最新版本');
 }

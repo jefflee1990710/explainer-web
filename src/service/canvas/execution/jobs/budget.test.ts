@@ -14,6 +14,7 @@ test('enabling limits while text is queued prevents provider dispatch',async()=>
   const project = {executionBudget:{nodeUsd:1},nodes:[{id:text.nodeId,data:{modelId:spec.id}}]} as unknown as CanvasProject;
   let dispatched = false;
   const result = await dispatchQueuedCanvasJobById(text._id,{
+    claimCanvasDispatch:async()=>true,
     findCanvasJobById:async()=>text,findTrustedJobProject:async()=>project,getCatalog:async()=>[spec],
     generateCanvasText:async()=>{dispatched=true;throw new Error('unexpected dispatch');},
     updateCanvasJob:async()=>{},updateCanvasNodeState:async()=>{},claimCanvasJobRefund:async()=>text,getUserCreditUsd:async()=>0,

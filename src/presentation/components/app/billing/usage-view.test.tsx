@@ -18,6 +18,11 @@ function renderUsage(subscribed: boolean, discountPercent: number) {
   );
 }
 
+test("usage container fills the available width before evaluating container queries", () => {
+  const root = renderUsage(false, 0).match(/<div class="@container [^"]+"/)?.[0];
+  assert.match(root ?? "", /\bw-full\b/);
+});
+
 test("signup discounts apply to monthly prices only, preserving the refill and pack bonus", () => {
   const html = renderUsage(false, 15);
   assert.match(html, /\$50\.15/);
