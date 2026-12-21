@@ -6,6 +6,8 @@ import { describeChange } from "@/service/canvas-agent/change-summary";
 import { CanvasAgentChangeSummary } from "./canvas-agent-change-summary";
 import { CanvasAgentNodeLink } from "./canvas-agent-node-link";
 import { CanvasAgentResult } from "./canvas-agent-result";
+import { useContext } from 'react';
+import { CanvasAgentStatusContext } from './canvas-agent-status-context';
 import { useAgentNavigation } from "./canvas-agent-navigation";
 
 // Deleted objects have no live target. Keep their descriptions in the audit list.
@@ -27,6 +29,7 @@ export function CanvasAgentChangeScope({ ops, isZh, nodes = [], groups = [], run
   ops: CanvasAgentOp[]; isZh: boolean; nodes?: readonly CanvasNode[]; groups?: readonly CanvasGroup[]; runAction?: React.ReactNode;
 }) {
   const nav = useAgentNavigation();
+  const statuses = useContext(CanvasAgentStatusContext);
   const live = new Map(nodes.map(node => [node.id, node]));
   const changes = ops.map(op => ({ text: describeChange(op, isZh), ids: affectedIds(op, groups).filter(id => live.has(id)) }));
   const ids = [...new Set(changes.flatMap(change => change.ids))];
@@ -41,7 +44,7 @@ export function CanvasAgentChangeScope({ ops, isZh, nodes = [], groups = [], run
       </ul>
     </details>
     {runAction && <div className="space-y-2 [&>div]:ml-0">
-      {affected.some(node => node.data.status === "failed") && <p className="text-amber-200">{isZh ? "重試前請確認執行範圍。" : "Review the run scope before retrying."}</p>}
+      {affected.some(node => (statuses?.get(node.id) ?? node.data.status) === 'failed') && <p className="text-amber-200">{isZh ? "重試前請確認執行範圍。" : "Review the run scope before retrying."}</p>}
       {runAction}
     </div>}
   </section>;

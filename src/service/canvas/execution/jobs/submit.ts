@@ -19,12 +19,8 @@ import { isExplainerPlannerNode } from "@/service/canvas/directors/explainer-pla
 import { isScroDirectorNode } from "@/service/canvas/directors/scro-director";
 import { findCanvasModel } from "@/service/canvas/catalog/model-catalog";
 import { generationIdentity } from '@/service/canvas/history/generation';
-import { VIDEO_STYLE_TRANSFER_MODEL_ID } from "@/service/canvas/catalog/video-style-transfer";
 import { clipStillQuote } from "@/service/clip-stage";
-import { estimateCanvasModelCostUsd } from "@/service/canvas/catalog/pricing";
-import { planVideoStyleTransfer } from "@/service/canvas/execution/video-style-transfer";
-import { isOpenRouterHeyGenAvatarModel } from "@/service/openrouter/generate";
-import { probeRemoteDurationSec } from "@/service/canvas/execution/caption-transcribe";
+import { prepareCanvasQuote } from './prepare-quote';
 import {
   isInsufficientCreditError,
   resolveDeps,
@@ -41,9 +37,7 @@ import { canvasProviderAdapter } from "@/service/canvas/execution/providers";
 import { SEQUENCE_MODEL_ID } from "@/model/canvas-sequence";
 import { readSequence, syncSequenceWithEdges } from "@/service/canvas/core/sequence";
 import { fusedOutputRef } from "@/service/canvas/core/chain-fusion";
-import { busyUpstreamModelIds, isBusyStatus, pendingWrites } from "../flow/upstream";
-import { upstreamRunState } from '@/service/canvas/core/upstream';
-import { isDeepStrictEqual } from 'node:util';
+import { busyUpstreamModelIds, confirmedInputs, isBusyStatus, pendingWrites, scheduledWriters } from '../flow/upstream';
 
 // Restores outputUrl from the newest completed job when a stale graph save wiped it.
 async function hydrateMissingModelOutputs(
@@ -117,7 +111,7 @@ export async function submitCanvasNodeJob(
   }
   const run = input.flowRunId ? findFlow(project, input.flowRunId) : undefined;
   if (input.flowRunId && (!run || run.status !== 'running' || run.aborted ||
-      (run.runnerUserId ?? project.clerkUserId) !== input.clerkUserId || !flowWriteIds(run).includes(input.nodeId))) {
+      (run.runnerUserId ?? project.clerkUserId) !== input.clerkUserId || !pendingWrites(run).has(input.nodeId))) {
     return { ok: false, code: 'INVALID_INPUTS', error: '工作流付款者、節點或狀態不符，請重新執行' };
   }
   const otherRuns = runningFlows(project).filter(other => other.flowRunId !== input.flowRunId);
@@ -205,13 +199,14 @@ export async function submitCanvasNodeJob(
   // Flow consent is read from the payer's reservation, never from a submit payload.
   const approved = run?.assistantApproval ? undefined : run?.outdatedApprovals?.find(entry => entry.nodeId === node.id)?.inputs;
   const consent = preview ? undefined : run ? approved : input.outdatedInputs;
-  const reserved = consent && new Set(runningFlows(project).flatMap(flow => [...pendingWrites(flow)]));
-  const outdatedInputs = consent && isDeepStrictEqual(consent, upstreamRunState(projectNodes, project.edges, node.id, reserved))
-    ? consent : undefined;
-  if (consent && !outdatedInputs) {
+  const runs = runningFlows(project);
+  const outdatedInputs = consent && confirmedInputs(projectNodes, project.edges, node.id, scheduledWriters(runs), consent);
+  // A manual confirmation is one-shot. A waiting flow can still consume a fresh replacement.
+  if (!run && consent && !outdatedInputs) {
     return { ok: false, code: 'INVALID_INPUTS', error: '上游輸出已變更，請重新確認後執行' };
   }
-  const waitingOn = busyUpstreamModelIds(projectNodes, project.edges, node.id, otherRuns);
+  const waitingOn = busyUpstreamModelIds(projectNodes, project.edges, node.id, runs)
+    .filter(id => !fusedUpstream.has(id) && !outdatedInputs?.some(input => input.id === id));
   if (waitingOn.length) {
     return {
       ok: false,
@@ -314,115 +309,10 @@ export async function submitCanvasNodeJob(
     }
   }
 
-  // Recalculate authoritative USD cost server-side before deducting wallet balance.
-  const durationPresetSec =
-    node.data.toolParams?.durationPreset === "15s"
-      ? 15
-      : node.data.toolParams?.durationPreset === "30s"
-        ? 30
-        : node.data.toolParams?.durationPreset === "45s"
-          ? 45
-          : node.data.toolParams?.durationPreset === "60s"
-            ? 60
-            : undefined;
-
-  let resolvedDurationSeconds =
-    spec.id === "scro:explainer"
-      ? durationPresetSec ?? node.data.durationSeconds
-      : node.data.durationSeconds ?? durationPresetSec;
-
-  // Freeze the exact duration sent to Kling, including the default on older cards.
-  if (spec.provider === 'higgsfield') resolvedDurationSeconds = node.data.durationSeconds ?? spec.defaultDurationSeconds ?? 5;
-
-  // Every HeyGen avatar (Avatar IV, Avatar 6, Avatar 6 Turbo) runs as long as its wired audio.
-  const isHeyGen = spec.provider === "openrouter" && isOpenRouterHeyGenAvatarModel(spec.providerModelId);
-  if (spec.id === "scro:talking-head" || isHeyGen) {
-    if (inputCheck.inputs.refAudio) {
-      const probed = await resolved.probeAudioDurationSec?.(inputCheck.inputs.refAudio).catch(() => null);
-      if (!probed || !Number.isFinite(probed) || probed <= 0 || probed > 120) {
-        return { ok: false, code: "INVALID_INPUTS", error: "請上傳可讀取且不超過 120 秒的音訊" };
-      }
-      resolvedDurationSeconds = Math.max(5, Math.ceil(probed));
-    } else if (
-      !isHeyGen &&
-      resolvedDurationSeconds === undefined &&
-      inputCheck.inputs.prompt?.trim()
-    ) {
-      const text = inputCheck.inputs.prompt.trim();
-      const cjkChars = (text.match(/[\u4e00-\u9fff]/g) ?? []).length;
-      const latinWords = text.replace(/[\u4e00-\u9fff]/g, " ").trim().split(/\s+/).filter(Boolean).length;
-      const estimated = Math.ceil(cjkChars / 4 + latinWords / 2.5);
-      resolvedDurationSeconds = Math.min(120, Math.max(5, estimated));
-    }
-  }
-
-  if (
-    spec.provider === "google" &&
-    spec.category === "video" &&
-    inputCheck.inputs.startImage &&
-    inputCheck.inputs.endImage
-  ) {
-    // Omni interpolates two frames for at most 10 seconds.
-    resolvedDurationSeconds = Math.min(resolvedDurationSeconds ?? 10, 10);
-  }
-
-  if ((spec.id === "scro:auto-captions" || spec.id === "scro:clean-speech") && inputCheck.inputs.video) {
-    const probed = await probeRemoteDurationSec(inputCheck.inputs.video).catch(() => null);
-    // A failed probe still bills a short clip so the run is not free.
-    resolvedDurationSeconds = probed && probed > 0 ? probed : resolvedDurationSeconds ?? 10;
-  }
-
-  // Image style transfer already swapped activeSpec. Video style transfer overrides only the charge.
-  let chargeSpec = activeSpec;
-  if (spec.id === VIDEO_STYLE_TRANSFER_MODEL_ID) {
-    const planned = planVideoStyleTransfer({
-      node,
-      videoUrl: inputCheck.inputs.video,
-      catalog,
-    });
-    if (!planned.ok) {
-      const creditUsd = await resolved.getUserCreditUsd(input.clerkUserId);
-      return {
-        ok: false,
-        code: "INVALID_INPUTS",
-        error: planned.reason,
-        missingRequiredFields: planned.missing,
-        creditUsd,
-      };
-    }
-    const targetError = canvasProviderAdapter(planned.plan.model.provider)?.credentialError?.(
-      planned.plan.model,
-      resolved,
-    );
-    if (targetError) {
-      const creditUsd = await resolved.getUserCreditUsd(input.clerkUserId);
-      return {
-        ok: false,
-        code: "PROVIDER_UNAVAILABLE",
-        error: targetError,
-        creditUsd,
-      };
-    }
-    chargeSpec = planned.plan.model;
-    resolvedDurationSeconds = planned.plan.durationSeconds;
-  }
-
-  if (chargeSpec.provider === "openrouter" && chargeSpec.providerModelId === "black-forest-labs/flux-video-edit") {
-    const sourceSeconds = activeInputs.video
-      ? await resolved.probeVideoDurationSec?.(activeInputs.video).catch(() => null)
-      : null;
-    if (typeof sourceSeconds !== "number" || !Number.isFinite(sourceSeconds) || sourceSeconds <= 0) {
-      return { ok: false, code: "INVALID_INPUTS", error: "無法讀取來源影片長度，請重新上傳影片後重試" };
-    }
-    // FLUX preserves the full source clip; the slider is not a billing authority.
-    resolvedDurationSeconds = Math.ceil(sourceSeconds);
-  }
-
-  const costUsd = frameCostUsd ?? estimateCanvasModelCostUsd(chargeSpec, {
-    durationSeconds: resolvedDurationSeconds,
-    resolution: node.data.resolution,
-    referenceImages: activeInputs.refImages.length,
-  });
+  const quote = await prepareCanvasQuote({ node, spec, activeSpec, catalog, inputs: inputCheck.inputs,
+    activeInputs, frameCostUsd, clerkUserId: input.clerkUserId }, resolved);
+  if (!quote.ok) return quote;
+  const { costUsd, resolvedDurationSeconds } = quote;
 
   // An approved assistant flow cannot acquire new scope, settings or prices while queued.
   const approval = run?.assistantApproval;
@@ -537,7 +427,7 @@ export async function submitCanvasNodeJob(
     updatedAt: now,
   };
 
-  // Approved runs already compare the full graph. Fused inputs are produced inside the job.
+  // Even an empty wire set must be checked for new dependencies before debit.
   const edges = project.edges.filter(edge => edge.target === node.id);
   const sources = new Set(edges.map(edge => edge.source));
   const upstream = projectNodes.filter(source => sources.has(source.id) && !fusedUpstream.has(source.id));
@@ -546,7 +436,7 @@ export async function submitCanvasNodeJob(
     node: resolvedDurationSeconds !== undefined
       ? { ...node, data: { ...node.data, durationSeconds: resolvedDurationSeconds } } : node,
   }, resolved), approval ? { nodes: project.nodes, edges: project.edges, approval } : undefined,
-    !approval && upstream.length ? { nodes: upstream, edges, ...(outdatedInputs ? { outdatedInputs } : {}) } : undefined);
+    { nodes: upstream, edges, ...(outdatedInputs ? { outdatedInputs } : {}) });
 }
 
 // Both generation and finalization share the atomic claim, budget check and debit.
@@ -576,5 +466,11 @@ async function persistAndDispatch(initialJob: CanvasJob, input: SubmitCanvasNode
     return { ok: true, job: initialJob, creditUsd };
   }
 
+  // Inline callers can race the recovery sweep too.
+  if (!await resolved.claimCanvasDispatch(jobId)) {
+    const current = await resolved.findCanvasJobById?.(jobId);
+    if (!current) return { ok: false, code: 'PROVIDER_ERROR', error: 'SUBMISSION_UNKNOWN' };
+    return { ok: true, job: current, creditUsd: await resolved.getUserCreditUsd(initialJob.clerkUserId) };
+  }
   return dispatch();
 }

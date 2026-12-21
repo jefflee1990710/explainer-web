@@ -90,7 +90,7 @@ export function TextModelNodeCard(view: ModelNodeCardView) {
           onCloseEditor={() => setPromptEditorOpen(false)}
           aside={<TextModelVariablePort isZh={isZh} />}
         />
-        {status === "failed" ? <ModelNodeFailedBanner message={data.lastError} /> : null}
+        {!view.wait && status === "failed" ? <ModelNodeFailedBanner data={data} isZh={isZh} /> : null}
         {outdated ? <OutdatedBanner reason={outdated} isZh={isZh} /> : null}
         <ModelNodeCardRun {...view} />
 

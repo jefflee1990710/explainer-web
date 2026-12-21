@@ -20,7 +20,7 @@ test('navigator keyboard, running focus, filter and paid retry use exact node ID
   const host = document.querySelector('main')!;
   const root = createRoot(host);
   const index = buildNavigator(['a','b','c'].map(id => ({ id, type: 'model', position: { x: 0, y: 0 },
-    data: { label: 'Duplicate', status: id === 'c' ? 'failed' : 'running' } })), [], new Map(), new Set(), new Set());
+    data: { label: 'Duplicate', status: id === 'c' ? 'failed' : 'running', lastError: id === 'c' ? '429 SECRET' : undefined } })), [], new Map(), new Set(), new Set());
   const focused: string[][] = [];
   const retries: string[] = [];
   const click = async (text: string) => act(async () => {
@@ -36,6 +36,8 @@ test('navigator keyboard, running focus, filter and paid retry use exact node ID
     });
     await click('Focus running nodes');
     await click('Failed 1');
+    assert.match(host.textContent!, /RATE_LIMITED/);
+    assert.doesNotMatch(host.textContent!, /SECRET/);
     await act(async () => host.querySelector<HTMLButtonElement>('button[title="c"]')!.click());
     assert.deepEqual(focused, [['b'], ['a','b'], ['c']]);
     window.confirm = () => false;

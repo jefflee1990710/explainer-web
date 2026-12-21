@@ -56,10 +56,12 @@ export function proxyFfmpegArgs(input: string, output: string, meta: Pick<Canvas
   const scale = portrait ? `scale=${PROXY_SHORT_SIDE}:-2` : `scale=-2:${PROXY_SHORT_SIDE}`;
   return [
     "-y",
-    "-protocol_whitelist",
-    "file,http,https,tcp,tls",
-    "-i",
-    input,
+    "-hide_banner", "-nostats", "-loglevel", "error",
+    "-protocol_whitelist", "file",
+    "-threads", "2", "-filter_threads", "1",
+    "-i", input,
+    "-map", "0:V:0", "-map", "0:a:0?",
+    "-threads:v", "2",
     "-vf",
     scale,
     "-c:v",

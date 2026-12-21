@@ -13,7 +13,6 @@ import { ConcatVideoOrder } from "@/app/app/canvas/nodes/concat-video-order";
 import { ConcatToSequenceButton } from "@/app/app/canvas/nodes/concat-to-sequence-button";
 import { SequenceNodeSummary } from "@/app/app/canvas/nodes/sequence-node-summary";
 import { SEQUENCE_MODEL_ID } from "@/model/canvas-sequence";
-import { formatCanvasJobError } from "../format-canvas-job-error";
 import { ModelNodeFailedBanner } from "@/app/app/canvas/nodes/model-node-failed-banner";
 import { SketchFields } from './sketch-fields';
 import { SKETCH_ID } from './sketch-options';
@@ -571,7 +570,7 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
     </div>
   ) : null}
 
-  {status === "failed" ? <ModelNodeFailedBanner message={formatCanvasJobError(data.modelId, data.lastError, isZh)} /> : null}
+  {!view.wait && status === "failed" ? <ModelNodeFailedBanner data={data} isZh={isZh} /> : null}
 
   {outdated ? <OutdatedBanner reason={outdated} isZh={isZh} /> : null}
     </>

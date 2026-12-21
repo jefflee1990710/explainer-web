@@ -2,13 +2,10 @@
 // Runs via system `ffmpeg` / `ffmpeg-static` (`libx264` or GPU `h264_nvenc`),
 // uploads outputs to Vercel Blob, and updates `canvas_jobs` + `canvas_projects`.
 
-import { createWriteStream } from "node:fs";
+import { downloadCanvasMedia } from './ffmpeg-download';
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
-import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import { ObjectId } from "mongodb";
 import { canvasJobsCollection } from "@/dao";
 import type { CanvasJob, CanvasMediaMeta, CanvasNodeData } from "@/model/canvas";
@@ -17,6 +14,7 @@ import {
   markJobCompleted,
   markJobFailed,
 } from "@/service/canvas/execution/job-ledger";
+import { claimRender, fencedWriters, RenderLeaseLost, RENDER_LEASE_MS, type RenderLease } from './ffmpeg-lease';
 import { buildVisualArgs } from "./ffmpeg-visual";
 import { buildPlaybackArgs } from "./ffmpeg-playback";
 import { buildLayoutArgs } from "./ffmpeg-layout";
@@ -47,7 +45,6 @@ import { fusedOutputRef, isFusedOutputRef } from "@/service/canvas/core/chain-fu
 import { UPSTREAM_FAILED_ERROR } from "@/service/canvas/core/orphan-busy";
 import { CONCAT_TRANSITIONS } from "@/service/canvas/catalog/ffmpeg-edit-models";
 import { SPLIT_SECOND_HANDLE, extraOutputPathname } from "@/service/canvas/core/extra-outputs";
-import { assertAllowedCanvasMediaUrl } from "@/service/canvas/execution/media-url-guard";
 import { isUsableProbe, mediaMetaFromProbe, parseMediaProbe } from "@/service/canvas/core/media-meta";
 
 export type CanvasFfmpegLocalInputs = {
@@ -339,7 +336,10 @@ export function buildCanvasFfmpegArgs(
   throw new Error(`不支援的 FFmpeg 節點：${modelId}`);
 }
 
+type RenderResult = { outcome: 'completed'; outputUrl: string } | { outcome: 'failed'; error: string } | { outcome: 'busy' };
+
 export type ExecuteCanvasFfmpegDeps = {
+  claimRender: typeof claimRender;
   findCanvasJob: (jobId: ObjectId) => Promise<CanvasJob | null>;
   downloadToFile: (url: string, dest: string) => Promise<void>;
   probeStderr: (dir: string, fileName: string) => Promise<string>;
@@ -389,27 +389,18 @@ function ffmpegOutputFile(modelId: string, snapshot: Record<string, unknown>): {
   return { file: "output.mp4", kind: "video", contentType: "video/mp4", ext: "mp4" };
 }
 
-async function defaultDownloadToFile(url: string, dest: string): Promise<void> {
-  assertAllowedCanvasMediaUrl(url);
-  // No redirects: a redirect could point outside the allowed hosts.
-  const response = await fetch(url, { signal: AbortSignal.timeout(120_000), redirect: "error" });
-  if (!response.ok || !response.body) {
-    throw new Error(`無法下載輸入媒體（HTTP ${response.status}）`);
-  }
-  await pipeline(Readable.fromWeb(response.body as WebReadableStream), createWriteStream(dest));
-}
-
 export async function executeCanvasFfmpegJob(
   jobId: ObjectId,
   deps?: Partial<ExecuteCanvasFfmpegDeps>,
-): Promise<{ outcome: "completed"; outputUrl: string } | { outcome: "failed"; error: string }> {
+): Promise<RenderResult> {
   const defaultLedger = createDefaultCanvasJobLedgerDeps();
   const resolved: ExecuteCanvasFfmpegDeps = {
+    claimRender,
     findCanvasJob: async (id) => {
       const col = await canvasJobsCollection();
       return col.findOne({ _id: id });
     },
-    downloadToFile: defaultDownloadToFile,
+    downloadToFile: downloadCanvasMedia,
     probeStderr: (dir, fileName) => ffmpegStderr(dir, ["-i", fileName], PROBE_TIMEOUT_MS),
     runFfmpeg: (dir, args, timeoutMs) => runFfmpeg(dir, args, timeoutMs),
     trimSilence: (buffer) => trimClipSmoothSilence(buffer),
@@ -428,20 +419,27 @@ export async function executeCanvasFfmpegJob(
     return { outcome: "failed", error: "找不到對應的 Canvas FFmpeg 任務" };
   }
 
-  if (job.fusedJobIds?.length) return executeFusedFfmpegChain(job, resolved);
-
-  const dir = await mkdtemp(join(tmpdir(), "canvas-ffmpeg-"));
-  try {
-    const { outBuf, produced } = await renderCanvasFfmpegStep(job, dir, resolved, false);
-    const outputUrl = await settleCanvasFfmpegStep(job, dir, outBuf, produced, resolved);
-    return { outcome: "completed", outputUrl };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "FFmpeg 處理失敗";
-    await failCanvasFfmpegJob(job, message, resolved);
-    return { outcome: "failed", error: message };
-  } finally {
-    await rm(dir, { recursive: true, force: true });
+  if (job.provider !== 'ffmpeg' || job.modelId === 'ffmpeg:scene-detect') {
+    return { outcome: 'failed', error: '不支援的 FFmpeg 渲染任務' };
   }
+  // Followers can only be processed in order through their original head.
+  if (job.fusedIntoJobId) {
+    if (!ObjectId.isValid(job.fusedIntoJobId)) return { outcome: 'failed', error: UPSTREAM_FAILED_ERROR };
+    const head = await resolved.findCanvasJob(new ObjectId(job.fusedIntoJobId));
+    if (head?.status === 'queued' || head?.status === 'running') return { outcome: 'busy' };
+    if (!head?.fusedJobIds?.includes(jobId.toHexString()) || head.fusedIntoJobId || head.provider !== 'ffmpeg' ||
+        !head.canvasId.equals(job.canvasId) || head.clerkUserId !== job.clerkUserId) {
+      return { outcome: 'failed', error: UPSTREAM_FAILED_ERROR };
+    }
+    const result = await executeFusedFfmpegChain(head, resolved);
+    if (result.outcome !== 'completed') return result;
+    // A follower task must report its own output rather than the head's URL.
+    const current = await resolved.findCanvasJob(jobId);
+    if (current?.status === 'completed' && current.outputUrl) return { outcome: 'completed', outputUrl: current.outputUrl };
+    if (current?.status === 'failed') return { outcome: 'failed', error: current.error || UPSTREAM_FAILED_ERROR };
+    return { outcome: 'busy' };
+  }
+  return executeFusedFfmpegChain(job, resolved);
 }
 
 type ProducedFile = ReturnType<typeof ffmpegOutputFile>;
@@ -616,10 +614,13 @@ async function settleCanvasFfmpegStep(
   outBuf: Buffer,
   produced: ProducedFile,
   resolved: ExecuteCanvasFfmpegDeps,
+  lease: RenderLease,
 ): Promise<string> {
+  // Even a delayed Blob PUT must not overwrite a new owner's output (including Split B).
+  if (!await lease.renew()) throw new RenderLeaseLost();
   const snapshot = job.inputSnapshot ?? {};
   const slug = job.modelId === "ffmpeg:export" || job.modelId === "ffmpeg:frame-grab" ? exportFileSlug(snapshot) : "";
-  const pathname = `canvas/${job.clerkUserId}/${job._id.toHexString()}${slug ? `-${slug}` : ""}.${produced.ext}`;
+  const pathname = `canvas/${job.clerkUserId}/${job._id.toHexString()}-${lease.token}${slug ? `-${slug}` : ""}.${produced.ext}`;
   // Split's part B is saved first, at the path its edges derive from the main URL.
   if (job.modelId === "ffmpeg:split") {
     await resolved.persistBuffer(
@@ -660,16 +661,21 @@ async function settleCanvasFfmpegStep(
 async function executeFusedFfmpegChain(
   head: CanvasJob,
   resolved: ExecuteCanvasFfmpegDeps,
-): Promise<{ outcome: "completed"; outputUrl: string } | { outcome: "failed"; error: string }> {
-  const followers = await Promise.all(
-    (head.fusedJobIds ?? []).filter((id) => ObjectId.isValid(id)).map((id) => resolved.findCanvasJob(new ObjectId(id))),
-  );
-  const steps = [head, ...followers.filter((j): j is CanvasJob => j?.status === "queued")];
+): Promise<RenderResult> {
+  const steps = [head];
+  for (const id of head.fusedJobIds ?? []) {
+    const follower = ObjectId.isValid(id) ? await resolved.findCanvasJob(new ObjectId(id)) : null;
+    if (!follower || follower.provider !== 'ffmpeg' || follower.fusedIntoJobId !== head._id.toHexString() ||
+        !follower.canvasId.equals(head.canvasId) || follower.clerkUserId !== head.clerkUserId) {
+      return { outcome: 'failed', error: UPSTREAM_FAILED_ERROR };
+    }
+    steps.push(follower);
+  }
   const root = await mkdtemp(join(tmpdir(), "canvas-ffmpeg-chain-"));
   const localFiles = new Map<string, string>();
   // A retried chain reuses steps that already finished from their saved file.
   const savedUrls = new Map(
-    followers
+    steps
       .filter((j): j is CanvasJob => j?.status === "completed" && Boolean(j.outputUrl))
       .map((j) => [fusedOutputRef(j.nodeId), j.outputUrl!] as const),
   );
@@ -684,30 +690,56 @@ async function executeFusedFfmpegChain(
       return resolved.downloadToFile(url, dest);
     },
   };
-  let headUrl = "";
+  let headUrl = head.status === 'completed' ? head.outputUrl : undefined;
+  let failure: string | undefined;
   try {
-    for (let i = 0; i < steps.length; i += 1) {
-      const step = steps[i]!;
+    for (const [i, step] of steps.entries()) {
+      if (step.status === 'completed') continue;
+      if (step.status === 'failed' || step.refundedAt) {
+        failure ??= step.error || UPSTREAM_FAILED_ERROR;
+        continue;
+      }
+      // Claim each step only after its predecessor committed. A crash leaves no locked tail.
+      const lease = await resolved.claimRender(step);
+      if (!lease) return { outcome: 'busy' };
+      const owned = { ...stepDeps, ...fencedWriters(lease, resolved) };
+      const heartbeat = setInterval(() => {
+        // A transient outage is allowed; publication always rechecks the unexpired token.
+        void lease.renew().catch(() => false);
+      }, RENDER_LEASE_MS / 3);
+      heartbeat.unref();
       const dir = join(root, `step-${i}`);
-      await mkdir(dir);
       try {
-        const { outBuf, produced } = await renderCanvasFfmpegStep(step, dir, stepDeps, i < steps.length - 1);
-        const kept = join(root, `out-${i}.${produced.ext}`);
-        await writeFile(kept, outBuf);
-        localFiles.set(fusedOutputRef(step.nodeId), kept);
-        const url = await settleCanvasFfmpegStep(step, dir, outBuf, produced, resolved);
-        if (i === 0) headUrl = url;
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "FFmpeg 處理失敗";
-        await failCanvasFfmpegJob(step, message, resolved);
-        for (const later of steps.slice(i + 1)) await failCanvasFfmpegJob(later, UPSTREAM_FAILED_ERROR, resolved);
-        if (i === 0) return { outcome: "failed", error: message };
-        break;
+        if (failure) {
+          await failCanvasFfmpegJob(step, UPSTREAM_FAILED_ERROR, owned);
+          continue;
+        }
+        await mkdir(dir);
+        try {
+          const intermediate = i < steps.length - 1;
+          const { outBuf, produced } = await renderCanvasFfmpegStep(step, dir, owned, intermediate);
+          if (intermediate) {
+            const kept = join(root, `out-${i}.${produced.ext}`);
+            await writeFile(kept, outBuf);
+            localFiles.set(fusedOutputRef(step.nodeId), kept);
+          }
+          const url = await settleCanvasFfmpegStep(step, dir, outBuf, produced, owned, lease);
+          if (i === 0) headUrl = url;
+        } catch (error) {
+          if (error instanceof RenderLeaseLost) throw error;
+          failure = error instanceof Error ? error.message : 'FFmpeg 處理失敗';
+          await failCanvasFfmpegJob(step, failure, owned);
+        }
       } finally {
+        clearInterval(heartbeat);
         await rm(dir, { recursive: true, force: true });
       }
     }
-    return { outcome: "completed", outputUrl: headUrl };
+    return headUrl ? { outcome: 'completed', outputUrl: headUrl }
+      : { outcome: 'failed', error: failure || UPSTREAM_FAILED_ERROR };
+  } catch (error) {
+    if (error instanceof RenderLeaseLost) return { outcome: 'busy' };
+    throw error;
   } finally {
     await rm(root, { recursive: true, force: true });
   }

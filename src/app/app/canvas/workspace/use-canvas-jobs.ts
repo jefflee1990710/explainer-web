@@ -1,6 +1,8 @@
 "use client";
 
 // Single-node runs and fallback polling. Flow runs own their own polling loop.
+import { describeCanvasIssue } from '@/service/canvas/core/execution-issue';
+import { formatCanvasJobError } from '../format-canvas-job-error';
 import { dueCanvasJobs } from './canvas-job-refresh';
 
 import { useCallback, useEffect, useMemo, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
@@ -143,12 +145,17 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
         if (!alive || activeProjectIdRef.current !== canvasId) return;
         // A shared refresh can settle or replace a job while a poll is in flight.
         const current = new Map(nodesRef.current.map(node => [node.id, node.data]));
-        applyJobUpdates(res.jobs.filter(job => {
+        const updates = res.jobs.filter(job => {
           const data = current.get(job.nodeId);
           return data?.lastJobId === job.id && !pendingRuns.current.has(`${canvasId}:${job.nodeId}`) &&
             (data.status === 'queued' || data.status === 'running') &&
             !(data.status === 'running' && job.status === 'queued') && data.status !== job.status;
-        }));
+        });
+        applyJobUpdates(updates);
+        // Use the server receipt only, never graph fields supplied by collaborators.
+        for (const { issue } of updates) {
+          if (issue?.billing === 'refunded') toast.info(describeCanvasIssue(issue, isZh), { id: issue.trace });
+        }
         syncWallet(res.creditUsd);
       } catch {
         // Keep polling silently on transient network hiccups.
@@ -164,12 +171,17 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
       document.removeEventListener('visibilitychange', visible);
       window.clearInterval(timer);
     };
-  }, [hasActiveJobs, activeProjectIdRef, applyJobUpdates, syncWallet, nodesRef, viewportRef]);
+  }, [hasActiveJobs, activeProjectIdRef, applyJobUpdates, syncWallet, nodesRef, viewportRef, isZh]);
 
   const onRunNode = useCallback(
     async (nodeId: string, finalizeDraft?: {jobId: string; confirmedUsd: number}, outdatedInputs?: import('@/service/canvas/core/upstream').OutdatedInputs) => {
       const canvasId = activeProjectIdRef.current;
       const runKey = `${canvasId}:${nodeId}`;
+      const current = nodesRef.current.find(node => node.id === nodeId)?.data;
+      if (current?.status === 'failed' && current.lastError === 'SUBMISSION_UNKNOWN') {
+        toast.error(formatCanvasJobError(current.modelId, current.lastError, isZh, current.lastJobId, current.lastCostUsd));
+        return;
+      }
       if (planLockRef.current.nodeIds.has(nodeId) || pendingRuns.current.has(runKey)) return;
       pendingRuns.current.add(runKey);
       // Cancel pending autosave because runCanvasNodeAction saves the latest graph itself.
@@ -201,7 +213,10 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
         if (activeProjectIdRef.current !== canvasId) return;
         syncWallet(res.creditUsd);
         if (!res.ok) {
-          setNodes((prev) =>
+          // Never reuse the prior job's trace or charge for a rejected submission.
+          jobOutputRef.current.delete(nodeId);
+          if (res.job) applyJobUpdates([res.job]);
+          else setNodes((prev) =>
             prev.map((n) =>
               n.id === nodeId
                 ? {
@@ -210,12 +225,14 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
                       ...n.data,
                       status: "failed",
                       lastError: res.error,
+                      lastJobId: undefined,
+                      lastCostUsd: undefined,
                     },
                   }
                 : n,
             ),
           );
-          scheduleAutosave();
+          if (res.error !== 'SUBMISSION_UNKNOWN') scheduleAutosave();
           if (res.code === "INSUFFICIENT_CREDIT") {
             toast.error(
               isZh
@@ -223,7 +240,7 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
                 : `Insufficient USD Credit (need ${formatUsd(res.requiredUsd ?? 0)}, remaining ${formatUsd(res.availableUsd ?? 0)})`,
             );
           } else {
-            toast.error(res.error);
+            toast.error(formatCanvasJobError(res.job?.modelId, res.error, isZh, res.job?.id, res.job?.chargedUsd));
           }
           return;
         }
@@ -255,18 +272,14 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
               : `Node completed (${formatUsd(res.job.chargedUsd)})`,
           );
         }
-      } catch (err) {
+      } catch {
         if (activeProjectIdRef.current !== canvasId) return;
-        const msg = err instanceof Error ? err.message : "Execution failed";
-        setNodes((prev) =>
-          prev.map((n) =>
-            n.id === nodeId
-              ? { ...n, data: { ...n.data, status: "failed", lastError: msg } }
-              : n,
-          ),
-        );
-        scheduleAutosave();
-        toast.error(msg);
+        // A lost response may still have created a paid job. Do not autosave a failure over it.
+        jobOutputRef.current.delete(nodeId);
+        setNodes((prev) => prev.map((n) => n.id === nodeId
+          ? { ...n, data: { ...n.data, status: 'failed', lastError: 'SUBMISSION_UNKNOWN', lastJobId: undefined, lastCostUsd: undefined } }
+          : n));
+        toast.error(formatCanvasJobError(undefined, 'SUBMISSION_UNKNOWN', isZh));
       } finally {
         pendingRuns.current.delete(runKey);
       }

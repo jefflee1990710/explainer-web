@@ -6,8 +6,8 @@ import { useCallback, useEffect, useMemo, type Dispatch, type MutableRefObject, 
 import type { Edge } from "@xyflow/react";
 import { toast } from "sonner";
 import type { CanvasNodeData } from "@/model/canvas";
-import { generateCanvasCharacterOutfitAction } from "@/presentation/actions/canvas";
-import { refreshCharacterAction } from "@/presentation/actions/characters";
+import { formatCanvasJobError } from '../format-canvas-job-error';
+import { generateCanvasCharacterOutfitAction, refreshCanvasOutfitAction } from '@/presentation/actions/canvas';
 import { characterOutfitEditInstruction, outfitWiresFromGraph } from "@/service/canvas/core/character-node";
 import { JOB_POLL_INTERVAL_MS } from "@/app/app/canvas/workspace/canvas-timing";
 import { toDomainEdges, toDomainNodes, type FlowNode } from "@/app/app/canvas/workspace/canvas-graph-state";
@@ -57,7 +57,7 @@ export function useCanvasOutfits({ nodes, isZh, setNodes, scheduleAutosave, node
         instruction,
         outfitImages: wires.flatMap(({ handle, url }) => url ? [{ handle, url }] : []),
         updateDefaultOutfit,
-      });
+      }).catch(() => ({ ok: false as const, error: 'SUBMISSION_UNKNOWN' }));
       if (!result.ok) {
         setNodes((prev) =>
           prev.map((item) =>
@@ -66,7 +66,7 @@ export function useCanvasOutfits({ nodes, isZh, setNodes, scheduleAutosave, node
               : item,
           ),
         );
-        toast.error(result.error);
+        toast.error(formatCanvasJobError(undefined, result.error, isZh));
         return;
       }
       setNodes((prev) =>
@@ -133,17 +133,17 @@ export function useCanvasOutfits({ nodes, isZh, setNodes, scheduleAutosave, node
       }
 
       for (const [characterId, group] of byCharacter) {
-        const result = await refreshCharacterAction(characterId);
-        if (!alive || !result.ok) continue;
+        const versions = await refreshCanvasOutfitAction(characterId).catch(() => []);
+        if (!alive || !versions.length) continue;
         const updates = new Map<string, Partial<CanvasNodeData>>();
         for (const node of group) {
           const versionId = String(node.data.toolParams?.versionId ?? "");
-          const version = result.character.versions.find((item) => item.id === versionId);
+          const version = versions.find((item) => item.id === versionId);
           if (!version) continue;
           if (version.status === "failed") {
             updates.set(node.id, {
               status: "failed",
-              lastError: version.error || (isZh ? "生成造型失敗" : "Outfit generation failed"),
+              lastError: version.error,
             });
             continue;
           }

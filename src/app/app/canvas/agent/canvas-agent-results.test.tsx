@@ -7,6 +7,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ReactFlowProvider } from "@xyflow/react";
 import type { CanvasNode } from "@/model/canvas";
 import { CanvasAgentNavigationProvider } from "./canvas-agent-navigation";
+import { CanvasAgentStatusContext } from './canvas-agent-status-context';
+import { CanvasAgentResult } from './canvas-agent-result';
 import { CanvasAgentMessage } from "./canvas-agent-message";
 import { canvasAgentCopy } from "./canvas-agent-copy";
 
@@ -17,6 +19,16 @@ const nodes: CanvasNode[] = (["text", "image", "video", "audio"] as const).map(k
     status: kind === "video" ? "failed" : kind === "audio" ? "running" : "completed", lastError: "Try later" },
 }));
 const props = { copy: canvasAgentCopy(false), isZh: false, nodes, role: "assistant" as const };
+
+test('reserved assistant results hide old errors, progress and rerun', () => {
+  for (const status of ['attention', 'waiting'] as const) {
+    const html = renderToStaticMarkup(<CanvasAgentStatusContext.Provider value={new Map([['video', status]])}>
+      <CanvasAgentResult node={nodes[2]} isZh onRerun={() => assert.fail()} />
+    </CanvasAgentStatusContext.Provider>);
+    assert.match(html, status === 'attention' ? /需要處理上游/ : /等待上游/);
+    assert.doesNotMatch(html, /Try later|失敗|重新執行|<progress/);
+  }
+});
 
 test("live previews deduplicate targets and preserve the supplied run control", () => {
   const html = renderToStaticMarkup(<CanvasAgentMessage {...props} actions={<button>Pin</button>}

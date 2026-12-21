@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getAuthSession, requireAppUser } from "@/service/auth";
 import { resolveUserUsdBalance } from "@/service/billing/credit-balance";
 import {
+  safeCanvasAgentMessage,
   serializeCanvasProject,
   serializeCanvasProjectSummary,
 } from "@/presentation/serialize/canvas";
@@ -68,7 +69,7 @@ export default async function CanvasPage({
       initialAssets={assets}
       initialCreditUsd={balance.creditUsd}
       initialCreditLimitUsd={balance.creditLimitUsd}
-      initialAgentMessages={agentPage.messages}
+      initialAgentMessages={agentPage.messages.map(safeCanvasAgentMessage)}
       initialAgentHasMore={agentPage.hasMore}
     />
   );

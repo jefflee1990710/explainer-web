@@ -4,7 +4,32 @@ import { ObjectId, type Collection } from 'mongodb';
 import { recoverCanvasWorkerTasks } from '../worker-recovery';
 import type { CanvasProject } from '@/model/canvas';
 import type { CanvasJob } from '@/model/canvas';
-import { commitCanvasSubmission, type SubmissionTransaction } from './submission';
+import { assertCurrentUpstream, commitCanvasSubmission, UpstreamChangedError, type SubmissionTransaction } from './submission';
+
+test('pre-debit consent is specific to the consumer, live version and writer reservation', () => {
+  const inputs = [{ id: 'source', outputUrl: 'old.png' }];
+  const nodes: CanvasProject['nodes'] = [{ id: 'source', type: 'model', position: { x: 0, y: 0 },
+    data: { status: 'completed', outputUrl: 'old.png', staleOutputUrl: 'old.png' } }];
+  const edges = [{ id: 'wire', source: 'source', sourceHandle: 'output', target: 'child', targetHandle: 'image' }];
+  const run: NonNullable<CanvasProject['activeFlowRun']> = {
+    flowRunId: 'flow', status: 'running', waves: [['source'], ['child']], waveIndex: 0, currentWave: 1,
+    totalWaves: 2, waitForNodeIds: ['source'], failedNodeIds: [], activeWaveJobIds: [], startedAt: new Date(), updatedAt: new Date(),
+  };
+  const live = { nodes, edges, activeFlowRun: run };
+  const expected = { nodes, edges, outdatedInputs: inputs };
+  const check = () => assertCurrentUpstream(expected, live, 'child', 'flow');
+  assert.throws(check, UpstreamChangedError);
+  assert.throws(() => assertCurrentUpstream({ nodes, edges }, live, 'child'), UpstreamChangedError);
+  assert.doesNotThrow(() => assertCurrentUpstream(expected, live, 'child'));
+  run.outdatedApprovals = [{ nodeId: 'child', inputs }];
+  assert.doesNotThrow(check);
+  run.waitForNodeIds = [];
+  assert.throws(check, UpstreamChangedError);
+  run.waitForNodeIds = ['source'];
+  run.outdatedApprovals = [{ nodeId: 'sibling', inputs }];
+  assert.throws(check, UpstreamChangedError);
+  assert.throws(() => assertCurrentUpstream({ nodes: [], edges: [] }, live, 'child'), UpstreamChangedError);
+});
 
 const job = (): CanvasJob => ({_id:new ObjectId(),canvasId:new ObjectId(),nodeId:'n',clerkUserId:'editor',provider:'google',modelId:'m',providerModelId:'m',status:'queued',inputSnapshot:{},chargedUsd:2,createdAt:new Date(),updatedAt:new Date()});
 for (const crash of ['claim','budget','debit','insert',null] as const) test(`submission termination after ${crash ?? 'commit'} retains all or none, retry never debits twice`, async()=>{

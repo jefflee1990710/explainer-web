@@ -3,7 +3,7 @@ import type { CanvasModelSpec } from '@/model/canvas-model';
 import { estimateCanvasModelCostUsd } from '@/service/canvas/catalog/pricing';
 import { computeExecutionWaves } from '@/service/canvas/core/graph';
 import { STYLE_TRANSFER_MODEL_ID } from '@/service/canvas/core/style-transfer';
-import { upstreamRunState } from '@/service/canvas/core/upstream';
+import { determineNodeExecutionDecision, upstreamRunState } from '@/service/canvas/core/upstream';
 import { flowRerunNodeIds } from '@/service/canvas/core/stale-outputs';
 
 export type RunMode = 'reuse' | 'all' | 'draft' | 'failed';
@@ -36,7 +36,7 @@ export function runPreview(nodes: CanvasNode[], edges: CanvasEdge[], catalog: re
       skipped.add(id);
       continue;
     }
-    if (mode !== 'all' && data.status === 'completed' && data.outputUrl?.trim() && !rerun.has(id)) {
+    if (determineNodeExecutionDecision(byId.get(id)!, mode === 'all' || rerun.has(id)) === 'reuse') {
       reused++;
       continue;
     }

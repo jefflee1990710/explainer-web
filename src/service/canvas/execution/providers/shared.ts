@@ -44,8 +44,19 @@ export async function runningResult(
   ctx: CanvasDispatchContext,
   update: Parameters<typeof markJobRunning>[1],
 ): Promise<SubmitCanvasNodeJobResult> {
-  const job = await markJobRunning(ctx.initialJob, update, ctx.resolved);
-  const creditUsd = await ctx.resolved.getUserCreditUsd(ctx.clerkUserId);
+  // A provider receipt must survive a node-write or wallet-read failure. Never repeat the submit.
+  let job: CanvasJob;
+  try {
+    job = await markJobRunning(ctx.initialJob, update, ctx.resolved);
+  } catch (error) {
+    if (!update.externalJobId && !update.statusUrl) throw error;
+    job = { ...ctx.initialJob, ...update, status: 'running', dispatchPhase: 'accepted' };
+    await ctx.resolved.updateCanvasJob(job._id, job.clerkUserId, {
+      $set: { ...update, dispatchPhase: 'accepted', updatedAt: ctx.resolved.now() },
+    }).catch(() => console.error('[canvas] receipt persistence failed', ctx.jobIdHex));
+  }
+  const creditUsd = await ctx.resolved.getUserCreditUsd(ctx.clerkUserId).catch(() => undefined);
+  if (creditUsd === undefined) return { ok: false, code: 'PROVIDER_ERROR', job, error: 'SUBMISSION_UNKNOWN' };
   return { ok: true, job, creditUsd };
 }
 

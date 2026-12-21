@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { Crosshair, Search, X } from 'lucide-react';
-import { formatCanvasJobError } from './format-canvas-job-error';
+import { describeCanvasIssue } from '@/service/canvas/core/execution-issue';
 import { searchNodes, statusColors, type NodeFilter, type NodeIndex, type NodeRow } from './node-navigator';
 
 import { CanvasNodeWaitDetails } from './canvas-node-wait-details';
@@ -67,7 +67,7 @@ export function CanvasNodeNavigator({ index, isZh, onFocus, onRetry, onClose, on
             <span className="size-2 shrink-0 rounded-full" style={{ background: statusColors[row.status] ?? '#94a3b8' }} />
             <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{row.name}</span>
               <span className="block truncate text-xs text-white/50">{[row.group?.title, row.model, row.id].filter(Boolean).join(' · ')}</span>
-              {row.status === 'failed' && row.error && <span className="line-clamp-2 text-xs text-rose-200">{formatCanvasJobError(row.modelId, row.error, isZh)}</span>}
+              {row.issue && <span className="block text-xs text-rose-200 [overflow-wrap:anywhere]">{describeCanvasIssue(row.issue, isZh)}</span>}
             </span><span className="text-xs text-white/65" style={{ color: statusColors[row.status] }}>{labels[row.status]}</span>
           </button>
           {row.retry && <button type="button" disabled={!onRetry} className="rounded-md bg-white/10 px-2 py-1 text-xs text-[#c6f24b] disabled:opacity-40"

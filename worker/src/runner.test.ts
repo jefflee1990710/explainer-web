@@ -2,7 +2,35 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { WorkerApiClient } from "./api-client";
 import { checkLocalComfyUi, cleanupComfyLocalJobFiles } from "./comfy-local";
-import { runTwoLaneWorkerLoop } from "./runner";
+import { claimOwner, cpuSlots, runTwoLaneWorkerLoop } from './runner';
+
+test('each claim has a distinct owner within the broker length limit', () => {
+  const worker = 'w'.repeat(128);
+  assert.notEqual(claimOwner(worker), claimOwner(worker));
+  assert.ok(claimOwner(worker).length <= 128);
+});
+
+test('legacy totals share small slots and explicit CPU pools are bounded', () => {
+  assert.deepEqual(cpuSlots(1), [['ffmpeg', 'api', 'workflow']]);
+  assert.deepEqual(cpuSlots(2), [['ffmpeg'], ['api', 'workflow']]);
+  assert.deepEqual(cpuSlots(4), [['ffmpeg'], ['api'], ['api'], ['workflow']]);
+  assert.equal(cpuSlots(6, { ffmpeg: 0, api: 500, workflow: Infinity }).length, 66);
+});
+
+test('a busy FFmpeg slot cannot block independent provider and workflow slots', async () => {
+  const controller = new AbortController();
+  const pools: string[] = [];
+  await runTwoLaneWorkerLoop({ workerId: 'pools', cpuConcurrency: 2,
+    cpuCapacities: { ffmpeg: 1, api: 2, workflow: 1 }, signal: controller.signal,
+    claimAndRunOne: async (lane, _slot, pool) => {
+      if (lane === 'gpu') return false;
+      pools.push(String(pool));
+      if (pools.length === 4) controller.abort();
+      return false;
+    },
+  });
+  assert.deepEqual(pools, ['ffmpeg', 'api', 'api', 'workflow']);
+});
 
 test('CPU-only worker never starts GPU slots even when GPU concurrency is requested', async () => {
   const previous = process.env.WORKER_CPU_ONLY;

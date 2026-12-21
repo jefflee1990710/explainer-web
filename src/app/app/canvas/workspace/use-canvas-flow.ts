@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { Edge } from "@xyflow/react";
+import { formatCanvasJobError } from '../format-canvas-job-error';
 import { toast } from "sonner";
 import type { CanvasGroup, CanvasViewport } from "@/model/canvas";
 import { pollCanvasFlowAction, runCanvasFlowAction, stopCanvasFlowAction } from "@/presentation/actions/canvas";
@@ -186,8 +187,8 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
           } else if (run?.status === "failed") {
             toast.error(
               isZh
-                ? `工作流結束（${run.failedNodeIds.length} 個節點失敗並已自動退費）`
-                : `Workflow finished (${run.failedNodeIds.length} node(s) failed & refunded)`,
+                ? `工作流結束，${run.failedNodeIds.length} 個節點失敗。請查看節點與帳戶紀錄。`
+                : `Workflow finished with ${run.failedNodeIds.length} failed node(s). Check nodes and wallet history.`,
             );
           }
         } else {
@@ -238,8 +239,8 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
       let waves: string[][];
       try {
         waves = computeExecutionWaves(currentNodes, currentEdges);
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Invalid graph");
+      } catch {
+        toast.error(isZh ? '無法執行。請檢查節點連線是否形成循環。' : 'Check the graph for circular connections before running.');
         return;
       }
       const locked = planLockRef.current.nodeIds;
@@ -269,7 +270,7 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
         ...(rerunNodeIds.length > 0 ? { rerunNodeIds } : {}),
       });
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(formatCanvasJobError(undefined, res.error, isZh));
         return;
       }
       setSaveStatus("saved");
@@ -282,8 +283,8 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
         current: res.activeFlowRun.currentWave,
         total: res.activeFlowRun.totalWaves,
       });
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : (isZh ? "無法啟動工作流" : "Could not start flow"));
+    } catch {
+      toast.error(formatCanvasJobError(undefined, 'SUBMISSION_UNKNOWN', isZh));
     } finally {
       requested.forEach(id => starting.current.delete(id));
       setPendingIds(new Set(starting.current));

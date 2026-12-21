@@ -2,7 +2,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { ObjectId, type ClientSession } from 'mongodb';
 import { nodeClaimFilter, type ApprovedGraph } from './flow-claim';
 import { checkCanvasBudget, rejectUnboundedCharge } from './budget';
-import { pendingWrites, unavailableOutputIds } from '../flow/upstream';
+import { confirmedInputs, pendingWrites, scheduledWriters } from '../flow/upstream';
+import { needsOutput } from '@/service/canvas/core/upstream';
 import { runningFlows } from '@/service/canvas/core/active-flows';
 import { canvasJobsCollection, canvasProjectsCollection, usersCollection } from '@/dao';
 import { getClientPromise } from '@/dao/mongo';
@@ -47,22 +48,23 @@ export class UpstreamChangedError extends Error {}
 
 // Duration probes can take seconds. Only this job's wires and inputs should
 // invalidate its snapshot; other branches can keep advancing.
-function assertCurrentUpstream(expected: UpstreamSnapshot, live: SubmissionState, nodeId: string, flowRunId?: string) {
-  if (expected.outdatedInputs) {
-    const runs = runningFlows(live);
-    const consent = runs.find(run => run.flowRunId === flowRunId)?.outdatedApprovals?.find(entry => entry.nodeId === nodeId);
-    if ((flowRunId && !isDeepStrictEqual(consent?.inputs, expected.outdatedInputs)) ||
-        runs.some(run => {
-          const scheduled = pendingWrites(run);
-          return expected.nodes.some(node => scheduled.has(node.id));
-        })) throw new UpstreamChangedError('上游已排程或授權已變更');
+export function assertCurrentUpstream(expected: UpstreamSnapshot, live: SubmissionState, nodeId: string, flowRunId?: string) {
+  const runs = runningFlows(live);
+  const run = runs.find(item => item.flowRunId === flowRunId);
+  const reserved = scheduledWriters(runs);
+  const consent = run?.assistantApproval ? undefined : run?.outdatedApprovals?.find(entry => entry.nodeId === nodeId)?.inputs;
+  const approved = confirmedInputs(live.nodes, live.edges, nodeId, reserved, expected.outdatedInputs);
+  if ((flowRunId && (!run || !pendingWrites(run).has(nodeId))) ||
+      (expected.outdatedInputs && (!approved || (flowRunId && !isDeepStrictEqual(consent, approved))))) {
+    throw new UpstreamChangedError('上游已排程或授權已變更');
   }
-  const unavailable = unavailableOutputIds(live.nodes, runningFlows(live).filter(run => run.flowRunId !== flowRunId));
-  const current = new Map(live.nodes.map(node => [node.id, node.data]));
+  const current = new Map(live.nodes.map(node => [node.id, node]));
   if (!isDeepStrictEqual(expected.edges, live.edges) || expected.nodes.some(({ id, data }) => {
-    const next = current.get(id);
+    const source = current.get(id);
+    if (!source || reserved.has(id) || (needsOutput(source) && !approved?.some(input => input.id === id))) return true;
+    const next = source.data;
     // A preview can become stale without its URL changing during preflight.
-    return !next || unavailable.has(id) || next.lastJobId !== data.lastJobId ||
+    return next.lastJobId !== data.lastJobId ||
       next.staleOutputUrl !== data.staleOutputUrl ||
       next.outputUrl !== data.outputUrl || next.text !== data.text || next.mediaUrl !== data.mediaUrl;
   })) throw new UpstreamChangedError('上游輸出已變更，等待最新版本');

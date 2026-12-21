@@ -17,6 +17,7 @@ test('enabling limits while text is queued prevents provider dispatch',async()=>
     claimCanvasDispatch:async()=>true,
     findCanvasJobById:async()=>text,findTrustedJobProject:async()=>project,getCatalog:async()=>[spec],
     generateCanvasText:async()=>{dispatched=true;throw new Error('unexpected dispatch');},
+    refundCreditUsd:async()=>assert.fail('A zero-cost text job must not touch the wallet'),
     updateCanvasJob:async()=>{},updateCanvasNodeState:async()=>{},claimCanvasJobRefund:async()=>text,getUserCreditUsd:async()=>0,
   });
   assert.equal(dispatched,false);

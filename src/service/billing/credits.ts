@@ -1,4 +1,5 @@
 import { randomBytes } from "crypto";
+import type { ClientSession } from 'mongodb';
 import { recordToolWalletDelta, tagToolSpend } from "@/service/mcp/wallet-usage";
 import { subscriptionsCollection, usersCollection } from "@/dao";
 import {
@@ -228,14 +229,24 @@ export async function refundCreditUsd(
   const cost = Math.max(0, roundUsd4(costUsd));
   if (toUsdUnits(cost) <= 0) return;
 
+  if (await refundWalletUsd(clerkUserId, cost)) {
+    await recordCommittedRefund(clerkUserId, cost, spendEventKey);
+  }
+}
+
+// In a transaction, a missing payer must abort the caller's refund receipt too.
+export async function refundWalletUsd(clerkUserId: string, cost: number, session?: ClientSession): Promise<boolean> {
+  if (!Number.isFinite(cost) || toUsdUnits(cost) <= 0) throw new Error('Invalid wallet refund');
   const users = await usersCollection();
-  let refunded = false;
 
   for (let attempt = 0; attempt <= MAX_WALLET_RETRIES; attempt++) {
-    const user = await users.findOne({ clerkUserId });
-    if (!user) return;
+    const user = await users.findOne({ clerkUserId }, { session });
+    if (!user) {
+      if (session) throw new Error('Refund wallet not found');
+      return false;
+    }
     // Nothing was deducted for unlimited accounts, so a failure must not add balance either.
-    if (hasUnlimitedCredits(user.email)) return;
+    if (hasUnlimitedCredits(user.email)) return false;
 
     const balance = resolveUserUsdBalance(user);
     const nextCreditUsd = addUsd(balance.creditUsd, cost);
@@ -252,20 +263,18 @@ export async function refundCreditUsd(
             creditMigratedAt: now,
             updatedAt: now,
           },
-    });
+    }, { session });
 
-    if (result.modifiedCount === 1) {
-      refunded = true;
-      break;
-    }
+    if (result.modifiedCount === 1) return true;
+    if (session) throw new Error('Wallet changed during refund');
   }
+  throw new Error(
+    `refundCreditUsd failed after ${MAX_WALLET_RETRIES + 1} attempts due to concurrent wallet updates (user=${clerkUserId})`,
+  );
+}
 
-  if (!refunded) {
-    throw new Error(
-      `refundCreditUsd failed after ${MAX_WALLET_RETRIES + 1} attempts due to concurrent wallet updates (user=${clerkUserId})`,
-    );
-  }
-
+// Never run these side effects inside a retryable transaction callback.
+export async function recordCommittedRefund(clerkUserId: string, cost: number, spendEventKey?: string) {
   await recordToolWalletDelta(clerkUserId, -cost, spendEventKey);
   if (spendEventKey) {
     try {

@@ -40,6 +40,9 @@ export type WorkerTask = {
   status: WorkerTaskStatus;
   targetId: string;
   dedupeKey?: string;
+  // Legacy tasks have no indexed identity and drain without a migration.
+  activeKey?: string;
+  flowQueueVersion?: number;
   payload?: Record<string, unknown>;
   progress?: number;
   stage?: string;
@@ -64,6 +67,8 @@ export const workerTaskSchema: z.ZodType<WorkerTask> = z.object({
   status: z.enum(WORKER_TASK_STATUSES),
   targetId: z.string().min(1),
   dedupeKey: z.string().optional(),
+  activeKey: z.string().optional(),
+  flowQueueVersion: z.number().int().optional(),
   payload: z.record(z.string(), z.unknown()).optional(),
   progress: z.number().min(0).max(100).optional(),
   stage: z.string().optional(),

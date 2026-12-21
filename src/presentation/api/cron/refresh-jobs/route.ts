@@ -1,4 +1,5 @@
 import { refreshSubmittedJobs } from "@/service/generation/task-runner";
+import { reconcilePendingCanvasRefunds } from '@/service/canvas/execution/job-ledger';
 import { checkCpuHeartbeat } from '@/service/worker/cpu-health';
 import { isCronAuthorized } from "@/service/generation/cron-auth";
 import { advanceExtendJobs } from "@/service/extend/pipeline";
@@ -16,6 +17,7 @@ export async function GET(request: Request) {
   if (shouldUseWorkerQueueOnly()) {
     const [synced] = await Promise.all([
       syncPendingDomainJobsToWorkerQueue(),
+      reconcilePendingCanvasRefunds().catch(error => console.error('[worker] refund reconciliation failed', error)),
       checkCpuHeartbeat().catch(error => console.error('[worker] CPU health check failed', error)),
     ]);
     return Response.json({ workerQueueOnly: true, ...synced });

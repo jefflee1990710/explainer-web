@@ -1,5 +1,6 @@
 "use client";
 
+import { ModelNodeFailedBanner } from './model-node-failed-banner';
 import { NodeImagePreview } from './node-image-preview';
 
 // Character node: the person stays one card, and each outfit slot is an image input.
@@ -32,7 +33,7 @@ export function CharacterNodeCard({
     edges.filter((edge) => edge.target === id && edge.targetHandle).map((edge) => edge.targetHandle),
   );
   const resultUrl = data.outputUrl?.trim();
-  const outdated = busy ? undefined : outdatedNodes.get(id);
+  const outdated = busy || data.status === 'failed' ? undefined : outdatedNodes.get(id);
 
   return (
     <div
@@ -122,9 +123,7 @@ export function CharacterNodeCard({
             {isZh ? "新造型預覽" : "Outfit preview"}
           </div>
         )}
-        {data.status === "failed" && data.lastError ? (
-          <p className="text-[11px] leading-4 text-rose-300">{data.lastError}</p>
-        ) : null}
+        {data.status === 'failed' && <ModelNodeFailedBanner data={data} isZh={isZh} />}
         <label className="nodrag flex cursor-pointer items-center gap-1.5 text-[10.5px] text-white/70">
           <input
             type="checkbox"
@@ -144,7 +143,7 @@ export function CharacterNodeCard({
         </label>
         <button
           type="button"
-          disabled={busy || incoming.size === 0 || !onGenerateOutfit}
+          disabled={busy || data.lastError === 'SUBMISSION_UNKNOWN' || incoming.size === 0 || !onGenerateOutfit}
           onClick={() => onGenerateOutfit?.(id)}
           className="nodrag flex w-full cursor-pointer items-center justify-center rounded-[10px] bg-[#c6f24b] px-2 py-1.5 text-[11.5px] font-semibold text-[#11141b] transition hover:bg-[#d4f57a] disabled:cursor-not-allowed disabled:opacity-45"
         >

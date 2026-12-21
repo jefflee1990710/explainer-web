@@ -70,6 +70,7 @@ import { CanvasNodeNavigator } from './canvas-node-navigator';
 import { CanvasNodeActivity } from './canvas-node-activity';
 import { canvasModelDisplayName } from '@/service/canvas/catalog/model-names';
 import { recoveringDependencyIds } from '@/service/canvas/core/upstream-recovery';
+import { CanvasAgentStatusContext } from './agent/canvas-agent-status-context';
 import { CanvasAgentDock } from "@/app/app/canvas/agent/canvas-agent-dock";
 import { generateSequenceBroll } from "@/app/app/canvas/timeline/sequence-broll-workflow";
 import type { BrollGenerationRequest } from "@/app/app/canvas/timeline/sequence-broll-model";
@@ -1192,6 +1193,7 @@ function CanvasWorkspaceInner({
             ) : null}
           </div>
 
+          <CanvasAgentStatusContext.Provider value={nodeIndex.statuses}>
             <CanvasAgentDock
               nodeActivity={<CanvasNodeActivity index={nodeIndex} isZh={isZh} onOpen={openNavigator} onFocus={focusRows} />}
               key={activeProjectId}
@@ -1221,6 +1223,7 @@ function CanvasWorkspaceInner({
               onUndo={undoAgentTurn}
               onSideChange={() => {}}
             />
+          </CanvasAgentStatusContext.Provider>
           {drawer==='history' && <CanvasHistoryPanel key={activeProjectId} canvasId={activeProjectId} isZh={isZh} refreshKey={historyRefreshKey} onClose={()=>{setDrawer(null);requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('button[aria-label="'+(isZh?'版本紀錄':'History')+'"]')?.focus());}} onRestore={async (version) => {
             const result = await restoreHistoryVersion(version);
             if (result.ok) {

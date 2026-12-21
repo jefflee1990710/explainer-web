@@ -73,7 +73,7 @@ test("a card retry replaces the finished summary with the live running count", (
   assert.equal(status?.scope, "nodes");
   assert.equal(status?.current, 2);
   assert.equal(status?.failedCount, 1);
-  assert.equal(status?.failures[0]?.error, "old");
+  assert.match(status!.failures[0].error!, /EXECUTION_FAILED/);
 });
 
 test("an active flow reports this run's failures, not leftover card failures", () => {
@@ -101,7 +101,7 @@ test("an active flow lists failures recorded by this run", () => {
     runFailureIds: ["a"],
   });
   assert.equal(status?.failedCount, 1);
-  assert.equal(status?.failures[0]?.error, "this run");
+  assert.match(status!.failures[0].error!, /EXECUTION_FAILED/);
 });
 
 test("stop keeps the cards that are still failed", () => {
@@ -113,7 +113,7 @@ test("stop keeps the cards that are still failed", () => {
   });
   assert.equal(status?.status, "stopped");
   assert.equal(status?.failedCount, 1);
-  assert.equal(status?.failures[0]?.error, "stopped mid-run");
+  assert.match(status!.failures[0].error!, /EXECUTION_FAILED/);
 });
 
 test("stop with no remaining failures shows stopped", () => {

@@ -5,7 +5,8 @@ import type { CanvasProject } from '@/model/canvas';
 import { findFlow, flowPath, flowWriteIds, runningFlows } from '@/service/canvas/core/active-flows';
 import { upstreamRunState, type OutdatedInputs } from '@/service/canvas/core/upstream';
 import { canvasMemberFilter } from '@/service/canvas/sharing/access';
-import { busyUpstreamModelIds, pendingWrites } from './upstream';
+import { busyUpstreamModelIds, pendingWrites, scheduledWriters } from './upstream';
+import { wakeCanvasFlowsForUpstreamChange } from './wake';
 
 type WaitInput = { clerkUserId: string; flowRunId: string; nodeId: string; outdatedInputs?: OutdatedInputs };
 
@@ -20,9 +21,8 @@ export function planWaitChange(project: CanvasProject, input: WaitInput) {
 
   const runs = runningFlows(project);
   if (runs.some(run => run !== current && flowWriteIds(run).includes(nodeId))) return;
-  const reserved = new Set(runs.flatMap(r => [...pendingWrites(r)]));
-  if (!project.edges.some(edge => edge.target === nodeId && reserved.has(edge.source)) &&
-      !busyUpstreamModelIds(project.nodes, project.edges, nodeId, runs).length) return;
+  const reserved = scheduledWriters(runs);
+  if (!busyUpstreamModelIds(project.nodes, project.edges, nodeId, runs).length) return;
   const run = { ...current, requestRevision: (current.requestRevision ?? 0) + 1, updatedAt: new Date(),
     outdatedApprovals: (current.outdatedApprovals ?? []).filter(entry => entry.nodeId !== nodeId) };
   if (outdatedInputs !== undefined) {
@@ -65,5 +65,8 @@ export async function resolveCanvasWait(input: WaitInput & { canvasId: string })
   }, { $set: { [flowPath(input.flowRunId)]: change.run, updatedAt: change.run.updatedAt,
     ...(change.release ? { 'nodes.$[target].data.status': change.release } : {}) } },
   change.release ? { arrayFilters: [{ 'target.id': input.nodeId }] } : {});
-  return result.modifiedCount === 1 ? { ok: true as const } : conflict;
+  if (result.modifiedCount !== 1) return conflict;
+  // Consent or cancellation can unblock a parked task without a job completing.
+  await wakeCanvasFlowsForUpstreamChange(project, [input.nodeId]).catch(error => console.warn('Canvas wait wake failed', error));
+  return { ok: true as const };
 }

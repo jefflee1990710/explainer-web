@@ -4,7 +4,7 @@
 import { canvasJobsCollection, canvasProjectsCollection } from "@/dao";
 import { runningFlows } from '@/service/canvas/core/active-flows';
 import { canvasFlowTask } from '@/service/worker/canvas-flow-task';
-import type { EnqueueWorkerTaskInput } from "@/service/worker/task-queue";
+import { canvasNodeTask, type EnqueueWorkerTaskInput } from "@/service/worker/task-enqueue";
 
 export async function recoverCanvasWorkerTasks(
   limit: number,
@@ -40,7 +40,7 @@ export async function recoverCanvasWorkerTasks(
   let enqueued = 0;
   for (const job of activeCanvasJobs) {
     if (!job._id) continue;
-    await enqueue({ kind: "canvas_node", targetId: job._id, lane: "cpu" });
+    await enqueue(canvasNodeTask(job._id, job.modelId));
     enqueued += 1;
   }
   for (const project of activeCanvasFlows) {

@@ -1,6 +1,6 @@
 import type { CanvasNode, CanvasEdge } from '@/model/canvas';
 import type { CanvasFlowRunDto } from '@/model/canvas-dto';
-import { needsOutput, type OutdatedInputs } from './upstream';
+import { needsOutput, upstreamRunState, type OutdatedInputs } from './upstream';
 
 type Blocker = { id: string; reason: 'outdated' | 'missing' | 'failed' | 'cycle' };
 export type WaitInfo = { flowRunId: string; blockers: Blocker[]; outdatedInputs?: OutdatedInputs; canResolve: boolean };
@@ -42,12 +42,25 @@ export function executionWaits(nodes: readonly CanvasNode[], edges: readonly Can
     visiting.add(id);
     const roots = new Map<string, Blocker>();
     const wires = incoming.get(id) ?? [];
+    // Consent is scoped to one consumer and the exact set of old previews.
+    const versions = upstreamRunState(nodes, wires, id, scheduled);
+    const approved = run.outdatedApprovals?.find(entry => entry.nodeId === id)?.inputs;
+    const confirmed = approved && versions && approved.length === versions.length &&
+      versions.every((v, i) => approved[i].id === v.id && approved[i].outputUrl === v.outputUrl);
     let waiting = false;
     for (const { source } of wires) {
       const parent = byId.get(source);
       if (!scheduled.has(source) && parent && !needsOutput(parent)) continue;
+      if (versions?.some(v => v.id === source)) {
+        if (confirmed) continue;
+        roots.set(source, { id: source, reason: 'outdated' });
+        waiting = true;
+        continue;
+      }
       waiting = true;
       if (parent && active(parent)) continue;
+      if (!versions && !scheduled.has(source) && parent?.data.status !== 'failed' && parent?.data.outputUrl &&
+          parent.data.staleOutputUrl === parent.data.outputUrl) continue;
       if (parent && scheduled.has(source)) {
         for (const root of trace(source)) roots.set(root.id, root);
       } else {
@@ -60,7 +73,8 @@ export function executionWaits(nodes: readonly CanvasNode[], edges: readonly Can
     if (!waiting) return [];
     const blockers = [...roots.values()];
     const canResolve = !!run.canResolveWait && target.type === 'model';
-    waits.set(id, { flowRunId: run.flowRunId, blockers, canResolve });
+    waits.set(id, { flowRunId: run.flowRunId, blockers, canResolve,
+      ...(canResolve && versions?.length && !confirmed ? { outdatedInputs: versions } : {}) });
     return blockers;
   }
   for (const id of writers.keys()) trace(id);

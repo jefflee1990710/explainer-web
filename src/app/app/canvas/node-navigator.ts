@@ -3,6 +3,7 @@ import { isExplainerPlannerNode } from '@/service/canvas/directors/explainer-pla
 import { isScroDirectorNode } from '@/service/canvas/directors/scro-director';
 import { frameNodeId } from './groups/group-frames';
 
+import { canvasDisplayStatus, canvasIssue } from '@/service/canvas/core/execution-issue';
 import type { WaitMap } from '@/service/canvas/core/execution-monitor';
 
 export type NodeStatus = CanvasNodeStatus | 'outdated' | 'waiting' | 'attention';
@@ -25,16 +26,15 @@ export function buildNavigator(nodes: readonly CanvasNode[], groups: readonly Ca
     const { id, data } = node;
     // A reservation supersedes the previous result but is not a submitted job.
     const wait = waits?.get(id);
-    const live = recovering.has(id) ? 'idle' : data.status ?? 'idle';
-    const status: NodeStatus = wait ? (wait.blockers.length ? 'attention' : 'waiting')
-      : (live === 'completed' || live === 'idle') && outdated.has(id) ? 'outdated' : live;
+    const status: NodeStatus = canvasDisplayStatus(data.status, wait, outdated.has(id), recovering.has(id));
+    const issue = status === 'failed' ? canvasIssue(data) : undefined;
     counts[status]++;
     statuses.set(id, status);
     const group = membership.get(id);
     const model = models.get(data.modelId ?? '') || data.modelId;
     const name = data.label?.trim() || data.fileName || (model ? `${model} · ${id.slice(-6)}` : id);
-    const retry = status === 'failed' && node.type === 'model' && !isExplainerPlannerNode(node) && !isScroDirectorNode(node);
-    return { id, name, model, modelId: data.modelId, group, status, retry, error: data.lastError,
+    const retry = !!issue?.retryable && node.type === 'model' && !isExplainerPlannerNode(node) && !isScroDirectorNode(node);
+    return { id, name, model, modelId: data.modelId, group, status, retry, issue,
       search: [name, id, model, data.modelId, group?.title, data.prompt, node.type === 'prompt' && data.text].filter(Boolean).join(' ').toLowerCase() };
   }).sort((a,b) => order.indexOf(a.status) - order.indexOf(b.status));
   // A collapsed group has only one visible rectangle on the minimap.

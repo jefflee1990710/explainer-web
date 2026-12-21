@@ -1,5 +1,6 @@
 "use client";
 
+import { formatCanvasJobError } from '../format-canvas-job-error';
 import { CanvasAgentNodeLink } from './canvas-agent-node-link';
 import { useEffect, useRef, useState } from 'react';
 import type { CanvasNode } from '@/model/canvas';
@@ -13,6 +14,7 @@ export function CanvasAgentExecutionConfirmation({nodes,onReview,onConfirm,messa
   const [done,setDone]=useState(confirmed);
   const [pending,setPending]=useState(false);
   const [error,setError]=useState('');
+  const [uncertain, setUncertain] = useState(false);
   const lock=useRef(false);
   const [review,setReview]=useState(true);
   const previousJobs=useRef<Map<string,string | undefined> | null>(null);
@@ -33,8 +35,17 @@ export function CanvasAgentExecutionConfirmation({nodes,onReview,onConfirm,messa
           .map(n => [n.id, nodes.find(node => node.id === n.id)?.data.lastJobId]));
         setDone(true);
       }
-      else { setError(result.error); if('quote' in result && result.quote) setQuote(result.quote); }
-    } catch {setError(isZh?'確認失敗，請重試。':'Confirmation failed. Please retry.');}
+      else if (result.quote) {
+        setQuote(result.quote);
+        setError(isZh ? '請檢查更新後的執行範圍與輸入，再確認。' : 'Review the updated scope and inputs before confirming.');
+      } else {
+        setUncertain(result.error === 'SUBMISSION_UNKNOWN');
+        setError(formatCanvasJobError(undefined, result.error, isZh));
+      }
+    } catch {
+      setUncertain(true);
+      setError(formatCanvasJobError(undefined, 'SUBMISSION_UNKNOWN', isZh));
+    }
     finally {lock.current=false;setPending(false);}
   };
   return <section className="my-2 space-y-2 rounded-xl border border-[#c6f24b]/30 bg-white/5 p-3 text-xs" aria-label={isZh?'執行確認':'Execution confirmation'}>
@@ -50,12 +61,12 @@ export function CanvasAgentExecutionConfirmation({nodes,onReview,onConfirm,messa
       ))}
     </ul>
     {!quote.nodes.some(node => node.willRun) && <p className="text-white/60">{isZh ? '所有節點已是最新版本。' : 'All nodes are up to date.'}</p>}
-    {quote.blockers.map((b,i)=><p key={i} className="text-amber-300">{b}</p>)}
+    {quote.blockers.map((b,i)=><p key={i} className="text-amber-300">{formatCanvasJobError(undefined, b, isZh)}</p>)}
     {onReview && !done && <label className="flex items-center gap-2 text-white/75">
       <input type="checkbox" className="accent-[#c6f24b]" checked={review} disabled={pending || disabled} onChange={event=>setReview(event.target.checked)} />
       {isZh ? '完成後在此對話自動檢查最多 4 個圖片或影片輸出' : 'Review up to 4 image or video outputs in this chat on completion'}
     </label>}
     {error?<p role="alert" className="text-amber-300">{error}</p>:null}
-    <button type="button" disabled={disabled||pending||done||quote.blockers.length>0||!quote.nodes.some(node => node.willRun)} onClick={()=>void confirm()} className="rounded-lg bg-[#c6f24b] px-3 py-2 font-semibold text-black disabled:opacity-40">{done?(isZh?'已提交執行':'Submitted'):pending?(isZh?'重新驗證中…':'Revalidating…'):(isZh?'確認並執行':'Confirm and run')}</button>
+    <button type="button" disabled={disabled||pending||done||uncertain||quote.blockers.length>0||!quote.nodes.some(node => node.willRun)} onClick={()=>void confirm()} className="rounded-lg bg-[#c6f24b] px-3 py-2 font-semibold text-black disabled:opacity-40">{done?(isZh?'已提交執行':'Submitted'):pending?(isZh?'重新驗證中…':'Revalidating…'):(isZh?'確認並執行':'Confirm and run')}</button>
   </section>;
 }

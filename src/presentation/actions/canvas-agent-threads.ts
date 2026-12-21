@@ -1,5 +1,6 @@
 "use server";
 
+import { safeCanvasAgentMessage } from '@/presentation/serialize/canvas';
 import { requireAppUser } from '@/service/auth';
 import { listPinnedCanvasAgentMessages, setCanvasAgentMessagePinned, createCanvasAgentThread, listCanvasAgentThreads, loadCanvasAgentThread, updateCanvasAgentThread } from '@/service/canvas-agent/threads';
 
@@ -12,7 +13,8 @@ export async function createCanvasAgentThreadAction(canvasId: string) {
 }
 
 export async function loadCanvasAgentThreadAction(canvasId: string, threadId: string) {
-  return loadCanvasAgentThread((await requireAppUser()).clerkUserId, canvasId, threadId);
+  const page = await loadCanvasAgentThread((await requireAppUser()).clerkUserId, canvasId, threadId);
+  return { ...page, messages: page.messages.map(safeCanvasAgentMessage) };
 }
 
 export async function renameCanvasAgentThreadAction(canvasId: string, threadId: string, title: string) {
@@ -24,7 +26,7 @@ export async function setCanvasAgentThreadPinnedAction(canvasId: string, threadI
 }
 
 export async function listPinnedCanvasAgentMessagesAction(canvasId: string, threadId: string) {
-  return listPinnedCanvasAgentMessages((await requireAppUser()).clerkUserId, canvasId, threadId);
+  return (await listPinnedCanvasAgentMessages((await requireAppUser()).clerkUserId, canvasId, threadId)).map(safeCanvasAgentMessage);
 }
 
 export async function setCanvasAgentMessagePinnedAction(canvasId: string, threadId: string, messageId: string, pinned: boolean) {

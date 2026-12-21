@@ -7,16 +7,15 @@ import { characterOutfitPendingMessage } from "@/service/canvas/core/character-w
 import { ModelNodeRunMenu } from './model-node-run-menu';
 import { ModelNodeWaitActions } from './model-node-wait-actions';
 import { isOutputStale } from '@/service/canvas/core/stale-outputs';
-import { needsOutput } from '@/service/canvas/core/upstream';
 
 export function ModelNodeCardRun(view: ModelNodeCardView) {
   // A missing or running sibling can hide usable previews from upstreamState.
   const incoming = view.upstreamState === null && new Set(view.edges.filter(edge => edge.target === view.id).map(edge => edge.source));
   const outdatedCount = incoming
-    ? view.nodes?.filter(node => incoming.has(node.id) && isOutputStale(node.data) && !needsOutput(node)).length
+    ? view.nodes?.filter(node => incoming.has(node.id) && isOutputStale(node.data) && node.data.status === 'completed').length
     : view.upstreamState?.length;
   const notice = outdatedCount ? <p role="status" className="text-xs text-amber-300">
-    {view.isZh ? `有 ${outdatedCount} 個上游輸出已過期，將沿用現有版本。` : `Outdated upstream outputs: ${outdatedCount}. Existing versions will be reused.`}
+    {view.isZh ? `有 ${outdatedCount} 個上游輸出已過期。` : `Outdated upstream outputs: ${outdatedCount}.`}
   </p> : null;
   if (view.wait) return <>{notice}<ModelNodeWaitActions wait={view.wait} id={view.id} isZh={view.isZh} onResolveWait={view.onResolveWait} /></>;
   const { id, onRunNode, isZh, isBusy, missingRequiredLabels, pendingOutfits, canRun, isRerun } = view;
@@ -38,6 +37,7 @@ export function ModelNodeCardRun(view: ModelNodeCardView) {
     ? isZh
       ? "執行中…"
       : "Running…"
+    : outdatedInputs ? (isZh ? '沿用現有版本執行' : 'Run with existing versions')
     : isRerun
       ? isZh
         ? "重新執行"

@@ -687,7 +687,7 @@ describe("waiting for a running upstream node", () => {
     assert.deepEqual(busyUpstreamModelIds(nodes, edges, "img"), []);
   });
 
-  it("skips the wait queue for an outdated input unless a new job is running", async () => {
+  it("queues a manual run for an intact outdated input until its replacement is published", async () => {
     const project = makeProject(structuredClone(nodes), edges);
     const source = project.nodes[0]!.data;
     Object.assign(source, { status: "completed", outputUrl: "old.png", staleOutputUrl: "old.png", lastJobId: new ObjectId().toHexString() });
@@ -707,10 +707,9 @@ describe("waiting for a running upstream node", () => {
         return { ok: true, job: { _id: new ObjectId(), nodeId, status: "completed" } as CanvasJob, creditUsd: 9 };
       },
     };
-    assert.equal(await startCanvasNodeAfterUpstream(input, deps), null);
+    const started = await startCanvasNodeAfterUpstream(input, deps);
     source.status = 'running';
     delete source.lastJobId;
-    const started = await startCanvasNodeAfterUpstream(input, deps);
     assert.ok(started?.ok, JSON.stringify(started));
     assert.deepEqual(started.waitingOn, ["img"]);
     assert.deepEqual(started.activeFlowRun.waitForNodeIds, ["img"]);
@@ -956,10 +955,11 @@ describe("waiting for a running upstream node", () => {
 
   it("accepts a completed text output without a media URL", () => {
     const text: CanvasNode = { ...nodes[0]!, data: { status: "completed", text: "ready" } };
-    assert.deepEqual(busyUpstreamModelIds([text], edges, "vid"), []);
+    const textEdges = edges.filter(edge => edge.source === text.id).map(edge => ({ ...edge, targetHandle: 'prompt' }));
+    assert.deepEqual(busyUpstreamModelIds([text], textEdges, "vid"), []);
     // A wiped URL does not make the remaining text of an old version current.
     text.data.staleOutputUrl = "old.txt";
-    assert.deepEqual(busyUpstreamModelIds([text], edges, "vid"), ["img"]);
+    assert.deepEqual(busyUpstreamModelIds([text], textEdges, "vid"), ["img"]);
   });
 
   it("returns null when nothing upstream is running", async () => {

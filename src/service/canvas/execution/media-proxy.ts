@@ -13,6 +13,7 @@ import type { WorkerTask } from "@/model/worker-task";
 import { proxyFfmpegArgs } from "@/service/canvas/core/media-proxy";
 import { isAllowedCanvasMediaUrl } from "@/service/canvas/execution/media-url-guard";
 import { persistBuffer } from "@/service/higgsfield/persist";
+import { downloadCanvasMedia } from './ffmpeg-download';
 import { runFfmpeg } from "@/service/reel/concat";
 
 // A 10-minute source at veryfast finishes well inside this on the worker CPU.
@@ -37,7 +38,8 @@ const defaultDeps: CanvasProxyDeps = {
   render: async (url, meta) => {
     const dir = await mkdtemp(join(tmpdir(), "canvas-proxy-"));
     try {
-      await runFfmpeg(dir, proxyFfmpegArgs(url, "proxy.mp4", meta), PROXY_TIMEOUT_MS);
+      await downloadCanvasMedia(url, join(dir, 'source.mp4'));
+      await runFfmpeg(dir, proxyFfmpegArgs('source.mp4', 'proxy.mp4', meta), PROXY_TIMEOUT_MS);
       return await readFile(join(dir, "proxy.mp4"));
     } finally {
       await rm(dir, { recursive: true, force: true });
@@ -98,6 +100,14 @@ export async function executeCanvasProxyTask(
     await resolved.saveProxyUrl(payload, proxyUrl);
     return { outcome: "completed", outputUrl: proxyUrl };
   } catch (error) {
-    return { outcome: "failed", error: error instanceof Error ? error.message : "預覽檔轉換失敗" };
+    const detail = error instanceof Error ? error.message : '';
+    // Store the final actionable lines, not FFmpeg's version banner or a signed Blob URL.
+    const diagnostic = detail.replace(/https?:\/\/\S+/gi, '[url]')
+      .replace(/(?:authorization\s*:\s*|bearer\s+|(?:token|signature|api[_-]?key)\s*=\s*)[^\r\n]*/gi, '[redacted]')
+      .replace(/(?:^|\s|['"])\/[^\s:]+/gm, ' [path]')
+      .split(/[\r\n]+/).map(line => line.trim())
+      .filter(line => line && !/^(?:ffmpeg version|configuration:|built with|lib\w+\s+\d)/i.test(line))
+      .slice(-3).join(' ').slice(-480);
+    return { outcome: 'failed', error: diagnostic || '預覽檔轉換失敗（無 FFmpeg 診斷）' };
   }
 }

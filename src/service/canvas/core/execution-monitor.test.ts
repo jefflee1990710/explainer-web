@@ -10,11 +10,13 @@ const run: CanvasFlowRunDto = { flowRunId: 'flow', status: 'running', nodeIds: [
 const cut = node('cut', { status: 'queued' });
 const old = node('old', { status: 'completed', outputUrl: 'clip', staleOutputUrl: 'clip' });
 
-test('outdated clips do not trigger Needs Attention even alongside a running clip', () => {
-  assert.equal(executionWaits([cut, old], [wire('old')], [run]).size, 0);
+test('outdated clips require version-specific consent once other inputs are ready', () => {
+  const wait = executionWaits([cut, old], [wire('old')], [run]).get('cut');
+  assert.deepEqual(wait?.blockers, [{ id: 'old', reason: 'outdated' }]);
+  assert.deepEqual(wait?.outdatedInputs, [{ id: 'old', outputUrl: 'clip' }]);
   const approved = { ...run, outdatedApprovals: [{ nodeId: 'cut', inputs: [{ id: 'old', outputUrl: 'clip' }] }] };
   assert.equal(executionWaits([cut, old], [wire('old')], [approved]).size, 0);
-  assert.equal(executionWaits([cut, node('old', { outputUrl: 'other', staleOutputUrl: 'other' })], [wire('old')], [approved]).size, 0);
+  assert.deepEqual(executionWaits([cut, node('old', { outputUrl: 'other', staleOutputUrl: 'other' })], [wire('old')], [approved]).get('cut')?.outdatedInputs, [{ id: 'old', outputUrl: 'other' }]);
   const mixed = executionWaits([cut, old, node('busy', { status: 'running' })], [wire('old'), wire('busy')], [run]);
   assert.equal(mixed.get('cut')?.outdatedInputs, undefined);
   assert.deepEqual(mixed.get('cut')?.blockers, []);

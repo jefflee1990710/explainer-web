@@ -7,6 +7,7 @@ import {
 } from "@/dao";
 import type { WorkerTask, WorkerTaskLane } from "@/model/worker-task";
 import { runLifeShotJob } from "@/service/character/life";
+import { claimRender } from '@/service/canvas/execution/ffmpeg-lease';
 import { executeCanvasFfmpegJob } from "@/service/canvas/execution/ffmpeg-ops";
 import {
   executeCanvasFlowTask,
@@ -70,6 +71,8 @@ export async function executeWorkerTask(
     }
   };
 
+  // Bind both queue entry points to the same job lease and queue ownership check.
+  const runFfmpegJob = (id: ObjectId) => executeCanvasFfmpegJob(id, { claimRender: job => claimRender(job, task) });
   switch (task.kind) {
     case "generation_submit": {
       if (!ObjectId.isValid(task.targetId)) {
@@ -428,7 +431,8 @@ export async function executeWorkerTask(
         return { outcome: "failed", error: "無效的 CanvasJob ID", permanent: true };
       }
       await report(30, "running_canvas_ffmpeg");
-      const res = await executeCanvasFfmpegJob(new ObjectId(task.targetId));
+      const res = await runFfmpegJob(new ObjectId(task.targetId));
+      if (res.outcome === "busy") return { outcome: "requeue", delayMs: 10_000, stage: "waiting_render_lease" };
       if (res.outcome === "failed") {
         return { outcome: "failed", error: res.error, permanent: true };
       }
@@ -444,7 +448,7 @@ export async function executeWorkerTask(
         return { outcome: "failed", error: "無效的 CanvasJob ID", permanent: true };
       }
       await report(25, "running_canvas_node");
-      return executeCanvasNodeTask(new ObjectId(task.targetId));
+      return executeCanvasNodeTask(new ObjectId(task.targetId), { runFfmpegJob });
     }
 
     case "canvas_flow": {

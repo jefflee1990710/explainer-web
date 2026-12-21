@@ -5,11 +5,19 @@ import type { CanvasJob, CanvasProject } from "@/model/canvas";
 import {
   serializeCanvasFlowRun,
   serializeCanvasJob,
+  serializeCanvasNodes,
   serializeCanvasProject,
   serializeCanvasProjectSummary,
 } from "@/presentation/serialize/canvas";
 
 describe("presentation/serialize/canvas", () => {
+  it('redacts saved and polled node errors without mutating internal diagnostics', () => {
+    const node = {id:'m', type:'model' as const, position:{x:0,y:0}, data:{lastError:'timeout https://private?SECRET'}};
+    const safe = serializeCanvasNodes([node]);
+    assert.equal(safe[0].data.lastError, 'TIMEOUT');
+    assert.match(node.data.lastError, /SECRET/);
+    assert.deepEqual(serializeCanvasNodes(safe), safe);
+  });
   it("derives viewer capability without exposing owner identity or personal folders", () => {
     const project: CanvasProject = { _id: new ObjectId(), clerkUserId: "owner-secret", editorUserIds: ["editor"], folderId: new ObjectId(), title: "Shared", viewport: { x: 0, y: 0, zoom: 1 }, nodes: [], edges: [], createdAt: new Date(), updatedAt: new Date() };
     const editor = serializeCanvasProjectSummary(project, "editor");
@@ -50,7 +58,7 @@ describe("presentation/serialize/canvas", () => {
       currentWave: 2,
       totalWaves: 4,
       failedNodeIds: ["n0"],
-      error: "Clip failed",
+      error: 'EXECUTION_FAILED',
     });
   });
 
@@ -156,6 +164,9 @@ describe("presentation/serialize/canvas", () => {
       updatedAt: new Date("2026-11-26T05:00:05.000Z"),
     };
 
+    const failed = serializeCanvasJob({ ...job, status: 'failed', refundedAt: new Date(), error: '429 /tmp/private?token=secret' });
+    assert.deepEqual(failed.issue, { code: 'RATE_LIMITED', retryable: true, billing: 'refund_unconfirmed', trace: jobId.toHexString() });
+    assert.doesNotMatch(JSON.stringify(failed), /secret|private|refundedAt/);
     assert.deepEqual(serializeCanvasJob(job), {
       id: "674500000000000000000004",
       canvasId: "674500000000000000000002",

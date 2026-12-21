@@ -55,9 +55,9 @@ describe("media proxy", () => {
   });
 
   it("scales the short side to 540 and limits input protocols", () => {
-    const portrait = proxyFfmpegArgs("https://in.mp4", "out.mp4", { width: 1080, height: 1920 });
+    const portrait = proxyFfmpegArgs("source.mp4", "out.mp4", { width: 1080, height: 1920 });
     assert.ok(portrait.includes("scale=540:-2"));
-    assert.ok(proxyFfmpegArgs("https://in.mp4", "out.mp4", { width: 1920, height: 1080 }).includes("scale=-2:540"));
-    assert.equal(portrait[portrait.indexOf("-protocol_whitelist") + 1], "file,http,https,tcp,tls");
+    assert.ok(proxyFfmpegArgs("source.mp4", "out.mp4", { width: 1920, height: 1080 }).includes("scale=-2:540"));
+    assert.equal(portrait[portrait.indexOf("-protocol_whitelist") + 1], "file");
   });
 });

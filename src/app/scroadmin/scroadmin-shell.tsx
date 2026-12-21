@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useRef, type ReactNode } from "react";
-import { ArrowUpRight, BarChart3, BookOpen, Clapperboard, LayoutDashboard, Menu, Route, Users, X } from "lucide-react";
+import { ArrowUpRight, BarChart3, BookOpen, Clapperboard, LayoutDashboard, Menu, Route, Server, Users, X } from "lucide-react";
 import { BrandMark } from "@/presentation/components/brand-mark";
 import { useI18n } from "@/presentation/components/i18n-provider";
 
@@ -16,6 +16,7 @@ export function ScroAdminShell({ email, children }: { email: string; children: R
     { label: t("scroAdmin.workspace"), links: [
       { href: "/scroadmin", label: t("scroAdmin.dashboard"), icon: LayoutDashboard },
       { href: "/scroadmin/users", label: t("scroAdmin.users"), icon: Users },
+      { href: "/scroadmin/workers", label: "Workers", icon: Server },
     ] },
     { label: t("scroAdmin.insights"), links: [
       { href: "/scroadmin/website", label: t("scroAdmin.websiteFunnel"), icon: Route },
@@ -26,7 +27,7 @@ export function ScroAdminShell({ email, children }: { email: string; children: R
   ];
   const canonicalPath = pathname.replace(/^\/scroadmin\/analysis(?=\/|$)/, "/scroadmin/analytics").replace(/^\/scroadmin\/analytics\/website(?=\/|$)/, "/scroadmin/website");
   const current = groups.flatMap((group) => group.links).find((link) => canonicalPath === link.href || (link.href !== "/scroadmin" && link.href !== "/scroadmin/analytics" && canonicalPath.startsWith(`${link.href}/`)));
-  const wide = /^\/scroadmin\/(website|analytics)(\/|$)/.test(canonicalPath);
+  const wide = /^\/scroadmin\/(website|analytics|workers)(\/|$)/.test(canonicalPath);
   function closeDrawer() { drawer.current?.close(); }
   const navigation = (
     <div className="flex h-full flex-col p-5">

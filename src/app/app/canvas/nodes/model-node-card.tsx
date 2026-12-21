@@ -85,7 +85,7 @@ export function ModelNodeCard({
 
   const recovering = nodeData.status === "failed" && nodeData.lastError === UPSTREAM_FAILED_ERROR && recoveringDependencyIds(nodes, edges).has(id);
   // This is display-only: an old skipped node has not itself queued a new job.
-  const data = recovering ? { ...nodeData, status: "idle" as const, lastError: undefined } : nodeData;
+  const data = recovering || waits?.has(id) ? { ...nodeData, status: "idle" as const, lastError: undefined } : nodeData;
   const isZh = locale === "zh-Hant" || locale === "zh-Hans";
   const withTextSettings = (child: ReactNode) => (
     <CanvasTextSettings nodeId={id} nodes={nodes} edges={edges} catalog={catalog} isZh={isZh}>
@@ -236,7 +236,9 @@ export function ModelNodeCard({
         isFlowRunning={isFlowRunning}
         incomingCount={incomingByHandle.get("image") ?? 0}
         styleWired={Boolean(incomingByHandle.get('refImages'))}
-        outdated={isBusy ? undefined : outdatedNodes.get(id)}
+        wait={waits?.get(id)}
+        onResolveWait={onResolveWait}
+        outdated={isBusy || waits?.has(id) || status === 'failed' ? undefined : outdatedNodes.get(id)}
         onUpdateNodeData={onUpdateNodeData}
         onDeleteNode={onDeleteNode}
         onRunNode={onRunNode}
@@ -320,14 +322,14 @@ export function ModelNodeCard({
   // A queued request has no job until all wired outputs are ready.
   const waiting = status === "queued" && !data.lastJobId && edges.some(edge => edge.target === id);
   const canRun =
-    !isBusy && !isFlowRunning &&
+    !isBusy && !isFlowRunning && data.lastError !== 'SUBMISSION_UNKNOWN' &&
     missingRequiredLabels.length === 0 && pendingOutfits.length === 0;
   const categoryLabel = isZh
     ? CATEGORY_LABELS[spec.category]["zh-Hant"]
     : CATEGORY_LABELS[spec.category].en;
 
   // Old preview after an upstream change; hidden while a new run is in progress.
-  const outdated = isBusy ? undefined : outdatedNodes.get(id);
+  const outdated = isBusy || waits?.has(id) || recovering || status === 'failed' ? undefined : outdatedNodes.get(id);
   // Finished and current: running again is optional, so the button reads Re-run.
   const isRerun = status === "completed" && Boolean(data.outputUrl?.trim()) && !outdated;
 

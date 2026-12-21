@@ -1,3 +1,4 @@
+import { fixtureClaim } from './ffmpeg-lease.fixture';
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -239,6 +240,7 @@ describe("canvas ffmpeg ops — post-only nodes", () => {
     const calls: string[] = [];
     let selfie: boolean | undefined;
     const res = await executeCanvasFfmpegJob(jobId, {
+      claimRender: fixtureClaim,
       findCanvasJob: async () => ({
         _id: jobId,
         clerkUserId: "user-1",
@@ -315,6 +317,7 @@ describe("canvas ffmpeg ops — worker execution", () => {
     let updatedError = "";
 
     const res = await executeCanvasFfmpegJob(jobId, {
+      claimRender: fixtureClaim,
       findCanvasJob: async () => ({
         _id: jobId,
         clerkUserId: "user-1",

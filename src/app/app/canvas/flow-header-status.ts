@@ -33,6 +33,8 @@ export type FlowHeaderNode = {
     label?: string;
     fileName?: string;
     lastError?: string;
+    lastJobId?: string;
+    lastCostUsd?: number;
   };
 };
 
@@ -67,17 +69,9 @@ export function describeFlowFailures(
       ? canvasModelDisplayName(spec, locale)
       : node?.data.label?.trim() || node?.data.fileName?.trim() || role?.name || id;
     const name = role && !base.endsWith(` ${role.index}`) ? `${base} ${role.index}` : base;
-    const error = formatCanvasJobError(node?.data.modelId, node?.data.lastError?.trim(), zh);
-    if (error) return { name, error };
-    if (!node) {
-      return {
-        name,
-        error: zh
-          ? "這張卡片已經不在畫布上，失敗原因沒有留下。這一輪沒有建立工作。"
-          : "This card is no longer on the canvas, so the error was not kept. This run never started a job.",
-      };
-    }
-    return { name };
+    if (!node) return { name, error: zh ? '卡片已移除。請查看工作紀錄。' : 'Card removed. Check job history.' };
+    const { modelId, lastError, lastJobId, lastCostUsd } = node.data;
+    return { name, error: formatCanvasJobError(modelId, lastError, zh, lastJobId, lastCostUsd) };
   });
 }
 
@@ -101,7 +95,7 @@ export function deriveCanvasFlowHeaderStatus(input: {
     const wait = input.waits?.get(node.id);
     if (wait) {
       counts[wait.blockers.length ? "attention" : "waiting"]++;
-    } else if (node.type === "model") {
+    } else if (node.type === "model" || node.type === 'character') {
       const status = node.data.status;
       if (status === "running" || status === "queued") counts[status]++;
       if (status === "failed") liveFailedIds.push(node.id);

@@ -16,6 +16,8 @@ import {
   CHARACTER_BLUEPRINT_MODEL_ID,
   characterBlueprintGap,
 } from "@/service/canvas/core/character-blueprint";
+import { ModelNodeFailedBanner } from './model-node-failed-banner';
+import { ModelNodeWaitActions } from './model-node-wait-actions';
 import { OutdatedBanner } from "@/app/app/canvas/nodes/outdated-notice";
 import { PORT_COLOR_MAP, useCanvasNodeActions } from "@/app/app/canvas/nodes/port-colors";
 import { CharacterBlueprintActions } from "@/app/app/canvas/nodes/character-blueprint-actions";
@@ -40,14 +42,15 @@ export function CharacterBlueprintNodeCard({ id, data, selected }: Props) {
     onRunNode,
     onOpenLightbox,
     onSaveCharacterBlueprint,
-    outdatedNodes,
+    outdatedNodes, waits, onResolveWait,
   } = useCanvasNodeActions();
+  const wait = waits?.get(id);
   const [saving, setSaving] = useState(false);
   const isZh = locale === "zh-Hant" || locale === "zh-Hans";
   const color = PORT_COLOR_MAP.image;
   const busy = data.status === "queued" || data.status === "running";
   const outputUrl = data.outputUrl?.trim() ?? "";
-  const outdated = busy ? undefined : outdatedNodes.get(id);
+  const outdated = busy || wait || data.status === 'failed' ? undefined : outdatedNodes.get(id);
   const promptWired = edges.some((edge) => edge.target === id && edge.targetHandle === "prompt");
 
   const counts = useMemo(() => {
@@ -66,7 +69,7 @@ export function CharacterBlueprintNodeCard({ id, data, selected }: Props) {
   const imageCount = resolved.inputs.refImages.length + (resolved.inputs.outfitRefs?.length ?? 0);
   const gap = characterBlueprintGap({ prompt: resolved.inputs.prompt, imageCount });
   const waitingUpstream = !resolved.ok && resolved.missingUpstreamNodeIds.length > 0;
-  const canRun = !busy && !(flowNodeIds?.has(id) ?? isFlowRunning) && !gap && resolved.ok;
+  const canRun = !busy && data.lastError !== 'SUBMISSION_UNKNOWN' && !(flowNodeIds?.has(id) ?? isFlowRunning) && !gap && resolved.ok;
   const saved =
     Boolean(outputUrl) &&
     data.toolParams?.savedBlueprintUrl === outputUrl &&
@@ -108,7 +111,7 @@ export function CharacterBlueprintNodeCard({ id, data, selected }: Props) {
       data-canvas-character={outputUrl ? "blueprint" : "empty"}
       data-model-id={CHARACTER_BLUEPRINT_MODEL_ID}
       className={`group relative w-[280px] rounded-[16px] border bg-[#12161f]/95 shadow-[0_14px_34px_rgba(0,0,0,0.45)] backdrop-blur-md transition-all ${
-        data.status === "failed"
+        !wait && data.status === "failed"
           ? `border-2 border-rose-500/80 ${selected ? "ring-2 ring-rose-500/30" : ""}`
           : selected
             ? "border-[#c6f24b] ring-2 ring-[#c6f24b]/25"
@@ -166,12 +169,11 @@ export function CharacterBlueprintNodeCard({ id, data, selected }: Props) {
 
       <div className="px-2.5 pt-2">
         {outdated ? <OutdatedBanner reason={outdated} isZh={isZh} /> : null}
-        {data.status === "failed" && data.lastError ? (
-          <p className="text-[11px] leading-4 text-rose-300">{data.lastError}</p>
-        ) : null}
+        {wait ? <ModelNodeWaitActions wait={wait} id={id} isZh={isZh} onResolveWait={onResolveWait} />
+          : data.status === 'failed' && <ModelNodeFailedBanner data={data} isZh={isZh} />}
       </div>
 
-      <CharacterBlueprintActions
+      {!wait && <CharacterBlueprintActions
         id={id}
         isZh={isZh}
         busy={busy}
@@ -184,7 +186,7 @@ export function CharacterBlueprintNodeCard({ id, data, selected }: Props) {
         saveTitle={saveTitle}
         onRun={() => onRunNode(id)}
         onSave={() => void onSave()}
-      />
+      />}
 
       <Handle
         type="source"

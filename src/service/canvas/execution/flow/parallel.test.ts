@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { canvasProjectsCollection } from '@/dao';
 import type { CanvasJob, CanvasProject } from '@/model/canvas';
 import type { WorkerTask } from '@/model/worker-task';
+import { wakeCanvasFlowsForUpstreamChange } from './wake';
 import { executeCanvasFlowTask, startCanvasFlowRun, startCanvasNodeAfterUpstream, stopCanvasFlowRun, type CanvasFlowWorkerDeps } from './run';
 
 function fixture() {
@@ -57,6 +58,19 @@ it('runs independent groups and finishes only the addressed scheduler', async ()
   assert.equal(project.activeFlowRun?.status, 'running');
 });
 
+it('wakes only affected flows using the reserved payer, once per change', async () => {
+  const { project, start } = fixture();
+  await start(['a']);
+  const child = await start(['c']);
+  assert.ok(child.ok);
+  child.activeFlowRun.runnerUserId = 'editor';
+  const calls: string[] = [];
+  await wakeCanvasFlowsForUpstreamChange(project, ['b','b'], ({ flowRunId, clerkUserId }) => {
+    calls.push(`${flowRunId}:${clerkUserId}`);
+  });
+  assert.deepEqual(calls, [`${child.activeFlowRun.flowRunId}:editor`]);
+});
+
 it('allows read-only waits but rejects busy writes and assistant overlap', async () => {
   const { project, start } = fixture();
   project.nodes[1]!.data.status = 'running';
@@ -83,6 +97,20 @@ it('observes an outdated input outside the group without rerunning or charging i
   source.text = 'new';
   await step(flowRunId);
   assert.deepEqual(submitted, [`${flowRunId}:a`, `${flowRunId}:c`]);
+});
+
+it('waits for a scheduled writer even when it may reuse a cached output', async () => {
+  const { project, start, step, submitted } = fixture();
+  Object.assign(project.nodes[1]!.data, { status: 'completed', outputUrl: 'current.png' });
+  const producer = await start(['b']);
+  const consumer = await start(['c']);
+  assert.ok(producer.ok && consumer.ok);
+  const result = await step(consumer.activeFlowRun.flowRunId);
+  assert.ok(result.outcome === 'requeue' && result.stage === 'waiting' && result.delayMs > 3000);
+  assert.deepEqual(submitted, []);
+  await step(producer.activeFlowRun.flowRunId);
+  await step(consumer.activeFlowRun.flowRunId);
+  assert.deepEqual(submitted, [`${consumer.activeFlowRun.flowRunId}:c`]);
 });
 
 it('waits for another group’s scheduled rerun before it has a queued job', async () => {

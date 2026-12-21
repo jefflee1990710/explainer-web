@@ -1,6 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useContext, useRef, useState } from 'react';
+import { CanvasAgentStatusContext } from './canvas-agent-status-context';
+import { canvasDisplayStatus, canvasIssue, describeCanvasIssue } from '@/service/canvas/core/execution-issue';
 import { Expand, X } from "lucide-react";
 import type { CanvasNode } from "@/model/canvas";
 import { isOutputStale } from "@/service/canvas/core/stale-outputs";
@@ -18,12 +20,17 @@ export function CanvasAgentResult({ node, isZh, onRerun }: { node: CanvasNode; i
   const url = data.outputUrl || data.mediaUrl;
   const kind = data.outputKind || data.mediaKind;
   const stale = isOutputStale(data);
-  const status = data.mediaUpload?.phase === "uploading" ? "running" : data.mediaUpload?.phase ?? data.status;
-  const busy = status === "running" || status === "queued";
-  const error = status === "failed";
+  const live = useContext(CanvasAgentStatusContext)?.get(id);
+  const status = data.mediaUpload?.phase === 'uploading' ? 'running' : data.mediaUpload?.phase ?? live ?? canvasDisplayStatus(data.status, undefined, stale);
+  const busy = status === 'running' || status === 'queued';
+  const waiting = status === 'waiting' || status === 'attention';
+  const error = status === 'failed';
+  const issue = error && !data.mediaUpload ? canvasIssue(data) : undefined;
   const progress = data.mediaUpload?.progress;
-  const label = error ? (isZh ? "失敗" : "Failed") : status === "queued" ? (isZh ? "排隊中" : "Queued")
-    : busy ? (isZh ? "執行中" : "Running") : stale ? (isZh ? "已過期" : "Outdated")
+  const label = status === 'attention' ? (isZh ? '需要處理上游輸入' : 'Check upstream inputs')
+    : waiting ? (isZh ? '等待上游' : 'Waiting for upstream')
+    : error ? (isZh ? '失敗' : 'Failed') : status === 'queued' ? (isZh ? '排隊中' : 'Queued')
+    : busy ? (isZh ? '執行中' : 'Running') : status === 'outdated' ? (isZh ? '已過期' : 'Outdated')
     : status === "completed" ? (isZh ? "已完成" : "Completed") : null;
   const preview = (large: boolean) => {
     if (kind === "text" && data.text) return <p className={`whitespace-pre-wrap break-words ${large ? "text-sm leading-6" : "line-clamp-4"}`}>{data.text}</p>;
@@ -40,7 +47,7 @@ export function CanvasAgentResult({ node, isZh, onRerun }: { node: CanvasNode; i
     <div className="flex items-center gap-2">
       <div className="min-w-0 flex-1 font-medium"><CanvasAgentNodeLink ids={[id]} title={id}>{name}</CanvasAgentNodeLink></div>
       {label && <span className={error ? "text-rose-300" : "text-white/60"}>{label}</span>}
-      {onRerun && stale && !busy && node.type === 'model' && !isExplainerPlannerNode(node) && !isScroDirectorNode(node) && (
+      {onRerun && (status === 'outdated' || issue?.retryable) && node.type === 'model' && !isExplainerPlannerNode(node) && !isScroDirectorNode(node) && (
         <button type="button" className="rounded px-1.5 py-1 font-semibold text-[#c6f24b] hover:bg-white/10"
           aria-label={`${isZh ? '重新執行' : 'Rerun'} · ${name}`}
           onClick={() => {
@@ -55,9 +62,9 @@ export function CanvasAgentResult({ node, isZh, onRerun }: { node: CanvasNode; i
       }}><Expand className="size-3.5" /></button>}
     </div>
     {busy && <progress max={100} value={progress} aria-label={name} className="block h-1 w-full accent-[#c6f24b]" />}
-    {error && <p className="text-rose-200">{data.mediaUpload?.error || data.lastError}</p>}
+    {error && <p className="text-rose-200">{issue ? describeCanvasIssue(issue, isZh) : isZh ? '上傳失敗。請重新選取檔案。' : 'Upload failed. Select the file again.'}</p>}
     {content && <div ref={inline}>
-      {(busy || error || stale) && <p className="mb-1 text-white/55">{isZh ? "先前的輸出" : "Previous output"}</p>}
+      {(busy || error || waiting || stale) && <p className="mb-1 text-white/55">{isZh ? "先前的輸出" : "Previous output"}</p>}
       {content}
       <dialog ref={dialog} aria-label={name} onClose={() => setExpanded(false)} className="fixed inset-0 m-auto max-h-[90vh] w-[min(90vw,960px)] overflow-auto rounded-xl bg-[#15181f] p-4 text-white backdrop:bg-black/80">
         <div className="mb-3 flex items-center justify-between gap-2">{name}<button type="button" aria-label={isZh ? "關閉" : "Close"} onClick={() => dialog.current?.close()}><X className="size-5" /></button></div>

@@ -43,6 +43,7 @@ for (const mode of ['raw', 'cinematic', 'director'] as const) {
     assert.deepEqual(modes, mode === 'raw' ? [] : [mode]);
     assert.deepEqual(prompts, mode === 'director' ? [] : [mode === 'raw' ? 'A train' : 'Tracking shot: A train']);
     assert.equal(job?.status, mode === 'director' ? 'failed' : 'running');
+    if (mode !== 'director') assert.equal(job?.dispatchPhase, 'accepted');
     assert.equal(h.refundCalls.length, mode === 'director' ? 1 : 0);
   });
 }
@@ -430,6 +431,8 @@ describe("canvas executor", () => {
     const submit=(nodeId:string)=>submitCanvasNodeJob({clerkUserId:'user_1',canvasId:harness.project._id.toHexString(),nodeId,flowRunId:'f',queueToWorker:true},harness.deps);
     const a=await submit('a');assert.ok(a.ok);if(!a.ok)return;
     await markJobCompleted(a.job,{outputUrl:'https://blob/a.txt',outputKind:'text',extraNodePatch:{text:'Trusted A'}},harness.deps);
+    assert.equal((await submit('b')).ok, false); // Publication alone does not release the scheduler's reservation.
+    harness.project.activeFlowRun.settledNodeIds = ['a'];
     harness.project.nodes[0].data.text='Collaborator edited A';
     const blocked=await submit('b');assert.equal(blocked.ok,false);assert.equal(harness.jobs.size,1);
     harness.project.nodes[0].data.text='Trusted A';
@@ -443,6 +446,7 @@ describe("canvas executor", () => {
     const b=await submit('b');assert.ok(b.ok);if(!b.ok)return;
     assert.equal(b.job.inputSnapshot.prompt,'Trusted A');assert.deepEqual(b.job.approvedTokenRates,rates);
     await markJobCompleted(b.job,{outputUrl:'https://blob/b.txt',outputKind:'text',extraNodePatch:{text:'Trusted B'}},harness.deps);
+    harness.project.activeFlowRun.settledNodeIds = ['a', 'b'];
     const c=await submit('c');assert.ok(c.ok);if(c.ok)assert.equal(c.job.inputSnapshot.prompt,'Trusted B');
     assert.equal(harness.jobs.size,3);assert.equal(harness.consumeCalls.length,0);
   });
@@ -958,7 +962,7 @@ describe("canvas executor", () => {
     assert.equal(harness.project.nodes[0].data.staleOutputUrl, 'old.png');
   });
 
-  it("reuses an intact outdated input on direct submission but never restores a cleared preview", async () => {
+  it("blocks direct submission for both cleared and intact outdated previews without consent", async () => {
     const harness = createHarness({
       nodes: [
         { id: "img", type: "model", position: { x: 0, y: 0 }, data: {
@@ -982,10 +986,10 @@ describe("canvas executor", () => {
     assert.equal(harness.jobs.size, 0);
     assert.equal(harness.consumeCalls.length, 0);
     harness.project.nodes[0]!.data.outputUrl = "old.png";
-    const reused = await submitCanvasNodeJob(input, harness.deps);
-    assert.ok(reused.ok);
-    assert.equal(reused.job.inputSnapshot?.startImage, "old.png");
-    assert.equal(harness.consumeCalls.length, 1);
+    const blocked = await submitCanvasNodeJob(input, harness.deps);
+    assert.ok(!blocked.ok && blocked.upstreamPending);
+    assert.equal(harness.jobs.size, 0);
+    assert.equal(harness.consumeCalls.length, 0);
   });
 
   it("runs a downstream video from a completed upstream job when the node outputUrl was wiped", async () => {
@@ -1794,6 +1798,22 @@ describe("canvas executor", () => {
       assert.equal(h.refundCalls.length, 0);
     });
   }
+
+  it('never resubmits a lost dispatch; reconciles a late receipt before expiry', async () => {
+    const h = createHarness({ nodes: [{ id: 'clip', type: 'model', position: { x: 0, y: 0 }, data: {} }] });
+    const job: CanvasJob = { _id: new ObjectId(), canvasId: h.project._id, clerkUserId: 'user_1', nodeId: 'clip',
+      modelId: 'argolink:kling-4.5-preview', providerModelId: 'kling-4.5-preview', provider: 'argolink',
+      status: 'running', dispatchPhase: 'dispatching', outputKind: 'video', chargedUsd: 1, inputSnapshot: {},
+      createdAt: new Date(0), updatedAt: new Date(0) };
+    const id = String(job._id);
+    h.jobs.set(id, job);
+    h.project.nodes[0].data.lastJobId = id;
+    const request = { canvasId: String(job.canvasId), clerkUserId: job.clerkUserId, jobIds: [id] };
+    h.deps.findCanvasJobById = async () => ({ ...job, dispatchPhase: 'accepted', externalJobId: 'late' });
+    h.deps.fetchArgolinkCanvasVideo = async () => ({ request_id: 'late', status: 'completed', video: { url: 'https://cdn.example/done.mp4' } });
+    assert.equal((await pollCanvasJobs(request, h.deps)).jobs[0].status, 'completed');
+    assert.equal(h.refundCalls.length, 0);
+  });
 
   for (const remoteStatus of ['completed', 'in_progress', 'unreachable', 'storage-unavailable'] as const) {
     it(`checks overdue jobs with the provider before timing out: ${remoteStatus}`, async () => {

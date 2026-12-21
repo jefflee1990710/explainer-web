@@ -31,9 +31,11 @@ import { PORT_COLOR_MAP } from "@/app/app/canvas/nodes/port-colors";
 import { StyleTransferModelDialog } from "@/app/app/canvas/nodes/style-transfer-model-dialog";
 import "@/app/app/canvas/nodes/model-node-running.css";
 
+import { ModelNodeFailedBanner } from './model-node-failed-banner';
+import { ModelNodeWaitActions } from './model-node-wait-actions';
 import { StyleTransferSourceFields } from './style-transfer-source-fields';
 
-type Props = {
+type Props = Pick<ModelNodeCardView, 'wait' | 'onResolveWait'> & {
   styleWired: boolean;
   id: string;
   data: CanvasNodeData;
@@ -62,6 +64,7 @@ export function StyleTransferNodeCard({
   isFlowRunning,
   incomingCount,
   styleWired,
+  wait, onResolveWait,
   outdated,
   onUpdateNodeData,
   onDeleteNode,
@@ -88,7 +91,7 @@ export function StyleTransferNodeCard({
   if (referenceMode && chosen && !supportsStyleReference(chosen)) missing.push(isZh ? '支援兩張參考圖的模型' : 'Model supporting two references');
   if (params.styleMode === 'prompt' && !String(params.stylePrompt ?? '').trim()) missing.push(isZh ? '風格描述' : 'Style prompt');
   if (!chosenOk) missing.push(isZh ? "圖片模型" : "Image model");
-  const canRun = !isBusy && !isFlowRunning && missing.length === 0;
+  const canRun = !isBusy && !isFlowRunning && data.lastError !== 'SUBMISSION_UNKNOWN' && missing.length === 0;
   const isRerun = status === "completed" && Boolean(data.outputUrl?.trim()) && !outdated;
   const outputColor = PORT_COLOR_MAP.image;
   const portLabel = isZh ? spec.inputs[0]?.labels["zh-Hant"] ?? "輸入圖片" : spec.inputs[0]?.labels.en ?? "Image";
@@ -108,7 +111,7 @@ export function StyleTransferNodeCard({
     setModelOpen(false);
   }
 
-  const statusBadge = outdated
+  const statusBadge = wait ? null : outdated
     ? { text: outdatedBadgeText(isZh), cls: OUTDATED_BADGE_CLASS }
     : status === "running" || status === "queued"
       ? {
@@ -223,11 +226,10 @@ export function StyleTransferNodeCard({
         </button>
 
         {outdated ? <OutdatedBanner reason={outdated} isZh={isZh} /> : null}
-        {status === "failed" && data.lastError ? (
-          <p className="line-clamp-3 text-[11px] leading-4 text-rose-300">{data.lastError}</p>
-        ) : null}
+        {wait ? <ModelNodeWaitActions wait={wait} id={id} isZh={isZh} onResolveWait={onResolveWait} />
+          : status === 'failed' && <ModelNodeFailedBanner data={data} isZh={isZh} />}
 
-        <ModelNodeRunMenu id={id} isZh={isZh} disabled={!canRun} onRun={() => onRunNode(id)}>
+        {!wait && <ModelNodeRunMenu id={id} isZh={isZh} disabled={!canRun} onRun={() => onRunNode(id)}>
         <button
           type="button"
           disabled={!canRun}
@@ -259,7 +261,7 @@ export function StyleTransferNodeCard({
           )}
         </button>
 
-        </ModelNodeRunMenu>
+        </ModelNodeRunMenu>}
         <ModelNodeCardPreview
           data={data} spec={spec} displayName={displayName} projectTitle={projectTitle}
           isZh={isZh} isBusy={isBusy} outdated={outdated} onOpenLightbox={onOpenLightbox}

@@ -2,9 +2,8 @@
 // Callers keep importing these from "@/service/canvas/execution/worker-runner".
 
 import { ObjectId, type Filter } from "mongodb";
-import { isDeepStrictEqual } from 'node:util';
-import { upstreamRunState } from '@/service/canvas/core/upstream';
-import { pendingWrites } from './upstream';
+import { frontierPoll, planFrontier } from './frontier';
+import { wakeCanvasFlowsForUpstreamChange } from './wake';
 import { findFlow, flowPath, flowWriteIds, runningFlows } from '@/service/canvas/core/active-flows';
 import { lockedOutputMessage } from '@/service/canvas/review';
 import { canvasMemberFilter } from "@/service/canvas/sharing/access";
@@ -23,7 +22,7 @@ import { submitFusedChain, type FusedChainSubmitResult } from "@/service/canvas/
 import { scheduleCanvasFlowWorkerTask } from "@/service/worker/schedule";
 import type { WorkerTaskExecutionResult } from "@/service/worker/task-executor";
 
-export { busyUpstreamModelIds };
+export { busyUpstreamModelIds, wakeCanvasFlowsForUpstreamChange };
 
 export type CanvasFlowWorkerDeps = {
   getCatalog: () => Promise<CanvasModelSpec[]>;
@@ -185,7 +184,13 @@ function defaultFlowDeps(): CanvasFlowWorkerDeps {
           $unset: { "nodes.$[target].data.lastJobId": "", "nodes.$[target].data.lastError": "" } },
         { arrayFilters: [{ "target.id": nodeId }] },
       );
-      if (result.modifiedCount === 1) return true;
+      if (result.modifiedCount === 1) {
+        // An appended producer may resolve the very input that parked this flow.
+        const { wakeCanvasFlowWorkerTask } = await import('@/service/worker/task-queue');
+        await wakeCanvasFlowWorkerTask({ canvasId: canvasId.toHexString(), clerkUserId, flowRunId })
+          .catch(error => console.warn('Canvas request wake failed', error));
+        return true;
+      }
       return Boolean(await col.findOne({ ...owner, [`${path}.requestedNodeIds`]: nodeId }));
     },
     abortFlowRun: async (canvasId, clerkUserId, flowRunId) => {
@@ -638,24 +643,8 @@ export async function executeCanvasFlowTask(
   }
   const pending = new Set(ownedRun.waves.slice(ownedRun.waveIndex).flat()
     .filter(id => !settled.has(id) && !failedSet.has(id)));
-  // An observer must not keep a flow alive after rewiring, cancellation or consent.
-  const approvals = new Map<string, Set<string>>();
-  if (!ownedRun.assistantApproval && ownedRun.outdatedApprovals?.length) {
-    const reserved = new Set(runningFlows(owned).flatMap(r => [...pendingWrites(r)]));
-    for (const { nodeId, inputs } of ownedRun.outdatedApprovals) {
-      if (isDeepStrictEqual(inputs, upstreamRunState(owned.nodes, owned.edges, nodeId, reserved))) {
-        approvals.set(nodeId, new Set(inputs.map(input => input.id)));
-      }
-    }
-  }
-  const needed = new Set(owned.edges.filter(edge => byId.has(edge.target) && pending.has(edge.target) && !watched.has(edge.target) &&
-    !approvals.get(edge.target)?.has(edge.source)).map(edge => edge.source));
-  for (const id of watched) {
-    if (!needed.has(id)) {
-      pending.delete(id);
-      settled.add(id);
-    }
-  }
+  let blocked = false;
+  let publishedSettlements = ownedRun.settledNodeIds?.length ?? 0;
   const active = new Map<string, string>();
   const deferred = new Set<string>();
   const record = (job: CanvasJob) => {
@@ -695,43 +684,14 @@ export async function executeCanvasFlowTask(
       return { outcome: "completed", stage: "flow_aborted" };
     }
 
-    const parents = new Map<string, string[]>();
-    for (const { source, target } of fresh.edges) {
-      const inputs = parents.get(target) ?? [];
-      inputs.push(source);
-      parents.set(target, inputs);
-    }
-    // Job completion can precede publication. Recheck all parents, even ones that
-    // settled earlier or were current when the group started.
-    const unavailable = unavailableOutputIds(fresh.nodes, runningFlows(fresh).filter(run => run.flowRunId !== flowRunId));
-    const runnableIds: string[] = [];
     const before = pending.size;
-    for (const nodeId of pending) {
-      if (active.has(nodeId) || deferred.has(nodeId)) continue;
-      const inputs = parents.get(nodeId) ?? [];
-      // A confirmed preview is local to the consumer; siblings still wait for publication.
-      if (!watched.has(nodeId) && inputs.some(id => !approvals.get(nodeId)?.has(id) &&
-          (failedSet.has(id) || pending.has(id) || unavailable.has(id)))) continue;
-      const node = fresh.nodes.find((n) => n.id === nodeId);
-      if (ownedRun.waitForNodeIds?.includes(nodeId)) {
-        // Observe only. An idle input may have no job for many scheduler ticks.
-        if (node && !unavailable.has(nodeId)) {
-          pending.delete(nodeId);
-          settled.add(nodeId);
-        } else if (isBusyStatus(node?.data.status) && node?.data.lastJobId) {
-          runnableIds.push(nodeId);
-        }
-        continue;
-      }
-      const mustRerun =
-        ownedRun.rerunAll || ownedRun.rerunNodeIds?.includes(nodeId) || isOutputStale(node?.data ?? {});
-      // Completed nodes are reused unless this run regenerates every node, or that old preview.
-      if (node?.data.status === "completed" && node.data.outputUrl?.trim() && !mustRerun) {
-        pending.delete(nodeId);
-        settled.add(nodeId);
-        continue;
-      }
-      runnableIds.push(nodeId);
+    const plan = planFrontier(fresh, ownedRun, pending, failedSet, active, deferred);
+    blocked = plan.blocked;
+    const runnableIds = plan.runnable;
+    for (const id of plan.reusable) {
+      active.delete(id);
+      pending.delete(id);
+      settled.add(id);
     }
 
     if (!runnableIds.length) {
@@ -767,6 +727,17 @@ export async function executeCanvasFlowTask(
     adoptedJobIds.forEach((id, nodeId) => active.set(nodeId, id));
     for (const id of failedSet) pending.delete(id);
     if (!toSubmit.length) continue;
+
+    // Publish released reservations under the same lease before downstream preflight.
+    // A restart can then distinguish a settled writer from an old cached preview.
+    if (settled.size !== publishedSettlements) {
+      const saved = await resolved.setActiveFlowRun(canvasObjectId, clerkUserId, {
+        ...ownedRun, settledNodeIds: [...settled], failedNodeIds: [...failedSet],
+        activeWaveJobIds: [...active.values()], updatedAt: resolved.now(),
+      }, { onlyIfRunningFlowId: flowRunId, expectedLease: ownedRun.stepLockUntil });
+      if (saved === false) return saveConflict();
+      publishedSettlements = settled.size;
+    }
 
     // Submit only ready steps. Fused FFmpeg jobs pre-charge followers and fail them with the head.
     const submitOne = (nodeId: string) =>
@@ -817,9 +788,8 @@ export async function executeCanvasFlowTask(
     if (saved === false) return saveConflict();
     return {
       outcome: "requeue",
-      delayMs: 3_000,
+      ...frontierPoll(active.size, blocked, waveIndex),
       progress: Math.min(95, Math.round((1 - pending.size / ownedRun.waves.flat().length) * 100)),
-      stage: `wave_${waveIndex + 1}_running`,
     };
   }
 

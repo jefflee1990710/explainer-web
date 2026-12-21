@@ -75,7 +75,7 @@ async function waitingFixture() {
   return { ...f, run, input, outdatedInputs };
 }
 
-it('resumes an already queued FFmpeg Sequence once with four stale clips and a current audio track', async () => {
+it('resumes an already queued FFmpeg Sequence once after confirming all four stale clips', async () => {
   const clips = Array.from({ length: 9 }, (_, i) => `clip-${i}`);
   const stale = clips.slice(4, 8);
   const sources = [...clips, 'music'];
@@ -89,7 +89,14 @@ it('resumes an already queued FFmpeg Sequence once with four stale clips and a c
     return { id, source: id, sourceHandle: 'output', target: 'cut', targetHandle: id === 'music' ? 'refAudio' : 'videos' };
   });
   const dto = serializeCanvasFlowRun(project.activeFlowRun!, 'payer');
-  assert.equal(executionWaits(project.nodes, project.edges, [dto]).has('cut'), false);
+  assert.equal(executionWaits(project.nodes, project.edges, [dto]).has('cut'), true);
+  const blocked = await step();
+  assert.ok(blocked.outcome === 'requeue' && blocked.stage === 'blocked' && blocked.delayMs >= 30_000);
+  assert.deepEqual(submissions, []);
+  const change = planWaitChange(project, { clerkUserId: 'payer', flowRunId: run.flowRunId, nodeId: 'cut',
+    outdatedInputs: stale.map(id => ({ id, outputUrl: `${id}.mp4` })) });
+  assert.ok(change);
+  project.activeFlowRun = change.run;
   await step();
   await step();
   assert.deepEqual(submissions, ['cut']);
@@ -140,19 +147,27 @@ it('finishes the last wait without regenerating or clearing an existing preview'
 
 it('does not override a parallel upstream reservation even before its job is queued', async () => {
   const { project, input, run, outdatedInputs } = await waitingFixture();
+  project.nodes[0]!.data = { outputUrl: 'old.png', staleOutputUrl: 'old.png' };
+  assert.ok(planWaitChange(project, { ...input, outdatedInputs }));
   project.parallelFlowRuns = { 'parallel-upstream': { ...run, flowRunId:'parallel-upstream', waves:[['fast']], waitForNodeIds:[] } };
   assert.ok(!planWaitChange(project, { ...input, outdatedInputs }));
 });
 
-it('resumes both consumers automatically when a shared outdated preview becomes available', async () => {
-  const { project, step, submissions } = await waitingFixture();
+it('limits consent to one consumer of a shared outdated preview', async () => {
+  const { project, step, submissions, input, outdatedInputs } = await waitingFixture();
   project.edges.push({ ...project.edges[0]!, id:'shared', source:'fast', target:'slow' });
   await step();
   assert.deepEqual(submissions, []);
   project.nodes[0]!.data = { outputUrl:'old.png', staleOutputUrl:'old.png' };
+  const change = planWaitChange(project, { ...input, outdatedInputs });
+  assert.ok(change);
+  project.activeFlowRun = change.run;
   await step();
   await step();
-  assert.deepEqual(submissions.sort(), ['child','slow']);
+  assert.deepEqual(submissions, ['child']);
+  project.nodes[0]!.data.outputUrl = 'fresh.png';
+  await step();
+  assert.deepEqual(submissions, ['child','slow']);
 });
 
 it('rejects another payer, active jobs, assistant approval, scheduled parents and wrong previews', async () => {
@@ -167,6 +182,19 @@ it('rejects another payer, active jobs, assistant approval, scheduled parents an
   assert.ok(!planWaitChange(project, { ...input, outdatedInputs }));
   run.assistantApproval = { settings:'', costs:{} };
   assert.ok(!planWaitChange(project,input));
+});
+
+it('does not consume an old preview before the observed job publishes its file', async () => {
+  const { project, run, step, jobs, submissions } = await waitingFixture();
+  const job = { _id: new ObjectId(), nodeId: 'fast', status: 'completed', outputUrl: 'new.png' } as CanvasJob;
+  jobs.set('fast', job);
+  run.activeWaveJobIds = [job._id.toHexString()];
+  project.nodes[0]!.data = { status: 'completed', outputUrl: 'old.png' };
+  await step();
+  assert.deepEqual(submissions, ['slow']);
+  project.nodes[0]!.data.outputUrl = 'new.png';
+  await step();
+  assert.deepEqual(submissions, ['slow','child']);
 });
 
 it('drops obsolete observers and does not inherit a failed external job', async () => {

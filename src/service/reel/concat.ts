@@ -171,13 +171,15 @@ function spawnFfmpegOnce(bin: string, cwd: string, args: string[], timeoutMs?: n
       stderr += chunk.toString();
     });
     child.on("error", (error) => finish(() => reject(timeoutError(error))));
-    child.on("close", (code) => {
+    child.on("close", (code, signal) => {
       finish(() => {
         if (code === 0) {
           resolve();
           return;
         }
-        reject(new Error(stderr.trim().split("\n").slice(-3).join(" ") || `ffmpeg 結束碼 ${code}`));
+        const reason = signal ? `ffmpeg signal ${signal}` : `ffmpeg 結束碼 ${code}`;
+        const tail = stderr.trim().split(/[\r\n]+/).slice(-3).join(' ');
+        reject(new Error(tail ? `${tail} (${reason})` : reason));
       });
     });
   });

@@ -54,6 +54,20 @@ async function pollSingleCanvasJob(
     return job;
   }
 
+  // A lost submit response is not permission to submit again. Re-read the receipt
+  // before expiry; a concurrent acceptance also fences the failure transaction.
+  if ((job.dispatchPhase === 'dispatching' || job.dispatchPhase === 'uncertain') &&
+      !job.externalJobId && !job.statusUrl) {
+    if (!isCanvasJobTimedOut(job, resolved.now().getTime())) return job;
+    const latest = await resolved.findCanvasJobById?.(job._id);
+    if (!latest) return job;
+    if (latest.status !== 'running') return latest;
+    if (!latest.externalJobId && !latest.statusUrl) {
+      return settleFailedJob(latest, 'SUBMISSION_UNKNOWN', resolved);
+    }
+    job = latest;
+  }
+
   // Sequence runs as canvas_node, so there is no provider externalJobId to poll.
   if (job.modelId === 'ffmpeg:sequence' && job.status === 'queued' && resolved.findSequenceTask) {
     const task = await resolved.findSequenceTask(job._id);

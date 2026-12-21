@@ -8,6 +8,8 @@ Canvas `ffmpeg:frame-grab` 預設 JPEG，可設定 `ffmpegFrameFormat: "png"` �
 
 ### Sequence 原生剪輯與 AI 草稿
 
+Canvas Worker：正式 Web 端使用 `WORKER_QUEUE_ENABLED=1` 排隊。直連 MongoDB 的 CPU Worker 在兩個席位下分開 FFmpeg 與 API／Workflow；可另設 `WORKER_FFMPEG_CONCURRENCY`、`WORKER_API_CONCURRENCY`、`WORKER_WORKFLOW_CONCURRENCY`。渲染租約 120 秒、每 40 秒續約，發布前核對任務與渲染擁有權。`canvas_proxy` 安全下載後本機轉檔，不要求音軌。上游完成或失敗後喚醒相關流程；無活動工作時等待 15 秒或受阻 60 秒回查。過期輸入限明確確認的版本；新失敗任務以同一交易寫入錢包、退款標記和 `canvas_refund_events`，定時補償未完成退款，不自動推斷舊帳。模型與價格不變。
+
 正式環境的 `ffmpeg:sequence` 使用獨立 CPU `canvas_node` 任務，不在 Next.js `after()` 渲染，也不與 Export 合併。Jeff AWS EC2 `i-089003c53dde14c6c` 現使用 `WORKER_QUEUE_ENABLED=1 WORKER_CPU_ONLY=1 WORKER_CPU_CONCURRENCY=2 npm run worker:start`，直連 MongoDB、Blob 和已設定的外部供應商，處理 CPU lane 的 Sequence、Export、API 任務和 Workflow 排程；不啟動 GPU lane 或本機 Comfy 清理。`WORKER_SEQUENCE_ONLY=1` 保留作單一併發的 Sequence 專用模式。輪詢時，兩分鐘未接單或五分鐘租約失效會提示重試；有效心跳不受一般 30 分鐘期限截斷。費用仍為 $0。
 
 - 每條時間軸可加 12 個 Motion、Blur、Callout、Spotlight 效果。影片和媒體疊層合成後先運鏡再套用區域效果，最後疊文字和字幕。瀏覽器即時預覽，匯出共用一次 FFmpeg 工作。字幕支援 static、active-word、karaoke 與高亮色。沿用 Auto Captions 逐字時間，修改或貼上後估算，單段超過 1,024 UTF-16 code units 維持靜態。

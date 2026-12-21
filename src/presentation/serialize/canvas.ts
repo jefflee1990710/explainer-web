@@ -13,7 +13,26 @@ import type {
 } from "@/model/canvas-dto";
 import { currentFlow, flowWriteIds, runningFlows } from '@/service/canvas/core/active-flows';
 import { canvasGroupsForProject } from "@/service/canvas/core/groups";
-import { failOrphanBusyNodes } from "@/service/canvas/core/orphan-busy";
+import { failOrphanBusyNodes, UPSTREAM_FAILED_ERROR } from "@/service/canvas/core/orphan-busy";
+import { canvasIssue, canvasIssueCode } from '@/service/canvas/core/execution-issue';
+
+// Older quotes may contain provider text copied from preflight checks.
+export function serializeCanvasQuote(quote: import('@/model/canvas-agent').CanvasAgentExecutionQuote) {
+  return { ...quote, blockers: quote.blockers.map(lastError => canvasIssueCode({ lastError })) };
+}
+
+export function safeCanvasAgentMessage(message: import('@/model/canvas-agent').CanvasAgentMessageDto) {
+  return message.executionQuote ? { ...message, executionQuote: serializeCanvasQuote(message.executionQuote) } : message;
+}
+
+// Preserve the upstream recovery sentinel, but never forward a provider diagnostic.
+export function serializeCanvasNodes(nodes: CanvasProject['nodes']) {
+  return nodes.map(node => {
+    const data = node.data;
+    if (!data.lastError || data.lastError === UPSTREAM_FAILED_ERROR) return node;
+    return { ...node, data: { ...data, lastError: canvasIssueCode(data) } };
+  });
+}
 
 // Converts persisted flow run state into a compact client DTO.
 export function serializeCanvasFlowRun(
@@ -37,7 +56,7 @@ export function serializeCanvasFlowRun(
     currentWave: run.currentWave,
     totalWaves: run.totalWaves,
     failedNodeIds: run.failedNodeIds ?? [],
-    ...(run.error ? { error: run.error } : {}),
+    ...(run.error ? { error: canvasIssueCode({ lastError: run.error }) } : {}),
   };
 }
 
@@ -53,10 +72,7 @@ export function serializeCanvasProject(project: CanvasProject, viewerUserId?: st
     title: project.title,
     ...(project.thumbnailUrl ? { thumbnailUrl: project.thumbnailUrl } : {}),
     viewport: project.viewport,
-    nodes: failOrphanBusyNodes(
-      project.nodes,
-      activeFlowRuns.length > 0,
-    ),
+    nodes: serializeCanvasNodes(failOrphanBusyNodes(project.nodes, activeFlowRuns.length > 0)),
     edges: project.edges,
     groups: canvasGroupsForProject(project.nodes, project.groups),
     ...(project.agentUndo && !project.agentUndo.threadId && (project.agentUndo.userId ?? project.clerkUserId) === (viewerUserId ?? project.clerkUserId)
@@ -87,7 +103,8 @@ export function serializeCanvasProjectSummary(
 }
 
 // Serializes a MongoDB CanvasJob into a plain JSON-safe DTO for Server Actions.
-export function serializeCanvasJob(job: CanvasJob): CanvasJobDto {
+export function serializeCanvasJob(job: CanvasJob): CanvasJobDto & { issue?: ReturnType<typeof canvasIssue> } {
+  const issue = job.status === 'failed' ? canvasIssue({ ...job, lastError: job.error, lastJobId: job._id.toHexString(), lastCostUsd: job.chargedUsd }, job.refundedUsd) : undefined;
   return {
     id: job._id.toHexString(),
     canvasId: job.canvasId.toHexString(),
@@ -101,10 +118,9 @@ export function serializeCanvasJob(job: CanvasJob): CanvasJobDto {
     ...(job.provider !== 'higgsfield' && job.externalJobId ? { externalJobId: job.externalJobId } : {}),
     ...(job.outputNodePatch?.klingDraft ? { klingDraft: job.outputNodePatch.klingDraft } : {}),
     chargedUsd: job.chargedUsd,
-    ...(job.refundedAt ? { refundedAt: job.refundedAt.toISOString() } : {}),
+    ...(issue ? { issue, error: issue.code } : {}),
     ...(job.outputUrl ? { outputUrl: job.outputUrl } : {}),
     ...(job.outputKind ? { outputKind: job.outputKind } : {}),
-    ...(job.error ? { error: job.error } : {}),
     createdAt: job.createdAt.toISOString(),
     updatedAt: job.updatedAt.toISOString(),
   };

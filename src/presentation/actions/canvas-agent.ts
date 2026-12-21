@@ -1,6 +1,8 @@
 "use server";
 
 import { APICallError, RetryError } from 'ai';
+import { safeCanvasAgentMessage, serializeCanvasNodes, serializeCanvasQuote } from '@/presentation/serialize/canvas';
+import { canvasIssueCode } from '@/service/canvas/core/execution-issue';
 import { requireAppUser } from "@/service/auth";
 import {
   clearCanvasAgentMessages,
@@ -31,16 +33,20 @@ export async function confirmCanvasAgentExecutionAction(canvasId:string,messageI
   const user = await requireAppUser();
   try {
     const {confirmCanvasAgentExecution} = await import('@/service/canvas-agent/execution-confirmation');
-    return await confirmCanvasAgentExecution(user.clerkUserId,canvasId,messageId,quoteId,undefined,threadId);
-  } catch (error) {
-    return {ok:false as const,error:error instanceof Error ? error.message : 'Confirmation failed'};
+    const result = await confirmCanvasAgentExecution(user.clerkUserId,canvasId,messageId,quoteId,undefined,threadId);
+    if (result.ok) return result;
+    const quote = 'quote' in result ? result.quote : undefined;
+    return { ok: false, error: canvasIssueCode({ lastError: result.error }),
+      ...(quote ? { quote: serializeCanvasQuote(quote) } : {}) };
+  } catch {
+    return { ok: false as const, error: 'SUBMISSION_UNKNOWN' };
   }
 }
 
 export async function listCanvasAgentMessagesAction(canvasId: string, threadId?: string) {
   const user = await requireAppUser();
   return (await listCanvasAgentMessages(user.clerkUserId, canvasId, undefined, undefined, threadId)).map(
-    serializeCanvasAgentMessage,
+    message => safeCanvasAgentMessage(serializeCanvasAgentMessage(message)),
   );
 }
 export async function sendCanvasAgentMessageAction(
@@ -60,7 +66,9 @@ export async function streamCanvasAgentMessageAction(input: SendCanvasAgentMessa
 
 async function sendTurn(userId: string, input: SendCanvasAgentMessageInput, onText?: (text: string) => void, onProgress?: (label: string) => void): Promise<SendCanvasAgentMessageResult> {
   try {
-    return await sendCanvasAgentMessage(userId, input, onText, onProgress);
+    const result = await sendCanvasAgentMessage(userId, input, onText, onProgress);
+    if (!result.ok) return result;
+    return { ...result, reply: safeCanvasAgentMessage(result.reply), graph: { ...result.graph, nodes: serializeCanvasNodes(result.graph.nodes) } };
   } catch (error) {
     const cause = RetryError.isInstance(error) ? error.lastError : error;
     // Keep model inputs and attached user documents out of production logs.
@@ -81,7 +89,9 @@ export async function undoCanvasAgentTurnAction(
   threadId?: string,
 ) {
   const user = await requireAppUser();
-  return undoCanvasAgentTurn(user.clerkUserId, canvasId, messageId, threadId);
+  const result = await undoCanvasAgentTurn(user.clerkUserId, canvasId, messageId, threadId);
+  if (!result.ok) return result;
+  return { ...result, graph: { ...result.graph, nodes: serializeCanvasNodes(result.graph.nodes) } };
 }
 export async function clearCanvasAgentMessagesAction(canvasId: string, threadId?: string) {
   const user = await requireAppUser();

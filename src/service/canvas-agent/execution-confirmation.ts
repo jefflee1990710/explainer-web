@@ -13,7 +13,7 @@ import { startCanvasFlowRun } from '@/service/canvas/execution/flow/run';
 import { canvasMemberFilter } from '@/service/canvas/sharing/access';
 import { hasDirectorIntent, DIRECTOR_ERROR } from './director-policy';
 import { executionSettings } from './execution-approval';
-import { isOutputStale } from '@/service/canvas/core/stale-outputs';
+import { determineNodeExecutionDecision } from '@/service/canvas/core/upstream';
 import { runningFlows } from '@/service/canvas/core/active-flows';
 import { computeExecutionWaves } from '@/service/canvas/core/graph';
 import { canvasTextUserRates } from '@/service/canvas/catalog/text-token-price';
@@ -38,14 +38,15 @@ export async function quoteCanvasAgentExecution(userId: string, canvasId: string
     if (!node || node.type !== 'model') { quote.blockers.push(`Not an executable node: ${id}`); continue; }
     if (hasDirectorIntent(node.data)) { quote.blockers.push(DIRECTOR_ERROR); continue; }
     const spec = catalog.find(s => s.id === node.data.modelId);
-    const willRun = request.mode === 'rerun' || node.data.status !== 'completed' || !node.data.outputUrl?.trim() || isOutputStale(node.data);
+    const decision = determineNodeExecutionDecision(node, request.mode === 'rerun');
+    const willRun = decision !== 'reuse';
     const row: CanvasAgentExecutionQuote['nodes'][number] = { id, label: node.data.label || id, costUsd: willRun ? null : 0, willRun };
     if (willRun && spec?.category === 'text') {
       try { row.tokenRates = canvasTextUserRates(spec.id); }
       catch { quote.blockers.push(`${row.label}: token price unavailable`); }
     }
     quote.nodes.push(row);
-    if (node.data.status === 'queued' || node.data.status === 'running') { quote.blockers.push(`${row.label}: already queued/running`); quote.unknownPrice ||= willRun; continue; }
+    if (decision === 'waiting') { quote.blockers.push(`${row.label}: already queued/running`); quote.unknownPrice ||= willRun; continue; }
     if (!willRun) continue;
     if (spec?.available === false) { quote.blockers.push(`${row.label}: model unavailable`); quote.unknownPrice = true; continue; }
     try {

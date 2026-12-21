@@ -5,6 +5,17 @@ import { buildNavigator, searchNodes } from './node-navigator';
 
 const node = (id: string, status: CanvasNodeStatus): CanvasNode => ({ id, type: 'model', position: { x: 0, y: 0 }, data: { status, label: 'Beach', prompt: 'Warm sunset', modelId: 'video-v2' } });
 
+test('only retryable failures expose retry and reservations suppress prior errors', () => {
+  const nodes = ['timeout', 'INVALID_INPUTS', 'SUBMISSION_UNKNOWN', '429'].map(lastError => {
+    const n = node(lastError, 'failed');
+    n.data.lastError = lastError;
+    return n;
+  });
+  const index = buildNavigator(nodes, [], new Map(), new Set(), new Set(), new Map([['429', {flowRunId:'r', blockers:[], canResolve:true}]]));
+  assert.deepEqual(index.rows.filter(row => row.retry).map(row => row.id), ['timeout']);
+  assert.equal(index.byId.get('429')?.issue, undefined);
+});
+
 test('live work outranks stale previews; idle dependencies are not running', () => {
   const nodes = [node('later','idle'), node('old','completed'), node('bad','failed'), node('next','queued'), node('now','running'), node('done','completed')];
   const index = buildNavigator(nodes, [{ id:'g', title:'Opening', kind:'custom', color:'lime', memberIds:['now','next'], collapsed:true }], new Map([['video-v2','Movie Maker']]), new Set(['old','bad','now','next']), new Set());

@@ -33,7 +33,7 @@ test('failed Sequence can retry with six settled sources while another branch is
   assert.match(render(), />Run</);
   assert.doesNotMatch(render(), /disabled/);
   sources[0].data.staleOutputUrl = '0.mp4';
-  assert.match(render(), /Outdated upstream.*>Run</);
+  assert.match(render(), /Outdated upstream.*>Run with existing versions</);
   assert.doesNotMatch(render(), /disabled/);
   assert.match(render(['clip0']), /disabled.*Waiting for upstream/);
 });
@@ -48,11 +48,11 @@ function button(upstreamState: ModelNodeCardView['upstreamState'], isZh = false,
   return renderToStaticMarkup(createElement(ModelNodeCardRun, view));
 }
 
-test('shows a bilingual warning without changing the normal Run button', () => {
+test('requires an explicit bilingual choice to reuse outdated inputs', () => {
   const versions = [{ id: 'img', outputUrl: 'old.png' }];
-  assert.match(button(versions), /Outdated upstream outputs: 1.*>Run</);
+  assert.match(button(versions), /Outdated upstream outputs: 1.*>Run with existing versions</);
   assert.doesNotMatch(button(versions), /disabled|Run Anyway/);
-  assert.match(button(versions, true), /沿用現有版本.*>執行</);
+  assert.match(button(versions, true), /上游輸出已過期.*>沿用現有版本執行</);
   assert.match(button(null), /disabled.*Waiting for upstream/);
   assert.match(button([]), />Run</);
   const wait = { flowRunId: 'flow', blockers: [{id: 'img', reason: 'outdated' as const}], canResolve: true };

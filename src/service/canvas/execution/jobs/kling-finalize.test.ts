@@ -58,6 +58,7 @@ function fixture() {
   const saved: CanvasJob[] = [];
   const deps: Partial<CanvasExecutorDeps> = { findCanvasProject:async()=>project,findTrustedJobProject:async()=>project,
     findCanvasJobsByIds:async()=>[draft],getCatalog:async()=>HIGGSFIELD_STATIC_MODELS,hasHiggsfieldKey:()=>true,
+    claimCanvasDispatch: async id => saved.some(job => job._id.equals(id)),
     persistCanvasSubmission:async job=>{saved.push(job);return true;},getUserCreditUsd:async()=>10,findCompletedJobOutputs:async()=>[] };
   return {draft,project,input,deps,saved};
 }

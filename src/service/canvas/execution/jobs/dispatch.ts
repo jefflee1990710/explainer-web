@@ -147,6 +147,7 @@ export async function executeDispatchedCanvasJob(
 ): Promise<SubmitCanvasNodeJobResult> {
   const { initialJob } = ctx;
   const clerkUserId = initialJob.clerkUserId;
+  let dispatchStarted = false;
 
   try {
     // A style-transfer node becomes the selected video model's existing job.
@@ -169,6 +170,7 @@ export async function executeDispatchedCanvasJob(
       });
       outgoing = { ...inputs, prompt };
     }
+    dispatchStarted = true;
     return await dispatchAdapterFor(prepared.spec.provider).dispatch({
       ...prepared,
       inputs: outgoing,
@@ -178,7 +180,17 @@ export async function executeDispatchedCanvasJob(
       resolved,
     });
   } catch (error) {
-    const message = toErrorMessage(error, "模型執行失敗，已自動退還 USD Credit");
+    const message = toErrorMessage(error, '模型執行失敗');
+    // A transport interruption after dispatch is not a definitive provider rejection.
+    if (dispatchStarted && ctx.spec.category === 'video' && initialJob.provider !== 'ffmpeg' &&
+        (error instanceof Error && ['AbortError', 'TimeoutError'].includes(error.name) ||
+          /fetch failed|ECONNRESET|ETIMEDOUT|socket hang up|network error/i.test(message))) {
+      const job: CanvasJob = { ...initialJob, status: 'running', dispatchPhase: 'uncertain', updatedAt: resolved.now() };
+      await resolved.updateCanvasJob(job._id, clerkUserId, { $set: {
+        status: job.status, dispatchPhase: job.dispatchPhase, updatedAt: job.updatedAt,
+      } });
+      return { ok: false, code: 'PROVIDER_ERROR', error: 'SUBMISSION_UNKNOWN', job };
+    }
     const failedJob = await markJobFailed(initialJob, message, resolved);
     const creditUsd = await resolved.getUserCreditUsd(clerkUserId);
     return {

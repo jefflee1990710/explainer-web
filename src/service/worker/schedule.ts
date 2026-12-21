@@ -2,6 +2,7 @@ import { canvasFlowTask } from './canvas-flow-task';
 import { after } from "next/server";
 import { ObjectId } from "mongodb";
 import {
+  canvasNodeTask,
   enqueueWorkerTask,
   shouldUseWorkerQueueOnly,
   sequenceWorkerOnly,
@@ -114,12 +115,7 @@ export function scheduleLifeShotWorkerTask(input: {
 
 export async function scheduleCanvasNodeWorkerTask(jobId: ObjectId, modelId: string) {
   const dedicated = sequenceWorkerOnly(modelId);
-  await enqueueWorkerTask({
-    kind: "canvas_node",
-    ...(dedicated ? { payload: { modelId }, maxAttempts: 1 } : {}),
-    targetId: jobId,
-    lane: "cpu",
-  }).catch((error) => {
+  await enqueueWorkerTask(canvasNodeTask(jobId, modelId)).catch((error) => {
     console.error("[worker-queue] failed to enqueue canvas_node", {
       jobId: jobId.toHexString(),
       error,

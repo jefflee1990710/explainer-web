@@ -24,9 +24,16 @@ function outputState(node: CanvasNode) {
   return data.staleOutputUrl || (node.type === 'model' && !data.text?.trim()) ? 'waiting' : 'ready';
 }
 
+// Planning (including Assistant quotes) may skip only an intact, settled result.
+export function determineNodeExecutionDecision(node: CanvasNode, rerun = false) {
+  if (isBusyStatus(node.data.status)) return 'waiting';
+  if (rerun || node.data.status !== 'completed' || !node.data.outputUrl?.trim() || isOutputStale(node.data)) return 'run';
+  return 'reuse';
+}
+
 export function needsOutput(node: CanvasNode): boolean {
-  // An intact outdated output is usable; only unavailable inputs hold the queue.
-  return outputState(node) === 'waiting';
+  // Only an explicit, version-bound confirmation may bypass an outdated preview.
+  return outputState(node) !== 'ready';
 }
 
 // Intersect stale descendants with executable ancestors so sibling branches never get billed.

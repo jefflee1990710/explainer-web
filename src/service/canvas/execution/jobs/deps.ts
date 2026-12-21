@@ -367,7 +367,7 @@ function createDefaultDeps(): CanvasExecutorDeps {
       const col = await canvasJobsCollection();
       const result = await col.updateOne(
         { _id: jobId, status: 'queued', refundedAt: { $exists: false } },
-        { $set: { status: 'running', updatedAt: new Date() } },
+        { $set: { status: 'running', dispatchPhase: 'dispatching', updatedAt: new Date() } },
       );
       return result.modifiedCount === 1;
     },

@@ -1,7 +1,7 @@
 // Vast.ai worker runner for one canvas node (`canvas_node`).
 // Flow start, stop, and stepping live in flow/run.ts and are re-exported here.
 
-import { ObjectId } from "mongodb";
+import type { ObjectId } from "mongodb";
 import { canvasJobsCollection } from "@/dao";
 import type { CanvasJob } from "@/model/canvas";
 import {
@@ -9,17 +9,13 @@ import {
   pollSingleCanvasJobById,
 } from "@/service/canvas/execution/executor";
 import { executeCanvasFfmpegJob } from "@/service/canvas/execution/ffmpeg-ops";
-import { createDefaultCanvasJobLedgerDeps, markJobFailed } from "@/service/canvas/execution/job-ledger";
 import type { WorkerTaskExecutionResult } from "@/service/worker/task-executor";
 
 export type CanvasNodeWorkerDeps = {
   findCanvasJob: (jobId: ObjectId) => Promise<CanvasJob | null>;
   dispatchQueuedJob: (jobId: ObjectId) => Promise<CanvasJob | null>;
   pollRunningJob: (jobId: ObjectId) => Promise<CanvasJob | null>;
-  runFfmpegJob: (
-    jobId: ObjectId,
-  ) => Promise<{ outcome: "completed"; outputUrl: string } | { outcome: "failed"; error: string }>;
-  failFusedFollower: (job: CanvasJob, error: string) => Promise<void>;
+  runFfmpegJob: typeof executeCanvasFfmpegJob;
 };
 
 export async function executeCanvasNodeTask(
@@ -34,10 +30,6 @@ export async function executeCanvasNodeTask(
     dispatchQueuedJob: (id) => dispatchQueuedCanvasJobById(id),
     pollRunningJob: (id) => pollSingleCanvasJobById(id),
     runFfmpegJob: (id) => executeCanvasFfmpegJob(id),
-    failFusedFollower: async (followerJob, error) => {
-      const ledger = createDefaultCanvasJobLedgerDeps();
-      await markJobFailed(followerJob, error, ledger, { skipRefund: true, includeCostInPatch: false });
-    },
     ...deps,
   };
 
@@ -45,10 +37,12 @@ export async function executeCanvasNodeTask(
   if (!job) {
     return { outcome: "completed", stage: "not_found" };
   }
-  if (job.status === "completed") {
+  // A completed head may still have unfinished followers after a worker crash.
+  const resumeChain = job.provider === 'ffmpeg' && Boolean(job.fusedJobIds?.length);
+  if (job.status === "completed" && !resumeChain) {
     return { outcome: "completed", outputUrl: job.outputUrl, stage: "completed" };
   }
-  if (job.status === "failed") {
+  if (job.status === "failed" && !resumeChain) {
     return {
       outcome: "failed",
       error: job.error || "畫布節點執行失敗",
@@ -56,21 +50,10 @@ export async function executeCanvasNodeTask(
     };
   }
 
-  // A fused chain follower is rendered and settled by its head job.
-  if (job.fusedIntoJobId && job.status === "queued") {
-    const head = ObjectId.isValid(job.fusedIntoJobId)
-      ? await resolved.findCanvasJob(new ObjectId(job.fusedIntoJobId))
-      : null;
-    if (head && (head.status === "queued" || head.status === "running" || head.status === "completed")) {
-      return { outcome: "completed", stage: "fused_into_head" };
-    }
-    await resolved.failFusedFollower(job, head?.error || "合併執行的上游任務已失敗");
-    return { outcome: "failed", error: "合併執行的上游任務已失敗", permanent: true };
-  }
-
   // FFmpeg nodes execute directly on the Vast.ai worker without double queueing.
-  if (job.provider === "ffmpeg" && job.status === "queued") {
+  if (job.provider === "ffmpeg" && job.modelId !== 'ffmpeg:scene-detect') {
     const res = await resolved.runFfmpegJob(jobId);
+    if (res.outcome === 'busy') return { outcome: 'requeue', delayMs: 10_000, stage: 'waiting_render_lease' };
     if (res.outcome === "failed") {
       return { outcome: "failed", error: res.error, permanent: true };
     }

@@ -18,7 +18,9 @@ import type {
   CanvasOutputKind,
 } from "@/model/canvas";
 import { resolveUserUsdBalance } from "@/service/billing/credit-balance";
-import { refundCreditUsd } from "@/service/billing/credits";
+import { recordCommittedRefund, refundCreditUsd, refundWalletUsd } from '@/service/billing/credits';
+import { roundUsd4 } from '@/service/billing/usd';
+import { getDb } from '@/dao/mongo';
 import { withUnlimitedCredits } from "@/service/billing/unlimited-credits";
 
 // Reads a user's authoritative USD credit balance (respecting unlimited accounts).
@@ -64,6 +66,7 @@ export type CanvasJobLedgerDeps = {
     jobId: ObjectId,
     clerkUserId: string,
     refundedAt: Date,
+    session?: ClientSession,
   ) => Promise<CanvasJob | null>;
   refundCreditUsd: (
     clerkUserId: string,
@@ -135,7 +138,7 @@ export function createDefaultCanvasJobLedgerDeps(): CanvasJobLedgerDeps {
         mongoUpdate.$unset = update.$unset;
       }
       if (Object.keys(mongoUpdate).length === 0) return;
-      await jobs.updateOne({ _id: jobId, clerkUserId }, mongoUpdate);
+      await jobs.updateOne({ _id: jobId, clerkUserId, status: { $in: ['queued', 'running'] } }, mongoUpdate);
     },
     updateCanvasNodeState: async ({
       canvasId,
@@ -164,25 +167,26 @@ export function createDefaultCanvasJobLedgerDeps(): CanvasJobLedgerDeps {
         ? Boolean(await updateCanvasWithHistory(filter, updateDoc, clerkUserId, 'generation', session))
         : (await projects.updateOne(filter, updateDoc, { session })).modifiedCount > 0;
       if (changed) {
-        if (afterCommit) afterCommit(() => notifyCanvasJobChanged(canvasId.toHexString()));
-        else await notifyCanvasJobChanged(canvasId.toHexString());
+        const publish = async () => {
+          if (patch.status === 'completed' || patch.status === 'failed') {
+            // Wake only after job and output have committed; polling remains the fallback.
+            try {
+              const project = await projects.findOne({ _id: canvasId }, { projection: {
+                clerkUserId: 1, edges: 1, activeFlowRun: 1, parallelFlowRuns: 1,
+              } });
+              if (project) {
+                const { wakeCanvasFlowsForUpstreamChange } = await import('./flow/wake');
+                await wakeCanvasFlowsForUpstreamChange(project, [nodeId]);
+              }
+            } catch (error) { console.warn('[canvas] flow wake failed', error); }
+          }
+          await notifyCanvasJobChanged(canvasId.toHexString());
+        };
+        if (afterCommit) afterCommit(publish);
+        else await publish();
       }
     },
-    claimCanvasJobRefund: async (jobId, clerkUserId, refundedAt) => {
-      const jobs = await ledgerStorage.jobs();
-      return jobs.findOneAndUpdate(
-        {
-          _id: jobId,
-          clerkUserId,
-          status: 'failed',
-          refundedAt: { $exists: false },
-        },
-        {
-          $set: { refundedAt, updatedAt: refundedAt },
-        },
-        { returnDocument: "after" },
-      );
-    },
+    claimCanvasJobRefund: claimRefundInTransaction,
     refundCreditUsd,
     now: () => new Date(),
   };
@@ -208,7 +212,11 @@ async function transitionJob(
     notify = undefined; // MongoDB may rerun this callback after a write conflict.
     const jobs = await ledgerStorage.jobs();
     const changed = await jobs.findOneAndUpdate(
-      { _id: job._id, clerkUserId: job.clerkUserId, status: { $in: ['queued', 'running'] } },
+      { _id: job._id, clerkUserId: job.clerkUserId, status: { $in: ['queued', 'running'] },
+        ...(update.$set?.dispatchPhase === 'uncertain' ? {
+          dispatchPhase: { $in: ['dispatching', 'uncertain'] }, externalJobId: { $exists: false }, statusUrl: { $exists: false },
+        } : {}),
+      },
       update,
       { session, returnDocument: 'after' },
     );
@@ -229,8 +237,26 @@ function resolveLedgerDeps(overrides?: Partial<CanvasJobLedgerDeps>): CanvasJobL
   return overrides ? { ...defaults, ...overrides } : defaults;
 }
 
-// Atomically claims `refundedAt` on `canvas_jobs` (`refundedAt: { $exists: false }`)
-// before refunding USD credit so concurrent polls or retries never double-refund.
+// Storage-only intent: legacy failed jobs must never be swept automatically.
+type RefundJob = CanvasJob & { refundPendingAt?: Date; refundSkipped?: boolean };
+type RefundEvent = Pick<CanvasJob, '_id' | 'clerkUserId' | 'chargedUsd' | 'spendEventKey'> & {
+  refundedAt: Date;
+  refundedUsd: number;
+};
+
+const claimRefundInTransaction: CanvasJobLedgerDeps['claimCanvasJobRefund'] = async (
+  jobId, clerkUserId, refundedAt, session,
+) => {
+  if (!session?.inTransaction()) throw new Error('Refund requires a transaction');
+  const jobs = await ledgerStorage.jobs();
+  return jobs.findOneAndUpdate(
+    { _id: jobId, clerkUserId, status: 'failed', refundedAt: { $exists: false }, refundSkipped: { $ne: true } },
+    { $set: { refundedAt, updatedAt: refundedAt }, $unset: { refundPendingAt: '' } },
+    { session, returnDocument: 'after' },
+  );
+};
+
+// The job ID is also the unique event ID. Even an accidentally cleared marker cannot pay twice.
 export async function refundCanvasJobOnce(
   jobId: string | ObjectId,
   clerkUserId: string,
@@ -248,28 +274,68 @@ export async function refundCanvasJobOnce(
     return { refunded: false, alreadyRefunded: false, refundedUsd: 0 };
   }
 
-  const claimed = await resolved.claimCanvasJobRefund(
-    objectId,
-    clerkUserId,
-    resolved.now(),
-  );
-  if (!claimed) {
-    return { refunded: false, alreadyRefunded: true, refundedUsd: 0 };
-  }
-
-  if (claimed.chargedUsd > 0) {
-    await resolved.refundCreditUsd(
-      clerkUserId,
-      claimed.chargedUsd,
-      claimed.spendEventKey,
-    );
-  }
-
-  return {
-    refunded: true,
-    alreadyRefunded: false,
-    refundedUsd: claimed.chargedUsd,
+  const refundedAt = resolved.now();
+  const settle = async (session?: ClientSession) => {
+    const claimed = await resolved.claimCanvasJobRefund(objectId, clerkUserId, refundedAt, session);
+    if (!claimed) {
+      const current = session && await (await ledgerStorage.jobs()).findOne(
+        { _id: objectId, clerkUserId }, { session, projection: { refundedAt: 1 } },
+      );
+      return { refunded: false, alreadyRefunded: session ? !!current?.refundedAt : true, refundedUsd: 0 };
+    }
+    const { chargedUsd, spendEventKey } = claimed;
+    if (!Number.isFinite(chargedUsd) || chargedUsd < 0) throw new Error('Invalid Canvas charge');
+    let refundedUsd = roundUsd4(chargedUsd);
+    if (resolved.refundCreditUsd !== refundCreditUsd) {
+      // In-memory executor harnesses supply their own wallet and job store.
+      if (refundedUsd > 0) await resolved.refundCreditUsd(clerkUserId, refundedUsd, spendEventKey);
+    } else {
+      if (!session) throw new Error('Refund wallet requires a transaction');
+      const events = (await getDb()).collection<RefundEvent>('canvas_refund_events');
+      const prior = await events.findOne({ _id: objectId }, { session });
+      if (prior) {
+        if (prior.clerkUserId !== clerkUserId || prior.chargedUsd !== chargedUsd || prior.spendEventKey !== spendEventKey) {
+          throw new Error('Canvas refund receipt mismatch');
+        }
+        return { refunded: false, alreadyRefunded: true, refundedUsd: 0 };
+      }
+      if (refundedUsd > 0 && !await refundWalletUsd(clerkUserId, refundedUsd, session)) refundedUsd = 0;
+      await (await ledgerStorage.jobs()).updateOne({ _id: objectId, clerkUserId }, { $set: { refundedUsd } }, { session });
+      await events.insertOne({ _id: objectId, clerkUserId, chargedUsd, refundedAt, refundedUsd,
+        ...(spendEventKey !== undefined ? { spendEventKey } : {}),
+      }, { session });
+    }
+    return { refunded: true, alreadyRefunded: false, refundedUsd, spendEventKey };
   };
+  const result = resolved.claimCanvasJobRefund === claimRefundInTransaction
+    ? await ledgerStorage.transaction(settle) : await settle();
+  if (result.refundedUsd > 0 && resolved.refundCreditUsd === refundCreditUsd) {
+    await recordCommittedRefund(clerkUserId, result.refundedUsd, result.spendEventKey);
+  }
+  return { refunded: result.refunded, alreadyRefunded: result.alreadyRefunded, refundedUsd: result.refundedUsd };
+}
+
+// Bounded cron sweep. Move persistent errors behind other jobs so they cannot starve the queue.
+export async function reconcilePendingCanvasRefunds(limit = 50) {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new Error('Invalid refund sweep limit');
+  const jobs = (await getDb()).collection<RefundJob>('canvas_jobs');
+  await jobs.createIndex({ refundPendingAt: 1 }, { sparse: true });
+  const pending = await jobs.find({ status: 'failed', refundedAt: { $exists: false }, refundPendingAt: { $exists: true } },
+    { projection: { clerkUserId: 1, refundPendingAt: 1 } },
+  ).sort({ refundPendingAt: 1 }).limit(limit).toArray();
+  const stats = { scanned: pending.length, refunded: 0, failed: 0 };
+  for (const job of pending) {
+    try {
+      const result = await refundCanvasJobOnce(job._id, job.clerkUserId);
+      if (result.refunded) stats.refunded++;
+    } catch (error) {
+      stats.failed++;
+      console.error('Canvas refund reconciliation failed', job._id, error);
+      await jobs.updateOne({ _id: job._id, refundPendingAt: job.refundPendingAt, refundedAt: { $exists: false } },
+        { $set: { refundPendingAt: new Date() } });
+    }
+  }
+  return stats;
 }
 
 // Inserts a newly queued job and synchronizes the node status to `queued`.
@@ -309,6 +375,7 @@ export async function markJobRunning(
   const updatedAt = resolved.now();
   const jobSet: Partial<CanvasJob> = {
     status: "running",
+    dispatchPhase: 'accepted',
     ...(meta.domainKind !== undefined ? { domainKind: meta.domainKind } : {}),
     ...(meta.externalJobId !== undefined ? { externalJobId: meta.externalJobId } : {}),
     ...(meta.statusUrl !== undefined ? { statusUrl: meta.statusUrl } : {}),
@@ -353,6 +420,7 @@ export async function markJobCompleted(
   }
   const jobSet: Partial<CanvasJob> = {
     status: "completed",
+    dispatchPhase: 'accepted',
     ...(completion.externalJobId !== undefined
       ? { externalJobId: completion.externalJobId }
       : {}),
@@ -405,8 +473,14 @@ export async function markJobFailed(
   const resolved = resolveLedgerDeps(deps);
   const failedAt = resolved.now();
   const includeCost = options?.includeCostInPatch ?? true;
+  // Commit the refund intent with the failure, before notifications or any wallet work.
+  const failure: Partial<RefundJob> = {
+    status: 'failed', error: errorMessage, updatedAt: failedAt,
+    dispatchPhase: errorMessage === 'SUBMISSION_UNKNOWN' ? 'uncertain' : job.externalJobId ? 'accepted' : undefined,
+    ...(options?.skipRefund ? { refundSkipped: true } : { refundPendingAt: failedAt }),
+  };
   const failed = await transitionJob(job, {
-    $set: { status: 'failed', error: errorMessage, updatedAt: failedAt },
+    $set: failure,
   }, {
     canvasId: job.canvasId,
     clerkUserId: job.clerkUserId,
@@ -421,8 +495,12 @@ export async function markJobFailed(
     updatedAt: failedAt,
   }, resolved);
   if (failed.status !== 'failed') return failed;
-  const refund = options?.skipRefund
-    ? { refunded: false }
-    : await refundCanvasJobOnce(job._id, job.clerkUserId, resolved);
-  return { ...failed, ...(refund.refunded ? { refundedAt: failedAt } : {}) };
+  if (options?.skipRefund || failed.refundedAt) return failed;
+  const refund = await refundCanvasJobOnce(job._id, job.clerkUserId, resolved);
+  if (!refund.refunded && !refund.alreadyRefunded) return failed;
+  // Return the durable timestamp (another caller may have won the refund race).
+  if (resolved.claimCanvasJobRefund === claimRefundInTransaction) {
+    return await (await ledgerStorage.jobs()).findOne({ _id: job._id, clerkUserId: job.clerkUserId }) ?? failed;
+  }
+  return refund.refunded ? { ...failed, refundedAt: failedAt } : failed;
 }

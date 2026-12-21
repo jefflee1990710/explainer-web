@@ -44,7 +44,7 @@ export function useExecutionMonitor(canvasId: string, waits: WaitMap, isZh: bool
       const result = await resolveCanvasWaitAction({ canvasId, flowRunId: wait.flowRunId, nodeId,
         ...(runAnyway ? { outdatedInputs: wait.outdatedInputs } : {}) });
       if (active.current !== canvasId) return;
-      if (!result.ok) toast.error(isZh ? result.error : 'The workflow changed or is busy. Check the latest inputs and try again.');
+      if (!result.ok) toast.error(isZh ? '工作流已變更或正在執行。請確認最新輸入後重試。' : 'The workflow changed or is busy. Check the latest inputs and try again.');
       else toast.success(runAnyway ? (isZh ? '已確認使用現有輸出' : 'Existing outputs approved') : (isZh ? '已取消等待' : 'Waiting cancelled'));
     } catch {
       if (active.current === canvasId) toast.error(isZh ? '無法更新等待狀態，請重試。' : 'Could not update this wait. Please retry.');

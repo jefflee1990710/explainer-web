@@ -7,7 +7,7 @@ import {
 } from "@/service/worker/task-queue";
 import { WorkerApiClient } from "./api-client";
 import { checkLocalComfyUi } from "./comfy-local";
-import { runTwoLaneWorkerLoop } from "./runner";
+import { boundedConcurrency, cpuSlots, runTwoLaneWorkerLoop } from './runner';
 
 async function main() {
   loadEnvConfig(process.cwd());
@@ -25,14 +25,8 @@ async function main() {
 
   const sequenceOnly = process.env.WORKER_SEQUENCE_ONLY === '1';
   const cpuOnly = process.env.WORKER_CPU_ONLY === '1';
-  const gpuConcurrency = sequenceOnly || cpuOnly ? 0 : Math.max(
-    1,
-    Number(process.env.WORKER_GPU_CONCURRENCY || 1),
-  );
-  const cpuConcurrency = sequenceOnly ? 1 : Math.max(
-    1,
-    Number(process.env.WORKER_CPU_CONCURRENCY || 6),
-  );
+  const gpuConcurrency = sequenceOnly || cpuOnly ? 0 : boundedConcurrency(Number(process.env.WORKER_GPU_CONCURRENCY || 1), 1);
+  const cpuConcurrency = sequenceOnly ? 1 : boundedConcurrency(Number(process.env.WORKER_CPU_CONCURRENCY || 6), 6);
 
   // Point ComfyUI client directly at local loopback ComfyUI if running on the Vast GPU box
   const explicitLocalComfyUrl = process.env.COMFY_LOCAL_URL?.trim();
@@ -65,14 +59,18 @@ async function main() {
   const webApiBaseUrl = sequenceOnly ? undefined : process.env.WORKER_WEB_API_URL?.trim();
   const workerApiKey =
     process.env.WORKER_API_KEY?.trim() || process.env.COMFY_API_KEY?.trim();
-  const apiClient =
-    webApiBaseUrl && workerApiKey
-      ? new WorkerApiClient({
-          baseUrl: webApiBaseUrl,
-          apiKey: workerApiKey,
-          workerId,
-        })
-      : undefined;
+  // Bind each broker request chain to a unique lease owner using the existing wire format.
+  const apiClientForOwner = webApiBaseUrl && workerApiKey
+    ? (owner: string) => new WorkerApiClient({ baseUrl: webApiBaseUrl, apiKey: workerApiKey, workerId: owner })
+    : undefined;
+  const capacities = {
+    ffmpeg: Number(process.env.WORKER_FFMPEG_CONCURRENCY || NaN),
+    api: Number(process.env.WORKER_API_CONCURRENCY || NaN),
+    workflow: Number(process.env.WORKER_WORKFLOW_CONCURRENCY || NaN),
+  };
+  const cpuCapacities = Object.values(capacities).some(Number.isFinite) ? capacities : undefined;
+  const pools = sequenceOnly || apiClientForOwner ? cpuConcurrency
+    : cpuSlots(cpuConcurrency, cpuCapacities).map(slot => slot.join('/')).join(',');
 
   const controller = new AbortController();
   const shutdown = (sig: string) => {
@@ -83,7 +81,7 @@ async function main() {
   process.on("SIGTERM", () => shutdown("SIGTERM"));
 
   console.log(
-    `[worker:${workerId}] Started (GPU lanes: ${gpuConcurrency}, CPU/API lanes: ${cpuConcurrency}, API broker: ${webApiBaseUrl || "direct-mongodb"})`,
+    `[worker:${workerId}] Started (GPU lanes: ${gpuConcurrency}, CPU slots: ${pools}, API broker: ${apiClientForOwner ? webApiBaseUrl : 'direct-mongodb'})`,
   );
 
   await runTwoLaneWorkerLoop({
@@ -91,7 +89,8 @@ async function main() {
     gpuConcurrency,
     cpuConcurrency,
     signal: controller.signal,
-    apiClient,
+    apiClientForOwner,
+    cpuCapacities,
   });
 }
 

@@ -1,5 +1,7 @@
 "use server";
 
+import { canvasIssueCode } from '@/service/canvas/core/execution-issue';
+
 // Thin authenticated Next.js Server Actions for the Interactive Node Canvas Editor (/app/canvas).
 // Delegates all domain rules, persistence, and worker polling to `src/service/canvas/*`.
 
@@ -12,7 +14,6 @@ import type {
 import type {
   CanvasFlowRunDto,
   CanvasFolderDto,
-  CanvasJobDto,
   CanvasProjectDto,
   CreateCanvasProjectInput,
   SaveCanvasProjectPatch,
@@ -20,6 +21,7 @@ import type {
 import {
   serializeCanvasFlowRun,
   serializeCanvasJob,
+  serializeCanvasNodes,
   serializeCanvasProject,
 } from "@/presentation/serialize/canvas";
 import { requireAppUser } from "@/service/auth";
@@ -74,6 +76,8 @@ export type RunCanvasNodeActionInput = {
   viewport?: CanvasViewport;
 };
 
+type CanvasJobDto = ReturnType<typeof serializeCanvasJob>;
+
 export type RunCanvasNodeActionResult =
   | {
       ok: true;
@@ -100,7 +104,7 @@ export type RunCanvasNodeActionResult =
     };
 
 export type PollCanvasJobsActionResult = {
-  jobs: CanvasJobDto[];
+  jobs: ReturnType<typeof serializeCanvasJob>[];
   creditUsd: number;
 };
 
@@ -248,10 +252,12 @@ export async function runCanvasNodeAction(
   });
 
   if (!result.ok) {
+    const job = result.job && serializeCanvasJob(result.job);
+    const reason = canvasIssueCode({ lastError: result.error });
     return {
       ok: false,
       code: result.code,
-      error: result.error,
+      error: job?.error ?? (reason === 'EXECUTION_FAILED' ? canvasIssueCode({ lastError: result.code }) : reason),
       ...(result.creditUsd !== undefined ? { creditUsd: result.creditUsd } : {}),
       ...(result.requiredUsd !== undefined ? { requiredUsd: result.requiredUsd } : {}),
       ...(result.availableUsd !== undefined ? { availableUsd: result.availableUsd } : {}),
@@ -261,7 +267,7 @@ export async function runCanvasNodeAction(
       ...(result.missingUpstreamNodeIds
         ? { missingUpstreamNodeIds: result.missingUpstreamNodeIds }
         : {}),
-      ...(result.job ? { job: serializeCanvasJob(result.job) } : {}),
+      ...(job ? { job } : {}),
     };
   }
 
@@ -334,7 +340,7 @@ export async function runCanvasFlowAction(input: {
     rerunAll: input.rerunAll,
     affectedOnly: input.affectedOnly,
   });
-  if (!started.ok) return started;
+  if (!started.ok) return { ok: false, error: canvasIssueCode({ lastError: started.error }) };
 
   return {
     ok: true,
@@ -362,7 +368,7 @@ export async function pollCanvasFlowAction(canvasId: string): Promise<{
     canvasId,
   });
   return {
-    nodes: polled.nodes,
+    nodes: serializeCanvasNodes(polled.nodes),
     activeFlowRuns: (polled.activeFlowRuns ?? []).map(run => serializeCanvasFlowRun(run, user.clerkUserId)),
     ...(polled.activeFlowRun
       ? { activeFlowRun: serializeCanvasFlowRun(polled.activeFlowRun, user.clerkUserId) }
@@ -386,7 +392,17 @@ export async function saveCanvasCharacterBlueprintAction(input: {
   return { ok: true, character };
 }
 
-// Character node: branch a new outfit from the pieces wired into that person.
+// Canvas needs the version status and previews, not the character's internal diagnostics.
+export async function refreshCanvasOutfitAction(characterId: string) {
+  const { refreshCharacterAction } = await import('@/service/character/actions');
+  const result = await refreshCharacterAction(characterId);
+  if (!result.ok) return [];
+  return result.character.versions.map(({ id, status, profileUrl, portraitUrl, blueprintUrl, error }) => ({
+    id, status, profileUrl, portraitUrl, blueprintUrl,
+    ...(status === 'failed' ? { error: canvasIssueCode({ lastError: error }) } : {}),
+  }));
+}
+
 export async function generateCanvasCharacterOutfitAction(input: {
   characterId: string;
   outfitImages?: import("@/model/character").CharacterOutfitImage[];
@@ -394,5 +410,6 @@ export async function generateCanvasCharacterOutfitAction(input: {
   updateDefaultOutfit?: boolean;
 }) {
   await requireAppUser();
-  return generateCanvasCharacterOutfit(input);
+  const result = await generateCanvasCharacterOutfit(input);
+  return result.ok ? result : { ok: false as const, error: canvasIssueCode({ lastError: result.error }) };
 }

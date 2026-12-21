@@ -242,6 +242,8 @@ export type CanvasJob = {
   providerModelId: string;
   presetId?: string;
   status: CanvasJobStatus;
+  dispatchPhase?: 'dispatching' | 'accepted' | 'uncertain';
+  refundedUsd?: number;
   domainKind?: CanvasJobDomainKind;
   externalJobId?: string;
   statusUrl?: string;
