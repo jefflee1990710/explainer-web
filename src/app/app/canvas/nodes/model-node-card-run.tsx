@@ -19,7 +19,7 @@ export function ModelNodeCardRun(view: ModelNodeCardView) {
     {view.isZh ? `有 ${outdatedCount} 個上游輸出已過期。` : `Outdated upstream outputs: ${outdatedCount}.`}
   </p> : null;
   if (view.wait) return <>{notice}<ModelNodeWaitActions wait={view.wait} id={view.id} isZh={view.isZh} onResolveWait={view.onResolveWait} /></>;
-  // Only the camera editor may request a snapshot; the generic Run menu cannot.
+  // ReframeFields owns the snapshot Run button; never offer generic workflow execution.
   if (view.spec?.id === DEPTH_REFRAME_MODEL_ID) return notice;
   const { id, onRunNode, isZh, isBusy, missingRequiredLabels, pendingOutfits, canRun, isRerun } = view;
   const restrictions = nodeRestrictionIssues({ id, type: 'model', position: { x: 0, y: 0 }, data: view.data }, view.edges, view.spec, view.catalog);

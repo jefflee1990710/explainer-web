@@ -5,7 +5,8 @@ import { CAMERA_LIMITS, reframeRatio, type CameraV1 } from '@/service/canvas/cor
 import { preset } from './reframe-camera';
 import { CANVAS_MAX_UPLOAD_BYTES } from '@/service/canvas/core/media-upload-rules';
 import { button, ReframeControls } from './reframe-controls';
-import { createScene, type ReframeScene } from './reframe-scene';
+import type { ReframeScene } from './reframe-scene';
+import { openReframeScene } from './reframe-source';
 
 type Props = {
   originalImage: string;
@@ -16,35 +17,20 @@ type Props = {
   blocked?: boolean;
   sourceDimensions?: { width: number; height: number };
   generationIssue?: string;
+  price?: string;
+  submitError?: string;
+  readOnly?: boolean;
   onClose: () => void;
   onApply: (camera: CameraV1) => void;
   onGenerate?: (camera: CameraV1, png: Blob, scene: { originalVersion:string; depthVersion:string; current:() => boolean }) => Promise<void>;
 };
-
-async function load(url: string, signal: AbortSignal, derivedFrom?: string) {
-  const response = await fetch(url, { signal, cache: 'no-store' });
-  if (!response.ok) throw Error('Unreadable image');
-  const blob = await response.blob();
-  if (blob.size > 32 * 1024 * 1024) throw Error('Image too large');
-  // Bind the quote to the bytes actually rendered, even for an external depth map.
-  const hash = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
-  const version = Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('');
-  if (derivedFrom !== undefined && version !== derivedFrom) throw Error('Stale depth');
-  signal.throwIfAborted();
-  const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image', premultiplyAlpha: 'none' });
-  if (signal.aborted || bitmap.width * bitmap.height > 32_000_000) {
-    bitmap.close();
-    throw Error('Image unavailable');
-  }
-  return { bitmap, version };
-}
 
 function clamp(key: keyof typeof CAMERA_LIMITS, n: number) {
   const [min, max] = CAMERA_LIMITS[key];
   return Math.max(min, Math.min(max, n));
 }
 
-export function ReframeEditor({ originalImage, depthMap, derivedFrom, initial, isZh, blocked, sourceDimensions, generationIssue, onClose, onApply, onGenerate }: Props) {
+export function ReframeEditor({ originalImage, depthMap, derivedFrom, initial, isZh, blocked, sourceDimensions, generationIssue, price, submitError, readOnly, onClose, onApply, onGenerate }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<ReframeScene | null>(null);
@@ -87,18 +73,11 @@ export function ReframeEditor({ originalImage, depthMap, derivedFrom, initial, i
     target.addEventListener('webglcontextlost', lost);
     target.addEventListener('wheel', wheel, { passive: false });
     async function open() {
-      const { originalImage, depthMap, derivedFrom } = sources;
-      if (!originalImage || !depthMap) throw Error('Inputs changed');
-      const photo = await load(originalImage, signal, derivedFrom);
-      let map: Awaited<ReturnType<typeof load>>;
-      try { map = await load(depthMap, signal); }
-      catch (error) { photo.bitmap.close(); throw error; }
-      // From this point the scene owns both bitmaps, even if construction fails.
-      if (signal.aborted) { photo.bitmap.close(); map.bitmap.close(); return; }
-      // Display the decoded source, not the possibly downscaled PNG export size.
-      setDimensions({ width: photo.bitmap.width, height: photo.bitmap.height });
-      const next = createScene(target, photo.bitmap, map.bitmap);
-      versions.current = { originalVersion:photo.version, depthVersion:map.version };
+      const opened = await openReframeScene(target, sources, signal);
+      const next = opened.scene;
+      if (signal.aborted) { next.dispose(); return; }
+      setDimensions(opened.dimensions);
+      versions.current = opened.versions;
       scene.current = next;
       // A created context can still fail on its first draw. Keep actions locked until then.
       next.render(baseline);
@@ -198,14 +177,15 @@ export function ReframeEditor({ originalImage, depthMap, derivedFrom, initial, i
         : failed ? <p role="alert" className="text-rose-300">{isZh ? '無法預覽。請檢查圖片讀取權限、深度圖來源、尺寸、灰階及 WebGL，再重新開啟。' : 'Preview unavailable. Check image access, depth source, matching dimensions, grayscale and WebGL, then reopen.'}</p>
         : actionError === 'size' ? <p role="alert">{isZh ? '取景 PNG 超過 15 MiB，未上傳或扣款。請改用較小的原圖及對應深度圖，或直接匯出。' : 'PNG snapshot exceeds 15 MiB. Nothing uploaded or charged. Use a smaller original and matching depth map, or export locally.'}</p>
         : actionError && <p role="alert">{isZh ? '無法確認結果。請查看任務狀態、餘額及輸入是否變更，重新載入後再試。' : 'Could not confirm the result. Check job status, balance and inputs; reload before retrying.'}</p>}
-      <p className="text-white/70">{isZh ? '「生成 AI 圖片」會先報價並要求確認；「僅儲存機位」會關閉編輯器，不會生成或扣款。' : 'Generate AI image requests a quote and confirmation. Save camera only closes the editor and does not generate or charge.'}</p>
+      {submitError && <p role="alert" className="text-rose-300">{submitError}</p>}
+      <p className="text-white/70">{isZh ? '按「生成 AI 圖片」即按顯示費用提交目前機位。「僅儲存機位」會關閉編輯器，不會生成或扣款。' : 'Generate AI image submits the current camera at the displayed price. Save camera only closes the editor and does not generate or charge.'}</p>
       {dimensions && <p className="text-white/70">{isZh ? '原圖' : 'Source'}: {dimensions.width} × {dimensions.height} px · {isZh ? 'AI 成品畫幅' : 'AI output'}: {ratio ?? (isZh ? '不支援' : 'Unsupported')} · {isZh ? '原圖及快照不裁切；AI 成品依標準畫幅生成，比例可能略有不同。' : 'Original and snapshot are not cropped; AI output uses the standard ratio and may differ slightly.'}</p>}
       {generationReason && <p role="status" className="text-amber-300">{generationReason}</p>}
       <footer className="flex flex-wrap justify-end gap-2">
         <button type="button" className={`${button} mr-auto`} disabled={busy} onClick={onClose}>{isZh ? '取消' : 'Cancel'}</button>
         <button type="button" className={button} disabled={disabled} onClick={() => void snapshot(false)}>{isZh ? '匯出取景' : 'Export View'}</button>
-        <button type="button" className={button} disabled={disabled || !onGenerate || !!generationReason || !ratio} onClick={() => void snapshot(true)}>{isZh ? '生成 AI 圖片' : 'Generate AI image'}</button>
-        <button type="button" disabled={disabled} className="rounded-lg bg-[#c6f24b] px-3 py-1.5 font-bold text-[#11141b] disabled:opacity-40" onClick={() => onApply(camera)}>{isZh ? '僅儲存機位' : 'Save camera only'}</button>
+        <button type="button" className={button} disabled={disabled || readOnly || !price || !onGenerate || !!generationReason || !ratio} onClick={() => void snapshot(true)}>{isZh ? '生成 AI 圖片' : 'Generate AI image'}{price && ` · ${price}`}</button>
+        <button type="button" disabled={disabled || readOnly} className="rounded-lg bg-[#c6f24b] px-3 py-1.5 font-bold text-[#11141b] disabled:opacity-40" onClick={() => onApply(camera)}>{isZh ? '僅儲存機位' : 'Save camera only'}</button>
       </footer>
     </div>
   </dialog>;

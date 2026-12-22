@@ -50,8 +50,9 @@ test('editor safety: require both inputs and do not create a WebGL canvas inside
   const view = { id: 'view', catalog, nodes, edges, toolParams: {} } as unknown as ModelNodeCardView;
   const html = renderToStaticMarkup(<ReframeFields {...view} />);
   assert.match(html, /Edit Camera/);
-  assert.match(html, /Generate inside the editor/);
-  assert.doesNotMatch(html, /disabled=""|<canvas/);
+  assert.match(html, /Original camera/);
+  assert.match(html, /disabled=""[^>]*>.*Run/);
+  assert.doesNotMatch(html, /<canvas/);
   assert.match(renderToStaticMarkup(<ReframeFields {...view} edges={edges.slice(1)} />), /disabled=""/);
 });
 
@@ -74,14 +75,66 @@ test('loading a rounded source retains the selected Nano Banana 3 and generation
     toolParams: { imageModelId: 'google:gemini-nano-banana-3' }, data: { resolution: '2k' },
   } as unknown as ModelNodeCardView;
   try {
-    await act(async () => root.render(<ReframeFields {...view} />));
+    const context = { reframe: { canvasId: 'canvas' } } as unknown as CanvasNodeActionsContextValue;
+    const render = (props: Partial<ModelNodeCardView> = {}) => act(async () => root.render(
+      <CanvasNodeActionsContext.Provider value={context}><ReframeFields {...view} {...props} /></CanvasNodeActionsContext.Provider>));
+    await render();
     const image = document.querySelector('img')!;
     Object.defineProperties(image, { naturalWidth: { value: 1376 }, naturalHeight: { value: 768 } });
     await act(async () => image.dispatchEvent(new dom.window.Event('load')));
     assert.equal(document.querySelector('select')?.value, 'google:gemini-nano-banana-3');
     assert.match(document.body.textContent!, /16:9 · Estimated generation/);
     assert.doesNotMatch(document.body.textContent!, /No model supports/);
+    const run = () => Array.from(document.querySelectorAll('button')).find(b => b.textContent?.includes('Run'))!;
+    assert.equal(run().disabled, false);
+    assert.match(run().textContent!, /0\.0907/);
+    const camera = preset('High Angle');
+    const toolParams = { ...view.toolParams, camera, cameraSources: { originalImage: 'photo.png', depthMap: 'map.png' } };
+    await render({ toolParams });
+    assert.match(document.body.textContent!, /Saved camera/);
+    assert.equal(run().disabled, false);
+    await render({ toolParams: { ...toolParams, cameraSources: { ...toolParams.cameraSources, depthMap: 'old.png' } } });
+    assert.equal(run().disabled, true);
+    await render({ isFlowRunning: true });
+    assert.equal(run().disabled, true);
   } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
+test('card double-click starts one offscreen load, handles failure and never submits in read-only mode', async () => {
+  const dom = new JSDOM('<div id="root"></div>');
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true });
+  const { createRoot } = await import('react-dom/client');
+  const root = createRoot(document.getElementById('root')!);
+  const view = { id: 'view', catalog, nodes, edges,
+    toolParams: { imageModelId: 'google:gemini-nano-banana-3' }, data: { resolution: '2k' },
+  } as unknown as ModelNodeCardView;
+  const originalFetch = globalThis.fetch;
+  let loads = 0;
+  const started = Promise.withResolvers<void>();
+  globalThis.fetch = async () => { loads++; started.resolve(); throw Error('CORS'); };
+  const render = (readOnly: boolean) => act(async () => root.render(
+    <CanvasNodeActionsContext.Provider value={{ readOnly, reframe: { canvasId: 'canvas' } } as unknown as CanvasNodeActionsContextValue}>
+      <ReframeFields {...view} />
+    </CanvasNodeActionsContext.Provider>));
+  try {
+    await render(true);
+    const image = document.querySelector('img')!;
+    Object.defineProperties(image, { naturalWidth: { value: 1376 }, naturalHeight: { value: 768 } });
+    await act(async () => image.dispatchEvent(new dom.window.Event('load')));
+    const run = Array.from(document.querySelectorAll('button')).find(b => b.textContent?.includes('Run'))!;
+    assert.equal(run.disabled, true);
+    await render(false);
+    assert.equal(run.disabled, false);
+    await act(async () => { run.click(); run.click(); await started.promise; });
+    assert.equal(loads, 1);
+    assert.equal(run.disabled, false);
+    assert.match(document.querySelector('[role=alert]')!.textContent!, /WebGL/);
+    assert.equal(document.querySelector('dialog, canvas'), null);
+  } finally {
+    globalThis.fetch = originalFetch;
     await act(async () => root.unmount());
     dom.window.close();
   }
@@ -89,8 +142,9 @@ test('loading a rounded source retains the selected Nano Banana 3 and generation
 
 test('editor labels distinguish paid generation from saving camera settings only', () => {
   const html = renderToStaticMarkup(<ReframeEditor originalImage="photo.png" depthMap="map.png" isZh={false}
-    onApply={() => {}} onClose={() => {}} />);
-  assert.match(html, /Generate AI image/);
+    price="$0.0918" onApply={() => {}} onClose={() => {}} />);
+  assert.match(html, /Generate AI image · \$0\.0918/);
+  assert.doesNotMatch(html, /confirmation/);
   assert.match(html, /Save camera only/);
   assert.match(html, /does not generate/);
 });
