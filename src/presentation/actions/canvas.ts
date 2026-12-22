@@ -239,6 +239,19 @@ export async function finishCanvasMediaUploadAction(input: {
   return finishCanvasMediaUpload(user.clerkUserId, input);
 }
 
+// Only these interactive actions may create and redeem a camera snapshot quote.
+export async function quoteReframe(input: import('@/service/canvas/use-cases/reframe-quote').ReframeInput) {
+  const user = await requireAppUser();
+  const { reframeService } = await import('@/service/canvas/use-cases/reframe-quote');
+  return reframeService().quote(user.clerkUserId, input);
+}
+
+export async function confirmReframe(quoteId: string) {
+  const user = await requireAppUser();
+  const { reframeService } = await import('@/service/canvas/use-cases/reframe-quote');
+  return reframeService().confirm(user.clerkUserId, quoteId);
+}
+
 // Executes a single model node (deducting USD credit, persisting sync outputs, or queueing async jobs).
 export async function runCanvasNodeAction(
   input: RunCanvasNodeActionInput,

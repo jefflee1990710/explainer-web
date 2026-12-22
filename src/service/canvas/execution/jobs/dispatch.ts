@@ -150,6 +150,10 @@ export async function executeDispatchedCanvasJob(
   let dispatchStarted = false;
 
   try {
+    if (initialJob.inputSnapshot?.reframeQuoteId) {
+      const { checkReframeReferences } = await import('../reframe-snapshot');
+      await checkReframeReferences(ctx.inputs.refImages, initialJob.inputSnapshot.referenceVersions, resolved.depth);
+    }
     // A style-transfer node becomes the selected video model's existing job.
     const prepared = await retargetVideoStyleTransferJob(ctx, resolved);
     // Rewrite only the outgoing copy, after approval and before any video submission.

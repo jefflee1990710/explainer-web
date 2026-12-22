@@ -69,6 +69,47 @@ it('approved output lock rejects submission before charging and refunds queued d
   assert.equal(h.project.nodes[0].data.outputUrl,'old');
 });
 
+for (const failure of [false,true]) it(`reframe only allows confirmed snapshots and freezes provider order; failure=${failure}`, async () => {
+  const { reframeService } = await import('../use-cases/reframe-quote');
+  const { preset } = await import('@/app/app/canvas/nodes/reframe-camera');
+  const sharp = (await import('sharp')).default;
+  const png = await sharp(Buffer.from([0,255,0,255,0,255,0,255,0,255,0,255]), { raw: { width: 4, height: 3, channels: 1 } }).png().toBuffer();
+  const base = 'https://test.public.blob.vercel-storage.com/canvas/uploads/user_1/';
+  const position = { x: 0, y: 0 };
+  const h = createHarness({ nodes: [
+    { id: 'n', type: 'model', position, data: { modelId: 'scro:depth-reframe', outputUrl: 'old', resolution: '2k', toolParams: { imageModelId: 'google:gemini-nano-banana-2.1', snapshotUrl: base+'forged.png' } } },
+    ...['photo','depth','coat','person'].map(id => ({ id, type: 'media' as const, position, data: { mediaKind: 'image' as const, mediaUrl: base+id+'.png', toolParams: id === 'coat' ? { outfitPart: 'top' } : {} } })),
+  ], edges: ['photo','depth','coat','person'].map((source,i) => ({ id:source, source, sourceHandle:'output', target:'n', targetHandle:['originalImage','depthMap','refImages','refImages'][i] })) });
+  const input = { canvasId:h.project._id.toHexString(), nodeId:'n', snapshotUrl:base+'view.png', camera:preset('High Angle') };
+  assert.equal((await submitCanvasNodeJob({ ...input, clerkUserId:'user_1' },h.deps)).ok,false);
+  let saved: import('../use-cases/reframe-quote').ReframeQuote | null = null;
+  h.deps.findCanvasJobById = async id => h.jobs.get(id.toHexString()) ?? null;
+  h.deps.enqueueCanvasNodeWorkerTask = () => {};
+  h.deps.depth = { key:'', nearWhite:null, request:async () => new Response(new Uint8Array(png)), persist:async () => { throw Error(); } };
+  const service = reframeService(h.deps, { upload:async () => ({ url:input.snapshotUrl, uploadedAt:h.deps.now(), contentType:'image/png' }), save:async q => { saved=q; }, read:async () => saved });
+  const quote = await service.quote('user_1',input);
+  assert.equal(h.consumeCalls.length,0);
+  const { jobId } = await service.confirm('user_1',quote.quoteId);
+  h.project.nodes[0].data.prompt = 'new prompt';
+  const calls: Parameters<CanvasExecutorDeps['submitGoogleStudioImage']>[0][] = [];
+  h.deps.submitGoogleStudioImage = async input => {
+    calls.push(input);
+    if (failure) throw Error('failed');
+    return { request_id:'ok',status:'completed',images:[{ url:'data:image/png;base64,Z29vZ2xl' }] };
+  };
+  const job = await dispatchQueuedCanvasJobById(new ObjectId(jobId),h.deps);
+  await dispatchQueuedCanvasJobById(new ObjectId(jobId),h.deps);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].aspectRatio,'4:3');
+  assert.deepEqual(calls[0].referenceImageUrls,['view','photo','person','coat'].map(x=>base+x+'.png'));
+  assert.match(calls[0].prompt,/圖 3.*人物/);
+  assert.match(calls[0].prompt,/圖 4.*服裝/);
+  assert.equal(calls[0].prompt,job?.inputSnapshot?.prompt);
+  assert.equal(job?.status,failure?'failed':'completed');
+  assert.equal(h.refundCalls.length,failure?1:0);
+  assert.equal(h.project.nodes[0].data.outputUrl,failure?'old':job?.outputUrl);
+});
+
 function depthHarness() {
   const position = { x: 0, y: 0 };
   const original = 'https://test.public.blob.vercel-storage.com/photo.png';

@@ -3,7 +3,7 @@ import type { CanvasEdge, CanvasNode } from '@/model/canvas';
 import type { CanvasModelSpec } from '@/model/canvas-model';
 import { styleIdSchema } from '@/model/style-id';
 import { sceneIssues } from '../catalog/ffmpeg-scene-model';
-import { DEPTH_ESTIMATION_MODEL_ID, DEPTH_REFRAME_MODEL_ID } from './depth-reframe';
+import { DEPTH_ESTIMATION_MODEL_ID, DEPTH_REFRAME_MODEL_ID, reframeModels } from './depth-reframe';
 import { parseKeepRanges } from './edit-ranges';
 import { CHARACTER_OUTFIT_PORTS } from './character-node';
 import { SKETCH_TO_IMAGE_MODEL_ID, sketchSettings } from './sketch-to-image';
@@ -53,6 +53,10 @@ export function toolConstraintIssues(node: CanvasNode, edges: readonly CanvasEdg
     const end = typeof p.ffmpegEndSec === 'number' ? p.ffmpegEndSec : 0;
     if (complete && region && p.ffmpegMove === true && !end) errors.push('Set ffmpegEndSec for a moving region.');
     if (end > 0 && end <= start) errors.push('ffmpegEndSec must be greater than ffmpegStartSec (or 0 for source end).');
+  }
+  if (id === DEPTH_REFRAME_MODEL_ID && catalog && (complete || p.imageModelId !== undefined)) {
+    const wires = handles.filter(h => h === 'refImages').length;
+    if (!reframeModels(catalog, wires).some(m => m.id === p.imageModelId)) errors.push('Select an image model supporting all references including view and original.');
   }
   if (id === SKETCH_TO_IMAGE_MODEL_ID) {
     const wires = handles.filter(handle => handle === 'refImages').length;

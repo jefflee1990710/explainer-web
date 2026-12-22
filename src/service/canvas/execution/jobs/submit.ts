@@ -153,6 +153,10 @@ export async function submitCanvasNodeJob(
     };
   }
 
+  // No graph field, flow approval or draft receipt can substitute for editor confirmation.
+  if (spec.id === 'scro:depth-reframe') {
+    return { ok: false, code: 'INVALID_INPUTS', error: '請在取景編輯器確認快照與報價。' };
+  }
   if (input.finalizeDraft !== undefined) {
     const { prepareKlingFinalization } = await import('./kling-finalize');
     const job = await prepareKlingFinalization(input, node, spec, resolved);

@@ -85,9 +85,13 @@ async function download(url: string, runtime: DepthRuntime) {
   }
 }
 
-export async function readDepthSource(url: string, runtime = depthRuntime()) {
+export async function readCanvasImageBytes(url: string, runtime = depthRuntime()) {
   assertAllowedCanvasMediaUrl(url);
-  return orientDepthSource(await download(url, runtime));
+  return download(url, runtime);
+}
+
+export async function readDepthSource(url: string, runtime = depthRuntime()) {
+  return orientDepthSource(await readCanvasImageBytes(url, runtime));
 }
 
 async function fal(path: string, runtime: DepthRuntime, body?: string) {

@@ -54,6 +54,16 @@ test('editor safety: require both inputs and do not create a WebGL canvas inside
   assert.match(renderToStaticMarkup(<ReframeFields {...view} edges={edges.slice(1)} />), /disabled=""/);
 });
 
+test('interactive card offers eligible generators, selected image pricing and resolution', () => {
+  const toolParams = { imageModelId:'openrouter:bytedance-seed/seedream-5-5' };
+  const view = { id:'view', catalog,nodes,edges,toolParams,data:{ resolution:'2k' } } as unknown as ModelNodeCardView;
+  const html = renderToStaticMarkup(<ReframeFields {...view} />);
+  assert.match(html,/Image model/);
+  assert.match(html,/Resolution/);
+  assert.match(html,/0\.0918/);
+  assert.doesNotMatch(html,/4K/);
+});
+
 test('read failure, context loss and cancel cannot save or generate', async () => {
   const dom = new JSDOM('<div id="root"></div>');
   const originalFetch = globalThis.fetch;

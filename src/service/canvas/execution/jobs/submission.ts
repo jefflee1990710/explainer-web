@@ -6,7 +6,10 @@ import { confirmedInputs, pendingWrites, scheduledWriters } from '../flow/upstre
 import { needsOutput } from '@/service/canvas/core/upstream';
 import { runningFlows } from '@/service/canvas/core/active-flows';
 import { canvasJobsCollection, canvasProjectsCollection, usersCollection } from '@/dao';
-import { getClientPromise } from '@/dao/mongo';
+import { getClientPromise, getDb } from '@/dao/mongo';
+import { reframeGraphVersion } from '../reframe-snapshot';
+import type { CameraV1 } from '../../core/depth-reframe';
+import type { ReframeQuote } from '../../use-cases/reframe-quote';
 import type { CanvasJob, CanvasProject } from '@/model/canvas';
 import { canvasMemberFilter } from '@/service/canvas/sharing/access';
 import { applySpendUsd, resolveUserUsdBalance } from '@/service/billing/credit-balance';
@@ -42,6 +45,7 @@ export async function commitCanvasSubmission(job: CanvasJob, transact: Transact)
 
 export type UpstreamSnapshot = Pick<CanvasProject, 'nodes' | 'edges'> & {
   outdatedInputs?: import('@/service/canvas/core/upstream').OutdatedInputs;
+  reframe?: { graphVersion: string; digest: string; camera: CameraV1; cameraSources: { originalImage:string; depthMap:string; derivedFrom?:string } };
 };
 type SubmissionState = UpstreamSnapshot & Pick<CanvasProject, 'activeFlowRun' | 'parallelFlowRuns'>;
 export class UpstreamChangedError extends Error {}
@@ -78,6 +82,18 @@ export async function persistCanvasSubmission(job: CanvasJob, approvedGraph?: Ap
   const context = (session: ClientSession): SubmissionTransaction => ({
     findJob: () => jobs.findOne({_id:job._id}, {session}),
     claim: async () => {
+      const reframe = upstream?.reframe;
+      if (reframe) {
+        // Reading the dependency graph and writing this project in the same transaction
+        // fences concurrent edits, including same-size replacement and nested settings.
+        const live = await projects.findOne({ _id:job.canvasId, ...canvasMemberFilter(job.clerkUserId) }, { session });
+        if (!live || reframeGraphVersion(live,job.nodeId) !== reframe.graphVersion) throw new UpstreamChangedError('取景內容已變更');
+        const quotes = (await getDb()).collection<ReframeQuote>('canvas_reframe_quotes');
+        const consumed = await quotes.deleteOne({ _id:job._id, user:job.clerkUserId, digest:reframe.digest,
+          'input.nodeId':job.nodeId, 'input.canvasId':job.canvasId.toHexString(), costUsd:job.chargedUsd,
+          expiresAt:{ $gt:new Date() } }, { session });
+        if (consumed.deletedCount !== 1) throw new Error('取景報價已過期');
+      }
       const result = await projects.updateOne({
         _id:job.canvasId, ...canvasMemberFilter(job.clerkUserId),
         ...nodeClaimFilter(job.nodeId, job.clerkUserId, job.flowRunId, approvedGraph),
@@ -85,7 +101,10 @@ export async function persistCanvasSubmission(job: CanvasJob, approvedGraph?: Ap
         ...(typeof job.inputSnapshot?.sourceDraftJobId === 'string' ? {
           $and: [{nodes: {$elemMatch: {id:job.nodeId, 'data.lastJobId':job.inputSnapshot.sourceDraftJobId}}}],
         } : {}),
-      }, {$set:{'nodes.$.data.status':'queued','nodes.$.data.lastJobId':job._id.toHexString(),'nodes.$.data.lastCostUsd':job.chargedUsd,updatedAt:job.updatedAt}}, {session});
+      }, {$set:{'nodes.$.data.status':'queued','nodes.$.data.lastJobId':job._id.toHexString(),'nodes.$.data.lastCostUsd':job.chargedUsd,updatedAt:job.updatedAt,
+        ...(reframe ? { 'nodes.$.data.toolParams.camera':reframe.camera, 'nodes.$.data.toolParams.cameraSources':reframe.cameraSources } : {}),
+      }}, {session});
+      if (reframe && result.modifiedCount !== 1) throw new UpstreamChangedError('取景節點已變更');
       return result.modifiedCount === 1;
     },
     checkBudget: async () => {

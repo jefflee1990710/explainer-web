@@ -882,6 +882,11 @@ function CanvasWorkspaceInner({
     onCopyNode,
       onRunNode: requestRunNode,
       onFinalizeDraft: onRunNode,
+      reframe: {
+        canvasId: activeProjectId,
+        save: () => withAgentSave(async () => undefined),
+        refresh: () => router.refresh(),
+      },
       onSwapModel,
       onReorderTargetEdges,
       onGenerateOutfit,
@@ -897,6 +902,7 @@ function CanvasWorkspaceInner({
     }),
     [
       models,
+      activeProjectId, withAgentSave, router,
       cardInputs,
       domainEdges,
       assets.characterOptions,

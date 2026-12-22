@@ -149,7 +149,7 @@ export type CanvasExecutorDeps = {
   submitGoogleStudioImage: (input: {
     model: string;
     prompt: string;
-    aspectRatio: AspectRatio | "2:3" | "3:4";
+    aspectRatio: AspectRatio | "2:3" | "3:4" | "4:3";
     resolution?: "1k" | "2k" | "4k";
     referenceImageUrls?: Array<string | undefined>;
   }) => Promise<GenerationSubmitResult>;

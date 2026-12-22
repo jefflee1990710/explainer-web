@@ -1,10 +1,12 @@
 'use client';
 
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Camera } from 'lucide-react';
 import { resolveNodeInputs } from '@/service/canvas/core/graph';
-import { cameraV1Schema, DEPTH_ESTIMATION_MODEL_ID } from '@/service/canvas/core/depth-reframe';
+import { cameraV1Schema, DEPTH_ESTIMATION_MODEL_ID, reframeModels, reframeRatio, reframeSizes } from '@/service/canvas/core/depth-reframe';
+import { formatCanvasModelCostUsd } from '@/service/canvas/catalog/pricing';
+import { CanvasNodeActionsContext } from './port-colors';
 import type { ModelNodeCardView } from './model-node-card-view';
 import { NodeImagePreview } from './node-image-preview';
 
@@ -13,21 +15,50 @@ const Editor = lazy(() => import('./reframe-editor').then(m => ({ default: m.Ref
 
 export function ReframeFields(view: ModelNodeCardView) {
   const { id, nodes, edges, catalog, isZh, toolParams, onUpdateNodeData } = view;
+  const actions = useContext(CanvasNodeActionsContext);
+  const workspace = !actions?.readOnly && actions?.reframe;
   const [session, setSession] = useState<string>();
-  const { inputs: { originalImage, depthMap } } = resolveNodeInputs(id, nodes, edges, catalog);
+  const [photo, setPhoto] = useState<{ url: string; ratio?: string }>();
+  const check = resolveNodeInputs(id, nodes, edges, catalog);
+  const { originalImage, depthMap } = check.inputs;
   const mapId = edges.find(e => e.target === id && e.targetHandle === 'depthMap')?.source;
   const map = nodes.find(n => n.id === mapId)?.data;
   const derivedFrom = map?.outputMeta?.url === depthMap ? map?.outputMeta?.derivedFrom : undefined;
   const unknownSource = map?.modelId === DEPTH_ESTIMATION_MODEL_ID && !derivedFrom;
   const saved = cameraV1Schema.safeParse(toolParams.camera).data;
   const sources = { originalImage, depthMap, ...(derivedFrom ? { derivedFrom } : {}) };
-  const key = JSON.stringify([sources, saved]);
+  const count = edges.filter(e => e.target === id && e.targetHandle === 'refImages').length;
+  const loaded = photo && photo.url === originalImage;
+  const ratio = loaded ? photo.ratio : undefined;
+  const models = reframeModels(catalog, count, ratio);
+  const model = models.find(m => m.id === toolParams.imageModelId);
+  const sizes = model ? reframeSizes(model) : [];
+  const resolution = view.data?.resolution;
+  const key = JSON.stringify([sources, saved, check.inputs, toolParams.imageModelId, resolution, view.data?.lastJobId]);
   const disabled = !originalImage || !depthMap || originalImage === depthMap || unknownSource || view.isBusy || view.isFlowRunning;
   const close = () => setSession(undefined);
+  const select = 'min-w-0 rounded-lg border border-white/10 bg-[#0b0e14] p-2';
   return <div className="nodrag nopan space-y-2 text-[11px] text-white/70">
-    {originalImage && <NodeImagePreview src={originalImage} alt={isZh ? '原圖' : 'Original Image'} className="h-32 w-full rounded-lg bg-black/30 object-contain" />}
+    {originalImage && <NodeImagePreview src={originalImage} alt={isZh ? '原圖' : 'Original Image'} className="h-32 w-full rounded-lg bg-black/30 object-contain"
+      onLoad={({currentTarget}) => setPhoto({ url:originalImage,ratio:reframeRatio(currentTarget.naturalWidth,currentTarget.naturalHeight) })} />}
     <p>{unknownSource ? (isZh ? '無法確認深度圖來源，請更換。' : 'Replace the depth map: its source is unknown.')
       : (isZh ? '連接原圖及對齊的同尺寸灰階深度圖（近白遠黑），可免費匯出 PNG。' : 'Connect the original and a matching grayscale depth map (near white, far black). PNG export is free.')}</p>
+    <fieldset disabled={view.isBusy || view.isFlowRunning || actions?.readOnly} className="flex min-w-0 gap-1">
+      <select aria-label={isZh ? '圖片模型' : 'Image model'} className={`${select} flex-1`} value={model?.id ?? ''} onChange={e => {
+        const next = models.find(m => m.id === e.target.value);
+        const options = next ? reframeSizes(next) : [];
+        onUpdateNodeData(id, { toolParams:{ ...toolParams,imageModelId:next?.id }, resolution:options.find(r => r === '2k') ?? options[0] });
+      }}>
+        <option value="">{isZh ? '選擇 AI 圖片模型' : 'Choose AI image model'}</option>
+        {models.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+      </select>
+      {!!sizes.length && <select aria-label={isZh ? '解析度' : 'Resolution'} className={select} value={resolution ?? ''}
+        onChange={e => onUpdateNodeData(id,{ resolution:sizes.find(r => r === e.target.value) })}>
+        {sizes.map(r => <option key={r} value={r}>{r.toUpperCase()}</option>)}
+      </select>}
+    </fieldset>
+    {loaded && (!ratio || !models.length) ? <p>{isZh ? '沒有支援此比例或圖片張數的模型，仍可免費匯出。' : 'No model supports this ratio or image count. Free export is still available.'}</p>
+      : model && <p>{ratio} · {isZh ? '生成預估' : 'Estimated generation'} {formatCanvasModelCostUsd(model,{resolution,referenceImages:count+2})}</p>}
     <button type="button" disabled={disabled} onClick={() => setSession(key)} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#c6f24b] py-2 font-bold text-[#11141b] disabled:opacity-40">
       <Camera className="size-4" />{isZh ? '編輯機位' : 'Edit Camera'}
     </button>
@@ -36,7 +67,20 @@ export function ReframeFields(view: ModelNodeCardView) {
         blocked={disabled || key !== session} onClose={close} onApply={camera => {
           onUpdateNodeData(id, { toolParams: { ...toolParams, camera, cameraSources: sources } });
           close();
-        }} />
+        }} onGenerate={workspace && model && ratio && check.ok ? async (camera,png,scene) => {
+          const { uploadCanvasMediaFile } = await import('../workspace/upload-canvas-media');
+          const { quoteReframe,confirmReframe } = await import('@/presentation/actions/canvas');
+          await workspace.save();
+          if (!scene.current()) return;
+          const upload = await uploadCanvasMediaFile(new File([png],'reframe.png',{ type:'image/png' }));
+          if (!upload.ok) throw Error(upload.error);
+          const quote = await quoteReframe({ canvasId:workspace.canvasId,nodeId:id,camera,snapshotUrl:upload.url,
+            originalVersion:scene.originalVersion,depthVersion:scene.depthVersion });
+          const detail = `${model.name} · ${ratio} · ${resolution?.toUpperCase() ?? 'Default'} · USD $${quote.costUsd.toFixed(4)}`;
+          if (!scene.current() || !window.confirm(`${isZh ? '確認生成並扣款？' : 'Generate and charge?'}\n${detail}`)) return;
+          try { await confirmReframe(quote.quoteId); close(); }
+          finally { workspace.refresh(); }
+        } : undefined} />
     </Suspense>, document.body)}
   </div>;
 }

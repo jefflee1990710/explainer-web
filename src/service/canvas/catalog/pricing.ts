@@ -113,7 +113,8 @@ export function estimateCanvasModelCostUsd(
       case "scro:poster":
       case "scro:character":
       case "scro:director-frame":
-      // Sidebar estimate. Both tools bill the chosen image model at submission.
+      // Sidebar estimate only. These tools bill the actual selected model.
+      case "scro:depth-reframe":
       case "scro:sketch-to-image":
       case "scro:style-transfer":
         return IMAGE_COST_USD;

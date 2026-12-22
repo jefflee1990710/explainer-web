@@ -67,7 +67,7 @@ export async function dispatchSyncImage(
   submit: (input: {
     model: string;
     prompt: string;
-    aspectRatio: AspectRatio | "2:3" | "3:4";
+    aspectRatio: AspectRatio | "2:3" | "3:4" | "4:3";
     resolution?: "1k" | "2k" | "4k";
     referenceImageUrls?: Array<string | undefined>;
   }) => Promise<GenerationSubmitResult>,
@@ -76,7 +76,8 @@ export async function dispatchSyncImage(
   const response = await submit({
     model: spec.providerModelId,
     prompt: withCanvasWardrobeLock(inputs.prompt || "", inputs.characterRefPositions),
-    aspectRatio: normalizeOpenRouterImageAspectRatio(node.data.aspectRatio ?? node.data.presetId),
+    aspectRatio: ctx.initialJob?.inputSnapshot?.reframeQuoteId && node.data.aspectRatio === '4:3'
+      ? '4:3' : normalizeOpenRouterImageAspectRatio(node.data.aspectRatio ?? node.data.presetId),
     resolution: node.data.resolution === "1k" || node.data.resolution === "2k" || node.data.resolution === "4k"
       ? node.data.resolution
       : undefined,

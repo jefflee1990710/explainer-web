@@ -15,7 +15,7 @@ type Props = {
   blocked?: boolean;
   onClose: () => void;
   onApply: (camera: CameraV1) => void;
-  onGenerate?: (camera: CameraV1, png: Blob) => Promise<void>;
+  onGenerate?: (camera: CameraV1, png: Blob, scene: { originalVersion:string; depthVersion:string; current:() => boolean }) => Promise<void>;
 };
 
 async function load(url: string, signal: AbortSignal, derivedFrom?: string) {
@@ -23,19 +23,17 @@ async function load(url: string, signal: AbortSignal, derivedFrom?: string) {
   if (!response.ok) throw Error('Unreadable image');
   const blob = await response.blob();
   if (blob.size > 32 * 1024 * 1024) throw Error('Image too large');
-  if (derivedFrom !== undefined) {
-    // Match the server's version of the original bytes, before EXIF orientation.
-    const hash = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
-    const version = Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('');
-    if (version !== derivedFrom) throw Error('Stale depth');
-  }
+  // Bind the quote to the bytes actually rendered, even for an external depth map.
+  const hash = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+  const version = Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('');
+  if (derivedFrom !== undefined && version !== derivedFrom) throw Error('Stale depth');
   signal.throwIfAborted();
   const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image', premultiplyAlpha: 'none' });
   if (signal.aborted || bitmap.width * bitmap.height > 32_000_000) {
     bitmap.close();
     throw Error('Image unavailable');
   }
-  return bitmap;
+  return { bitmap, version };
 }
 
 function clamp(key: keyof typeof CAMERA_LIMITS, n: number) {
@@ -47,6 +45,7 @@ export function ReframeEditor({ originalImage, depthMap, derivedFrom, initial, i
   const dialog = useRef<HTMLDialogElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<ReframeScene | null>(null);
+  const versions = useRef({ originalVersion:'', depthVersion:'' });
   const drag = useRef<{ id: number; x: number; y: number; pan: boolean; moved: boolean; start: CameraV1 } | null>(null);
   // Never replace the scene behind a draft if a collaborator changes the inputs.
   const [sources] = useState({ originalImage, depthMap, derivedFrom });
@@ -83,12 +82,13 @@ export function ReframeEditor({ originalImage, depthMap, derivedFrom, initial, i
       const { originalImage, depthMap, derivedFrom } = sources;
       if (!originalImage || !depthMap) throw Error('Inputs changed');
       const photo = await load(originalImage, signal, derivedFrom);
-      let map: ImageBitmap;
+      let map: Awaited<ReturnType<typeof load>>;
       try { map = await load(depthMap, signal); }
-      catch (error) { photo.close(); throw error; }
+      catch (error) { photo.bitmap.close(); throw error; }
       // From this point the scene owns both bitmaps, even if construction fails.
-      if (signal.aborted) { photo.close(); map.close(); return; }
-      const next = createScene(target, photo, map);
+      if (signal.aborted) { photo.bitmap.close(); map.bitmap.close(); return; }
+      const next = createScene(target, photo.bitmap, map.bitmap);
+      versions.current = { originalVersion:photo.version, depthVersion:map.version };
       scene.current = next;
       // A created context can still fail on its first draw. Keep actions locked until then.
       next.render(baseline);
@@ -126,7 +126,9 @@ export function ReframeEditor({ originalImage, depthMap, derivedFrom, initial, i
     try {
       const png = await active.exportPng(camera);
       if (active !== scene.current || dialog.current?.dataset.blocked === 'true') return;
-      if (generate) await onGenerate?.(camera, png);
+      if (generate) await onGenerate?.(camera, png, { ...versions.current,
+        current: () => active === scene.current && dialog.current?.dataset.blocked !== 'true',
+      });
       else {
         const link = document.createElement('a');
         link.href = URL.createObjectURL(png);
@@ -182,7 +184,7 @@ export function ReframeEditor({ originalImage, depthMap, derivedFrom, initial, i
       </div>
       {blocked ? <p role="alert">{isZh ? '節點已變更，請關閉後重新開啟。' : 'Node changed. Close and reopen the editor.'}</p>
         : failed ? <p role="alert" className="text-rose-300">{isZh ? '無法預覽。請檢查圖片讀取權限、深度圖來源、尺寸、灰階及 WebGL，再重新開啟。' : 'Preview unavailable. Check image access, depth source, matching dimensions, grayscale and WebGL, then reopen.'}</p>
-        : actionError && <p role="alert">{isZh ? '快照處理失敗，請重試。' : 'Snapshot failed. Try again.'}</p>}
+        : actionError && <p role="alert">{isZh ? '無法確認結果。請查看任務狀態、餘額及輸入是否變更，重新載入後再試。' : 'Could not confirm the result. Check job status, balance and inputs; reload before retrying.'}</p>}
       <footer className="flex flex-wrap justify-end gap-2">
         <button type="button" className={`${button} mr-auto`} disabled={busy} onClick={onClose}>{isZh ? '取消' : 'Cancel'}</button>
         <button type="button" className={button} disabled={disabled} onClick={() => void snapshot(false)}>{isZh ? '匯出取景' : 'Export View'}</button>

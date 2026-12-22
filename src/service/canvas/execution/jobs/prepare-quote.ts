@@ -58,6 +58,9 @@ export async function prepareCanvasQuote(request: QuoteRequest, resolved: Canvas
 
   // Video style transfer changes the billing model but keeps the dispatch adapter.
   let chargeSpec = activeSpec;
+  if (spec.id === 'scro:depth-reframe' && (activeSpec.category !== 'image' || activeInputs.refImages.length < 2)) {
+    return { ok: false, code: 'INVALID_INPUTS', error: '請在編輯器選擇圖片模型並建立取景快照。' };
+  }
   if (spec.id === VIDEO_STYLE_TRANSFER_MODEL_ID) {
     const planned = planVideoStyleTransfer({ node, videoUrl: inputs.video, catalog });
     if (!planned.ok) {

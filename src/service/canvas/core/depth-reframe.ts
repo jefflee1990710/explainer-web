@@ -1,4 +1,57 @@
 import { z } from 'zod';
+import { canvasAspectRatioSchema, type CanvasNode } from '@/model/canvas';
+import type { CanvasModelSpec } from '@/model/canvas-model';
+import type { ResolvedCanvasInputs } from './graph/inputs';
+import { styleTransferImageModels, type StyleTransferRun } from './style-transfer';
+import { OPENROUTER_ACCOUNT_IMAGE_MODELS } from '@/service/openrouter/account-media-models';
+import { buildReframePrompt } from './reframe-prompt';
+
+// Never silently convert a source to the closest supported crop.
+export function reframeRatio(width: number, height: number) {
+  return canvasAspectRatioSchema.options.find(ratio => {
+    const [w, h] = ratio.split(':').map(Number);
+    return width * h === height * w;
+  });
+}
+
+export function reframeModels(catalog: readonly CanvasModelSpec[], extra: number, ratio?: string) {
+  return styleTransferImageModels(catalog).filter(m => {
+    if (!['google', 'minimax', 'openrouter'].includes(m.provider) || m.runtimeStatus === 'unavailable' ||
+        !m.basePriceUsd || !m.supportsAspectRatio || (ratio && !m.presets.includes(ratio))) return false;
+    const account = m.provider === 'openrouter' && OPENROUTER_ACCOUNT_IMAGE_MODELS.find(a => a.id === m.providerModelId);
+    if (account && ratio && !account.aspects.includes(ratio)) return false;
+    return m.inputs.some(p => p.id === 'refImages' && p.multiple && p.maxConnections >= extra + 2);
+  });
+}
+
+export function reframeSizes(model: CanvasModelSpec) {
+  if (!model.supportsResolution) return [];
+  const account = OPENROUTER_ACCOUNT_IMAGE_MODELS.find(a => a.id === model.providerModelId);
+  return (['1k', '2k', '4k'] as const).filter(size => !account ||
+    (account.resolutions.includes(size.toUpperCase()) && size !== '4k'));
+}
+
+export function prepareReframeRun(node: CanvasNode, inputs: ResolvedCanvasInputs, catalog: readonly CanvasModelSpec[]): StyleTransferRun {
+  const { aspectRatio, resolution, toolParams } = node.data;
+  const view = toolParams?.snapshotUrl;
+  const { originalImage, depthMap, refImages, reframeRefRoles = [] } = inputs;
+  const spec = reframeModels(catalog, refImages.length, aspectRatio).find(m => m.id === toolParams?.imageModelId);
+  if (!spec || !aspectRatio || (spec.supportsResolution ? !reframeSizes(spec).some(r => r === resolution) : resolution !== undefined)) {
+    return { ok: false, reason: 'Unsupported image model, ratio, resolution or reference count.', missingRequiredFields: ['imageModelId'] };
+  }
+  // Some providers deduplicate by URL. Reject ambiguous numbering before billing.
+  if (typeof view !== 'string' || !view || !originalImage || !depthMap ||
+      new Set([view, originalImage, depthMap, ...refImages]).size !== refImages.length + 3 || reframeRefRoles.length !== refImages.length) {
+    return { ok: false, reason: 'Missing or ambiguous camera inputs.', missingRequiredFields: ['snapshotUrl'] };
+  }
+  const assets = refImages.map((url, i) => ({ url, role: reframeRefRoles[i] }))
+    .sort((a,b) => Number(a.role === 'outfit') - Number(b.role === 'outfit'));
+  return { ok: true, spec, inputs: {
+    prompt: buildReframePrompt(['view', 'original', ...assets.map(a => a.role)], inputs.prompt ?? ''),
+    refImages: [view, originalImage, ...assets.map(a => a.url)], videos: [],
+    reframeRefRoles: assets.map(a => a.role),
+  } };
+}
 
 // Degrees, millimetres, and scene units. Distance is the single Dolly control.
 export const CAMERA_LIMITS = {
