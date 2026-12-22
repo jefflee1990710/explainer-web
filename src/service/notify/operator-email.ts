@@ -1,6 +1,6 @@
 import { after } from "next/server";
 import { usersCollection } from "@/dao";
-import type { CanvasProject } from "@/model/canvas";
+import type { CanvasJob, CanvasProject } from "@/model/canvas";
 import { isSmtpConfigured, sendMail } from "@/service/notify/smtp";
 import {
   OPERATOR_NOTIFY_EMAIL,
@@ -31,6 +31,18 @@ function schedule(run: () => Promise<void>, label: string) {
   }
 }
 
+export function scheduleOperatorVideoEmail(job: CanvasJob) {
+  schedule(async () => {
+    if (!isSmtpConfigured()) return;
+    const user = await (await usersCollection()).findOne({ clerkUserId: job.clerkUserId });
+    if (!user?.email) return;
+    await sendOperatorActivityEmail({
+      kind: "video_generated", name: user.name, email: user.email, at: job.updatedAt,
+      source: job.modelId, referenceId: job._id.toHexString(), canvasId: job.canvasId.toHexString(),
+    });
+  }, "video_generated");
+}
+
 export function scheduleOperatorCanvasEmail(project: CanvasProject) {
   schedule(async () => {
     if (!isSmtpConfigured()) return;
@@ -40,24 +52,22 @@ export function scheduleOperatorCanvasEmail(project: CanvasProject) {
       kind: "canvas_created", name: user.name, email: user.email,
       at: project.createdAt, canvasId: project._id.toHexString(), canvasTitle: project.title,
     };
-    await sendMail({
-      to: OPERATOR_NOTIFY_EMAIL, subject: operatorActivitySubject(copy),
-      text: operatorActivityText(copy), html: operatorActivityHtml(copy),
-    });
+    await sendOperatorActivityEmail(copy);
   }, "canvas_created");
+}
+
+export async function sendOperatorActivityEmail(copy: OperatorActivityCopy) {
+  await sendMail({
+    to: OPERATOR_NOTIFY_EMAIL,
+    subject: operatorActivitySubject(copy),
+    text: operatorActivityText(copy),
+    html: operatorActivityHtml(copy),
+  });
 }
 
 export function scheduleOperatorActivityEmail(copy: OperatorActivityCopy) {
   if (!copy.email) return;
-  schedule(async () => {
-    if (!isSmtpConfigured()) return;
-    await sendMail({
-      to: OPERATOR_NOTIFY_EMAIL,
-      subject: operatorActivitySubject(copy),
-      text: operatorActivityText(copy),
-      html: operatorActivityHtml(copy),
-    });
-  }, copy.kind);
+  schedule(() => sendOperatorActivityEmail(copy), copy.kind);
 }
 
 export function scheduleOperatorAccountEmail(copy: OperatorAccountCopy) {

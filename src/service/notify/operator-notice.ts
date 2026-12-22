@@ -1,7 +1,7 @@
 import type { PlanId, SubscriptionStatus } from "@/model/subscription";
 import { formatUsd } from "@/service/billing/usd";
 
-// Inbox for new accounts, sign-ins, and paid subscriptions.
+// Shared operator inbox for account, billing and generation events.
 export const OPERATOR_NOTIFY_EMAIL = "jeff.lee@thenovax.com";
 
 // Firebase user created moments ago counts as registration, not a later sign-in.
@@ -57,34 +57,33 @@ export type OperatorSubscriptionCopy = {
 };
 
 export type OperatorActivityCopy = {
-  kind: "canvas_created" | "topup";
   name: string;
   email: string;
   at: Date;
-  canvasId?: string;
-  canvasTitle?: string;
-  amountUsd?: number;
-  creditUsd?: number;
-  referenceId?: string;
-};
+} & (
+  | { kind: "canvas_created"; canvasId: string; canvasTitle: string }
+  | { kind: "topup"; amountUsd: number; creditUsd: number; referenceId: string }
+  | { kind: "video_generated"; source: string; referenceId: string; canvasId?: string }
+);
+
+const activityLabels = { canvas_created: "新建畫布", topup: "成功儲值", video_generated: "影片生成完成" };
 
 export function operatorActivitySubject(copy: OperatorActivityCopy) {
-  return `${copy.kind === "canvas_created" ? "新建畫布" : "成功儲值"} · ${copy.email}`;
+  return `${activityLabels[copy.kind]} · ${copy.email}`;
 }
 
 function activityRows(copy: OperatorActivityCopy): Array<[string, string]> {
-  return [
-    ["姓名", copy.name],
-    ["電郵", copy.email],
-    ...(copy.kind === "canvas_created" ? [
-      ["畫布", copy.canvasTitle ?? ""], ["畫布 ID", copy.canvasId ?? ""],
-    ] : [
-      ["付款金額", formatUsd(copy.amountUsd ?? 0)],
-      ["增加 USD Credit", formatUsd(copy.creditUsd ?? 0)],
-      ["交易編號", copy.referenceId ?? ""],
-    ]) as Array<[string, string]>,
-    ["時間", `${formatWhen(copy.at)}（香港）`],
-  ];
+  const rows: Array<[string, string]> = [["姓名", copy.name], ["電郵", copy.email]];
+  if (copy.kind === "canvas_created") {
+    rows.push(["畫布", copy.canvasTitle], ["畫布 ID", copy.canvasId]);
+  } else if (copy.kind === "video_generated") {
+    rows.push(["來源", copy.source], ["任務 ID", copy.referenceId]);
+    if (copy.canvasId) rows.push(["畫布 ID", copy.canvasId]);
+  } else {
+    rows.push(["付款金額", formatUsd(copy.amountUsd)], ["增加 USD Credit", formatUsd(copy.creditUsd)], ["交易編號", copy.referenceId]);
+  }
+  rows.push(["時間", `${formatWhen(copy.at)}（香港）`]);
+  return rows;
 }
 
 export function operatorActivityText(copy: OperatorActivityCopy) {
@@ -92,7 +91,7 @@ export function operatorActivityText(copy: OperatorActivityCopy) {
 }
 
 export function operatorActivityHtml(copy: OperatorActivityCopy) {
-  return noticeHtml(copy.kind === "canvas_created" ? "新建畫布" : "成功儲值", activityRows(copy));
+  return noticeHtml(activityLabels[copy.kind], activityRows(copy));
 }
 
 function formatWhen(at: Date) {

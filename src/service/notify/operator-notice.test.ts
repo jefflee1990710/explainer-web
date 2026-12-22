@@ -28,6 +28,15 @@ test("canvas and topup notices include event details and escape user content", (
   assert.match(operatorActivityText(topup), /24/);
 });
 
+test("video notices distinguish generation from top-ups and escape model names", () => {
+  const copy = { kind: "video_generated" as const, name: "Ada", email: "ada@example.com", at: new Date(now), source: "<model>", referenceId: "job-1", canvasId: "canvas-1" };
+  assert.equal(operatorActivitySubject(copy), "影片生成完成 · ada@example.com");
+  assert.match(operatorActivityText(copy), /job-1/);
+  assert.match(operatorActivityText(copy), /canvas-1/);
+  assert.match(operatorActivityHtml(copy), /&lt;model&gt;/);
+  assert.doesNotMatch(operatorActivityHtml(copy), /付款金額|<model>/);
+});
+
 test("a Firebase user created moments ago is a registration", () => {
   assert.equal(accountEventKind(now - 30_000, now), "registered");
   assert.equal(accountEventKind(now + 5_000, now), "registered");

@@ -4,8 +4,8 @@ import { ObjectId, type ClientSession } from 'mongodb';
 import type { CanvasJob } from '@/model/canvas';
 import { ledgerStorage, createDefaultCanvasJobLedgerDeps, markJobCompleted, markJobFailed, markJobRunning, refundCanvasJobOnce } from './job-ledger';
 
-function harness() {
-  const original = { _id: new ObjectId(), canvasId: new ObjectId(), nodeId: 'n', clerkUserId: 'u', status: 'running', chargedUsd: 1 } as CanvasJob;
+function harness(provider: CanvasJob['provider'] = 'openrouter') {
+  const original = { provider, _id: new ObjectId(), canvasId: new ObjectId(), nodeId: 'n', clerkUserId: 'u', status: 'running', chargedUsd: 1 } as CanvasJob;
   let stored = { ...original };
   let nodeStatus = 'running';
   let refundCount = 0;
@@ -61,6 +61,23 @@ function harness() {
     restore: () => Object.assign(ledgerStorage, previous),
   };
 }
+
+test('only a committed provider video notifies the operator once', async () => {
+  for (const provider of ['openrouter', 'scro', 'ffmpeg'] as const) {
+    const h = harness(provider);
+    try {
+      const notices: CanvasJob[] = [];
+      const deps = { ...h.deps, notifyVideo: (job: CanvasJob) => { notices.push(job); } };
+      const complete = () => markJobCompleted(h.original, { outputKind: 'video', outputUrl: 'mock:video' }, deps);
+      h.failRevision(true);
+      await assert.rejects(complete(), /revision failed/);
+      assert.equal(notices.length, 0);
+      h.failRevision(false);
+      await Promise.all([complete(), complete()]);
+      assert.equal(notices.length, provider === 'openrouter' ? 1 : 0);
+    } finally { h.restore(); }
+  }
+});
 
 for (const winner of ['completed', 'failed'] as const) {
   test(`${winner} wins concurrent stale terminal and running updates`, async () => {

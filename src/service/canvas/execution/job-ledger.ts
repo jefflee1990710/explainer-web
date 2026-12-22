@@ -7,6 +7,7 @@ import type { ClientSession } from 'mongodb';
 // Injectable storage boundary for transaction tests; production always uses MongoDB.
 export const ledgerStorage = { jobs: canvasJobsCollection, transaction: withCanvasHistoryTransaction };
 const defaultJobWriters = new WeakSet<CanvasJobLedgerDeps['updateCanvasJob']>();
+import { scheduleOperatorVideoEmail } from '@/service/notify/operator-email';
 import { notifyCanvasJobChanged } from '@/service/canvas/use-cases/notify-graph-saved';
 import { ObjectId } from "mongodb";
 import { canvasMemberFilter } from "@/service/canvas/sharing/access";
@@ -73,6 +74,7 @@ export type CanvasJobLedgerDeps = {
     costUsd: number,
     spendEventKey?: string,
   ) => Promise<void>;
+  notifyVideo?: (job: CanvasJob) => void;
   now: () => Date;
 };
 
@@ -223,13 +225,19 @@ async function transitionJob(
     if (!changed) {
       const current = await jobs.findOne({ _id: job._id, clerkUserId: job.clerkUserId }, { session });
       if (!current) throw new Error('Canvas job no longer exists');
-      return current;
+      return { job: current, won: false };
     }
     await deps.updateCanvasNodeState({ ...node, session, afterCommit: callback => { notify = callback; } });
-    return changed;
+    return { job: changed, won: true };
   });
+  // Scro domain jobs send their own notices; FFmpeg edits are not generations.
+  const settled = result.job;
+  if (result.won && settled.status === 'completed' && settled.outputKind === 'video' &&
+      settled.provider !== 'scro' && settled.provider !== 'ffmpeg') {
+    (deps.notifyVideo ?? scheduleOperatorVideoEmail)(settled);
+  }
   await notify?.();
-  return result;
+  return settled;
 }
 
 function resolveLedgerDeps(overrides?: Partial<CanvasJobLedgerDeps>): CanvasJobLedgerDeps {
