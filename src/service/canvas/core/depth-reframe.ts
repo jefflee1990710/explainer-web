@@ -46,11 +46,28 @@ export function prepareReframeRun(node: CanvasNode, inputs: ResolvedCanvasInputs
   }
   const assets = refImages.map((url, i) => ({ url, role: reframeRefRoles[i] }))
     .sort((a,b) => Number(a.role === 'outfit') - Number(b.role === 'outfit'));
+  const prompt = buildReframePrompt(['view', 'original', ...assets.map(a => a.role)], inputs.prompt ?? '');
+  // MiniMax slices at 32,000 UTF-16 units, which would remove the final constraints.
+  if (spec.provider === 'minimax' && prompt.length > 32_000) {
+    return { ok: false, reason: 'Shorten the prompt for MiniMax.', missingRequiredFields: ['prompt'] };
+  }
   return { ok: true, spec, inputs: {
-    prompt: buildReframePrompt(['view', 'original', ...assets.map(a => a.role)], inputs.prompt ?? ''),
+    prompt,
     refImages: [view, originalImage, ...assets.map(a => a.url)], videos: [],
     reframeRefRoles: assets.map(a => a.role),
   } };
+}
+
+// Compare what the editor showed before upload with the first server quote.
+// Only include resolved inputs and persisted settings, never transient React Flow state.
+export async function reframeEditorVersion(data: CanvasNode['data'], inputs: ResolvedCanvasInputs) {
+  const state = JSON.stringify([
+    data.toolParams?.imageModelId, data.resolution, data.lastJobId,
+    cameraV1Schema.safeParse(data.toolParams?.camera).data,
+    inputs.originalImage, inputs.depthMap, inputs.prompt, inputs.refImages, inputs.reframeRefRoles,
+  ]);
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(state));
+  return Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('');
 }
 
 // Degrees, millimetres, and scene units. Distance is the single Dolly control.

@@ -34,7 +34,13 @@ async function fixture() {
       return result;
     },
   }, { upload: async path => ({ url: `https://test.public.blob.vercel-storage.com/${path}`, uploadedAt: new Date(state.now), contentType: 'image/png' }), save: async q => { state.quotes.set(q._id.toHexString(), q); }, read: async id => state.quotes.get(id.toHexString()) ?? null });
-  const input = { canvasId: project._id.toHexString(), nodeId: 'n', snapshotUrl: base + 'view.png', camera: preset('High Angle') };
+  const { fingerprint } = await import('../execution/reframe-snapshot');
+  const { reframeEditorVersion } = await import('../core/depth-reframe');
+  const input = { canvasId: project._id.toHexString(), nodeId: 'n', snapshotUrl: base + 'view.png', camera: preset('High Angle'),
+    originalVersion: fingerprint(png), depthVersion: fingerprint(png),
+    editorVersion: await reframeEditorVersion(project.nodes[0].data, {
+      originalImage: base+'photo.png', depthMap: base+'depth.png', refImages: [], videos: [],
+    }) };
   return { project, input, service, state };
 }
 
@@ -65,6 +71,21 @@ test('snapshot before charge: reject wrong owner, encoding, camera, stale source
   await assert.rejects(service.confirm('u', quoteId));
   assert.equal(state.debits, 0);
   assert.equal(JSON.stringify(project), before);
+});
+
+test('reject changes made during snapshot upload, before the first quote', async () => {
+  const { project, state, input, service } = await fixture();
+  await assert.rejects(service.quote('u', { ...input, originalVersion: '' }));
+  await assert.rejects(service.quote('u', { ...input, depthVersion: '' }));
+  const data = project.nodes[0].data;
+  for (const change of [{ prompt: 'another scene' }, { resolution: '1k' as const },
+    { toolParams: { ...data.toolParams, camera: preset('Low Angle') } },
+    { toolParams: { imageModelId: 'openrouter:bytedance-seed/seedream-5-0-pro' } }]) {
+    project.nodes[0].data = { ...data, ...change };
+    await assert.rejects(service.quote('u', input), /Scene changed/);
+  }
+  assert.equal(state.quotes.size, 0);
+  assert.equal(state.debits, 0);
 });
 
 test('concurrent and replayed confirmations use one paid job with both references billed', async () => {

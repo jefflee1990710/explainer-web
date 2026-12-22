@@ -4,7 +4,7 @@ import { lazy, Suspense, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Camera } from 'lucide-react';
 import { resolveNodeInputs } from '@/service/canvas/core/graph';
-import { cameraV1Schema, DEPTH_ESTIMATION_MODEL_ID, reframeModels, reframeRatio, reframeSizes } from '@/service/canvas/core/depth-reframe';
+import { cameraV1Schema, DEPTH_ESTIMATION_MODEL_ID, reframeEditorVersion, reframeModels, reframeRatio, reframeSizes } from '@/service/canvas/core/depth-reframe';
 import { formatCanvasModelCostUsd } from '@/service/canvas/catalog/pricing';
 import { CanvasNodeActionsContext } from './port-colors';
 import type { ModelNodeCardView } from './model-node-card-view';
@@ -75,6 +75,7 @@ export function ReframeFields(view: ModelNodeCardView) {
           const upload = await uploadCanvasMediaFile(new File([png],'reframe.png',{ type:'image/png' }));
           if (!upload.ok) throw Error(upload.error);
           const quote = await quoteReframe({ canvasId:workspace.canvasId,nodeId:id,camera,snapshotUrl:upload.url,
+            editorVersion:await reframeEditorVersion(view.data,check.inputs),
             originalVersion:scene.originalVersion,depthVersion:scene.depthVersion });
           const detail = `${model.name} · ${ratio} · ${resolution?.toUpperCase() ?? 'Default'} · USD $${quote.costUsd.toFixed(4)}`;
           if (!scene.current() || !window.confirm(`${isZh ? '確認生成並扣款？' : 'Generate and charge?'}\n${detail}`)) return;

@@ -5,7 +5,7 @@ import { getDb } from '@/dao/mongo';
 import type { CanvasJob } from '@/model/canvas';
 import { acceptedCanvasAgentImageUrl } from '@/service/canvas-agent/chat-images';
 import { runningFlows } from '../core/active-flows';
-import { cameraV1Schema, DEPTH_ESTIMATION_MODEL_ID, DEPTH_REFRAME_MODEL_ID, prepareReframeRun } from '../core/depth-reframe';
+import { cameraV1Schema, DEPTH_ESTIMATION_MODEL_ID, DEPTH_REFRAME_MODEL_ID, prepareReframeRun, reframeEditorVersion } from '../core/depth-reframe';
 import { resolveNodeInputs, validateEdgeConnection } from '../core/graph';
 import { findCanvasModel } from '../catalog/model-catalog';
 import { toolConstraintIssues } from '../core/tool-constraints';
@@ -18,8 +18,9 @@ import { readCanvasImageBytes } from '../execution/depth-estimation';
 import { fingerprint, inspectReframe, reframeGraphVersion } from '../execution/reframe-snapshot';
 
 const objectId = z.string().regex(/^[a-f0-9]{24}$/);
+const version = z.string().regex(/^[a-f0-9]{64}$/);
 const request = z.strictObject({ canvasId: objectId, nodeId: z.string().min(1).max(256), camera: cameraV1Schema,
-  snapshotUrl: z.string().url().max(2048), originalVersion: z.string().optional(), depthVersion: z.string().optional() });
+  snapshotUrl: z.string().url().max(2048), originalVersion: version, depthVersion: version, editorVersion: version });
 export type ReframeInput = z.infer<typeof request>;
 export type ReframeQuote = { _id: ObjectId; user: string; input: ReframeInput; digest: string; expiresAt: Date; costUsd: number };
 type Store = {
@@ -61,6 +62,7 @@ export function reframeService(overrides?: Partial<CanvasExecutorDeps>, store = 
     if (!spec || !check.ok || !originalImage || !depthMap || toolConstraintIssues(node,edges,catalog).length ||
         edges.filter(e => e.targetHandle === 'refImages').length !== refImages.length ||
         spec.inputs.some(port => edges.filter(e => e.targetHandle === port.id).length > (port.multiple ? port.maxConnections : 1))) throw Error('Invalid reconstruction inputs');
+    if (input.editorVersion !== await reframeEditorVersion(node.data, check.inputs)) throw Error('Scene changed');
     const url = new URL(snapshotUrl);
     if (!acceptedCanvasAgentImageUrl(snapshotUrl,user) || !/^\/canvas\/uploads\/[^/]+\/[\w-]+\.png$/.test(url.pathname) || url.search || url.hash) throw Error('Invalid snapshot owner');
     // Resolve by pathname against our own store, not an arbitrary public Blob host.
@@ -74,7 +76,7 @@ export function reframeService(overrides?: Partial<CanvasExecutorDeps>, store = 
       if (!derivedFrom || job?.status !== 'completed' || job.nodeId !== source.id || job.modelId !== DEPTH_ESTIMATION_MODEL_ID || job.outputUrl !== depthMap || job.inputSnapshot?.derivedFrom !== derivedFrom) throw Error('Unknown depth source');
     }
     const versions = await inspectReframe(snapshotUrl,originalImage,depthMap,derivedFrom,deps.depth);
-    if ((input.originalVersion && input.originalVersion !== versions.originalVersion) || (input.depthVersion && input.depthVersion !== versions.depthVersion)) throw Error('Scene changed');
+    if (input.originalVersion !== versions.originalVersion || input.depthVersion !== versions.depthVersion) throw Error('Scene changed');
     const cameraSources = { originalImage,depthMap,...(derivedFrom ? { derivedFrom } : {}) };
     const { aspectRatio } = versions;
     const data = { ...node.data, aspectRatio, presetId: aspectRatio, toolParams: { ...node.data.toolParams, camera, cameraSources, snapshotUrl } };

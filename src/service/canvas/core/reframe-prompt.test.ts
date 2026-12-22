@@ -33,6 +33,13 @@ test('model preflight rejects unsupported aspect, size and total image count', (
   assert.equal(prepareReframeRun(node,{ ...inputs,refImages:['original'],reframeRefRoles:['character'] },catalog).ok,false);
 });
 
+test('MiniMax must not silently truncate the final camera and wardrobe constraints', () => {
+  const run = prepareReframeRun({ id:'n', type:'model', position:{ x:0,y:0 }, data:{ aspectRatio:'1:1', resolution:'2k',
+    toolParams:{ imageModelId:'minimax:MiniMax-H3-Image', snapshotUrl:'view' } } },
+    { originalImage:'original',depthMap:'map',refImages:[],videos:[],prompt:'x'.repeat(32000) },catalog);
+  assert.equal(run.ok, false);
+});
+
 test('empty scene stays empty and defaults to realism', () => {
   assert.match(buildReframePrompt(['view', 'original'], ''), /無人場景.*不得.*人/);
   assert.match(buildReframePrompt(['view', 'original'], ''), /寫實/);

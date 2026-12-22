@@ -69,7 +69,11 @@ it('approved output lock rejects submission before charging and refunds queued d
   assert.equal(h.project.nodes[0].data.outputUrl,'old');
 });
 
-for (const failure of [false,true]) it(`reframe only allows confirmed snapshots and freezes provider order; failure=${failure}`, async () => {
+for (const { assets, failure } of [
+  { assets: [] }, { assets: ['person'] }, { assets: ['coat'] },
+  { assets: ['coat','person'] }, { assets: ['coat','person'], failure: true },
+]) it(`reframe confirmed snapshot through worker: ${assets.join('+') || 'empty scene'}, failure=${!!failure}`, async () => {
+  const { executeCanvasNodeTask } = await import('./worker-runner');
   const { reframeService } = await import('../use-cases/reframe-quote');
   const { preset } = await import('@/app/app/canvas/nodes/reframe-camera');
   const sharp = (await import('sharp')).default;
@@ -78,9 +82,16 @@ for (const failure of [false,true]) it(`reframe only allows confirmed snapshots 
   const position = { x: 0, y: 0 };
   const h = createHarness({ nodes: [
     { id: 'n', type: 'model', position, data: { modelId: 'scro:depth-reframe', outputUrl: 'old', resolution: '2k', toolParams: { imageModelId: 'google:gemini-nano-banana-2.1', snapshotUrl: base+'forged.png' } } },
-    ...['photo','depth','coat','person'].map(id => ({ id, type: 'media' as const, position, data: { mediaKind: 'image' as const, mediaUrl: base+id+'.png', toolParams: id === 'coat' ? { outfitPart: 'top' } : {} } })),
-  ], edges: ['photo','depth','coat','person'].map((source,i) => ({ id:source, source, sourceHandle:'output', target:'n', targetHandle:['originalImage','depthMap','refImages','refImages'][i] })) });
-  const input = { canvasId:h.project._id.toHexString(), nodeId:'n', snapshotUrl:base+'view.png', camera:preset('High Angle') };
+    ...['photo','depth',...assets].map(id => ({ id, type: 'media' as const, position, data: { mediaKind: 'image' as const, mediaUrl: base+id+'.png', toolParams: id === 'coat' ? { outfitPart: 'top' } : {} } })),
+  ], edges: ['photo','depth',...assets].map((source,i) => ({ id:source, source, sourceHandle:'output', target:'n', targetHandle:['originalImage','depthMap','refImages','refImages'][i] })) });
+  const { fingerprint } = await import('./reframe-snapshot');
+  const { reframeEditorVersion } = await import('../core/depth-reframe');
+  const input = { canvasId:h.project._id.toHexString(), nodeId:'n', snapshotUrl:base+'view.png', camera:preset('High Angle'),
+    originalVersion:fingerprint(png), depthVersion:fingerprint(png),
+    editorVersion:await reframeEditorVersion(h.project.nodes[0].data, {
+      originalImage:base+'photo.png', depthMap:base+'depth.png', refImages:assets.map(id => base+id+'.png'),
+      reframeRefRoles:assets.length ? assets.map(id => id === 'coat' ? 'outfit' : 'character') : undefined, videos:[],
+    }) };
   assert.equal((await submitCanvasNodeJob({ ...input, clerkUserId:'user_1' },h.deps)).ok,false);
   let saved: import('../use-cases/reframe-quote').ReframeQuote | null = null;
   h.deps.findCanvasJobById = async id => h.jobs.get(id.toHexString()) ?? null;
@@ -97,13 +108,20 @@ for (const failure of [false,true]) it(`reframe only allows confirmed snapshots 
     if (failure) throw Error('failed');
     return { request_id:'ok',status:'completed',images:[{ url:'data:image/png;base64,Z29vZ2xl' }] };
   };
-  const job = await dispatchQueuedCanvasJobById(new ObjectId(jobId),h.deps);
-  await dispatchQueuedCanvasJobById(new ObjectId(jobId),h.deps);
+  const worker = () => executeCanvasNodeTask(new ObjectId(jobId), {
+    findCanvasJob: h.deps.findCanvasJobById, dispatchQueuedJob: id => dispatchQueuedCanvasJobById(id,h.deps),
+  });
+  assert.equal((await worker()).outcome, failure ? 'failed' : 'completed');
+  await worker();
+  const job = h.jobs.get(jobId);
   assert.equal(calls.length,1);
   assert.equal(calls[0].aspectRatio,'4:3');
-  assert.deepEqual(calls[0].referenceImageUrls,['view','photo','person','coat'].map(x=>base+x+'.png'));
-  assert.match(calls[0].prompt,/圖 3.*人物/);
-  assert.match(calls[0].prompt,/圖 4.*服裝/);
+  assert.deepEqual(calls[0].referenceImageUrls,['view','photo',...assets.toReversed()].map(x=>base+x+'.png'));
+  if (assets.includes('person')) assert.match(calls[0].prompt,/圖 3.*人物/);
+  else assert.match(calls[0].prompt,/沿用原圖既有人物身份/);
+  if (assets.includes('coat')) assert.match(calls[0].prompt,new RegExp(`圖 ${assets.length+2}.*服裝.*配飾`));
+  if (!assets.length) assert.doesNotMatch(calls[0].prompt,/圖\s*[34]/);
+  assert.match(calls[0].prompt,/無人場景不得加人/);
   assert.equal(calls[0].prompt,job?.inputSnapshot?.prompt);
   assert.equal(job?.status,failure?'failed':'completed');
   assert.equal(h.refundCalls.length,failure?1:0);
