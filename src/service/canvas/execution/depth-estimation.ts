@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { persistBuffer } from '@/service/higgsfield/persist';
 import { assertAllowedCanvasMediaUrl } from './media-url-guard';
+import { CANVAS_MAX_UPLOAD_BYTES } from '../core/media-upload-rules';
 
 const maxBytes = 8 * 1024 * 1024;
 const limitInputPixels = 32_000_000;
@@ -64,20 +65,23 @@ export async function normalizeDepth(png: Buffer, width: number, height: number,
 export class RetryDepth extends Error {}
 
 // Stream-limit both media downloads, even if the server omits Content-Length.
-async function download(url: string, runtime: DepthRuntime) {
+async function download(url: string, runtime: DepthRuntime, kind?: 'snapshot') {
+  const limit = kind === 'snapshot' ? CANVAS_MAX_UPLOAD_BYTES : maxBytes;
+  const tooLarge = kind === 'snapshot' ? 'PNG snapshot exceeds 15 MiB' : 'Image too large';
   const response = await runtime.request(url, { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(15000) });
   const reader = response.body?.getReader();
   if (!reader) throw Error('Missing image');
   try {
     if (response.status >= 500 || response.status === 429) throw new RetryDepth();
-    if (!response.ok || Number(response.headers.get('content-length')) > maxBytes) throw Error('Invalid image response');
+    if (!response.ok) throw Error('Invalid image response');
+    if (Number(response.headers.get('content-length')) > limit) throw Error(tooLarge);
     const chunks: Uint8Array[] = [];
     let size = 0;
     for (;;) {
       const chunk = await reader.read();
       if (chunk.done) return Buffer.concat(chunks);
       size += chunk.value.byteLength;
-      if (size > maxBytes) throw Error('Image too large');
+      if (size > limit) throw Error(tooLarge);
       chunks.push(chunk.value);
     }
   } finally {
@@ -85,9 +89,9 @@ async function download(url: string, runtime: DepthRuntime) {
   }
 }
 
-export async function readCanvasImageBytes(url: string, runtime = depthRuntime()) {
+export async function readCanvasImageBytes(url: string, runtime = depthRuntime(), kind?: 'snapshot') {
   assertAllowedCanvasMediaUrl(url);
-  return download(url, runtime);
+  return download(url, runtime, kind);
 }
 
 export async function readDepthSource(url: string, runtime = depthRuntime()) {

@@ -4,6 +4,7 @@ import { lazy, Suspense, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Camera } from 'lucide-react';
 import { resolveNodeInputs } from '@/service/canvas/core/graph';
+import { isGenerationInputPatch } from '@/service/canvas/core/stale-outputs';
 import { cameraV1Schema, DEPTH_ESTIMATION_MODEL_ID, reframeEditorVersion, reframeModels, reframeRatio, reframeSizes } from '@/service/canvas/core/depth-reframe';
 import { formatCanvasModelCostUsd } from '@/service/canvas/catalog/pricing';
 import { CanvasNodeActionsContext } from './port-colors';
@@ -79,7 +80,14 @@ export function ReframeFields(view: ModelNodeCardView) {
             originalVersion:scene.originalVersion,depthVersion:scene.depthVersion });
           const detail = `${model.name} · ${ratio} · ${resolution?.toUpperCase() ?? 'Default'} · USD $${quote.costUsd.toFixed(4)}`;
           if (!scene.current() || !window.confirm(`${isZh ? '確認生成並扣款？' : 'Generate and charge?'}\n${detail}`)) return;
-          try { await confirmReframe(quote.quoteId); close(); }
+          try {
+            await confirmReframe(quote.quoteId);
+            // Mirror the committed edit without autosaving an old copy of the node.
+            if (scene.current() && isGenerationInputPatch(view.data, { toolParams: { ...toolParams, camera, cameraSources: sources } })) {
+              workspace.markStale([id]);
+            }
+            close();
+          }
           finally { workspace.refresh(); }
         } : undefined} />
     </Suspense>, document.body)}

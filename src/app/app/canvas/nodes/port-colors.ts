@@ -42,7 +42,7 @@ export type CanvasLightboxItem = {
 
 export type CanvasNodeActionsContextValue = {
   readOnly?: boolean;
-  reframe?: { canvasId: string; save: () => Promise<void>; refresh: () => void };
+  reframe?: { canvasId: string; save: () => Promise<void>; markStale: (ids: readonly string[]) => void; refresh: () => void };
   catalog: readonly CanvasModelSpec[];
   nodes: readonly CanvasNode[];
   edges: readonly CanvasEdge[];

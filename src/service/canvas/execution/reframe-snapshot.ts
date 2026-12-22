@@ -24,7 +24,7 @@ export async function inspectReframe(viewUrl: string, originalImage: string, dep
   const issue = validateDepthPair(original, { ...map, derivedFrom });
   if (issue) throw Error(issue);
   await normalizeDepth(map.png, map.width, map.height, true);
-  const view = await readCanvasImageBytes(viewUrl, runtime);
+  const view = await readCanvasImageBytes(viewUrl, runtime, 'snapshot');
   const image = sharp(view, { limitInputPixels: 4096 * 4096 });
   const meta = await image.metadata();
   const longest = Math.max(meta.width,meta.height);
@@ -40,6 +40,6 @@ export async function inspectReframe(viewUrl: string, originalImage: string, dep
 export async function checkReframeReferences(urls: string[], versions: unknown, runtime?: DepthRuntime) {
   if (!Array.isArray(versions) || urls.length !== versions.length || urls.length < 2) throw Error('Missing frozen references');
   for (const [i,url] of urls.entries()) {
-    if (fingerprint(await readCanvasImageBytes(url,runtime)) !== versions[i]) throw Error('Reframe reference changed');
+    if (fingerprint(await readCanvasImageBytes(url, runtime, i === 0 ? 'snapshot' : undefined)) !== versions[i]) throw Error('Reframe reference changed');
   }
 }

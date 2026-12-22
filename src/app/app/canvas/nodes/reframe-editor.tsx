@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CAMERA_LIMITS, type CameraV1 } from '@/service/canvas/core/depth-reframe';
 import { preset } from './reframe-camera';
+import { CANVAS_MAX_UPLOAD_BYTES } from '@/service/canvas/core/media-upload-rules';
 import { button, ReframeControls } from './reframe-controls';
 import { createScene, type ReframeScene } from './reframe-scene';
 
@@ -55,7 +56,7 @@ export function ReframeEditor({ originalImage, depthMap, derivedFrom, initial, i
   const [holes, setHoles] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [actionError, setActionError] = useState(false);
+  const [actionError, setActionError] = useState<'size' | 'unknown' | null>(null);
   const disabled = !size || busy || failed || blocked;
   const title = isZh ? '編輯機位' : 'Edit Camera';
 
@@ -122,10 +123,12 @@ export function ReframeEditor({ originalImage, depthMap, derivedFrom, initial, i
     const active = scene.current;
     if (disabled || !active || (generate && !onGenerate)) return;
     setBusy(true);
-    setActionError(false);
+    setActionError(null);
     try {
       const png = await active.exportPng(camera);
       if (active !== scene.current || dialog.current?.dataset.blocked === 'true') return;
+      // Reject before saving or uploading; local PNG export has no upload limit.
+      if (generate && png.size > CANVAS_MAX_UPLOAD_BYTES) return setActionError('size');
       if (generate) await onGenerate?.(camera, png, { ...versions.current,
         current: () => active === scene.current && dialog.current?.dataset.blocked !== 'true',
       });
@@ -136,7 +139,7 @@ export function ReframeEditor({ originalImage, depthMap, derivedFrom, initial, i
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
       }
-    } catch { setActionError(true); }
+    } catch { setActionError('unknown'); }
     finally { setBusy(false); }
   }
 
@@ -184,6 +187,7 @@ export function ReframeEditor({ originalImage, depthMap, derivedFrom, initial, i
       </div>
       {blocked ? <p role="alert">{isZh ? '節點已變更，請關閉後重新開啟。' : 'Node changed. Close and reopen the editor.'}</p>
         : failed ? <p role="alert" className="text-rose-300">{isZh ? '無法預覽。請檢查圖片讀取權限、深度圖來源、尺寸、灰階及 WebGL，再重新開啟。' : 'Preview unavailable. Check image access, depth source, matching dimensions, grayscale and WebGL, then reopen.'}</p>
+        : actionError === 'size' ? <p role="alert">{isZh ? '取景 PNG 超過 15 MiB，未上傳或扣款。請改用較小的原圖及對應深度圖，或直接匯出。' : 'PNG snapshot exceeds 15 MiB. Nothing uploaded or charged. Use a smaller original and matching depth map, or export locally.'}</p>
         : actionError && <p role="alert">{isZh ? '無法確認結果。請查看任務狀態、餘額及輸入是否變更，重新載入後再試。' : 'Could not confirm the result. Check job status, balance and inputs; reload before retrying.'}</p>}
       <footer className="flex flex-wrap justify-end gap-2">
         <button type="button" className={`${button} mr-auto`} disabled={busy} onClick={onClose}>{isZh ? '取消' : 'Cancel'}</button>

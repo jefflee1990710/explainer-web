@@ -4,7 +4,9 @@ import { ObjectId } from 'mongodb';
 import sharp from 'sharp';
 import type { CanvasProject, CanvasJob } from '@/model/canvas';
 import { STATIC_CANVAS_MODELS } from '../catalog/model-catalog';
-import { commitCanvasSubmission } from '../execution/jobs/submission';
+import { commitCanvasSubmission, reframeStaleFields } from '../execution/jobs/submission';
+import { checkReframeReferences, fingerprint, inspectReframe } from '../execution/reframe-snapshot';
+import { CANVAS_MAX_UPLOAD_BYTES } from '../core/media-upload-rules';
 import { depthRuntime } from '../execution/depth-estimation';
 import { preset } from '@/app/app/canvas/nodes/reframe-camera';
 import { reframeService, type ReframeQuote } from './reframe-quote';
@@ -34,7 +36,6 @@ async function fixture() {
       return result;
     },
   }, { upload: async path => ({ url: `https://test.public.blob.vercel-storage.com/${path}`, uploadedAt: new Date(state.now), contentType: 'image/png' }), save: async q => { state.quotes.set(q._id.toHexString(), q); }, read: async id => state.quotes.get(id.toHexString()) ?? null });
-  const { fingerprint } = await import('../execution/reframe-snapshot');
   const { reframeEditorVersion } = await import('../core/depth-reframe');
   const input = { canvasId: project._id.toHexString(), nodeId: 'n', snapshotUrl: base + 'view.png', camera: preset('High Angle'),
     originalVersion: fingerprint(png), depthVersion: fingerprint(png),
@@ -71,6 +72,41 @@ test('snapshot before charge: reject wrong owner, encoding, camera, stale source
   await assert.rejects(service.confirm('u', quoteId));
   assert.equal(state.debits, 0);
   assert.equal(JSON.stringify(project), before);
+});
+
+test('direct Generate persists stale previews before queueing, only for changed camera inputs', async () => {
+  const { project, input } = await fixture();
+  const cameraSources = { originalImage: base+'photo.png', depthMap: base+'depth.png' };
+  const edit = { camera: input.camera, cameraSources };
+  for (const [id, source] of [['child','n'], ['leaf','child'], ['busy','n'], ['other','photo']]) {
+    project.nodes.push({ ...project.nodes[0], id, data: { outputUrl: id, status: id === 'busy' ? 'running' : 'completed' } });
+    project.edges.push({ ...project.edges[0], id, source, target:id });
+  }
+  assert.deepEqual(reframeStaleFields(project, 'n', edit), {
+    'nodes.0.data.staleOutputUrl':'old', 'nodes.3.data.staleOutputUrl':'child', 'nodes.4.data.staleOutputUrl':'leaf',
+  });
+  Object.assign(project.nodes[0].data.toolParams!, edit);
+  assert.deepEqual(reframeStaleFields(project, 'n', edit), {});
+});
+
+test('quote and worker accept 8–15 MiB snapshots only and bound both declared and streamed sizes', async () => {
+  const { input, state } = await fixture();
+  const photo = base+'photo.png', map = base+'depth.png';
+  const view = Buffer.alloc(CANVAS_MAX_UPLOAD_BYTES);
+  state.view.copy(view);
+  let bytes = view, declared = false;
+  const runtime = { ...depthRuntime(), request: async (url: string | URL | Request) => {
+    const body = url === input.snapshotUrl ? bytes : state.photo;
+    return new Response(new Uint8Array(body), { headers: declared ? { 'content-length':String(body.length) } : {} });
+  } };
+  const inspect = () => inspectReframe(input.snapshotUrl, photo, map, undefined, runtime);
+  const versions = [fingerprint(view), input.originalVersion];
+  assert.equal((await inspect()).snapshotVersion, versions[0]);
+  declared = true;
+  await checkReframeReferences([input.snapshotUrl, photo], versions, runtime);
+  await assert.rejects(checkReframeReferences([input.snapshotUrl, input.snapshotUrl], [versions[0],versions[0]], runtime));
+  bytes = Buffer.alloc(CANVAS_MAX_UPLOAD_BYTES + 1);
+  for (declared of [true, false]) await assert.rejects(inspect(), /15 MiB/);
 });
 
 test('reject changes made during snapshot upload, before the first quote', async () => {

@@ -4,6 +4,7 @@ import { nodeClaimFilter, type ApprovedGraph } from './flow-claim';
 import { checkCanvasBudget, rejectUnboundedCharge } from './budget';
 import { confirmedInputs, pendingWrites, scheduledWriters } from '../flow/upstream';
 import { needsOutput } from '@/service/canvas/core/upstream';
+import { isGenerationInputPatch, markStaleOutputs } from '../../core/stale-outputs';
 import { runningFlows } from '@/service/canvas/core/active-flows';
 import { canvasJobsCollection, canvasProjectsCollection, usersCollection } from '@/dao';
 import { getClientPromise, getDb } from '@/dao/mongo';
@@ -50,6 +51,19 @@ export type UpstreamSnapshot = Pick<CanvasProject, 'nodes' | 'edges'> & {
 type SubmissionState = UpstreamSnapshot & Pick<CanvasProject, 'activeFlowRun' | 'parallelFlowRuns'>;
 export class UpstreamChangedError extends Error {}
 
+// Use the transaction's live indices and preview URLs before the claim marks the node busy.
+export function reframeStaleFields(live: Pick<CanvasProject, 'nodes' | 'edges'>, nodeId: string,
+  { camera, cameraSources }: Pick<NonNullable<UpstreamSnapshot['reframe']>, 'camera' | 'cameraSources'>) {
+  const data = live.nodes.find(n => n.id === nodeId)?.data;
+  const fields: Record<string, string> = {};
+  if (!data || !isGenerationInputPatch(data, { toolParams: { ...data.toolParams, camera, cameraSources } })) return fields;
+  const stale = new Set(markStaleOutputs(live.nodes, live.edges, [nodeId]).staleIds);
+  live.nodes.forEach(({ id, data }, i) => {
+    if (stale.has(id) && data.outputUrl) fields[`nodes.${i}.data.staleOutputUrl`] = data.outputUrl;
+  });
+  return fields;
+}
+
 // Duration probes can take seconds. Only this job's wires and inputs should
 // invalidate its snapshot; other branches can keep advancing.
 export function assertCurrentUpstream(expected: UpstreamSnapshot, live: SubmissionState, nodeId: string, flowRunId?: string) {
@@ -83,11 +97,13 @@ export async function persistCanvasSubmission(job: CanvasJob, approvedGraph?: Ap
     findJob: () => jobs.findOne({_id:job._id}, {session}),
     claim: async () => {
       const reframe = upstream?.reframe;
+      let staleFields: Record<string, string> = {};
       if (reframe) {
         // Reading the dependency graph and writing this project in the same transaction
         // fences concurrent edits, including same-size replacement and nested settings.
         const live = await projects.findOne({ _id:job.canvasId, ...canvasMemberFilter(job.clerkUserId) }, { session });
         if (!live || reframeGraphVersion(live,job.nodeId) !== reframe.graphVersion) throw new UpstreamChangedError('取景內容已變更');
+        staleFields = reframeStaleFields(live, job.nodeId, reframe);
         const quotes = (await getDb()).collection<ReframeQuote>('canvas_reframe_quotes');
         const consumed = await quotes.deleteOne({ _id:job._id, user:job.clerkUserId, digest:reframe.digest,
           'input.nodeId':job.nodeId, 'input.canvasId':job.canvasId.toHexString(), costUsd:job.chargedUsd,
@@ -102,6 +118,7 @@ export async function persistCanvasSubmission(job: CanvasJob, approvedGraph?: Ap
           $and: [{nodes: {$elemMatch: {id:job.nodeId, 'data.lastJobId':job.inputSnapshot.sourceDraftJobId}}}],
         } : {}),
       }, {$set:{'nodes.$.data.status':'queued','nodes.$.data.lastJobId':job._id.toHexString(),'nodes.$.data.lastCostUsd':job.chargedUsd,updatedAt:job.updatedAt,
+        ...staleFields,
         ...(reframe ? { 'nodes.$.data.toolParams.camera':reframe.camera, 'nodes.$.data.toolParams.cameraSources':reframe.cameraSources } : {}),
       }}, {session});
       if (reframe && result.modifiedCount !== 1) throw new UpstreamChangedError('取景節點已變更');

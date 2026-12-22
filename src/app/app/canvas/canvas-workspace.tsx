@@ -885,6 +885,7 @@ function CanvasWorkspaceInner({
       reframe: {
         canvasId: activeProjectId,
         save: () => withAgentSave(async () => undefined),
+        markStale,
         refresh: () => router.refresh(),
       },
       onSwapModel,
@@ -902,7 +903,7 @@ function CanvasWorkspaceInner({
     }),
     [
       models,
-      activeProjectId, withAgentSave, router,
+      activeProjectId, withAgentSave, router, markStale,
       cardInputs,
       domainEdges,
       assets.characterOptions,
