@@ -3,6 +3,7 @@
 // single-billing (`skipBilling: true`) so `canvas_jobs` remains the sole charge/refund owner.
 
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { isImageEstimation } from '../core/image-estimation';
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { canvasResourceOwner, ownsCanvasResource } from '@/service/canvas/sharing/resource-records';
@@ -134,7 +135,7 @@ export function validateScroToolInputs(
 ): ScroToolValidationResult {
   const characterId = readToolParamStr(node, "characterId");
 
-  if (modelId === 'scro:depth-estimation') {
+  if (isImageEstimation(modelId)) {
     return inputs.originalImage && isAllowedCanvasMediaUrl(inputs.originalImage)
       ? { ok: true }
       : { ok: false, missingRequiredFields: ['originalImage'], reason: '請連接可存取的原圖。' };

@@ -1,7 +1,8 @@
 // Scro production director, render, TTS, and caption tool nodes (`scro:*`).
 
 import type { CanvasModelSpec } from "@/model/canvas-model";
-import { DEPTH_ESTIMATION_MODEL_ID, DEPTH_REFRAME_MODEL_ID } from '@/service/canvas/core/depth-reframe';
+import { DEPTH_REFRAME_MODEL_ID } from '@/service/canvas/core/depth-reframe';
+import { DEPTH_ESTIMATION_MODEL_ID, NORMAL_ESTIMATION_MODEL_ID } from '../core/image-estimation';
 import { addUsd, mulUsd } from "@/service/billing/usd";
 import { MODEL_MARKUP } from '@/service/billing/pricing-policy';
 import {
@@ -52,6 +53,21 @@ export const SCRO_STATIC_MODELS: CanvasModelSpec[] = [
     defaultPresetId: 'original',
     // Fixed 8-compute-second allowance at fal's $0.00125/s, not a supplier per-image rate.
     basePriceUsd: mulUsd(0.01, MODEL_MARKUP),
+    supportsAspectRatio: false,
+    available: true,
+  },
+  {
+    id: NORMAL_ESTIMATION_MODEL_ID,
+    provider: 'scro',
+    providerModelId: 'normal-estimation',
+    name: 'Normal Estimation',
+    category: 'scro-tool',
+    inputs: [originalImagePort()],
+    output: imageOutput(),
+    presets: ['original'],
+    defaultPresetId: 'original',
+    // Marigold V2 charges per image regardless of inference size.
+    basePriceUsd: mulUsd(0.03, MODEL_MARKUP),
     supportsAspectRatio: false,
     available: true,
   },

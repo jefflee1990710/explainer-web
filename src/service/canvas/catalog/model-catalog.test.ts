@@ -81,7 +81,7 @@ describe("canvas model catalog", () => {
     const higgsfieldCount = STATIC_CANVAS_MODELS.filter((model) => model.provider === "higgsfield").length;
     const googleCount = 20;
     const argoLinkCount = 21;
-    const scroCount = 20;
+    const scroCount = 21;
     assert.equal(STATIC_CANVAS_MODELS.length, 16 + openRouterCount + googleCount + argoLinkCount + higgsfieldCount + scroCount + 33);
     assert.deepEqual(
       STATIC_CANVAS_MODELS.filter((m) => m.provider === "google").map((m) => m.id),

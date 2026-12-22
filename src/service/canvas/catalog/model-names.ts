@@ -216,6 +216,12 @@ export const CANVAS_MODEL_LOCAL_NAMES: Record<string, LocalizedName> = {
     ja: "深度推定",
     ko: "깊이 추정",
   },
+  "scro:normal-estimation": {
+    "zh-Hant": "法線圖估算",
+    "zh-Hans": "法线图估算",
+    ja: "法線マップ推定",
+    ko: "법선 맵 추정",
+  },
   "scro:depth-reframe": {
     "zh-Hant": "2.5D 重建與重新取景",
     "zh-Hans": "2.5D 重建与重新取景",

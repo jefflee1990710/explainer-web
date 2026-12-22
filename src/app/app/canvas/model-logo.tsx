@@ -53,6 +53,7 @@ const MODEL_LOGOS: ReadonlyArray<{
   { match: /^poster$/, asset: { src: "/canvas/model-logos/poster.png", alt: "Poster" } },
   { match: /^style-transfer$/, asset: { src: "/canvas/model-logos/style-transfer.svg", alt: "Style transfer" } },
   { match: /^sketch-to-image$/, asset: { src: "/canvas/model-logos/style-transfer.svg", alt: "Sketch to image" } },
+  { match: /^normal-estimation$/, asset: { src: "/canvas/model-logos/adjust.png", alt: "Normal estimation" } },
   { match: /^depth-estimation$/, asset: { src: "/canvas/model-logos/adjust.png", alt: "Depth estimation" } },
   { match: /^depth-reframe$/, asset: { src: "/canvas/model-logos/smart-reframe.png", alt: "2.5D reconstruction" } },
   { match: /^motion$/, asset: { src: "/canvas/model-logos/smart-reframe.png", alt: "Camera motion" } },

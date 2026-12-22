@@ -6,7 +6,11 @@ import { CANVAS_MAX_UPLOAD_BYTES } from '../core/media-upload-rules';
 
 const maxBytes = 8 * 1024 * 1024;
 const limitInputPixels = 32_000_000;
-const queue = 'https://queue.fal.run/fal-ai/image-preprocessors';
+const queues = {
+  depth: 'https://queue.fal.run/fal-ai/image-preprocessors',
+  normals: 'https://queue.fal.run/fal-ai/marigold-v2',
+};
+type Prediction = keyof typeof queues;
 export type DepthRuntime = {
   key: string;
   nearWhite: boolean | null;
@@ -65,8 +69,8 @@ export async function normalizeDepth(png: Buffer, width: number, height: number,
 export class RetryDepth extends Error {}
 
 // Stream-limit both media downloads, even if the server omits Content-Length.
-async function download(url: string, runtime: DepthRuntime, kind?: 'snapshot') {
-  const limit = kind === 'snapshot' ? CANVAS_MAX_UPLOAD_BYTES : maxBytes;
+async function download(url: string, runtime: DepthRuntime, kind?: 'snapshot' | 'normals') {
+  const limit = kind === 'normals' ? 17 * 1024 * 1024 : kind === 'snapshot' ? CANVAS_MAX_UPLOAD_BYTES : maxBytes;
   const tooLarge = kind === 'snapshot' ? 'PNG snapshot exceeds 15 MiB' : 'Image too large';
   const response = await runtime.request(url, { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(15000) });
   const reader = response.body?.getReader();
@@ -98,39 +102,41 @@ export async function readDepthSource(url: string, runtime = depthRuntime()) {
   return orientDepthSource(await readCanvasImageBytes(url, runtime));
 }
 
-async function fal(path: string, runtime: DepthRuntime, body?: string) {
-  if (!runtime.key || typeof runtime.nearWhite !== 'boolean') throw Error('Depth estimation unavailable');
-  const response = await runtime.request(queue + path, {
+async function fal(prediction: Prediction, path: string, runtime: DepthRuntime, body?: string) {
+  if (!runtime.key || (prediction === 'depth' && typeof runtime.nearWhite !== 'boolean')) throw Error('Image estimation unavailable');
+  const response = await runtime.request(queues[prediction] + path, {
     method: body ? 'POST' : 'GET', body, redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(15000),
     headers: { Authorization: `Key ${runtime.key}`, 'Content-Type': 'application/json' },
   });
   if (response.status >= 500 || response.status === 429) throw new RetryDepth();
-  if (!response.ok) throw Error('Depth request rejected');
+  if (!response.ok) throw Error('Image estimation request rejected');
   return response.json();
 }
 
-export async function submitDepth(imageUrl: string, runtime = depthRuntime()): Promise<{ requestId: string }> {
+export async function submitEstimation(imageUrl: string, runtime: DepthRuntime, normalSize?: { width: number; height: number }): Promise<{ requestId: string }> {
   assertAllowedCanvasMediaUrl(imageUrl);
-  const { request_id: requestId } = await fal('/depth-anything/v2', runtime, JSON.stringify({ image_url: imageUrl }));
+  const { request_id: requestId } = normalSize
+    ? await fal('normals', '', runtime, JSON.stringify({ image_url: imageUrl, prediction_type: 'normals', image_size: normalSize }))
+    : await fal('depth', '/depth-anything/v2', runtime, JSON.stringify({ image_url: imageUrl }));
   if (typeof requestId !== 'string' || !/^[\w-]+$/.test(requestId)) throw Error('Missing request ID');
   return { requestId };
 }
 
-export async function pollDepth(requestId: string, runtime = depthRuntime()): Promise<{ status: 'pending' } | { status: 'done'; url: string }> {
+export async function pollEstimation(requestId: string, runtime: DepthRuntime, prediction: Prediction): Promise<{ status: 'pending' } | { status: 'done'; url: string }> {
   if (!/^[\w-]+$/.test(requestId)) throw Error('Invalid request ID');
   // fal queue receipts are scoped to the application, not its subpath.
   const path = `/requests/${requestId}`;
-  const state = await fal(`${path}/status`, runtime);
+  const state = await fal(prediction, `${path}/status`, runtime);
   if (state.status === 'IN_QUEUE' || state.status === 'IN_PROGRESS') return { status: 'pending' };
-  if (state.status !== 'COMPLETED' || state.error) throw Error('Depth request failed');
-  const result = await fal(path, runtime);
-  if (typeof result.image?.url !== 'string') throw Error('Missing depth image');
+  if (state.status !== 'COMPLETED' || state.error) throw Error('Image estimation request failed');
+  const result = await fal(prediction, path, runtime);
+  if (typeof result.image?.url !== 'string') throw Error('Missing estimation image');
   return { status: 'done', url: result.image.url };
 }
 
-export async function readDepthMap(url: string, width: number, height: number, runtime: DepthRuntime) {
+export async function readEstimationImage(url: string, runtime: DepthRuntime, prediction: Prediction) {
   const target = new URL(url);
   if (target.protocol !== 'https:' || target.username || target.password || target.port ||
-      !/(^|\.)fal\.media$/.test(target.hostname) || typeof runtime.nearWhite !== 'boolean') throw Error('Invalid fal output');
-  return normalizeDepth(await download(url, runtime), width, height, runtime.nearWhite);
+      !/(^|\.)fal\.media$/.test(target.hostname)) throw Error('Invalid fal output');
+  return download(url, runtime, prediction === 'normals' ? 'normals' : undefined);
 }

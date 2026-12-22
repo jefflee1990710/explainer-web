@@ -6,6 +6,12 @@
 
 僅使用者按卡片專用 Run 或編輯器 Generate AI image 時才提交。卡片以符合目前原圖、深度圖和來源標記的已存機位離屏重繪新快照；未存機位時標示並使用 Original，來源不符則停用卡片 Run，須重新編輯。編輯器以當前機位取景。通用 Run、Assistant、背景流程不能代為確認。上傳本人 Canvas PNG（15 分鐘內、長邊最多 4096、原尺寸或等比縮至 4096，伺服器每圖最多 8 MiB、原圖和深度圖最多 3,200 萬像素）。首次報價即比對編輯器的原圖與深度內容版本、參考圖順序與角色、提示、已存機位、模型和解析度，避免上傳期間的協作變更被誤確認。伺服器重驗灰階、尺寸、來源、素材版本、機位和模型。MiniMax 完整提示超過 32,000 個 UTF-16 單位時拒絕報價，以免截斷機位及服飾限制。按目錄可用的 Google AI Studio、MiniMax 或 OpenRouter 圖片模型選擇，必須支援原圖對應的標準畫幅及總張數，不切換模型。卡片與伺服器共用畫幅辨識：`abs(width*h-height*w)/max(width*h,height*w) ≤ 0.01`（對稱相對誤差最多 1%），在容差內選誤差最小的標準畫幅，容許像素取整的近標準比例，例如 1376×768 對應 16:9、768×1376 對應 9:16；超過容差仍拒絕，不將任意比例轉為最近畫幅。編輯器在報價前顯示原圖像素尺寸、AI 成品標準畫幅及兩者可能略異，並直接顯示無法生成的原因（比例、模型／解析度、參考圖張數、工作區權限或輸入尚未就緒）。卡片亦顯示原圖尺寸和目標畫幅。原圖及快照保留完整來源尺寸（或既有等比縮小取整），不為配合標準畫幅裁切或拉伸；快照尺寸驗證不放寬。報價、凍結任務及供應商共用同一標準畫幅；AI 成品按該畫幅生成，並非承諾像素級保留。兩個按鈕均事先顯示費用，點擊後共用非同步提交，伺服器報價與顯示金額完全相符才直接確認，不彈出對話框；價格變動即停止。提交後重新整理任務狀態，不等待供應商完成。「僅儲存機位」只儲存並關閉，不生成、不扣款。沿用所選模型的解析度及參考圖單價和加成，無工具附加費；例如 Seedream 5.5 2K 加兩圖為 $0.063 + 2 × $0.0144 = $0.0918。圖 1 為取景快照、圖 2 為原圖，之後依序是人物與服裝，提示詞同步編號，不送深度圖。確認時重算 5 分鐘有效的報價；MongoDB 交易同時消耗報價、保存機位、扣費和建立唯一任務。worker 重新比對素材版本並沿用圖片供應商、Blob、歷史及失敗退款流程；歷史快照不作下游輸出，只有成功 AI 成品取代舊圖。
 
+### Canvas Normal Estimation / 法線圖估算（2026-12-23）
+
+`scro:normal-estimation` 只接一張 `originalImage`，不需深度圖或提示詞。依 [fal.ai Marigold V2 官方 API 與定價](https://fal.ai/models/fal-ai/marigold-v2/api)，供應商每張 **$0.03**，使用者固定 **$0.054**（×1.8）。一般 Run 非同步提交 `POST https://queue.fal.run/fal-ai/marigold-v2`，傳 `image_url`、`prediction_type: "normals"`、`image_size: {width,height}`，保留安全檢查預設值，依同一應用的 request ID 輪詢；無替代模型。
+
+沿用 Depth Estimation 的 Web / CPU `api` worker、`FAL_KEY`、MongoDB、Blob 與扣款前來源檢查（單張 JPEG、PNG、WebP、HEIF，8 MiB、3,200 萬像素上限）。原始位元組雜湊綁定版本，worker 再驗證；依 EXIF 轉正，等比例縮至最長邊不超過 2048，複製邊緣像素置中補齊至 16 的倍數，比例介於 1:16 與 16:1。只接受符合推理尺寸、不透明且非灰階的 PNG，移除補邊後還原原圖轉正尺寸，保留 RGB，寫入來源版本與歷史。結果是法線視覺化，非無損數值張量或深度圖；還原尺寸不增加模型細節。終止失敗沿用退款流程。本次僅以模擬 API 與本機影像驗證，未實測付費推理。
+
 ### Canvas Depth Estimation（2026-12-22，啟用）
 
 `scro:depth-estimation` 使用 [fal.ai Depth Anything V2 官方 API](https://fal.ai/models/fal-ai/image-preprocessors/depth-anything/v2/api)（Commercial use），每張固定向使用者收 **$0.018**。2026-12-22 以現有帳戶查詢 [官方 Pricing API](https://docs.fal.ai/platform-apis/v1/models/pricing)：`GET https://api.fal.ai/v1/models/pricing?endpoint_id=fal-ai/image-preprocessors/depth-anything/v2` 回傳 `unit_price: 0.00125`、`unit: "compute seconds"`、`currency: "USD"`。供應商不是固定每張價格；Scro 自訂 **8 compute seconds / $0.01 的成本預算 × 標準 1.8 加成 = $0.018**，超出預算由 Scro 吸收，不二次扣款。此預算不是供應商保證的耗時上限，亦非聲稱每張供應商收 $0.01；需持續監控實際用量。[fal FAQ](https://docs.fal.ai/model-apis/faq) 說明 Model API 冷啟動不計費。

@@ -1,6 +1,7 @@
 // Validates one model card, charges USD Credit, and either queues a worker or dispatches now.
 // Callers keep importing submitCanvasNodeJob from "@/service/canvas/execution/executor".
 
+import { isImageEstimation } from '../../core/image-estimation';
 import { readDepthSource } from '../depth-estimation';
 import { nodeRestrictionIssues } from '@/service/canvas/core/model-restrictions';
 import { nodeResources, resourceOwner } from '@/service/canvas/sharing/resources';
@@ -354,7 +355,7 @@ export async function submitCanvasNodeJob(
   const identity = generationIdentity(node, projectNodes, project.edges, catalog);
   // Bind the paid job to actual source bytes. The worker rechecks them before sending.
   let depthSnapshot;
-  if (spec.id === 'scro:depth-estimation' && activeInputs.originalImage) {
+  if (isImageEstimation(spec.id) && activeInputs.originalImage) {
     try {
       const { width, height, version } = await readDepthSource(activeInputs.originalImage, resolved.depth);
       depthSnapshot = { originalImage: activeInputs.originalImage, width, height, derivedFrom: version };

@@ -100,7 +100,7 @@ export const cameraV1Schema = z.strictObject({
 });
 export type CameraV1 = z.infer<typeof cameraV1Schema>;
 
-export const DEPTH_ESTIMATION_MODEL_ID = 'scro:depth-estimation';
+export { DEPTH_ESTIMATION_MODEL_ID } from './image-estimation';
 export const DEPTH_REFRAME_MODEL_ID = 'scro:depth-reframe';
 
 // Versions identify actual server-resolved outputs, not reusable graph node IDs.

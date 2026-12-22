@@ -1,3 +1,4 @@
+import { isImageEstimation } from '../../core/image-estimation';
 import type { CanvasNode } from '@/model/canvas';
 import type { CanvasModelSpec } from '@/model/canvas-model';
 import type { ResolvedCanvasInputs } from '@/service/canvas/core/graph/inputs';
@@ -80,7 +81,7 @@ export async function prepareCanvasQuote(request: QuoteRequest, resolved: Canvas
     }
     resolvedDurationSeconds = Math.ceil(seconds);
   }
-  if (chargeSpec.basePriceUsd === null || (chargeSpec.id === 'scro:depth-estimation' &&
+  if (chargeSpec.basePriceUsd === null || (isImageEstimation(chargeSpec.id) &&
       (chargeSpec.available !== true || chargeSpec.runtimeStatus === 'unavailable' || !(chargeSpec.basePriceUsd > 0)))) {
     return { ok: false, code: 'PROVIDER_UNAVAILABLE', error: '模型尚未核價。' };
   }

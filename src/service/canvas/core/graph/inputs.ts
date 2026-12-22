@@ -19,6 +19,7 @@ import { settingsVars } from "@/service/canvas/core/settings/registry";
 import { promptPlaceholder, renderPromptTemplate } from "@/service/canvas/core/settings/template";
 import { SETTINGS_HANDLE } from "@/service/canvas/core/settings/types";
 import { CHARACTER_OUTFIT_PORT_IDS, outfitRefMeta } from "@/service/canvas/core/character-blueprint";
+import { isImageEstimation, NORMAL_ESTIMATION_MODEL_ID } from '../image-estimation';
 import { DEPTH_ESTIMATION_MODEL_ID, DEPTH_REFRAME_MODEL_ID } from '../depth-reframe';
 import { getNodeOutputPortType } from "@/service/canvas/core/graph/ports";
 import { extraOutputUrl } from "@/service/canvas/core/extra-outputs";
@@ -340,7 +341,7 @@ export function resolveNodeInputs(
   const isDepthMap = (source: CanvasNode | undefined, url: string) =>
     url === inputs.depthMap || (source?.type === 'model' &&
       findCanvasModel(source.data.modelId ?? '', catalog)?.id === DEPTH_ESTIMATION_MODEL_ID);
-  if (spec.id === DEPTH_ESTIMATION_MODEL_ID || spec.id === DEPTH_REFRAME_MODEL_ID) {
+  if (isImageEstimation(spec.id) || spec.id === DEPTH_REFRAME_MODEL_ID) {
     const originals = edgesByHandle.get('originalImage') ?? [];
     const maps = edgesByHandle.get('depthMap') ?? [];
     if (originals.length > 1 || maps.length > 1) {
@@ -349,6 +350,10 @@ export function resolveNodeInputs(
       inputs.originalImage = resolveSingleMedia('originalImage');
       if (spec.id === DEPTH_REFRAME_MODEL_ID) {
         inputs.depthMap = resolveSingleMedia('depthMap');
+        if (maps.length && nodeById.get(maps[0].source)?.data.modelId === NORMAL_ESTIMATION_MODEL_ID) {
+          depthIssue = 'An RGB normal map is not a depth map.';
+          inputs.depthMap = undefined;
+        }
         if (inputs.originalImage && isDepthMap(nodeById.get(originals[0].source), inputs.originalImage)) {
           depthIssue = 'Connect depth maps to depthMap only.';
           inputs.originalImage = undefined;

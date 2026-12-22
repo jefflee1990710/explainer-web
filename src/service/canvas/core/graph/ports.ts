@@ -198,6 +198,7 @@ export function validateEdgeConnection(
     // A known depth output is geometry, never an appearance reference.
     if (targetSpec.id === DEPTH_REFRAME_MODEL_ID && targetPort?.type === 'image') {
       const depth = targetHandle === 'depthMap';
+      if (depth && sourceNode.data.modelId === 'scro:normal-estimation') return { valid: false, reason: 'An RGB normal map is not a depth map.' };
       const knownMap = sourceNode.type === 'model' && findCanvasModel(sourceNode.data.modelId ?? '', catalog)?.id === DEPTH_ESTIMATION_MODEL_ID;
       const reused = edges.some(edge => edge.target === targetNode.id && edge.source === sourceNode.id &&
         (edge.sourceHandle || 'output') === sourceHandle && (edge.targetHandle === 'depthMap') !== depth);

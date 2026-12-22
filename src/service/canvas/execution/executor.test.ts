@@ -132,17 +132,43 @@ for (const { assets, failure, rounded } of [
   assert.equal(h.project.nodes[0].data.outputUrl,failure?'old':job?.outputUrl);
 });
 
-function depthHarness() {
+function depthHarness(modelId = 'scro:depth-estimation') {
   const position = { x: 0, y: 0 };
   const original = 'https://test.public.blob.vercel-storage.com/photo.png';
   const h = createHarness({ nodes: [
     { id: 'photo', type: 'media', position, data: { mediaKind: 'image', mediaUrl: original } },
-    { id: 'map', type: 'model', position, data: { modelId: 'scro:depth-estimation', outputUrl: 'old' } },
+    { id: 'map', type: 'model', position, data: { modelId, outputUrl: 'old' } },
   ], edges: [{ id: 'wire', source: 'photo', sourceHandle: 'output', target: 'map', targetHandle: 'originalImage' }] });
   h.deps.findCanvasJobById = async id => h.jobs.get(id.toHexString()) ?? null;
   const input = { canvasId: h.project._id.toHexString(), clerkUserId: 'user_1', nodeId: 'map', queueToWorker: true, deferWorker: true };
   return { ...h, input, original };
 }
+
+it('normal validates credentials and bytes before charging, then refunds a changed source before fal submission', async () => {
+  const h = depthHarness('scro:normal-estimation');
+  const sharp = (await import('sharp')).default;
+  let bytes = Buffer.from('not an image');
+  let reads = 0;
+  h.deps.depth = { key: '', nearWhite: null, request: async url => {
+    assert.equal(url, h.original);
+    reads++;
+    return new Response(new Uint8Array(bytes));
+  }, persist: async () => { throw Error('Unexpected upload'); } };
+  assert.equal((await submitCanvasNodeJob(h.input, h.deps)).ok, false);
+  assert.equal(reads, 0);
+  h.deps.depth.key = 'test';
+  assert.equal((await submitCanvasNodeJob(h.input, h.deps)).ok, false);
+  assert.equal(h.consumeCalls.length, 0);
+  const source = sharp({ create: { width: 39, height: 27, channels: 3, background: 'red' } });
+  bytes = Buffer.from(await source.clone().withMetadata({ orientation: 6 }).jpeg().toBuffer());
+  const result = await submitCanvasNodeJob(h.input, h.deps);
+  assert.ok(result.ok);
+  assert.deepEqual([result.job.inputSnapshot.width, result.job.inputSnapshot.height], [27, 39]);
+  bytes = Buffer.from(await source.clone().negate().withMetadata({ orientation: 6 }).jpeg().toBuffer());
+  await dispatchQueuedCanvasJobById(result.job._id, h.deps);
+  assert.equal(h.refundCalls.length, 1);
+  assert.equal(h.refundCalls[0].costUsd, 0.054);
+});
 
 it('depth rejects missing credentials or unknown polarity before debit', async () => {
   const h = depthHarness();
@@ -165,23 +191,26 @@ it('depth rejects invalid prices before debit even with a configured key', async
   assert.deepEqual([calls, h.consumeCalls.length, h.jobs.size], [0, 0, 0]);
 });
 
-for (const failure of [false, true]) it(`depth worker freezes source, persists receipt and ${failure ? 'refunds terminal failure once' : 'retries Blob and publishes provenance'}`, async () => {
-  const h = depthHarness();
+for (const normal of [false, true]) for (const failure of [false, true]) it(`${normal ? 'normal' : 'depth'} worker freezes source, persists receipt and ${failure ? 'refunds terminal failure once' : 'retries Blob and publishes provenance'}`, async () => {
+  const h = depthHarness(normal ? 'scro:normal-estimation' : 'scro:depth-estimation');
   const sharp = (await import('sharp')).default;
   const png = await sharp(Buffer.from([0, 255]), { raw: { width: 2, height: 1, channels: 1 } }).png().toBuffer();
   const base = 'https://test.public.blob.vercel-storage.com/';
+  const map = normal ? await sharp({ create: { width: 16, height: 16, channels: 3, background: '#8080ff' } }).png().toBuffer() : png;
   let submits = 0, polls = 0, uploads = 0;
   // Exercise the production catalog price and availability, not a test-only override.
   h.deps.depth = { key: 'test', nearWhite: true, request: async (url, init) => {
     assert.equal(init?.redirect, 'error');
     if (url === h.original || url === 'https://v3.fal.media/map.png') {
       assert.equal(new Headers(init?.headers).has('authorization'), false);
-      return new Response(new Uint8Array(png));
+      return new Response(new Uint8Array(url === h.original ? png : map));
     }
+    if (normal) assert.ok(String(url).startsWith('https://queue.fal.run/fal-ai/marigold-v2'));
     assert.equal(new Headers(init?.headers).get('authorization'), 'Key test');
     if (init?.method === 'POST') {
       submits++;
-      assert.deepEqual(JSON.parse(String(init.body)), { image_url: base + 'source.png' });
+      assert.deepEqual(JSON.parse(String(init.body)), { image_url: base + 'source.png',
+        ...(normal ? { prediction_type: 'normals', image_size: { width: 16, height: 16 } } : {}) });
       return Response.json({ request_id: 'abc' });
     }
     if (String(url).endsWith('/requests/abc/status')) return Response.json({ status: ++polls === 1 ? 'IN_QUEUE' : failure ? 'FAILED' : 'COMPLETED' });
@@ -200,7 +229,7 @@ for (const failure of [false, true]) it(`depth worker freezes source, persists r
   const result = await submitCanvasNodeJob(h.input, h.deps);
   assert.ok(result.ok, JSON.stringify(result));
   const id = result.job._id;
-  assert.equal(result.job.chargedUsd, 0.018);
+  assert.equal(result.job.chargedUsd, normal ? 0.054 : 0.018);
   assert.equal(result.job.inputSnapshot?.originalImage, h.original);
   const version = result.job.inputSnapshot?.derivedFrom;
   assert.ok(version);

@@ -3,7 +3,8 @@ import type { CanvasEdge, CanvasNode } from '@/model/canvas';
 import type { CanvasModelSpec } from '@/model/canvas-model';
 import { styleIdSchema } from '@/model/style-id';
 import { sceneIssues } from '../catalog/ffmpeg-scene-model';
-import { DEPTH_ESTIMATION_MODEL_ID, DEPTH_REFRAME_MODEL_ID, reframeModels } from './depth-reframe';
+import { isImageEstimation, NORMAL_ESTIMATION_MODEL_ID } from './image-estimation';
+import { DEPTH_REFRAME_MODEL_ID, reframeModels } from './depth-reframe';
 import { parseKeepRanges } from './edit-ranges';
 import { CHARACTER_OUTFIT_PORTS } from './character-node';
 import { SKETCH_TO_IMAGE_MODEL_ID, sketchSettings } from './sketch-to-image';
@@ -25,7 +26,10 @@ export function toolConstraintIssues(node: CanvasNode, edges: readonly CanvasEdg
   const p = node.data.toolParams ?? {};
   const handles = edges.filter(e => e.target === node.id).map(e => e.targetHandle);
   const errors: string[] = [];
-  if (complete && (id === DEPTH_ESTIMATION_MODEL_ID || id === DEPTH_REFRAME_MODEL_ID)) {
+  if (id === NORMAL_ESTIMATION_MODEL_ID && (handles.length > 1 || handles.some(h => h !== 'originalImage') || node.data.prompt?.trim() || node.data.negativePrompt?.trim())) {
+    errors.push('Normal Estimation accepts only one originalImage and no prompt.');
+  }
+  if (complete && (isImageEstimation(id) || id === DEPTH_REFRAME_MODEL_ID)) {
     if (!handles.includes('originalImage')) errors.push('Connect originalImage.');
     if (id === DEPTH_REFRAME_MODEL_ID && !handles.includes('depthMap')) errors.push('Connect depthMap.');
   }

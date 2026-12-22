@@ -1,5 +1,6 @@
 'use client';
 
+import { isImageEstimation } from '@/service/canvas/core/image-estimation';
 import { useState } from 'react';
 import type { CanvasAgentGraph } from '@/model/canvas-agent';
 import type { CanvasNode } from '@/model/canvas';
@@ -20,7 +21,7 @@ export function CanvasGenerationMatches({ canvasId, node, withAgentSave, acceptG
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const spec = node?.data.modelId ? findCanvasModel(node.data.modelId) : undefined;
-  if (!node || node.type !== 'model' || (spec?.category !== 'image' && spec?.category !== 'video' && spec?.id !== 'scro:depth-estimation')) return null;
+  if (!node || node.type !== 'model' || (spec?.category !== 'image' && spec?.category !== 'video' && !isImageEstimation(spec?.id))) return null;
   const nodeId = node.id;
   async function choose(jobId?: string) {
     setBusy(true);
