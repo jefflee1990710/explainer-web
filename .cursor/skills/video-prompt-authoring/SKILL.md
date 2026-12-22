@@ -36,6 +36,18 @@ Cover each relevant dimension explicitly; mark irrelevant dimensions as absent r
 - Text and exclusions: exact requested visible wording and script, placement and readability if supported; otherwise no extra text, logos or watermarks. Name concrete unwanted changes, including identity drift, product deformation, flicker, extra limbs or unrequested cuts, without promising perfect prevention.
 - Technical fit: target model, supported input mode, aspect ratio, shot length and feasible complexity. Do not invent unsupported controls, references, negative-prompt fields, camera metadata or audio capabilities. Describe visual intent in prose if a control is unavailable.
 
+## Camera planning
+
+Before briefing either writer, decide what the viewer should feel and notice first, where they watch from, and whether the subject or the environment dominates. Honor explicit direction and fixed frames. Choose one viewpoint per shot for that purpose, not for variety. These are starting points, not presets:
+
+- **Eye-level** — For everyday intimacy, meet the subject at their actual eye height, including when seated. From across a café table, a nearby 35mm wide view includes the viewer in the room; a 50mm medium view emphasizes a restrained expression. For isolation, step back across the street and use a 200mm telephoto look to layer distant lights tightly behind the subject.
+- **High angle** — Show what surrounds the subject. From 45° above a desk, frame hands among unfinished paperwork to show pressure. A wide, vertical top-down view reveals geometric order; make the subject small inside those boundaries to suggest confinement. A distant telephoto view from an upper window suggests surveillance.
+- **Low angle** — For a commanding entrance, look up from below knee height with a 24–35mm wide view, framing the full figure where corridor lines converge. For quieter authority, step back for an 85mm close-up just below eye level. A low view through a doorway or crowd can suggest a hidden observer; keep essential details clear.
+
+Pair camera distance with lens look and describe the visible perspective, not just millimeters. Specify shot size, placement, pose, eyeline, focus and how light, foreground, background or negative space guide attention. Avoid unintended distortion. Remove words like “cinematic” mentally: can the writer still place the camera and see why the framing works?
+
+Put the chosen view in the writer briefs, not a separate output section. For create_scene, use imagePrompt for the frozen opening when generating a still, and videoPrompt for the matching viewpoint, timed holds or motivated movement and final framing. Respect a supplied start frame without restaging it. Change viewpoint only through a feasible camera path or an explicitly requested cut.
+
 ## Still-image writer instructions
 
 Ask for a single readable composition and a precise frozen instant: pose, action phase, object placement, lighting, camera and materials. For an opening frame, describe the starting state that makes the planned motion possible and leave sufficient room in the direction of movement. Preserve reference identity and product design. Do not ask for elapsed action, camera movement over time, montage or multiple panels in one still unless the user explicitly wants those.

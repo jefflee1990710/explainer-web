@@ -41,6 +41,11 @@ describe("canvas agent prompt", () => {
     assert.ok(!text.includes('JSON, labels, alternatives'));
     assert.match(text, /Every new image or video generation node in a video-creation workflow MUST receive its prompt from a visible text LLM model node/);
     assert.match(text, /camera position, height, angle/);
+    const camera = text.split('## Camera planning')[1]?.split('\n## ')[0];
+    assert.ok(camera, 'Camera planning is missing from the assistant prompt');
+    for (const cue of ['Eye-level', 'High angle', 'Low angle', 'imagePrompt', 'videoPrompt']) {
+      assert.ok(camera.includes(cue), cue);
+    }
     assert.match(text, /color palette/);
     assert.match(text, /theme and emotional intent/);
     assert.match(text, /character identity/);
