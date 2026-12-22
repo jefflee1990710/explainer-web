@@ -76,7 +76,7 @@ test('loading a rounded source retains the selected Nano Banana 3 and generation
   try {
     await act(async () => root.render(<ReframeFields {...view} />));
     const image = document.querySelector('img')!;
-    Object.defineProperties(image, { naturalWidth: { value: 1360 }, naturalHeight: { value: 768 } });
+    Object.defineProperties(image, { naturalWidth: { value: 1376 }, naturalHeight: { value: 768 } });
     await act(async () => image.dispatchEvent(new dom.window.Event('load')));
     assert.equal(document.querySelector('select')?.value, 'google:gemini-nano-banana-3');
     assert.match(document.body.textContent!, /16:9 · Estimated generation/);
@@ -93,6 +93,28 @@ test('editor labels distinguish paid generation from saving camera settings only
   assert.match(html, /Generate AI image/);
   assert.match(html, /Save camera only/);
   assert.match(html, /does not generate/);
+});
+
+test('editor discloses full source dimensions and the different AI output ratio before generation', () => {
+  for (const [width, height, ratio] of [[1376, 768, '16:9'], [768, 1376, '9:16']] as const) {
+    const html = renderToStaticMarkup(<ReframeEditor originalImage="photo.png" depthMap="map.png" isZh={false}
+      sourceDimensions={{ width, height }} onGenerate={async () => {}} onApply={() => {}} onClose={() => {}} />);
+    assert.ok(html.includes(`Source: ${width} × ${height} px`));
+    assert.ok(html.includes(`AI output: ${ratio}`));
+    assert.match(html, /not cropped/);
+  }
+  const html = renderToStaticMarkup(<ReframeEditor originalImage="photo.png" depthMap="map.png" isZh={false}
+    sourceDimensions={{ width: 1344, height: 768 }} onApply={() => {}} onClose={() => {}} />);
+  assert.match(html, /within 1%/);
+});
+
+test('editor exposes generation blockers without hiding free editing actions', () => {
+  const html = renderToStaticMarkup(<ReframeEditor originalImage="photo.png" depthMap="map.png" isZh={false}
+    generationIssue="Choose a compatible image model on the card, then reopen the editor."
+    onApply={() => {}} onClose={() => {}} />);
+  assert.match(html, /Choose a compatible image model/);
+  assert.match(html, /Export View/);
+  assert.match(html, /Save camera only/);
 });
 
 test('read failure, context loss and cancel cannot save or generate', async () => {

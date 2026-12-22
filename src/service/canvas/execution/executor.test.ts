@@ -77,7 +77,7 @@ for (const { assets, failure, rounded } of [
   const { reframeService } = await import('../use-cases/reframe-quote');
   const { preset } = await import('@/app/app/canvas/nodes/reframe-camera');
   const sharp = (await import('sharp')).default;
-  const width = rounded ? 1360 : 4, height = rounded ? 768 : 3;
+  const width = rounded ? 1376 : 4, height = rounded ? 768 : 3;
   const pixels = Buffer.alloc(width * height);
   for (let i = 0; i < pixels.length; i++) pixels[i] = i % 2 ? 255 : 0;
   const png = await sharp(pixels, { raw: { width, height, channels: 1 } }).png().toBuffer();

@@ -6,15 +6,22 @@ import { styleTransferImageModels, type StyleTransferRun } from './style-transfe
 import { OPENROUTER_ACCOUNT_IMAGE_MODELS } from '@/service/openrouter/account-media-models';
 import { buildReframePrompt } from './reframe-prompt';
 
-// Allow pixel-rounded standard ratios, never a broad nearest-ratio crop.
-// Symmetric relative error is capped at 0.5%; snapshots keep the source dimensions.
+// Match the closest standard within 1% symmetric relative error; never crop snapshots.
 export function reframeRatio(width: number, height: number) {
   if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 2 || height < 2) return undefined;
-  return canvasAspectRatioSchema.options.find(ratio => {
+  let nearest: (typeof canvasAspectRatioSchema.options)[number] | undefined;
+  let smallestError = Infinity;
+  for (const ratio of canvasAspectRatioSchema.options) {
     const [w, h] = ratio.split(':').map(Number);
     const a = width * h, b = height * w;
-    return Math.abs(a - b) * 200 <= Math.max(a, b);
-  });
+    const difference = Math.abs(a - b);
+    const error = difference / Math.max(a, b);
+    if (difference * 100 <= Math.max(a, b) && error < smallestError) {
+      nearest = ratio;
+      smallestError = error;
+    }
+  }
+  return nearest;
 }
 
 export function reframeModels(catalog: readonly CanvasModelSpec[], extra: number, ratio?: string) {

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { CAMERA_LIMITS, type CameraV1 } from '@/service/canvas/core/depth-reframe';
+import { CAMERA_LIMITS, reframeRatio, type CameraV1 } from '@/service/canvas/core/depth-reframe';
 import { preset } from './reframe-camera';
 import { CANVAS_MAX_UPLOAD_BYTES } from '@/service/canvas/core/media-upload-rules';
 import { button, ReframeControls } from './reframe-controls';
@@ -14,6 +14,8 @@ type Props = {
   initial?: CameraV1;
   isZh: boolean;
   blocked?: boolean;
+  sourceDimensions?: { width: number; height: number };
+  generationIssue?: string;
   onClose: () => void;
   onApply: (camera: CameraV1) => void;
   onGenerate?: (camera: CameraV1, png: Blob, scene: { originalVersion:string; depthVersion:string; current:() => boolean }) => Promise<void>;
@@ -42,7 +44,7 @@ function clamp(key: keyof typeof CAMERA_LIMITS, n: number) {
   return Math.max(min, Math.min(max, n));
 }
 
-export function ReframeEditor({ originalImage, depthMap, derivedFrom, initial, isZh, blocked, onClose, onApply, onGenerate }: Props) {
+export function ReframeEditor({ originalImage, depthMap, derivedFrom, initial, isZh, blocked, sourceDimensions, generationIssue, onClose, onApply, onGenerate }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<ReframeScene | null>(null);
@@ -53,6 +55,11 @@ export function ReframeEditor({ originalImage, depthMap, derivedFrom, initial, i
   const [baseline] = useState(() => initial ?? preset('Original'));
   const [camera, setCamera] = useState(baseline);
   const [size, setSize] = useState('');
+  const [dimensions, setDimensions] = useState(sourceDimensions);
+  const ratio = dimensions && reframeRatio(dimensions.width, dimensions.height);
+  const generationReason = dimensions && !ratio
+    ? (isZh ? '原圖比例不在標準畫幅的 1% 容差內；仍可免費匯出或儲存機位。' : 'Source ratio is not within 1% of a standard aspect ratio. Free export and camera saving remain available.')
+    : generationIssue ?? (!onGenerate ? (isZh ? '請在卡片選擇相容的圖片模型及解析度後重新開啟。' : 'Choose a compatible image model and resolution on the card, then reopen the editor.') : undefined);
   const [holes, setHoles] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -88,6 +95,8 @@ export function ReframeEditor({ originalImage, depthMap, derivedFrom, initial, i
       catch (error) { photo.bitmap.close(); throw error; }
       // From this point the scene owns both bitmaps, even if construction fails.
       if (signal.aborted) { photo.bitmap.close(); map.bitmap.close(); return; }
+      // Display the decoded source, not the possibly downscaled PNG export size.
+      setDimensions({ width: photo.bitmap.width, height: photo.bitmap.height });
       const next = createScene(target, photo.bitmap, map.bitmap);
       versions.current = { originalVersion:photo.version, depthVersion:map.version };
       scene.current = next;
@@ -121,7 +130,7 @@ export function ReframeEditor({ originalImage, depthMap, derivedFrom, initial, i
 
   async function snapshot(generate: boolean) {
     const active = scene.current;
-    if (disabled || !active || (generate && !onGenerate)) return;
+    if (disabled || !active || (generate && (!onGenerate || generationReason || !ratio))) return;
     setBusy(true);
     setActionError(null);
     try {
@@ -190,10 +199,12 @@ export function ReframeEditor({ originalImage, depthMap, derivedFrom, initial, i
         : actionError === 'size' ? <p role="alert">{isZh ? '取景 PNG 超過 15 MiB，未上傳或扣款。請改用較小的原圖及對應深度圖，或直接匯出。' : 'PNG snapshot exceeds 15 MiB. Nothing uploaded or charged. Use a smaller original and matching depth map, or export locally.'}</p>
         : actionError && <p role="alert">{isZh ? '無法確認結果。請查看任務狀態、餘額及輸入是否變更，重新載入後再試。' : 'Could not confirm the result. Check job status, balance and inputs; reload before retrying.'}</p>}
       <p className="text-white/70">{isZh ? '「生成 AI 圖片」會先報價並要求確認；「僅儲存機位」會關閉編輯器，不會生成或扣款。' : 'Generate AI image requests a quote and confirmation. Save camera only closes the editor and does not generate or charge.'}</p>
+      {dimensions && <p className="text-white/70">{isZh ? '原圖' : 'Source'}: {dimensions.width} × {dimensions.height} px · {isZh ? 'AI 成品畫幅' : 'AI output'}: {ratio ?? (isZh ? '不支援' : 'Unsupported')} · {isZh ? '原圖及快照不裁切；AI 成品依標準畫幅生成，比例可能略有不同。' : 'Original and snapshot are not cropped; AI output uses the standard ratio and may differ slightly.'}</p>}
+      {generationReason && <p role="status" className="text-amber-300">{generationReason}</p>}
       <footer className="flex flex-wrap justify-end gap-2">
         <button type="button" className={`${button} mr-auto`} disabled={busy} onClick={onClose}>{isZh ? '取消' : 'Cancel'}</button>
         <button type="button" className={button} disabled={disabled} onClick={() => void snapshot(false)}>{isZh ? '匯出取景' : 'Export View'}</button>
-        <button type="button" className={button} disabled={disabled || !onGenerate} onClick={() => void snapshot(true)}>{isZh ? '生成 AI 圖片' : 'Generate AI image'}</button>
+        <button type="button" className={button} disabled={disabled || !onGenerate || !!generationReason || !ratio} onClick={() => void snapshot(true)}>{isZh ? '生成 AI 圖片' : 'Generate AI image'}</button>
         <button type="button" disabled={disabled} className="rounded-lg bg-[#c6f24b] px-3 py-1.5 font-bold text-[#11141b] disabled:opacity-40" onClick={() => onApply(camera)}>{isZh ? '僅儲存機位' : 'Save camera only'}</button>
       </footer>
     </div>

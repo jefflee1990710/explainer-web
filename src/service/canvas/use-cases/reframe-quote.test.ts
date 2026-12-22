@@ -48,7 +48,7 @@ async function fixture(width = 2, height = 2, imageModelId = 'openrouter:bytedan
 }
 
 test('rounded Nano Banana 3 source keeps its full snapshot and freezes one provider ratio in the paid job', async () => {
-  const { input, service, state } = await fixture(1360, 768, 'google:gemini-nano-banana-3');
+  const { input, service, state } = await fixture(1376, 768, 'google:gemini-nano-banana-3');
   const original = Buffer.from(state.view);
   const { quoteId } = await service.quote('u', input);
   const { jobId } = await service.confirm('u', quoteId);
@@ -62,8 +62,17 @@ test('rounded Nano Banana 3 source keeps its full snapshot and freezes one provi
   assert.equal(state.debits, 1);
 });
 
+test('portrait source freezes 9:16 without changing the 768x1376 snapshot', async () => {
+  const { input, service, state } = await fixture(768, 1376, 'google:gemini-nano-banana-3');
+  const original = Buffer.from(state.view);
+  const { quoteId } = await service.quote('u', input);
+  const { jobId } = await service.confirm('u', quoteId);
+  assert.equal(state.jobs.get(jobId)?.inputSnapshot.aspectRatio, '9:16');
+  assert.deepEqual(state.view, original);
+});
+
 test('near-standard ratios never authorize a cropped snapshot or broader source conversion', async () => {
-  const { input, state, service } = await fixture(1360, 768, 'google:gemini-nano-banana-3');
+  const { input, state, service } = await fixture(1376, 768, 'google:gemini-nano-banana-3');
   state.view = await sharp(state.view).extract({ left: 0, top: 0, width: 1360, height: 765 }).png().toBuffer();
   await assert.rejects(service.quote('u', input), /Invalid PNG snapshot dimensions/);
   assert.equal(state.debits, 0);

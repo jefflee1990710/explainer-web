@@ -8,11 +8,15 @@ import { nodeRestrictionIssues } from './model-restrictions';
 
 import { reframeRatio } from './depth-reframe';
 
-test('recognizes rounded standard ratios within 0.5% without accepting arbitrary crops', () => {
+test('recognizes nearest standard ratios within 1% without accepting arbitrary crops', () => {
   for (const [width, height, expected] of [
     [1920, 1080, '16:9'], [1024, 576, '16:9'], [1024, 577, '16:9'],
     [1360, 768, '16:9'], [768, 1360, '9:16'], [1000, 667, '3:2'],
-    [1000, 1005, '1:1'], [1000, 1006, undefined], [1344, 768, undefined],
+    [1376, 768, '16:9'], [768, 1376, '9:16'],
+    [176, 100, '16:9'], [1600, 891, '16:9'], [891, 1600, '9:16'],
+    [1759, 1000, undefined], [1600, 890, undefined], [890, 1600, undefined],
+    [99, 100, '1:1'], [100, 99, '1:1'], [9899, 10000, undefined], [10000, 9899, undefined],
+    [1000, 1005, '1:1'], [1000, 1006, '1:1'], [1344, 768, undefined],
     [1200, 700, undefined], [0, 0, undefined], [-16, -9, undefined],
     [Infinity, 1080, undefined], [NaN, 1080, undefined], [16.1, 9, undefined],
     [1, 1, undefined],
