@@ -10,8 +10,9 @@ export function isPartnerIntroPost(_post: { title?: string; tags?: string[] }): 
 }
 
 // Public lists, the sitemap, and llms.txt include all published posts (including partner/tool introductions).
-export function indexablePublishedFilter(): Filter<BlogPost> {
-  return {
-    published: true,
-  };
+export function indexablePublishedFilter(locale?: BlogPost["locale"]): Filter<BlogPost> {
+  if (!locale) return { published: true };
+  // Posts written before locale support are English.
+  if (locale === "en") return { published: true, $or: [{ locale }, { locale: { $exists: false } }] };
+  return { published: true, locale };
 }

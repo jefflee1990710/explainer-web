@@ -14,6 +14,15 @@ test("all published posts including partner intros are indexable and included in
   assert.deepEqual(indexablePublishedFilter(), { published: true });
 });
 
+test("recommendations separate Chinese scripts and include legacy posts only in English", () => {
+  for (const locale of ["zh-Hant", "zh-Hans"] as const) {
+    assert.deepEqual(indexablePublishedFilter(locale), { published: true, locale });
+  }
+  assert.deepEqual(indexablePublishedFilter("en"), {
+    published: true, $or: [{ locale: "en" }, { locale: { $exists: false } }],
+  });
+});
+
 test("hreflang is omitted until a real translation sibling exists", () => {
   assert.equal(
     blogPostLanguageAlternates({ slug: "english-only", locale: "en" }),

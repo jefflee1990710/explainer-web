@@ -292,7 +292,7 @@ export async function getPublishedBlogPostBySlug(
 
 // Fetch recommended reading posts matching shared tags (or recent posts fallback), excluding the current slug.
 export async function listRecommendedBlogPosts(
-  currentPost: Pick<PublicBlogPost, "slug" | "tags">,
+  currentPost: Pick<PublicBlogPost, "slug" | "tags" | "locale">,
   limit = 4,
 ): Promise<PublicBlogPost[]> {
   const collection = await blogPostsCollection();
@@ -303,7 +303,7 @@ export async function listRecommendedBlogPosts(
   if (cleanTags.length > 0) {
     const byTags = (await collection
       .find({
-        ...indexablePublishedFilter(),
+        ...indexablePublishedFilter(currentPost.locale),
         slug: { $ne: currentPost.slug },
         tags: { $in: cleanTags },
       })
@@ -335,7 +335,7 @@ export async function listRecommendedBlogPosts(
   if (picked.length < limit) {
     const recent = (await collection
       .find({
-        ...indexablePublishedFilter(),
+        ...indexablePublishedFilter(currentPost.locale),
         slug: { $nin: [...seenSlugs] },
       })
       .sort({ createdAt: -1 })
