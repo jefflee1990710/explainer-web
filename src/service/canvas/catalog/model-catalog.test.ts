@@ -79,7 +79,10 @@ describe("canvas model catalog", () => {
       OPENROUTER_ACCOUNT_IMAGE_MODELS.length + OPENROUTER_ACCOUNT_VIDEO_MODELS.length;
     // Include separately registered Higgsfield models alongside the provider totals.
     const higgsfieldCount = STATIC_CANVAS_MODELS.filter((model) => model.provider === "higgsfield").length;
-    assert.equal(STATIC_CANVAS_MODELS.length, 16 + openRouterCount + 8 + 28 + 4 + 2 + higgsfieldCount + 18 + 33);
+    const googleCount = 20;
+    const argoLinkCount = 21;
+    const scroCount = 20;
+    assert.equal(STATIC_CANVAS_MODELS.length, 16 + openRouterCount + googleCount + argoLinkCount + higgsfieldCount + scroCount + 33);
     assert.deepEqual(
       STATIC_CANVAS_MODELS.filter((m) => m.provider === "google").map((m) => m.id),
       [
@@ -122,7 +125,7 @@ describe("canvas model catalog", () => {
     assert.equal(minimax.length, minimaxAccountCount);
     assert.equal(openrouter.length, openRouterCount - minimaxAccountCount);
     assert.equal(openrouter.some((model) => model.providerModelId.startsWith("minimax/")), false);
-    assert.equal(scro.length, 18);
+    assert.equal(scro.length, scroCount);
     assert.deepEqual(
       scro.filter((m) => m.hiddenInSidebar).map((m) => m.id),
       ["scro:explainer-frame", "scro:director-frame", "scro:swap", "scro:teleport", "scro:swap-render", "scro:teleport-render"],

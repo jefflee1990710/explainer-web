@@ -53,6 +53,17 @@ test('rejects reusing an external depth map as a reference in either wiring orde
   assert.deepEqual(stored.inputs.refImages, []);
 });
 
+test('stored graphs cannot pass depth as the original or silently select one of two originals', () => {
+  const saved = nodes.map(node => node === estimation ? { ...node, data: { ...node.data, outputUrl: 'known-depth.png' } } : node);
+  for (const edges of [
+    [wire('map', 'depthMap'), wire('estimate', 'originalImage')],
+    [wire('map', 'depthMap'), wire('map', 'originalImage')],
+    [...pair, wire('coat', 'originalImage')],
+  ]) {
+    assert.equal(resolveNodeInputs('view', saved, edges).ok, false);
+  }
+});
+
 test('resolves reversed wires by handle and retains outfit provenance independently of character locks', () => {
   const result = resolveNodeInputs('view', nodes, [...pair, wire('coat', 'refImages'), wire('person', 'refImages')]);
   assert.ok(result.ok);

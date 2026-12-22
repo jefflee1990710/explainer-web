@@ -335,9 +335,26 @@ export function resolveNodeInputs(
     return undefined;
   };
 
+  // Saved graphs can bypass the connector. Never pick an ambiguous pair or use depth for appearance.
+  let depthIssue: string | undefined;
+  const isDepthMap = (source: CanvasNode | undefined, url: string) =>
+    url === inputs.depthMap || (source?.type === 'model' &&
+      findCanvasModel(source.data.modelId ?? '', catalog)?.id === DEPTH_ESTIMATION_MODEL_ID);
   if (spec.id === DEPTH_ESTIMATION_MODEL_ID || spec.id === DEPTH_REFRAME_MODEL_ID) {
-    inputs.originalImage = resolveSingleMedia('originalImage');
-    if (spec.id === DEPTH_REFRAME_MODEL_ID) inputs.depthMap = resolveSingleMedia('depthMap');
+    const originals = edgesByHandle.get('originalImage') ?? [];
+    const maps = edgesByHandle.get('depthMap') ?? [];
+    if (originals.length > 1 || maps.length > 1) {
+      depthIssue = 'Only one image per originalImage or depthMap port is allowed.';
+    } else {
+      inputs.originalImage = resolveSingleMedia('originalImage');
+      if (spec.id === DEPTH_REFRAME_MODEL_ID) {
+        inputs.depthMap = resolveSingleMedia('depthMap');
+        if (inputs.originalImage && isDepthMap(nodeById.get(originals[0].source), inputs.originalImage)) {
+          depthIssue = 'Connect depth maps to depthMap only.';
+          inputs.originalImage = undefined;
+        }
+      }
+    }
   }
   inputs.image = resolveSingleMedia("image");
   inputs.startImage = resolveSingleMedia("startImage");
@@ -352,17 +369,14 @@ export function resolveNodeInputs(
   const maxRefs = refImagesSpec?.maxConnections ?? refEdges.length;
   const characterRefPositions: number[] = [];
   let outfitReferenceWired = false;
-  let invalidDepthReference = false;
   for (const edge of refEdges) {
     if (inputs.refImages.length >= maxRefs) break;
     const sourceNode = nodeById.get(edge.source);
     if (!sourceNode) continue;
     const url = extractMediaUrl(sourceNode);
     if (url) {
-      // Stored edges can bypass the connector, including duplicate uploads of the same URL.
-      if (spec.id === DEPTH_REFRAME_MODEL_ID && (url === inputs.depthMap ||
-          (sourceNode.type === 'model' && findCanvasModel(sourceNode.data.modelId ?? '', catalog)?.id === DEPTH_ESTIMATION_MODEL_ID))) {
-        invalidDepthReference = true;
+      if (spec.id === DEPTH_REFRAME_MODEL_ID && isDepthMap(sourceNode, url)) {
+        depthIssue = 'Connect depth maps to depthMap only.';
         continue;
       }
       inputs.refImages.push(url);
@@ -467,7 +481,7 @@ export function resolveNodeInputs(
   const pendingOutfits = pendingCharacterOutfitSources(nodeId, nodes, edges);
   const outfitReason = pendingOutfits.length > 0 ? characterOutfitPendingMessage(pendingOutfits) : undefined;
 
-  const reason = invalidDepthReference ? 'Connect depth maps to depthMap only.' : outfitReason;
+  const reason = depthIssue ?? outfitReason;
   if (missingUpstreamNodeIds.length > 0 || missingRequiredFields.length > 0 || reason) {
     return {
       ok: false,
