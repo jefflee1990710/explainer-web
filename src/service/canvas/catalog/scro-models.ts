@@ -50,7 +50,7 @@ export const SCRO_STATIC_MODELS: CanvasModelSpec[] = [
     presets: ['original'],
     defaultPresetId: 'original',
     // No approved rate. Do not quote this unavailable model as a free operation.
-    basePriceUsd: Number.NaN,
+    basePriceUsd: null,
     supportsAspectRatio: false,
     available: false,
     runtimeStatus: 'unavailable',

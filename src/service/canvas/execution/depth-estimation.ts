@@ -1,0 +1,121 @@
+import { createHash } from 'node:crypto';
+import sharp from 'sharp';
+import { persistBuffer } from '@/service/higgsfield/persist';
+import { assertAllowedCanvasMediaUrl } from './media-url-guard';
+
+const maxBytes = 8 * 1024 * 1024;
+const limitInputPixels = 32_000_000;
+const queue = 'https://queue.fal.run/fal-ai/image-preprocessors';
+export type DepthRuntime = {
+  key: string;
+  nearWhite: boolean | null;
+  request: typeof fetch;
+  persist: typeof persistBuffer;
+};
+
+// No environment switch: verify polarity and full-frame output before enabling.
+export function depthRuntime(): DepthRuntime {
+  return { key: process.env.FAL_KEY?.trim() ?? '', nearWhite: null, request: fetch, persist: persistBuffer };
+}
+
+export async function orientDepthSource(bytes: Buffer) {
+  if (bytes.length > maxBytes) throw Error('Image too large');
+  const image = sharp(bytes, { limitInputPixels });
+  const meta = await image.metadata();
+  if (!['jpeg', 'webp', 'png', 'heif'].includes(meta.format) || (meta.pages ?? 1) !== 1) throw Error('Invalid source');
+  const { data: png, info } = await image.timeout({ seconds: 8 }).rotate().png().toBuffer({ resolveWithObject: true });
+  // Hash the original bytes, not mutable node IDs or encoder-dependent re-exports.
+  return { png, width: info.width, height: info.height, version: createHash('sha256').update(bytes).digest('hex') };
+}
+
+export async function normalizeDepth(png: Buffer, width: number, height: number, nearWhite: boolean): Promise<Buffer> {
+  if (png.length > maxBytes || !Number.isSafeInteger(width) || !Number.isSafeInteger(height) ||
+      width <= 0 || height <= 0 || width * height > limitInputPixels) throw Error('Invalid depth dimensions');
+  const image = sharp(png, { limitInputPixels, ignoreIcc: true });
+  const meta = await image.metadata();
+  if (meta.format !== 'png' || (meta.pages ?? 1) !== 1 || (meta.orientation ?? 1) !== 1 ||
+      meta.width * height !== meta.height * width) throw Error('Depth frame mismatch');
+  // Inspect every original pixel before resizing. Never turn a colour visualization into depth.
+  const rgba = await image.timeout({ seconds: 8 }).ensureAlpha().raw().toBuffer();
+  const gray = Buffer.allocUnsafe(meta.width * meta.height);
+  let min = 255, max = 0;
+  for (let i = 0; i < gray.length; i++) {
+    const offset = i * 4, value = rgba[offset];
+    if (value !== rgba[offset + 1] || value !== rgba[offset + 2] || rgba[offset + 3] !== 255) throw Error('Invalid depth colours');
+    gray[i] = value;
+    min = Math.min(min, value);
+    max = Math.max(max, value);
+  }
+  if (min === max) throw Error('No depth variation');
+  for (let i = 0; i < gray.length; i++) {
+    gray[i] = Math.round(255 * (nearWhite ? gray[i] - min : max - gray[i]) / (max - min));
+  }
+  return sharp(gray, { raw: { width: meta.width, height: meta.height, channels: 1 } })
+    .resize(width, height, { fit: 'fill', kernel: 'nearest' }).toColourspace('b-w').png().toBuffer();
+}
+
+export class RetryDepth extends Error {}
+
+// Stream-limit both media downloads, even if the server omits Content-Length.
+async function download(url: string, runtime: DepthRuntime) {
+  const response = await runtime.request(url, { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(15000) });
+  const reader = response.body?.getReader();
+  if (!reader) throw Error('Missing image');
+  try {
+    if (response.status >= 500 || response.status === 429) throw new RetryDepth();
+    if (!response.ok || Number(response.headers.get('content-length')) > maxBytes) throw Error('Invalid image response');
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) return Buffer.concat(chunks);
+      size += chunk.value.byteLength;
+      if (size > maxBytes) throw Error('Image too large');
+      chunks.push(chunk.value);
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
+}
+
+export async function readDepthSource(url: string, runtime = depthRuntime()) {
+  assertAllowedCanvasMediaUrl(url);
+  return orientDepthSource(await download(url, runtime));
+}
+
+async function fal(path: string, runtime: DepthRuntime, body?: string) {
+  if (!runtime.key || typeof runtime.nearWhite !== 'boolean') throw Error('Depth estimation unavailable');
+  const response = await runtime.request(queue + path, {
+    method: body ? 'POST' : 'GET', body, redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(15000),
+    headers: { Authorization: `Key ${runtime.key}`, 'Content-Type': 'application/json' },
+  });
+  if (response.status >= 500 || response.status === 429) throw new RetryDepth();
+  if (!response.ok) throw Error('Depth request rejected');
+  return response.json();
+}
+
+export async function submitDepth(imageUrl: string, runtime = depthRuntime()): Promise<{ requestId: string }> {
+  assertAllowedCanvasMediaUrl(imageUrl);
+  const { request_id: requestId } = await fal('/depth-anything/v2', runtime, JSON.stringify({ image_url: imageUrl }));
+  if (typeof requestId !== 'string' || !/^[\w-]+$/.test(requestId)) throw Error('Missing request ID');
+  return { requestId };
+}
+
+export async function pollDepth(requestId: string, runtime = depthRuntime()): Promise<{ status: 'pending' } | { status: 'done'; url: string }> {
+  if (!/^[\w-]+$/.test(requestId)) throw Error('Invalid request ID');
+  // fal queue receipts are scoped to the application, not its subpath.
+  const path = `/requests/${requestId}`;
+  const state = await fal(`${path}/status`, runtime);
+  if (state.status === 'IN_QUEUE' || state.status === 'IN_PROGRESS') return { status: 'pending' };
+  if (state.status !== 'COMPLETED' || state.error) throw Error('Depth request failed');
+  const result = await fal(path, runtime);
+  if (typeof result.image?.url !== 'string') throw Error('Missing depth image');
+  return { status: 'done', url: result.image.url };
+}
+
+export async function readDepthMap(url: string, width: number, height: number, runtime: DepthRuntime) {
+  const target = new URL(url);
+  if (target.protocol !== 'https:' || target.username || target.password || target.port ||
+      !/(^|\.)fal\.media$/.test(target.hostname) || typeof runtime.nearWhite !== 'boolean') throw Error('Invalid fal output');
+  return normalizeDepth(await download(url, runtime), width, height, runtime.nearWhite);
+}

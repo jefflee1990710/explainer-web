@@ -252,6 +252,7 @@ export function canvasAgentModelLine(spec: CanvasModelSpec): string {
   if (spec.category === "text") {
     return `${spec.id} | ${spec.name} | ${spec.output.type} | ${ports} | ${formatTextTokenRate(canvasTextUserRates(spec.id), false)}`;
   }
+  if (spec.basePriceUsd === null) return [`${spec.id} | ${spec.name} | ${spec.output.type} | ${ports} | unpriced`, ...modelRestrictions(spec).hints].join(' | ');
   const cost = estimateCanvasModelCostUsd(spec);
   const seconds = spec.output.type === "video" ? spec.defaultDurationSeconds : undefined;
   const price = seconds ? `${cost}/${seconds}s` : String(cost);

@@ -15,7 +15,7 @@ function canonical(_key: string, value: unknown) {
 export function generationIdentity(node: CanvasNode, nodes: readonly CanvasNode[], edges: readonly CanvasEdge[], catalog = STATIC_CANVAS_MODELS) {
   if (node.type !== 'model' || !node.data.modelId) return null;
   const spec = findCanvasModel(node.data.modelId, catalog);
-  if (!spec || (spec.category !== 'image' && spec.category !== 'video')) return null;
+  if (!spec || (spec.category !== 'image' && spec.category !== 'video' && spec.id !== 'scro:depth-estimation')) return null;
   const kind = spec.output.type;
   if (kind !== 'image' && kind !== 'video') return null;
   const resolved = resolveNodeInputs(node.id, nodes, edges, catalog);
@@ -46,6 +46,11 @@ export function restoreGenerationNodes(project: Pick<CanvasProject, '_id' | 'nod
       job.inputSnapshot?.generationFingerprint !== key.fingerprint) return null;
   const data = { ...node.data, outputUrl: job.outputUrl, outputKind: job.outputKind, status: 'completed' as const, lastJobId: job._id.toHexString() };
   for (const field of ['outputMeta', 'lastError', 'lastCostUsd', 'staleOutputUrl', 'outputClearedAt'] as const) delete data[field];
+  if (key.modelId === 'scro:depth-estimation') {
+    const meta = job.outputNodePatch?.outputMeta;
+    if (!meta?.derivedFrom || meta.url !== job.outputUrl || meta.derivedFrom !== job.inputSnapshot.derivedFrom) return null;
+    data.outputMeta = meta;
+  }
   if (job.outputNodePatch?.klingDraft && job.nodeId === nodeId) data.klingDraft = job.outputNodePatch.klingDraft;
   else delete data.klingDraft;
   const nodes = node.data.outputUrl === job.outputUrl ? project.nodes : markStaleOutputs(project.nodes, project.edges, [nodeId]).nodes;

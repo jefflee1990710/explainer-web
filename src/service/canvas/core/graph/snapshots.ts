@@ -6,6 +6,7 @@ import { carryMediaMeta } from "@/service/canvas/core/media-meta";
 
 export type CompletedCanvasOutput = {
   nodeId: string;
+  outputNodePatch?: Partial<CanvasNodeData>;
   outputUrl?: string;
   outputKind?: CanvasOutputKind;
   updatedAt: Date;
@@ -153,6 +154,9 @@ export function applyCompletedJobOutputs(
       data: {
         ...node.data,
         outputUrl: job.outputUrl,
+        // A restored depth map must keep its provenance, not become an external image.
+        ...(job.outputNodePatch?.outputMeta?.derivedFrom && job.outputNodePatch.outputMeta.url === job.outputUrl
+          ? { outputMeta: job.outputNodePatch.outputMeta } : {}),
         ...(job.outputKind ? { outputKind: job.outputKind } : {}),
         status: "completed",
         lastError: undefined,

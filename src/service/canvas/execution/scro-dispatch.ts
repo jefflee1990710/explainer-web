@@ -24,6 +24,7 @@ import { planVideoStyleTransfer } from "@/service/canvas/execution/video-style-t
 import { pollExplainerFrame, submitExplainerFrame } from "@/service/canvas/directors/explainer-frame";
 import { explainerCardDurationPreset } from "@/service/canvas/directors/explainer-length";
 import { explainerVideoLookFields } from "@/service/canvas/directors/explainer-settings";
+import { isAllowedCanvasMediaUrl } from './media-url-guard';
 import { characterBlueprintGap } from "@/service/canvas/core/character-blueprint";
 import { runCanvasCharacterBlueprint } from "@/service/canvas/execution/character-blueprint-run";
 import { buildLifePhotoPrompt } from "@/service/canvas/scro-groups/life";
@@ -133,6 +134,11 @@ export function validateScroToolInputs(
 ): ScroToolValidationResult {
   const characterId = readToolParamStr(node, "characterId");
 
+  if (modelId === 'scro:depth-estimation') {
+    return inputs.originalImage && isAllowedCanvasMediaUrl(inputs.originalImage)
+      ? { ok: true }
+      : { ok: false, missingRequiredFields: ['originalImage'], reason: '請連接可存取的原圖。' };
+  }
   if (modelId === "scro:character") {
     const imageCount = inputs.refImages.length + (inputs.outfitRefs?.length ?? 0);
     if (characterBlueprintGap({ prompt: inputs.prompt, imageCount })) {

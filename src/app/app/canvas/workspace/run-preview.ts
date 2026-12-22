@@ -44,7 +44,7 @@ export function runPreview(nodes: CanvasNode[], edges: CanvasEdge[], catalog: re
     ids.push(id);
     if (data.status === 'running' || data.status === 'queued') continue;
     // Style Transfer bills the selected image backend, not the placeholder tool.
-    if (!spec || spec.category === 'text' || (scope && spec.id === STYLE_TRANSFER_MODEL_ID)) variable++;
+    if (!spec || spec.basePriceUsd === null || spec.category === 'text' || (scope && spec.id === STYLE_TRANSFER_MODEL_ID)) variable++;
     else estimate += estimateCanvasModelCostUsd(spec, {...data,referenceImages:references.get(id) ?? 0});
   }
   // A scoped confirmation must never omit a locked or missing step.

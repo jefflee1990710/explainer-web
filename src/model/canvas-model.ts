@@ -78,7 +78,8 @@ export type CanvasModelSpec = {
   output: CanvasModelOutputSpec;
   presets: string[];
   defaultPresetId: string;
-  basePriceUsd: number;
+  // null means no approved quote, never a free run.
+  basePriceUsd: number | null;
   defaultDurationSeconds?: number;
   minDurationSeconds?: number;
   maxDurationSeconds?: number;

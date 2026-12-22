@@ -72,7 +72,7 @@ export function nodeRestrictionIssues(node: CanvasNode, edges: readonly CanvasEd
   const rules = modelRestrictions(spec);
   const issues: string[] = toolConstraintIssues(node, edges, catalog, complete);
   // Guard submission by canonical spec, including graphs saved with provider aliases.
-  if (complete && spec.id === DEPTH_ESTIMATION_MODEL_ID) issues.push('Depth Estimation is unavailable pending price approval.');
+  if (complete && spec.id === DEPTH_ESTIMATION_MODEL_ID && (spec.available !== true || spec.runtimeStatus === 'unavailable')) issues.push('Depth Estimation is unavailable pending price approval.');
   if (complete && spec.id === DEPTH_REFRAME_MODEL_ID) issues.push('Reconstruction requires a user-confirmed editor snapshot.');
   if (spec.provider === 'openrouter' && (spec.category === 'image' || spec.category === 'video')) {
     const issue = openRouterMediaPricingIssue(spec.providerModelId, spec.category);

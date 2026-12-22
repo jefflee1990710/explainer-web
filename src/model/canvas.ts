@@ -43,6 +43,8 @@ export type CanvasCaptionCue = z.infer<typeof captionCueSchema>;
 export type CanvasMediaMeta = {
   url: string;
   captionTimings?: CanvasCaptionCue[];
+  // Content version of the original used to estimate this depth map.
+  derivedFrom?: string;
   durationSec?: number;
   hasAudio?: boolean;
   width?: number;
@@ -365,6 +367,7 @@ export const canvasMediaMetaSchema: z.ZodType<CanvasMediaMeta> = z.object({
   height: z.number().int().positive().optional(),
   proxyUrl: z.string().url().optional(),
   captionTimings: captionTimingsSchema.optional(),
+  derivedFrom: z.string().min(1).optional(),
 });
 
 export const canvasMediaUploadSchema = z.object({

@@ -22,6 +22,7 @@ import {
   pollScroAsyncJob,
   submitScroAsyncNode,
 } from "@/service/canvas/execution/scro-dispatch";
+import { depthRuntime } from '../depth-estimation';
 import { persistBuffer, persistMedia } from "@/service/higgsfield/persist";
 import { hasHiggsfieldKey, submitHiggsfieldCanvasVideo, fetchHiggsfieldCanvasVideo } from "@/service/higgsfield/canvas-video";
 import { scheduleCanvasNodeWorkerTask } from "@/service/worker/schedule";
@@ -113,6 +114,7 @@ export type CanvasExecutorDeps = {
     clerkUserId: string,
     refundedAt: Date,
   ) => Promise<CanvasJob | null>;
+  depth?: import('../depth-estimation').DepthRuntime;
   getCatalog: () => Promise<CanvasModelSpec[]>;
   hasMentalokKey: () => boolean;
   hasOpenRouterKey: () => boolean;
@@ -257,6 +259,7 @@ function createDefaultDeps(): CanvasExecutorDeps {
   const defaultLedger = createDefaultCanvasJobLedgerDeps();
   return {
     persistCanvasSubmission,
+    depth: depthRuntime(),
     settleCanvasTextCharge,
     generateGoogleStudioMusic,
     generateArgolinkAudio,

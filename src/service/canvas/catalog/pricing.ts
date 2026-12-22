@@ -94,6 +94,7 @@ export function estimateCanvasModelCostUsd(
   spec: CanvasModelSpec,
   params?: CanvasCostEstimateParams,
 ): number {
+  if (spec.basePriceUsd === null) throw new Error('No approved catalog price');
   if (spec.provider === "ffmpeg") {
     return 0;
   }
@@ -218,5 +219,5 @@ export function formatCanvasModelCostUsd(
   spec: CanvasModelSpec,
   params?: CanvasCostEstimateParams,
 ): string {
-  return formatUsd(estimateCanvasModelCostUsd(spec, params));
+  return spec.basePriceUsd === null ? '—' : formatUsd(estimateCanvasModelCostUsd(spec, params));
 }

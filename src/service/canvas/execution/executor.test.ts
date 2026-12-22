@@ -69,6 +69,99 @@ it('approved output lock rejects submission before charging and refunds queued d
   assert.equal(h.project.nodes[0].data.outputUrl,'old');
 });
 
+function depthHarness() {
+  const position = { x: 0, y: 0 };
+  const original = 'https://test.public.blob.vercel-storage.com/photo.png';
+  const h = createHarness({ nodes: [
+    { id: 'photo', type: 'media', position, data: { mediaKind: 'image', mediaUrl: original } },
+    { id: 'map', type: 'model', position, data: { modelId: 'scro:depth-estimation', outputUrl: 'old' } },
+  ], edges: [{ id: 'wire', source: 'photo', sourceHandle: 'output', target: 'map', targetHandle: 'originalImage' }] });
+  h.deps.findCanvasJobById = async id => h.jobs.get(id.toHexString()) ?? null;
+  const input = { canvasId: h.project._id.toHexString(), clerkUserId: 'user_1', nodeId: 'map', queueToWorker: true, deferWorker: true };
+  return { ...h, input, original };
+}
+
+it('depth blocks unapproved submission even with a key and rejects invalid prices before debit', async () => {
+  const h = depthHarness();
+  let calls = 0;
+  h.deps.depth = { key: 'test', nearWhite: true, request: async () => { calls++; throw Error(); }, persist: async () => { throw Error(); } };
+  for (const price of [null, 0, NaN, Infinity]) {
+    h.deps.getCatalog = async () => STATIC_CANVAS_MODELS.map(s => s.id === 'scro:depth-estimation' ? { ...s, available: true, runtimeStatus: undefined, basePriceUsd: price } : s);
+    assert.equal((await submitCanvasNodeJob(h.input, h.deps)).ok, false);
+  }
+  assert.deepEqual([calls, h.consumeCalls.length, h.jobs.size], [0, 0, 0]);
+});
+
+for (const failure of [false, true]) it(`depth worker freezes source, persists receipt and ${failure ? 'refunds terminal failure once' : 'retries Blob and publishes provenance'}`, async () => {
+  const h = depthHarness();
+  const sharp = (await import('sharp')).default;
+  const png = await sharp(Buffer.from([0, 255]), { raw: { width: 2, height: 1, channels: 1 } }).png().toBuffer();
+  const base = 'https://test.public.blob.vercel-storage.com/';
+  let submits = 0, polls = 0, uploads = 0;
+  h.deps.getCatalog = async () => STATIC_CANVAS_MODELS.map(s => s.id === 'scro:depth-estimation' ? { ...s, available: true, runtimeStatus: undefined, basePriceUsd: 0.123 } : s);
+  h.deps.depth = { key: 'test', nearWhite: true, request: async (url, init) => {
+    assert.equal(init?.redirect, 'error');
+    if (url === h.original || url === 'https://v3.fal.media/map.png') {
+      assert.equal(new Headers(init?.headers).has('authorization'), false);
+      return new Response(new Uint8Array(png));
+    }
+    assert.equal(new Headers(init?.headers).get('authorization'), 'Key test');
+    if (init?.method === 'POST') {
+      submits++;
+      assert.deepEqual(JSON.parse(String(init.body)), { image_url: base + 'source.png' });
+      return Response.json({ request_id: 'abc' });
+    }
+    if (String(url).endsWith('/requests/abc/status')) return Response.json({ status: ++polls === 1 ? 'IN_QUEUE' : failure ? 'FAILED' : 'COMPLETED' });
+    assert.ok(String(url).endsWith('/requests/abc'));
+    return Response.json({ image: { url: 'https://v3.fal.media/map.png' } });
+  }, persist: async (bytes, path) => {
+    assert.equal((await sharp(bytes).metadata()).format, 'png');
+    if (path.endsWith('-source.png')) return base + 'source.png';
+    if (++uploads === 1) throw Error('temporary');
+    return base + 'depth.png';
+  } };
+  h.project.nodes[0].data.mediaUrl = 'https://example.com/input';
+  assert.equal((await submitCanvasNodeJob(h.input, h.deps)).ok, false);
+  assert.equal(h.consumeCalls.length, 0);
+  h.project.nodes[0].data.mediaUrl = h.original;
+  const result = await submitCanvasNodeJob(h.input, h.deps);
+  assert.ok(result.ok, JSON.stringify(result));
+  const id = result.job._id;
+  assert.equal(result.job.inputSnapshot?.originalImage, h.original);
+  const version = result.job.inputSnapshot?.derivedFrom;
+  assert.ok(version);
+  h.project.nodes[0].data.mediaUrl = base + 'other.png';
+  await dispatchQueuedCanvasJobById(id, h.deps);
+  assert.equal((await dispatchQueuedCanvasJobById(id, h.deps))?.externalJobId, 'abc');
+  const poll = async () => (await pollCanvasJobs({ ...h.input, jobIds: [id.toHexString()] }, h.deps)).jobs[0];
+  assert.equal((await poll()).status, 'running');
+  if (failure) {
+    assert.equal((await poll()).status, 'failed');
+    await poll();
+    assert.equal(h.refundCalls.length, 1);
+    assert.equal(h.project.nodes[1].data.outputUrl, 'old');
+  } else {
+    h.deps.now = () => new Date(result.job.createdAt.getTime() + CANVAS_ASYNC_JOB_TIMEOUT_MS + 1);
+    assert.equal((await poll()).status, 'running');
+    const done = await poll();
+    assert.equal(done.status, 'completed');
+    assert.equal(done.outputUrl, base + 'depth.png');
+    assert.equal(done.outputNodePatch?.outputMeta?.derivedFrom, version);
+    assert.deepEqual(h.project.nodes[1].data.outputMeta, done.outputNodePatch?.outputMeta);
+    const { restoreGenerationNodes } = await import('../history/generation');
+    assert.equal(restoreGenerationNodes(h.project, 'map', done), null);
+    h.project.nodes[0].data.mediaUrl = h.original;
+    delete h.project.nodes[1].data.outputMeta;
+    const restored = restoreGenerationNodes(h.project, 'map', done);
+    assert.equal(restored?.[1].data.outputMeta?.derivedFrom, version);
+    const { applyCompletedJobOutputs } = await import('../core/graph');
+    delete h.project.nodes[1].data.outputUrl;
+    assert.equal(applyCompletedJobOutputs(h.project.nodes, [done])[1].data.outputMeta?.derivedFrom, version);
+    assert.equal(h.refundCalls.length, 0);
+  }
+  assert.deepEqual([submits, h.consumeCalls.length], [1, 1]);
+});
+
 type InMemoryHarness = {
   deps: CanvasExecutorDeps;
   project: CanvasProject;

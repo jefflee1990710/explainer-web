@@ -1,6 +1,8 @@
 // Scro Tool nodes (`scro:*`): auto captions and TTS / Life / Poster finish in the request;
 // every other tool hands off to a Scro domain job (video, jutsu, teleport, explainer frame).
 
+import { DEPTH_ESTIMATION_MODEL_ID } from '../../core/depth-reframe';
+import { pollDepth, readDepthMap, readDepthSource, RetryDepth, submitDepth } from '../depth-estimation';
 import type { CanvasOutputKind } from "@/model/canvas";
 import { normalizeCaptionLanguage } from "@/service/canvas/core/captions";
 import { transcribeCaptionVideo } from "@/service/canvas/execution/caption-transcribe";
@@ -20,7 +22,10 @@ const SYNC_TOOL_IDS = new Set(["scro:tts", "scro:life", "scro:poster", "scro:cha
 export const scroProvider: CanvasProviderAdapter = {
   provider: "scro",
   presetFromCatalog: false,
-  credentialError: (spec) => {
+  credentialError: (spec, { depth }) => {
+    if (spec.id === DEPTH_ESTIMATION_MODEL_ID && (!depth?.key || typeof depth.nearWhite !== 'boolean')) {
+      return '深度估算服務尚未啟用。';
+    }
     if ((spec.id === "scro:auto-captions" || spec.id === "scro:clean-speech") && !isElevenLabsConfigured()) {
       return "ElevenLabs 尚未設定 API Key（ELEVENLABS_API_KEY），暫時無法辨識語音。";
     }
@@ -33,6 +38,19 @@ export const scroProvider: CanvasProviderAdapter = {
   dispatch: async (ctx) => {
     const { spec, node, inputs, resolved } = ctx;
     const params = node.data.toolParams ?? {};
+
+    if (spec.id === DEPTH_ESTIMATION_MODEL_ID) {
+      const { depth } = resolved;
+      const { originalImage, derivedFrom } = ctx.initialJob.inputSnapshot;
+      if (!depth?.key || typeof depth.nearWhite !== 'boolean' || spec.available !== true || spec.runtimeStatus === 'unavailable' ||
+          !Number.isFinite(ctx.initialJob.chargedUsd) || ctx.initialJob.chargedUsd <= 0 || spec.basePriceUsd !== ctx.initialJob.chargedUsd ||
+          typeof originalImage !== 'string') throw Error('深度估算未啟用或報價已變更。');
+      const source = await readDepthSource(originalImage, depth);
+      if (source.version !== derivedFrom) throw Error('原圖已變更，請重新執行。');
+      const url = await depth.persist(source.png, `canvas/${ctx.clerkUserId}/${ctx.jobIdHex}-source.png`, 'image/png');
+      const { requestId } = await submitDepth(url, depth);
+      return runningResult(ctx, { externalJobId: requestId });
+    }
 
     if (spec.id === "scro:clean-speech") {
       if (!inputs.video) throw new Error("智慧去口誤需要輸入有聲音的影片");
@@ -120,6 +138,28 @@ export const scroProvider: CanvasProviderAdapter = {
     });
   },
   poll: async (job, resolved) => {
+    if (job.modelId === DEPTH_ESTIMATION_MODEL_ID) {
+      const { depth } = resolved;
+      if (!job.externalJobId || !depth?.key || typeof depth.nearWhite !== 'boolean') return job;
+      const { width, height, derivedFrom } = job.inputSnapshot;
+      if (typeof width !== 'number' || typeof height !== 'number' || typeof derivedFrom !== 'string') {
+        return settleFailedJob(job, '缺少原圖版本或尺寸。', resolved);
+      }
+      let png: Buffer;
+      try {
+        const result = await pollDepth(job.externalJobId, depth);
+        if (result.status === 'pending') return job;
+        png = await readDepthMap(result.url, width, height, depth);
+      } catch (error) {
+        if (error instanceof RetryDepth || error instanceof TypeError || error instanceof DOMException) return job;
+        return settleFailedJob(job, '深度估算失敗或無法驗證灰階圖。', resolved);
+      }
+      const path = `canvas/${job.clerkUserId}/${job._id.toHexString()}.png`;
+      const outputUrl = await depth.persist(png, path, 'image/png').catch(() => null);
+      if (!outputUrl) return job;
+      return markJobCompleted(job, { outputUrl, outputKind: 'image',
+        extraNodePatch: { outputMeta: { url: outputUrl, width, height, derivedFrom } } }, resolved);
+    }
     if (
       !job.externalJobId ||
       (job.domainKind !== "video" &&

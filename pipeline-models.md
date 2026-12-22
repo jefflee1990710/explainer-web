@@ -1,5 +1,11 @@
 # Scro Pipeline 與全導演模型對照表
 
+### Canvas Depth Estimation（2026-12-22，停用）
+
+`scro:depth-estimation` 未核價（`null`，非免費）。[fal.ai Depth Anything V2 官方 API](https://fal.ai/models/fal-ai/image-preprocessors/depth-anything/v2/api) 標示 Commercial use、GPU-based pricing，範例輸出 PNG 但 URL 空白，無法證實單調灰階、近遠方向、完整構圖及每次 GPU 成本。須確認商用條件、樣本及固定報價並取得批准才可啟用；僅設定 `FAL_KEY` 不會開啟。無備援，未提交實際推論。
+
+預備流程：Canvas 授權及媒體來源檢查，原圖 JPEG/PNG/WebP/HEIF 與結果下載各限 8 MiB、解碼各限 3,200 萬像素。記錄原檔 SHA-256 為 `derivedFrom`，派送前重驗內容，按 EXIF 轉正為 PNG 上傳 Blob。伺服器以 `image_url` 提交 fal queue，保存 `request_id`，輪詢後只接收 `image.url` 的不透明、非純色、等比例灰階 PNG，依核准方向正規化為近白遠黑、重採樣至正向原尺寸，再存 Blob 及 Canvas 歷史。等比例不能證明無裁切，仍須樣本驗證。
+
 Canvas `ffmpeg:frame-grab` 預設 JPEG，可設定 `ffmpegFrameFormat: "png"` 無損擷取，`ffmpegFramePick: "end"` 取最後解碼畫格。`ffmpegFileName` 作為 job ID 後的檔名後綴。
 
 ### Canvas 廣場 AI 填寫（2026-12-17）

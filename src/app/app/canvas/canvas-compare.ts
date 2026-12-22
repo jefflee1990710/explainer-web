@@ -33,7 +33,7 @@ export function compareItems(nodes: readonly CanvasNode[], selectedIds: readonly
     const estimated = data.lastCostUsd == null && !!spec;
     items.push({ node, url, kind, estimated,
       title: data.label || data.fileName || spec?.name || node.id,
-      costUsd: data.lastCostUsd ?? (spec ? estimateCanvasModelCostUsd(spec, data) : undefined),
+      costUsd: data.lastCostUsd ?? (spec && spec.basePriceUsd !== null ? estimateCanvasModelCostUsd(spec, data) : undefined),
     });
   }
   return items;

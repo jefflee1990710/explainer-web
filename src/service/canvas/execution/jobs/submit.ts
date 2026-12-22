@@ -1,6 +1,7 @@
 // Validates one model card, charges USD Credit, and either queues a worker or dispatches now.
 // Callers keep importing submitCanvasNodeJob from "@/service/canvas/execution/executor".
 
+import { readDepthSource } from '../depth-estimation';
 import { nodeRestrictionIssues } from '@/service/canvas/core/model-restrictions';
 import { nodeResources, resourceOwner } from '@/service/canvas/sharing/resources';
 import { ObjectId } from "mongodb";
@@ -75,6 +76,7 @@ async function hydrateMissingModelOutputs(
       nodeId: item.id,
       patch: {
         outputUrl: item.data.outputUrl,
+        ...(item.data.outputMeta?.derivedFrom && item.data.outputMeta.url === item.data.outputUrl ? { outputMeta: item.data.outputMeta } : {}),
         ...(item.data.outputKind ? { outputKind: item.data.outputKind } : {}),
         status: "completed",
         lastError: undefined,
@@ -346,7 +348,18 @@ export async function submitCanvasNodeJob(
     : "";
   // Record a lookup key only. Explicit runs always continue through normal submission.
   const identity = generationIdentity(node, projectNodes, project.edges, catalog);
+  // Bind the paid job to actual source bytes. The worker rechecks them before sending.
+  let depthSnapshot;
+  if (spec.id === 'scro:depth-estimation' && activeInputs.originalImage) {
+    try {
+      const { width, height, version } = await readDepthSource(activeInputs.originalImage, resolved.depth);
+      depthSnapshot = { originalImage: activeInputs.originalImage, width, height, derivedFrom: version };
+    } catch {
+      return { ok: false, code: 'INVALID_INPUTS', error: '無法讀取原圖，請確認格式及圖片大小。' };
+    }
+  }
   const inputSnapshot: Record<string, unknown> = {
+    ...depthSnapshot,
     ...(identity ? { generationFingerprint: identity.fingerprint } : {}),
     // Freeze provider settings: collaborators may edit the node while a paid job waits.
     executionNodeData: structuredClone(node.data),

@@ -86,6 +86,10 @@ async function pollSingleCanvasJob(
   let receivedOutput = false;
   const polled = await pollAdapterFor(job.provider).poll(job, {
     ...resolved,
+    ...(resolved.depth && { depth: { ...resolved.depth, persist: async (...args) => {
+      receivedOutput = true;
+      return resolved.depth!.persist(...args);
+    } } }),
     persistMedia: async (...args) => {
       // Blob transfer failures must remain retryable even after the provider deadline.
       receivedOutput = true;

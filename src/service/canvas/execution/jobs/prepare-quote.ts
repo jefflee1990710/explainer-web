@@ -77,8 +77,13 @@ export async function prepareCanvasQuote(request: QuoteRequest, resolved: Canvas
     }
     resolvedDurationSeconds = Math.ceil(seconds);
   }
+  if (chargeSpec.basePriceUsd === null || (chargeSpec.id === 'scro:depth-estimation' &&
+      (chargeSpec.available !== true || chargeSpec.runtimeStatus === 'unavailable' || !(chargeSpec.basePriceUsd > 0)))) {
+    return { ok: false, code: 'PROVIDER_UNAVAILABLE', error: '模型尚未核價。' };
+  }
   const costUsd = frameCostUsd ?? estimateCanvasModelCostUsd(chargeSpec, {
     durationSeconds: resolvedDurationSeconds, resolution: node.data.resolution, referenceImages: activeInputs.refImages.length,
   });
+  if (!Number.isFinite(costUsd) || costUsd < 0) return { ok: false, code: 'PROVIDER_UNAVAILABLE', error: '模型報價無效。' };
   return { ok: true, costUsd, resolvedDurationSeconds };
 }

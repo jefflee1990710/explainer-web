@@ -19,8 +19,8 @@ export function CanvasGenerationMatches({ canvasId, node, withAgentSave, acceptG
   const [matches, setMatches] = useState<Awaited<ReturnType<typeof listGenerationMatches>>>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const category = node?.data.modelId && findCanvasModel(node.data.modelId)?.category;
-  if (!node || node.type !== 'model' || (category !== 'image' && category !== 'video')) return null;
+  const spec = node?.data.modelId ? findCanvasModel(node.data.modelId) : undefined;
+  if (!node || node.type !== 'model' || (spec?.category !== 'image' && spec?.category !== 'video' && spec?.id !== 'scro:depth-estimation')) return null;
   const nodeId = node.id;
   async function choose(jobId?: string) {
     setBusy(true);
