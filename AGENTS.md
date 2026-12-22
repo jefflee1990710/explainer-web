@@ -36,7 +36,7 @@ mediabunny (browser media decode) · Vercel AI SDK
 
 **Legacy Mentalok video processing:** Requests with `videoUrl` fetch live model details. For `metered_output` (including SAM 3.1 Video), omit `durationSec` even if supplied: the server rejects custom duration and derives its own default. Preset-billed models preserve explicit duration or use the selected preset's `durationSec`, then `videoPricing.defaultDurationSec`.
 
-**Canvas Depth Estimation (disabled):** `scro:depth-estimation` has no approved price (`null`, not free). The fal.ai Depth Anything V2 candidate has GPU-based pricing; polarity, full-frame grayscale and cost remain unverified. The gated worker checks source content version and EXIF orientation, then persists a near-white grayscale PNG and `derivedFrom` through Canvas job history. No fallback. See `pipeline-models.md`.
+**Canvas Depth Estimation (disabled):** `scro:depth-estimation` has no approved price (`null`, not free). The fal.ai Depth Anything V2 candidate has GPU-based pricing; polarity, full-frame grayscale and cost remain unverified. The gated worker checks source content version and EXIF orientation, rejects maps that become flat after downsampling, then persists a near-white grayscale PNG and `derivedFrom` through Canvas job history. No fallback. See `pipeline-models.md`.
 
 **Canvas Sketch to Image:** `scro:sketch-to-image` dispatches and bills the selected Style Transfer image model. The uploaded PNG sketch controls composition. An optional uploaded reference and wired images guide appearance and count with the sketch against the selected model's limit. Prompt and style preset are optional.
 

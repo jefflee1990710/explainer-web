@@ -38,19 +38,26 @@ export async function normalizeDepth(png: Buffer, width: number, height: number,
   // Inspect every original pixel before resizing. Never turn a colour visualization into depth.
   const rgba = await image.timeout({ seconds: 8 }).ensureAlpha().raw().toBuffer();
   const gray = Buffer.allocUnsafe(meta.width * meta.height);
-  let min = 255, max = 0;
   for (let i = 0; i < gray.length; i++) {
     const offset = i * 4, value = rgba[offset];
     if (value !== rgba[offset + 1] || value !== rgba[offset + 2] || rgba[offset + 3] !== 255) throw Error('Invalid depth colours');
     gray[i] = value;
+  }
+  // Downsampling can discard both extrema. Normalize only the surviving pixels.
+  const pixels = meta.width > width
+    ? await sharp(gray, { raw: { width: meta.width, height: meta.height, channels: 1 } })
+        .resize(width, height, { fit: 'fill', kernel: 'nearest' }).greyscale().raw().toBuffer()
+    : gray;
+  let min = 255, max = 0;
+  for (const value of pixels) {
     min = Math.min(min, value);
     max = Math.max(max, value);
   }
   if (min === max) throw Error('No depth variation');
-  for (let i = 0; i < gray.length; i++) {
-    gray[i] = Math.round(255 * (nearWhite ? gray[i] - min : max - gray[i]) / (max - min));
+  for (let i = 0; i < pixels.length; i++) {
+    pixels[i] = Math.round(255 * (nearWhite ? pixels[i] - min : max - pixels[i]) / (max - min));
   }
-  return sharp(gray, { raw: { width: meta.width, height: meta.height, channels: 1 } })
+  return sharp(pixels, { raw: { width: Math.min(width, meta.width), height: Math.min(height, meta.height), channels: 1 } })
     .resize(width, height, { fit: 'fill', kernel: 'nearest' }).toColourspace('b-w').png().toBuffer();
 }
 

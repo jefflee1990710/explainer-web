@@ -32,6 +32,14 @@ test('orientation and normalization preserve full-frame alignment and polarity',
   }
 });
 
+test('rejects depth that becomes flat when downsampled to the source size', async () => {
+  const { normalizeDepth } = await import('./depth-estimation');
+  const png = await sharp(Buffer.from([255, 0, 0, 0, 0, 0, 0, 0]), {
+    raw: { width: 4, height: 2, channels: 1 },
+  }).png().toBuffer();
+  await assert.rejects(normalizeDepth(png, 2, 1, true), /No depth variation/);
+});
+
 test('rejects colour, flat, wrong aspect, non-PNG and excessive pixel counts', async () => {
   const { normalizeDepth, orientDepthSource } = await import('./depth-estimation');
   const map = sharp(Buffer.from([0, 255]), { raw });
