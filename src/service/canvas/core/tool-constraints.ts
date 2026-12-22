@@ -3,6 +3,7 @@ import type { CanvasEdge, CanvasNode } from '@/model/canvas';
 import type { CanvasModelSpec } from '@/model/canvas-model';
 import { styleIdSchema } from '@/model/style-id';
 import { sceneIssues } from '../catalog/ffmpeg-scene-model';
+import { DEPTH_ESTIMATION_MODEL_ID, DEPTH_REFRAME_MODEL_ID } from './depth-reframe';
 import { parseKeepRanges } from './edit-ranges';
 import { CHARACTER_OUTFIT_PORTS } from './character-node';
 import { SKETCH_TO_IMAGE_MODEL_ID, sketchSettings } from './sketch-to-image';
@@ -24,6 +25,10 @@ export function toolConstraintIssues(node: CanvasNode, edges: readonly CanvasEdg
   const p = node.data.toolParams ?? {};
   const handles = edges.filter(e => e.target === node.id).map(e => e.targetHandle);
   const errors: string[] = [];
+  if (complete && (id === DEPTH_ESTIMATION_MODEL_ID || id === DEPTH_REFRAME_MODEL_ID)) {
+    if (!handles.includes('originalImage')) errors.push('Connect originalImage.');
+    if (id === DEPTH_REFRAME_MODEL_ID && !handles.includes('depthMap')) errors.push('Connect depthMap.');
+  }
   if (id === 'ffmpeg:scene-detect') errors.push(...sceneIssues(p));
   if (id === 'scro:tts') errors.push(...ttsParameterIssues(p));
   if (complete && id === 'scro:character' && !node.data.prompt?.trim() && !handles.some(h => ['prompt', 'refImages', ...CHARACTER_OUTFIT_PORTS.map(p => p.id)].includes(h))) errors.push('Character needs a description or a reference/outfit image.');

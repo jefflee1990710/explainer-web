@@ -210,6 +210,18 @@ export const CANVAS_MODEL_LOCAL_NAMES: Record<string, LocalizedName> = {
     ja: "キャラクター",
     ko: "캐릭터",
   },
+  "scro:depth-estimation": {
+    "zh-Hant": "深度估算",
+    "zh-Hans": "深度估算",
+    ja: "深度推定",
+    ko: "깊이 추정",
+  },
+  "scro:depth-reframe": {
+    "zh-Hant": "2.5D 重建與重新取景",
+    "zh-Hans": "2.5D 重建与重新取景",
+    ja: "2.5D 再構築と再構図",
+    ko: "2.5D 재구성 및 구도 변경",
+  },
   "scro:sketch-to-image": {
     "zh-Hant": "草圖生圖",
     "zh-Hans": "草图生图",

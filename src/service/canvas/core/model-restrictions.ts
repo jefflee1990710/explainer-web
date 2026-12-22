@@ -3,6 +3,7 @@ import type { CanvasEdge, CanvasNode, CanvasResolution } from '@/model/canvas';
 import type { CanvasModelSpec } from '@/model/canvas-model';
 import { openRouterMediaPricingIssue } from '@/service/openrouter/media-price';
 import { layoutIssue } from '../catalog/ffmpeg-layout-model';
+import { DEPTH_ESTIMATION_MODEL_ID, DEPTH_REFRAME_MODEL_ID } from './depth-reframe';
 import { toolConstraintIssues } from './tool-constraints';
 import { seedVideoCapabilities } from '@/service/argolink/seed-capabilities';
 import { OPENROUTER_ACCOUNT_IMAGE_MODELS, OPENROUTER_ACCOUNT_VIDEO_MODELS } from '@/service/openrouter/account-media-models';
@@ -22,6 +23,8 @@ export function modelRestrictions(spec: Pick<CanvasModelSpec, 'id' | 'providerMo
   // Cards and assistant guidance share the provider's first-frame ratio behavior.
   const adaptiveFramesOnly = kling45 || Boolean(seed?.adaptiveFramesOnly);
   const toolHints: Record<string, string> = {
+    'scro:depth-estimation': 'requires originalImage; unavailable pending provider and price approval',
+    'scro:depth-reframe': 'requires originalImage and depthMap; optional character/outfit refImages and prompt. Generation requires a user-confirmed camera snapshot in the editor. Never submit directly.',
     'scro:character': 'requires prompt OR reference/outfit image; pending connected outputs are allowed',
     'scro:sketch-to-image': 'requires Canvas PNG sketchUrl and reference-capable imageModelId. Optional styleId (auto), prompt and referenceUrl. Sketch and uploaded reference count toward the image limit.',
     'scro:style-transfer': 'requires reference-capable imageModelId; prompt mode needs stylePrompt, preset needs styleId, reference needs refImages and a model accepting two images',
@@ -68,6 +71,9 @@ export function connectionRestrictionIssue(node: CanvasNode, edges: readonly Pic
 export function nodeRestrictionIssues(node: CanvasNode, edges: readonly CanvasEdge[], spec: CanvasModelSpec, catalog?: readonly CanvasModelSpec[], complete = true): string[] {
   const rules = modelRestrictions(spec);
   const issues: string[] = toolConstraintIssues(node, edges, catalog, complete);
+  // Guard submission by canonical spec, including graphs saved with provider aliases.
+  if (complete && spec.id === DEPTH_ESTIMATION_MODEL_ID) issues.push('Depth Estimation is unavailable pending price approval.');
+  if (complete && spec.id === DEPTH_REFRAME_MODEL_ID) issues.push('Reconstruction requires a user-confirmed editor snapshot.');
   if (spec.provider === 'openrouter' && (spec.category === 'image' || spec.category === 'video')) {
     const issue = openRouterMediaPricingIssue(spec.providerModelId, spec.category);
     if (issue) issues.push(issue);

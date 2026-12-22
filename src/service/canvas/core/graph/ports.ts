@@ -8,6 +8,7 @@ import {
   STATIC_CANVAS_MODELS,
   findCanvasModel,
 } from "@/service/canvas/catalog/model-catalog";
+import { DEPTH_ESTIMATION_MODEL_ID, DEPTH_REFRAME_MODEL_ID } from '../depth-reframe';
 import { connectionRestrictionIssue } from "@/service/canvas/core/model-restrictions";
 import { characterOutfitPort } from "@/service/canvas/core/character-node";
 import {
@@ -193,8 +194,16 @@ export function validateEdgeConnection(
     if (!targetSpec) {
       return { valid: false, reason: "Target model specification not found" };
     }
-    targetLabel = targetSpec.name;
     targetPort = targetSpec.inputs.find((port) => port.id === targetHandle);
+    // A known depth output is geometry, never an appearance reference.
+    if (targetSpec.id === DEPTH_REFRAME_MODEL_ID && targetPort?.type === 'image') {
+      const depth = targetHandle === 'depthMap';
+      const knownMap = sourceNode.type === 'model' && findCanvasModel(sourceNode.data.modelId ?? '', catalog)?.id === DEPTH_ESTIMATION_MODEL_ID;
+      const reused = edges.some(edge => edge.target === targetNode.id && edge.source === sourceNode.id &&
+        (edge.sourceHandle || 'output') === sourceHandle && (edge.targetHandle === 'depthMap') !== depth);
+      if ((!depth && knownMap) || reused) return { valid: false, reason: 'Connect depth maps to depthMap only.' };
+    }
+    targetLabel = targetSpec.name;
   }
 
   if (!targetPort) {

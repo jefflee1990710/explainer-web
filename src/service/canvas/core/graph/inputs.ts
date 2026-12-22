@@ -19,6 +19,7 @@ import { settingsVars } from "@/service/canvas/core/settings/registry";
 import { promptPlaceholder, renderPromptTemplate } from "@/service/canvas/core/settings/template";
 import { SETTINGS_HANDLE } from "@/service/canvas/core/settings/types";
 import { CHARACTER_OUTFIT_PORT_IDS, outfitRefMeta } from "@/service/canvas/core/character-blueprint";
+import { DEPTH_ESTIMATION_MODEL_ID, DEPTH_REFRAME_MODEL_ID } from '../depth-reframe';
 import { getNodeOutputPortType } from "@/service/canvas/core/graph/ports";
 import { extraOutputUrl } from "@/service/canvas/core/extra-outputs";
 import { SEQUENCE_MODEL_ID } from "@/model/canvas-sequence";
@@ -39,6 +40,10 @@ export type ResolvedCanvasInputs = {
   prompt?: string;
   captionTimings?: import("@/model/canvas").CanvasCaptionCue[];
   image?: string;
+  originalImage?: string;
+  depthMap?: string;
+  // Parallel to refImages; a wardrobe override must not erase the identity reference.
+  reframeRefRoles?: ('character' | 'outfit')[];
   startImage?: string;
   endImage?: string;
   refImages: string[];
@@ -330,6 +335,10 @@ export function resolveNodeInputs(
     return undefined;
   };
 
+  if (spec.id === DEPTH_ESTIMATION_MODEL_ID || spec.id === DEPTH_REFRAME_MODEL_ID) {
+    inputs.originalImage = resolveSingleMedia('originalImage');
+    if (spec.id === DEPTH_REFRAME_MODEL_ID) inputs.depthMap = resolveSingleMedia('depthMap');
+  }
   inputs.image = resolveSingleMedia("image");
   inputs.startImage = resolveSingleMedia("startImage");
   inputs.endImage = resolveSingleMedia("endImage");
@@ -343,15 +352,26 @@ export function resolveNodeInputs(
   const maxRefs = refImagesSpec?.maxConnections ?? refEdges.length;
   const characterRefPositions: number[] = [];
   let outfitReferenceWired = false;
+  let invalidDepthReference = false;
   for (const edge of refEdges) {
     if (inputs.refImages.length >= maxRefs) break;
     const sourceNode = nodeById.get(edge.source);
     if (!sourceNode) continue;
     const url = extractMediaUrl(sourceNode);
     if (url) {
+      // Stored edges can bypass the connector, including duplicate uploads of the same URL.
+      if (spec.id === DEPTH_REFRAME_MODEL_ID && (url === inputs.depthMap ||
+          (sourceNode.type === 'model' && findCanvasModel(sourceNode.data.modelId ?? '', catalog)?.id === DEPTH_ESTIMATION_MODEL_ID))) {
+        invalidDepthReference = true;
+        continue;
+      }
       inputs.refImages.push(url);
       if (sourceNode.type === "character") characterRefPositions.push(inputs.refImages.length);
-      if (isOutfitReferenceNode(sourceNode)) outfitReferenceWired = true;
+      const outfit = isOutfitReferenceNode(sourceNode);
+      if (outfit) outfitReferenceWired = true;
+      if (spec.id === DEPTH_REFRAME_MODEL_ID) {
+        (inputs.reframeRefRoles ??= []).push(outfit ? 'outfit' : 'character');
+      }
     } else {
       addUnique(missingUpstreamNodeIds, sourceNode.id);
     }
@@ -427,6 +447,8 @@ export function resolveNodeInputs(
     const satisfied =
       (port.id === "prompt" && Boolean(inputs.prompt)) ||
       (port.id === "image" && Boolean(inputs.image)) ||
+      (port.id === 'originalImage' && Boolean(inputs.originalImage)) ||
+      (port.id === 'depthMap' && Boolean(inputs.depthMap)) ||
       (port.id === "startImage" && Boolean(inputs.startImage)) ||
       (port.id === "endImage" && Boolean(inputs.endImage)) ||
       (port.id === "video" && Boolean(inputs.video)) ||
@@ -445,14 +467,15 @@ export function resolveNodeInputs(
   const pendingOutfits = pendingCharacterOutfitSources(nodeId, nodes, edges);
   const outfitReason = pendingOutfits.length > 0 ? characterOutfitPendingMessage(pendingOutfits) : undefined;
 
-  if (missingUpstreamNodeIds.length > 0 || missingRequiredFields.length > 0 || outfitReason) {
+  const reason = invalidDepthReference ? 'Connect depth maps to depthMap only.' : outfitReason;
+  if (missingUpstreamNodeIds.length > 0 || missingRequiredFields.length > 0 || reason) {
     return {
       ok: false,
       inputs,
       promptFromNode,
       missingUpstreamNodeIds,
       missingRequiredFields,
-      ...(outfitReason ? { reason: outfitReason } : {}),
+      ...(reason ? { reason } : {}),
     };
   }
 

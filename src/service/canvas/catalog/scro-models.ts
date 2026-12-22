@@ -1,6 +1,7 @@
 // Scro production director, render, TTS, and caption tool nodes (`scro:*`).
 
 import type { CanvasModelSpec } from "@/model/canvas-model";
+import { DEPTH_ESTIMATION_MODEL_ID, DEPTH_REFRAME_MODEL_ID } from '@/service/canvas/core/depth-reframe';
 import { addUsd, mulUsd } from "@/service/billing/usd";
 import {
   audioOutput,
@@ -32,7 +33,48 @@ import { flag, num, oneOf, text } from "@/service/canvas/catalog/tool-param-spec
 // One Gemini vision call on about 16 small frames, plus the worker render.
 export const SMART_REFRAME_COST_USD = 0.02;
 
+const originalImagePort = () => ({
+  ...imagePort(), id: 'originalImage', label: '原圖 Original Image',
+  labels: { 'zh-Hant': '原圖', en: 'Original Image' },
+});
+
 export const SCRO_STATIC_MODELS: CanvasModelSpec[] = [
+  {
+    id: DEPTH_ESTIMATION_MODEL_ID,
+    provider: 'scro',
+    providerModelId: 'depth-estimation',
+    name: 'Depth Estimation',
+    category: 'scro-tool',
+    inputs: [originalImagePort()],
+    output: imageOutput(),
+    presets: ['original'],
+    defaultPresetId: 'original',
+    // No approved rate. Do not quote this unavailable model as a free operation.
+    basePriceUsd: Number.NaN,
+    supportsAspectRatio: false,
+    available: false,
+    runtimeStatus: 'unavailable',
+  },
+  {
+    id: DEPTH_REFRAME_MODEL_ID,
+    provider: 'scro',
+    providerModelId: 'depth-reframe',
+    name: '2.5D Reconstruction',
+    category: 'scro-tool',
+    inputs: [
+      originalImagePort(),
+      { ...imagePort(), id: 'depthMap', label: '深度圖 Depth Map', labels: { 'zh-Hant': '深度圖', en: 'Depth Map' } },
+      // Reserve the first two model references for the snapshot and original.
+      refImagesPort(18), promptPort(false),
+    ],
+    output: imageOutput(),
+    presets: ['original'],
+    defaultPresetId: 'original',
+    basePriceUsd: IMAGE_COST_USD,
+    supportsAspectRatio: false,
+    available: false,
+    runtimeStatus: 'unavailable',
+  },
   {
     id: "scro:talking-head",
     provider: "scro",
