@@ -60,6 +60,7 @@ export function ReframeFields(view: ModelNodeCardView) {
     </fieldset>
     {loaded && (!ratio || !models.length) ? <p>{isZh ? '沒有支援此比例或圖片張數的模型，仍可免費匯出。' : 'No model supports this ratio or image count. Free export is still available.'}</p>
       : model && <p>{ratio} · {isZh ? '生成預估' : 'Estimated generation'} {formatCanvasModelCostUsd(model,{resolution,referenceImages:count+2})}</p>}
+    <p>{isZh ? '請在編輯器內按「生成 AI 圖片」並確認費用；「僅儲存機位」不會生成。近標準比例以顯示畫幅生成，原圖與快照不裁切。' : 'Generate inside the editor and confirm the cost. Save camera only does not generate. Near-standard sources use the displayed ratio; originals and snapshots are not cropped.'}</p>
     <button type="button" disabled={disabled} onClick={() => setSession(key)} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#c6f24b] py-2 font-bold text-[#11141b] disabled:opacity-40">
       <Camera className="size-4" />{isZh ? '編輯機位' : 'Edit Camera'}
     </button>

@@ -69,19 +69,22 @@ it('approved output lock rejects submission before charging and refunds queued d
   assert.equal(h.project.nodes[0].data.outputUrl,'old');
 });
 
-for (const { assets, failure } of [
-  { assets: [] }, { assets: ['person'] }, { assets: ['coat'] },
+for (const { assets, failure, rounded } of [
+  { assets: [] as string[], rounded: true }, { assets: [] }, { assets: ['person'] }, { assets: ['coat'] },
   { assets: ['coat','person'] }, { assets: ['coat','person'], failure: true },
-]) it(`reframe confirmed snapshot through worker: ${assets.join('+') || 'empty scene'}, failure=${!!failure}`, async () => {
+]) it(`reframe confirmed snapshot through worker: ${assets.join('+') || 'empty scene'}, failure=${!!failure}, rounded=${!!rounded}`, async () => {
   const { executeCanvasNodeTask } = await import('./worker-runner');
   const { reframeService } = await import('../use-cases/reframe-quote');
   const { preset } = await import('@/app/app/canvas/nodes/reframe-camera');
   const sharp = (await import('sharp')).default;
-  const png = await sharp(Buffer.from([0,255,0,255,0,255,0,255,0,255,0,255]), { raw: { width: 4, height: 3, channels: 1 } }).png().toBuffer();
+  const width = rounded ? 1360 : 4, height = rounded ? 768 : 3;
+  const pixels = Buffer.alloc(width * height);
+  for (let i = 0; i < pixels.length; i++) pixels[i] = i % 2 ? 255 : 0;
+  const png = await sharp(pixels, { raw: { width, height, channels: 1 } }).png().toBuffer();
   const base = 'https://test.public.blob.vercel-storage.com/canvas/uploads/user_1/';
   const position = { x: 0, y: 0 };
   const h = createHarness({ nodes: [
-    { id: 'n', type: 'model', position, data: { modelId: 'scro:depth-reframe', outputUrl: 'old', resolution: '2k', toolParams: { imageModelId: 'google:gemini-nano-banana-2.1', snapshotUrl: base+'forged.png' } } },
+    { id: 'n', type: 'model', position, data: { modelId: 'scro:depth-reframe', outputUrl: 'old', resolution: '2k', toolParams: { imageModelId: rounded ? 'google:gemini-nano-banana-3' : 'google:gemini-nano-banana-2.1', snapshotUrl: base+'forged.png' } } },
     ...['photo','depth',...assets].map(id => ({ id, type: 'media' as const, position, data: { mediaKind: 'image' as const, mediaUrl: base+id+'.png', toolParams: id === 'coat' ? { outfitPart: 'top' } : {} } })),
   ], edges: ['photo','depth',...assets].map((source,i) => ({ id:source, source, sourceHandle:'output', target:'n', targetHandle:['originalImage','depthMap','refImages','refImages'][i] })) });
   const { fingerprint } = await import('./reframe-snapshot');
@@ -115,7 +118,8 @@ for (const { assets, failure } of [
   await worker();
   const job = h.jobs.get(jobId);
   assert.equal(calls.length,1);
-  assert.equal(calls[0].aspectRatio,'4:3');
+  assert.equal(calls[0].aspectRatio, rounded ? '16:9' : '4:3');
+  assert.equal(job?.inputSnapshot?.aspectRatio, calls[0].aspectRatio);
   assert.deepEqual(calls[0].referenceImageUrls,['view','photo',...assets.toReversed()].map(x=>base+x+'.png'));
   if (assets.includes('person')) assert.match(calls[0].prompt,/圖 3.*人物/);
   else assert.match(calls[0].prompt,/沿用原圖既有人物身份/);

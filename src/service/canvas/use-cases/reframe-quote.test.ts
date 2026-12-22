@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ObjectId } from 'mongodb';
 import sharp from 'sharp';
-import type { CanvasProject, CanvasJob } from '@/model/canvas';
+import type { CanvasProject, CanvasJob, CanvasNode } from '@/model/canvas';
 import { STATIC_CANVAS_MODELS } from '../catalog/model-catalog';
 import { commitCanvasSubmission, reframeStaleFields } from '../execution/jobs/submission';
 import { checkReframeReferences, fingerprint, inspectReframe } from '../execution/reframe-snapshot';
@@ -12,17 +12,19 @@ import { preset } from '@/app/app/canvas/nodes/reframe-camera';
 import { reframeService, type ReframeQuote } from './reframe-quote';
 
 const base = 'https://test.public.blob.vercel-storage.com/canvas/uploads/u/';
-async function fixture() {
+async function fixture(width = 2, height = 2, imageModelId = 'openrouter:bytedance-seed/seedream-5-5') {
   const position = { x: 0, y: 0 };
   const project = { _id: new ObjectId(), nodes: [
-    { id: 'n', type: 'model', position, data: { modelId: 'scro:depth-reframe', resolution: '2k', outputUrl: 'old', toolParams: { imageModelId: 'openrouter:bytedance-seed/seedream-5-5' } } },
+    { id: 'n', type: 'model', position, data: { modelId: 'scro:depth-reframe', resolution: '2k', outputUrl: 'old', toolParams: { imageModelId } } },
     ...['photo', 'depth'].map(id => ({ id, type: 'media', position, data: { mediaKind: 'image', mediaUrl: `${base}${id}.png` } })),
   ], edges: ['originalImage','depthMap'].map((targetHandle,i) => ({ id: targetHandle, source: i ? 'depth' : 'photo', sourceHandle: 'output', target: 'n', targetHandle })) } as CanvasProject;
-  const png = await sharp(Buffer.from([0,255,0,255]), { raw: { width: 2, height: 2, channels: 1 } }).png().toBuffer();
+  const pixels = Buffer.alloc(width * height);
+  for (let i = 0; i < pixels.length; i++) pixels[i] = i % 2 ? 255 : 0;
+  const png = await sharp(pixels, { raw: { width, height, channels: 1 } }).png().toBuffer();
   const state = { now: Date.now(), photo: png, view: png, debits: 0, jobs: new Map<string, CanvasJob>(), quotes: new Map<string, ReframeQuote>() };
   let tail = Promise.resolve();
   const service = reframeService({
-    now: () => new Date(state.now), getCatalog: async () => [...STATIC_CANVAS_MODELS], hasOpenRouterKey: () => true,
+    now: () => new Date(state.now), getCatalog: async () => [...STATIC_CANVAS_MODELS], hasOpenRouterKey: () => true, hasGoogleStudioKey: () => true,
     findCanvasProject: async (id, user) => project._id.equals(id) && user === 'u' ? project : null,
     findCanvasJobById: async id => state.jobs.get(id.toHexString()) ?? null,
     enqueueCanvasNodeWorkerTask: () => {}, depth: { ...depthRuntime(), request: async url => new Response(new Uint8Array(String(url).endsWith('photo.png') ? state.photo : String(url).endsWith('view.png') ? state.view : png)) },
@@ -44,6 +46,32 @@ async function fixture() {
     }) };
   return { project, input, service, state };
 }
+
+test('rounded Nano Banana 3 source keeps its full snapshot and freezes one provider ratio in the paid job', async () => {
+  const { input, service, state } = await fixture(1360, 768, 'google:gemini-nano-banana-3');
+  const original = Buffer.from(state.view);
+  const { quoteId } = await service.quote('u', input);
+  const { jobId } = await service.confirm('u', quoteId);
+  const job = state.jobs.get(jobId)!;
+  assert.equal(job.modelId, 'google:gemini-nano-banana-3');
+  assert.equal(job.presetId, '16:9');
+  assert.equal(job.inputSnapshot.aspectRatio, '16:9');
+  assert.equal(job.inputSnapshot.presetId, '16:9');
+  assert.equal((job.inputSnapshot.executionNodeData as CanvasNode['data']).aspectRatio, '16:9');
+  assert.deepEqual(state.view, original);
+  assert.equal(state.debits, 1);
+});
+
+test('near-standard ratios never authorize a cropped snapshot or broader source conversion', async () => {
+  const { input, state, service } = await fixture(1360, 768, 'google:gemini-nano-banana-3');
+  state.view = await sharp(state.view).extract({ left: 0, top: 0, width: 1360, height: 765 }).png().toBuffer();
+  await assert.rejects(service.quote('u', input), /Invalid PNG snapshot dimensions/);
+  assert.equal(state.debits, 0);
+  assert.equal(state.quotes.size, 0);
+  const broad = await fixture(1344, 768, 'google:gemini-nano-banana-3');
+  await assert.rejects(broad.service.quote('u', broad.input), /No supported aspect ratio/);
+  assert.equal(broad.state.debits, 0);
+});
 
 test('snapshot before charge: reject wrong owner, encoding, camera, stale source bytes, changed settings, expired quote; cancellation saves nothing', async () => {
   const { project, state, input, service } = await fixture();

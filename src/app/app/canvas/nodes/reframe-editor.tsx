@@ -189,11 +189,12 @@ export function ReframeEditor({ originalImage, depthMap, derivedFrom, initial, i
         : failed ? <p role="alert" className="text-rose-300">{isZh ? '無法預覽。請檢查圖片讀取權限、深度圖來源、尺寸、灰階及 WebGL，再重新開啟。' : 'Preview unavailable. Check image access, depth source, matching dimensions, grayscale and WebGL, then reopen.'}</p>
         : actionError === 'size' ? <p role="alert">{isZh ? '取景 PNG 超過 15 MiB，未上傳或扣款。請改用較小的原圖及對應深度圖，或直接匯出。' : 'PNG snapshot exceeds 15 MiB. Nothing uploaded or charged. Use a smaller original and matching depth map, or export locally.'}</p>
         : actionError && <p role="alert">{isZh ? '無法確認結果。請查看任務狀態、餘額及輸入是否變更，重新載入後再試。' : 'Could not confirm the result. Check job status, balance and inputs; reload before retrying.'}</p>}
+      <p className="text-white/70">{isZh ? '「生成 AI 圖片」會先報價並要求確認；「僅儲存機位」會關閉編輯器，不會生成或扣款。' : 'Generate AI image requests a quote and confirmation. Save camera only closes the editor and does not generate or charge.'}</p>
       <footer className="flex flex-wrap justify-end gap-2">
         <button type="button" className={`${button} mr-auto`} disabled={busy} onClick={onClose}>{isZh ? '取消' : 'Cancel'}</button>
         <button type="button" className={button} disabled={disabled} onClick={() => void snapshot(false)}>{isZh ? '匯出取景' : 'Export View'}</button>
-        <button type="button" className={button} disabled={disabled || !onGenerate} onClick={() => void snapshot(true)}>{isZh ? '生成' : 'Generate'}</button>
-        <button type="button" disabled={disabled} className="rounded-lg bg-[#c6f24b] px-3 py-1.5 font-bold text-[#11141b] disabled:opacity-40" onClick={() => onApply(camera)}>{isZh ? '套用' : 'Apply'}</button>
+        <button type="button" className={button} disabled={disabled || !onGenerate} onClick={() => void snapshot(true)}>{isZh ? '生成 AI 圖片' : 'Generate AI image'}</button>
+        <button type="button" disabled={disabled} className="rounded-lg bg-[#c6f24b] px-3 py-1.5 font-bold text-[#11141b] disabled:opacity-40" onClick={() => onApply(camera)}>{isZh ? '僅儲存機位' : 'Save camera only'}</button>
       </footer>
     </div>
   </dialog>;

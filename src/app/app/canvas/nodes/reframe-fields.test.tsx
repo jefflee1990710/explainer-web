@@ -50,6 +50,7 @@ test('editor safety: require both inputs and do not create a WebGL canvas inside
   const view = { id: 'view', catalog, nodes, edges, toolParams: {} } as unknown as ModelNodeCardView;
   const html = renderToStaticMarkup(<ReframeFields {...view} />);
   assert.match(html, /Edit Camera/);
+  assert.match(html, /Generate inside the editor/);
   assert.doesNotMatch(html, /disabled=""|<canvas/);
   assert.match(renderToStaticMarkup(<ReframeFields {...view} edges={edges.slice(1)} />), /disabled=""/);
 });
@@ -62,6 +63,36 @@ test('interactive card offers eligible generators, selected image pricing and re
   assert.match(html,/Resolution/);
   assert.match(html,/0\.0918/);
   assert.doesNotMatch(html,/4K/);
+});
+
+test('loading a rounded source retains the selected Nano Banana 3 and generation estimate', async () => {
+  const dom = new JSDOM('<div id="root"></div>');
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true });
+  const { createRoot } = await import('react-dom/client');
+  const root = createRoot(document.getElementById('root')!);
+  const view = { id: 'view', catalog, nodes, edges,
+    toolParams: { imageModelId: 'google:gemini-nano-banana-3' }, data: { resolution: '2k' },
+  } as unknown as ModelNodeCardView;
+  try {
+    await act(async () => root.render(<ReframeFields {...view} />));
+    const image = document.querySelector('img')!;
+    Object.defineProperties(image, { naturalWidth: { value: 1360 }, naturalHeight: { value: 768 } });
+    await act(async () => image.dispatchEvent(new dom.window.Event('load')));
+    assert.equal(document.querySelector('select')?.value, 'google:gemini-nano-banana-3');
+    assert.match(document.body.textContent!, /16:9 · Estimated generation/);
+    assert.doesNotMatch(document.body.textContent!, /No model supports/);
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
+test('editor labels distinguish paid generation from saving camera settings only', () => {
+  const html = renderToStaticMarkup(<ReframeEditor originalImage="photo.png" depthMap="map.png" isZh={false}
+    onApply={() => {}} onClose={() => {}} />);
+  assert.match(html, /Generate AI image/);
+  assert.match(html, /Save camera only/);
+  assert.match(html, /does not generate/);
 });
 
 test('read failure, context loss and cancel cannot save or generate', async () => {
@@ -82,7 +113,7 @@ test('read failure, context loss and cancel cannot save or generate', async () =
     assert.ok(document.querySelector('[role="alert"]'));
     await act(async () => { document.querySelector('canvas')!.dispatchEvent(new dom.window.Event('webglcontextlost')); });
     const button = (name: string) => Array.from(document.querySelectorAll('button')).find(b => b.textContent === name)!;
-    for (const name of ['Generate', 'Apply', 'Export View']) {
+    for (const name of ['Generate AI image', 'Save camera only', 'Export View']) {
       assert.equal(button(name).disabled, true);
       button(name).click();
     }

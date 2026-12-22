@@ -6,6 +6,19 @@ import { canvasModelDisplayName } from '../catalog/model-names';
 import { resolveNodeInputs, validateEdgeConnection } from './graph';
 import { nodeRestrictionIssues } from './model-restrictions';
 
+import { reframeRatio } from './depth-reframe';
+
+test('recognizes rounded standard ratios within 0.5% without accepting arbitrary crops', () => {
+  for (const [width, height, expected] of [
+    [1920, 1080, '16:9'], [1024, 576, '16:9'], [1024, 577, '16:9'],
+    [1360, 768, '16:9'], [768, 1360, '9:16'], [1000, 667, '3:2'],
+    [1000, 1005, '1:1'], [1000, 1006, undefined], [1344, 768, undefined],
+    [1200, 700, undefined], [0, 0, undefined], [-16, -9, undefined],
+    [Infinity, 1080, undefined], [NaN, 1080, undefined], [16.1, 9, undefined],
+    [1, 1, undefined],
+  ] as const) assert.equal(reframeRatio(width, height), expected, `${width}x${height}`);
+});
+
 const position = { x: 0, y: 0 };
 const estimation: CanvasNode = { id: 'estimate', type: 'model', position, data: { modelId: 'scro:depth-estimation' } };
 const reframe: CanvasNode = { id: 'view', type: 'model', position, data: { modelId: 'scro:depth-reframe' } };
