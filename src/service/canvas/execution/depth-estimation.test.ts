@@ -6,14 +6,31 @@ import { estimateCanvasModelCostUsd, formatCanvasModelCostUsd } from '../catalog
 import { runPreview } from '@/app/app/canvas/workspace/run-preview';
 
 const raw = { width: 2, height: 1, channels: 1 as const };
-test('unpriced estimation has no numeric quote and cannot poison run totals', () => {
+test('enabled estimation quotes the fixed compute allowance with standard markup', () => {
   const spec = findCanvasModel('scro:depth-estimation')!;
-  assert.equal(spec.basePriceUsd, null);
-  assert.throws(() => estimateCanvasModelCostUsd(spec));
-  assert.equal(formatCanvasModelCostUsd(spec), '—');
+  assert.equal(spec.available, true);
+  assert.notEqual(spec.runtimeStatus, 'unavailable');
+  assert.equal(spec.basePriceUsd, 0.018);
+  assert.equal(estimateCanvasModelCostUsd(spec), 0.018);
+  assert.equal(formatCanvasModelCostUsd(spec), '$0.018');
   const preview = runPreview([{ id: 'map', type: 'model', data: { modelId: spec.id }, position: { x: 0, y: 0 } }], [], [spec], 'all');
-  assert.equal(preview.variable, 1);
-  assert.equal(preview.estimate, 0);
+  assert.equal(preview.variable, 0);
+  assert.equal(preview.estimate, 0.018);
+});
+
+test('production runtime uses FAL_KEY and verified near-white polarity', async () => {
+  const { depthRuntime } = await import('./depth-estimation');
+  const previous = process.env.FAL_KEY;
+  try {
+    process.env.FAL_KEY = ' test-key ';
+    assert.equal(depthRuntime().key, 'test-key');
+    assert.equal(depthRuntime().nearWhite, true);
+    delete process.env.FAL_KEY;
+    assert.equal(depthRuntime().key, '');
+  } finally {
+    if (previous === undefined) delete process.env.FAL_KEY;
+    else process.env.FAL_KEY = previous;
+  }
 });
 
 test('orientation and normalization preserve full-frame alignment and polarity', async () => {

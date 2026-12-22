@@ -14,9 +14,9 @@ export type DepthRuntime = {
   persist: typeof persistBuffer;
 };
 
-// No environment switch: verify polarity and full-frame output before enabling.
+// Verified fal V2 output is full-frame inverse depth (near white); see pipeline-models.md.
 export function depthRuntime(): DepthRuntime {
-  return { key: process.env.FAL_KEY?.trim() ?? '', nearWhite: null, request: fetch, persist: persistBuffer };
+  return { key: process.env.FAL_KEY?.trim() ?? '', nearWhite: true, request: fetch, persist: persistBuffer };
 }
 
 export async function orientDepthSource(bytes: Buffer) {

@@ -140,7 +140,17 @@ function depthHarness() {
   return { ...h, input, original };
 }
 
-it('depth blocks unapproved submission even with a key and rejects invalid prices before debit', async () => {
+it('depth rejects missing credentials or unknown polarity before debit', async () => {
+  const h = depthHarness();
+  let calls = 0;
+  for (const config of [{ key: '', nearWhite: true }, { key: 'test', nearWhite: null }]) {
+    h.deps.depth = { ...config, request: async () => { calls++; throw Error(); }, persist: async () => { throw Error(); } };
+    assert.equal((await submitCanvasNodeJob(h.input, h.deps)).ok, false);
+  }
+  assert.deepEqual([calls, h.consumeCalls.length, h.jobs.size], [0, 0, 0]);
+});
+
+it('depth rejects invalid prices before debit even with a configured key', async () => {
   const h = depthHarness();
   let calls = 0;
   h.deps.depth = { key: 'test', nearWhite: true, request: async () => { calls++; throw Error(); }, persist: async () => { throw Error(); } };
@@ -157,7 +167,7 @@ for (const failure of [false, true]) it(`depth worker freezes source, persists r
   const png = await sharp(Buffer.from([0, 255]), { raw: { width: 2, height: 1, channels: 1 } }).png().toBuffer();
   const base = 'https://test.public.blob.vercel-storage.com/';
   let submits = 0, polls = 0, uploads = 0;
-  h.deps.getCatalog = async () => STATIC_CANVAS_MODELS.map(s => s.id === 'scro:depth-estimation' ? { ...s, available: true, runtimeStatus: undefined, basePriceUsd: 0.123 } : s);
+  // Exercise the production catalog price and availability, not a test-only override.
   h.deps.depth = { key: 'test', nearWhite: true, request: async (url, init) => {
     assert.equal(init?.redirect, 'error');
     if (url === h.original || url === 'https://v3.fal.media/map.png') {
@@ -186,6 +196,7 @@ for (const failure of [false, true]) it(`depth worker freezes source, persists r
   const result = await submitCanvasNodeJob(h.input, h.deps);
   assert.ok(result.ok, JSON.stringify(result));
   const id = result.job._id;
+  assert.equal(result.job.chargedUsd, 0.018);
   assert.equal(result.job.inputSnapshot?.originalImage, h.original);
   const version = result.job.inputSnapshot?.derivedFrom;
   assert.ok(version);

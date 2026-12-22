@@ -6,11 +6,15 @@
 
 只有編輯器的 Generate 可生成，通用 Run、Assistant、背景流程不能代為確認。上傳本人 Canvas PNG（15 分鐘內、長邊最多 4096、原尺寸或等比縮至 4096，伺服器每圖最多 8 MiB、原圖和深度圖最多 3,200 萬像素）。首次報價即比對編輯器的原圖與深度內容版本、參考圖順序與角色、提示、已存機位、模型和解析度，避免上傳期間的協作變更被誤確認。伺服器重驗灰階、尺寸、來源、素材版本、機位和模型。MiniMax 完整提示超過 32,000 個 UTF-16 單位時拒絕報價，以免截斷機位及服飾限制。按目錄可用的 Google AI Studio、MiniMax 或 OpenRouter 圖片模型選擇，必須支援原圖精確畫幅及總張數，不裁切、不切換模型。沿用所選模型的解析度及參考圖單價和加成，無工具附加費；例如 Seedream 5.5 2K 加兩圖為 $0.063 + 2 × $0.0144 = $0.0918。圖 1 為取景快照、圖 2 為原圖，之後依序是人物與服裝，提示詞同步編號，不送深度圖。確認時重算 5 分鐘有效的報價；MongoDB 交易同時消耗報價、保存機位、扣費和建立唯一任務。worker 重新比對素材版本並沿用圖片供應商、Blob、歷史及失敗退款流程；歷史快照不作下游輸出，只有成功 AI 成品取代舊圖。
 
-### Canvas Depth Estimation（2026-12-22，停用）
+### Canvas Depth Estimation（2026-12-22，啟用）
 
-`scro:depth-estimation` 未核價（`null`，非免費）。[fal.ai Depth Anything V2 官方 API](https://fal.ai/models/fal-ai/image-preprocessors/depth-anything/v2/api) 標示 Commercial use、GPU-based pricing，範例輸出 PNG 但 URL 空白，無法證實單調灰階、近遠方向、完整構圖及每次 GPU 成本。須確認商用條件、樣本及固定報價並取得批准才可啟用；僅設定 `FAL_KEY` 不會開啟。無備援，未提交實際推論。
+`scro:depth-estimation` 使用 [fal.ai Depth Anything V2 官方 API](https://fal.ai/models/fal-ai/image-preprocessors/depth-anything/v2/api)（Commercial use），每張固定向使用者收 **$0.018**。2026-12-22 以現有帳戶查詢 [官方 Pricing API](https://docs.fal.ai/platform-apis/v1/models/pricing)：`GET https://api.fal.ai/v1/models/pricing?endpoint_id=fal-ai/image-preprocessors/depth-anything/v2` 回傳 `unit_price: 0.00125`、`unit: "compute seconds"`、`currency: "USD"`。供應商不是固定每張價格；Scro 自訂 **8 compute seconds / $0.01 的成本預算 × 標準 1.8 加成 = $0.018**，超出預算由 Scro 吸收，不二次扣款。此預算不是供應商保證的耗時上限，亦非聲稱每張供應商收 $0.01；需持續監控實際用量。[fal FAQ](https://docs.fal.ai/model-apis/faq) 說明 Model API 冷啟動不計費。
 
-預備流程：Canvas 授權及媒體來源檢查，原圖 JPEG/PNG/WebP/HEIF 與結果下載各限 8 MiB、解碼各限 3,200 萬像素。記錄原檔 SHA-256 為 `derivedFrom`，派送前重驗內容，按 EXIF 轉正為 PNG 上傳 Blob。伺服器以 `image_url` 提交 fal queue，保存 `request_id`，輪詢後只接收 `image.url` 的不透明、非純色、等比例灰階 PNG，若需縮小則先重採樣並拒絕縮小後的純色圖，再依核准方向正規化為近白遠黑，必要時放大至正向原尺寸，存入 Blob 及 Canvas 歷史。等比例不能證明無裁切，仍須樣本驗證。
+限定兩次公開樣本驗證（未使用私人素材，未呼叫 Higgsfield）：[fal 官方 cat.png](https://storage.googleapis.com/falserverless/model_tests/image_preprocessors/cat.png) 1024×1024，request `01a29ce7-7150-7943-8363-c5124f963038`，`metrics.inference_time` 1.298999786 秒；[Depth Anything 官方 demo01.jpg](https://raw.githubusercontent.com/DepthAnything/Depth-Anything-V2/main/assets/examples/demo01.jpg) 2048×1362，request `01a29ce8-3125-7ab3-b168-aa70157dfe21`，1.700999975 秒。按公布費率乘推論時間估算分別約 $0.001624 / $0.002126；這是估算，非 billing 收據。兩張結果都是原尺寸、不透明、非純色、逐像素 R=G=B 的 PNG；非正方形沒有被轉成正方形或拼接圖。貓咪中央前景取樣 240，遠方上緣取樣 2（0–255），採近白遠黑 inverse-depth 方向，runtime `nearWhite: true`，不再保留 `null` 停用預設。模型是相對深度，不保證公制距離或每張圖的語意準確性。
+
+部署需求：Web 與 CPU worker 均需有效的 `FAL_KEY`，以及既有 MongoDB / Blob 設定；未設定 key 時在扣款前拒絕。`WORKER_QUEUE_ENABLED=1` 時由 `canvas_node` 的 CPU `api` pool 派送，不需 GPU / ComfyUI；worker 應使用 `WORKER_CPU_ONLY=1` 並移除 `WORKER_SEQUENCE_ONLY`，同時部署 Web 與 worker 新程式碼。沒有新增環境開關或備援；本次僅本機實作及 fal 樣本驗證，尚未部署。
+
+執行流程：Canvas 授權及媒體來源檢查，原圖 JPEG/PNG/WebP/HEIF 與結果下載各限 8 MiB、解碼各限 3,200 萬像素。記錄原檔 SHA-256 為 `derivedFrom`，派送前重驗內容，按 EXIF 轉正為 PNG 上傳 Blob。伺服器以 `image_url` 提交 fal queue，保存 `request_id`，輪詢後只接收 `image.url` 的不透明、非純色、等比例灰階 PNG，若需縮小則先重採樣並拒絕縮小後的純色圖，再依核准方向正規化為近白遠黑，必要時放大至正向原尺寸，存入 Blob 及 Canvas 歷史。等比例不能證明無裁切，仍須樣本驗證。
 
 Canvas `ffmpeg:frame-grab` 預設 JPEG，可設定 `ffmpegFrameFormat: "png"` 無損擷取，`ffmpegFramePick: "end"` 取最後解碼畫格。`ffmpegFileName` 作為 job ID 後的檔名後綴。
 

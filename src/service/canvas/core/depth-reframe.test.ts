@@ -87,13 +87,14 @@ test('allows partial planning, waits for pending outputs and gates direct submis
     const spec = findCanvasModel(node.data.modelId!);
     assert.ok(spec);
     assert.notEqual(canvasModelDisplayName(spec, 'zh-Hant'), spec.name);
-    assert.equal(spec.available, false);
+    assert.equal(spec.available, node === estimation);
     assert.deepEqual(nodeRestrictionIssues(node, [], spec, undefined, false), []);
     assert.match(nodeRestrictionIssues(node, [], spec).join(), /originalImage/);
     const wires = node === estimation ? [wire('original', 'originalImage', 'estimate')] : pair;
     for (const modelId of [spec.id, spec.providerModelId]) {
       const issues = nodeRestrictionIssues({ ...node, data: { modelId } }, wires, spec);
-      assert.match(issues.join(), node === estimation ? /unavailable/i : /snapshot/i);
+      if (node === estimation) assert.deepEqual(issues, []);
+      else assert.match(issues.join(), /snapshot/i);
     }
   }
 });

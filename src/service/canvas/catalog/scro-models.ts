@@ -3,6 +3,7 @@
 import type { CanvasModelSpec } from "@/model/canvas-model";
 import { DEPTH_ESTIMATION_MODEL_ID, DEPTH_REFRAME_MODEL_ID } from '@/service/canvas/core/depth-reframe';
 import { addUsd, mulUsd } from "@/service/billing/usd";
+import { MODEL_MARKUP } from '@/service/billing/pricing-policy';
 import {
   audioOutput,
   imageOutput,
@@ -49,11 +50,10 @@ export const SCRO_STATIC_MODELS: CanvasModelSpec[] = [
     output: imageOutput(),
     presets: ['original'],
     defaultPresetId: 'original',
-    // No approved rate. Do not quote this unavailable model as a free operation.
-    basePriceUsd: null,
+    // Fixed 8-compute-second allowance at fal's $0.00125/s, not a supplier per-image rate.
+    basePriceUsd: mulUsd(0.01, MODEL_MARKUP),
     supportsAspectRatio: false,
-    available: false,
-    runtimeStatus: 'unavailable',
+    available: true,
   },
   {
     id: DEPTH_REFRAME_MODEL_ID,
