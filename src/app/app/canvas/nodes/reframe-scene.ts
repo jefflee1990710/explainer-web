@@ -1,5 +1,5 @@
 import {
-  DepthTexture, Mesh, MeshBasicMaterial, NearestFilter, OrthographicCamera, PlaneGeometry,
+  DepthTexture, Mesh, MeshBasicMaterial, NearestFilter, NoBlending, OrthographicCamera, PlaneGeometry,
   Raycaster, Scene, ShaderMaterial, SRGBColorSpace, Texture, Vector2, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { cameraV1Schema, type CameraV1 } from '@/service/canvas/core/depth-reframe';
@@ -100,7 +100,8 @@ export function createScene(canvas: HTMLCanvasElement, original: ImageBitmap, de
     texture.colorSpace = SRGBColorSpace;
     texture.flipY = false;
     texture.needsUpdate = true;
-    const material = new MeshBasicMaterial({ map: texture, transparent: true });
+    // Keep straight alpha for both the post pass and PNG; blending here darkens translucent pixels.
+    const material = new MeshBasicMaterial({ map: texture, transparent: true, blending: NoBlending });
     const mesh = new Mesh(buildMesh(gray, w, h, 0, width / height), material);
     const world = new Scene();
     world.add(mesh);
