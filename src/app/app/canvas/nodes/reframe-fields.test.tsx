@@ -1,0 +1,88 @@
+/* eslint-disable @typescript-eslint/no-restricted-imports */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import React, { act } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+// @ts-expect-error jsdom has no declarations here.
+import { JSDOM } from 'jsdom';
+import { STATIC_CANVAS_MODELS as catalog } from '@/service/canvas/catalog/model-catalog';
+import { DEPTH_REFRAME_MODEL_ID } from '@/service/canvas/core/depth-reframe';
+import type { CanvasNode } from '@/model/canvas';
+import { smartChoices } from '../workspace/smart-connection';
+import type { ModelNodeCardView } from './model-node-card-view';
+import { CanvasNodeActionsContext, type CanvasNodeActionsContextValue } from './port-colors';
+import { ModelNodeCardHeader } from './model-node-card-header';
+import { ModelNodeCardRun } from './model-node-card-run';
+import { ReframeFields } from './reframe-fields';
+import { ReframeEditor } from './reframe-editor';
+import { preset } from './reframe-camera';
+
+const position = { x: 0, y: 0 };
+const nodes: CanvasNode[] = [
+  { id: 'photo', type: 'media', position, data: { mediaKind: 'image', mediaUrl: 'photo.png' } },
+  { id: 'map', type: 'media', position, data: { mediaKind: 'image', mediaUrl: 'map.png' } },
+  { id: 'view', type: 'model', position, data: { modelId: DEPTH_REFRAME_MODEL_ID } },
+];
+const edges = ['originalImage', 'depthMap'].map((targetHandle, i) => ({
+  id: targetHandle, target: 'view', targetHandle, source: nodes[i].id, sourceHandle: 'output',
+}));
+
+test('free editor is discoverable from either input but not offered as a generated result', () => {
+  const choices = smartChoices({ nodeId: 'photo', id: 'output', type: 'source' }, position, nodes, [], catalog, false);
+  const upstream = smartChoices({ nodeId: 'view', id: 'originalImage', type: 'target' }, position, nodes, [], catalog, false);
+  assert.ok(!upstream.some(c => c.node.data.modelId === DEPTH_REFRAME_MODEL_ID));
+  assert.deepEqual(choices.filter(c => c.node.data.modelId === DEPTH_REFRAME_MODEL_ID)
+    .map(c => [c.edge.targetHandle, c.price]), [['originalImage', 'Free'], ['depthMap', 'Free']]);
+});
+
+test('card distinguishes free editing from unavailable generation and hides generic Run', () => {
+  const spec = catalog.find(m => m.id === DEPTH_REFRAME_MODEL_ID)!;
+  const view = { spec, nodes, data: nodes[2].data, displayName: spec.name, edges, catalog } as unknown as ModelNodeCardView;
+  const context = { nodes, locale: 'en' } as unknown as CanvasNodeActionsContextValue;
+  const html = renderToStaticMarkup(<CanvasNodeActionsContext.Provider value={context}>
+    <ModelNodeCardHeader {...view} /><ModelNodeCardRun {...view} />
+  </CanvasNodeActionsContext.Provider>);
+  assert.match(html, /Free editor/);
+  assert.doesNotMatch(html, />Run<|>unavailable</);
+});
+
+test('editor safety: require both inputs and do not create a WebGL canvas inside the card', () => {
+  const view = { id: 'view', catalog, nodes, edges, toolParams: {} } as unknown as ModelNodeCardView;
+  const html = renderToStaticMarkup(<ReframeFields {...view} />);
+  assert.match(html, /Edit Camera/);
+  assert.doesNotMatch(html, /disabled=""|<canvas/);
+  assert.match(renderToStaticMarkup(<ReframeFields {...view} edges={edges.slice(1)} />), /disabled=""/);
+});
+
+test('read failure, context loss and cancel cannot save or generate', async () => {
+  const dom = new JSDOM('<div id="root"></div>');
+  const originalFetch = globalThis.fetch;
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true });
+  dom.window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  dom.window.HTMLDialogElement.prototype.close = function () { this.open = false; };
+  const { createRoot } = await import('react-dom/client');
+  const root = createRoot(document.getElementById('root')!);
+  const previous = preset('High Angle');
+  let saved = previous, charges = 0, cancelled = false;
+  globalThis.fetch = async () => { throw Error('CORS'); };
+  try {
+    await act(async () => root.render(<ReframeEditor originalImage="photo.png" depthMap="map.png" isZh={false}
+      initial={previous} onApply={c => { saved = c; }} onClose={() => { cancelled = true; }}
+      onGenerate={async () => { charges++; }} />));
+    assert.ok(document.querySelector('[role="alert"]'));
+    await act(async () => { document.querySelector('canvas')!.dispatchEvent(new dom.window.Event('webglcontextlost')); });
+    const button = (name: string) => Array.from(document.querySelectorAll('button')).find(b => b.textContent === name)!;
+    for (const name of ['Generate', 'Apply', 'Export View']) {
+      assert.equal(button(name).disabled, true);
+      button(name).click();
+    }
+    await act(async () => button('Cancel').click());
+    assert.ok(cancelled);
+    assert.deepEqual(saved, previous);
+    assert.equal(charges, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});

@@ -1,5 +1,9 @@
 # Scro Pipeline 與全導演模型對照表
 
+### Canvas 2.5D Reconstruction（2026-12-22，本機編輯）
+
+`scro:depth-reframe` 可從工具列或圖片連線加入。以原圖和同尺寸、已對齊的灰階深度圖（近白遠黑）在瀏覽器編輯，外部圖須自行確認對齊；有 `derivedFrom` 時比對原圖位元組的 SHA-256。開啟編輯器才載入 Three.js。深度網格長邊最多 512，預覽長邊最多 1024，斷開深度突變處並填補窄縫，大洞提示減少位移。套用僅儲存 `toolParams.camera` 及 `cameraSources`；免費匯出 PNG 保留原比例，長邊上限為 4096 與 WebGL 硬體上限的較小值。不上傳、不產生下游圖片、不報價；AI 生成仍停用。
+
 ### Canvas Depth Estimation（2026-12-22，停用）
 
 `scro:depth-estimation` 未核價（`null`，非免費）。[fal.ai Depth Anything V2 官方 API](https://fal.ai/models/fal-ai/image-preprocessors/depth-anything/v2/api) 標示 Commercial use、GPU-based pricing，範例輸出 PNG 但 URL 空白，無法證實單調灰階、近遠方向、完整構圖及每次 GPU 成本。須確認商用條件、樣本及固定報價並取得批准才可啟用；僅設定 `FAL_KEY` 不會開啟。無備援，未提交實際推論。

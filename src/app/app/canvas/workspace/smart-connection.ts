@@ -1,3 +1,4 @@
+import { DEPTH_REFRAME_MODEL_ID } from '@/service/canvas/core/depth-reframe';
 import { SKETCH_ID, sketchDefaults } from '../nodes/sketch-options';
 import type { CanvasEdge, CanvasNode } from "@/model/canvas";
 import type { CanvasModelSpec } from "@/model/canvas-model";
@@ -80,7 +81,7 @@ export function smartChoices(
     };
     if (!validateEdgeConnection([...nodes, node], edges, edge, catalog).valid) return;
     const price =
-      !spec || spec.provider === "ffmpeg"
+      !spec || spec.provider === "ffmpeg" || (spec.id === DEPTH_REFRAME_MODEL_ID && !available(spec))
         ? zh
           ? "免費"
           : "Free"
@@ -126,6 +127,16 @@ export function smartChoices(
   const actions = zh
     ? { image: "生成圖片", video: "製作影片", text: "撰寫文字", audio: "製作音訊" }
     : { image: "Create image", video: "Create video", text: "Write text", audio: "Create audio" };
+  // Offer the local editor only as an image destination, never as an executable source.
+  const editor = catalog.find(m => m.id === DEPTH_REFRAME_MODEL_ID && !m.hiddenInSidebar);
+  if (downstream && editor && !available(editor)) {
+    const node = modelNode(editor, position, catalog);
+    for (const port of editor.inputs) {
+      if (port.id === 'originalImage' || port.id === 'depthMap') {
+        offer(node, port.id, canvasModelDisplayName(editor, locale), port.labels[locale], editor);
+      }
+    }
+  }
   for (const spec of catalog.filter(available)) {
     const node = modelNode(spec, position, catalog);
     const ports = downstream ? spec.inputs : [spec.output, ...(spec.extraOutputs ?? [])];

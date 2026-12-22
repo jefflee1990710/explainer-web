@@ -15,6 +15,8 @@ import { SequenceNodeSummary } from "@/app/app/canvas/nodes/sequence-node-summar
 import { SEQUENCE_MODEL_ID } from "@/model/canvas-sequence";
 import { ModelNodeFailedBanner } from "@/app/app/canvas/nodes/model-node-failed-banner";
 import { SketchFields } from './sketch-fields';
+import { ReframeFields } from './reframe-fields';
+import { DEPTH_REFRAME_MODEL_ID } from '@/service/canvas/core/depth-reframe';
 import { SKETCH_ID } from './sketch-options';
 import { ModelPromptField } from "@/app/app/canvas/nodes/model-prompt-field";
 import { VideoPromptModeField } from "./video-prompt-mode-field";
@@ -94,7 +96,7 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
   ) : null}
 
   {/* Provider-specific compact controls */}
-  {spec.id === SKETCH_ID ? <SketchFields {...view} /> : spec.provider === "mentalok" ? (
+  {spec.id === DEPTH_REFRAME_MODEL_ID ? <ReframeFields {...view} /> : spec.id === SKETCH_ID ? <SketchFields {...view} /> : spec.provider === "mentalok" ? (
     <div className="flex items-center justify-between gap-2">
       <label className="text-[10.5px] font-medium text-white/55">
         Preset
@@ -197,7 +199,7 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
 
   {/* Scro Tool & FFmpeg Node Controls */}
   {spec.provider === "scro" &&
-  spec.id !== SKETCH_ID &&
+  spec.id !== SKETCH_ID && spec.id !== DEPTH_REFRAME_MODEL_ID &&
   spec.id !== "scro:explainer-frame" &&
   spec.id !== "scro:director-frame" &&
   spec.id !== "scro:teleport-render" &&

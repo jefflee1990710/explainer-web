@@ -1,3 +1,4 @@
+import { DEPTH_REFRAME_MODEL_ID } from '@/service/canvas/core/depth-reframe';
 import { NodeTitle } from "./node-title";
 import { CopyNodeButton } from "./copy-node-button";
 import { Pencil, Trash2 } from "lucide-react";
@@ -20,7 +21,9 @@ export function ModelNodeCardHeader(view: ModelNodeCardView) {
       <span title={categoryLabel} className="truncate rounded-full border border-transparent bg-white/7 px-1.5 py-0.5 text-white/70">
         {categoryLabel}
       </span>
-      {spec.runtimeStatus ? (
+      {spec.id === DEPTH_REFRAME_MODEL_ID && !spec.available ? (
+        <span className="text-[#c6f24b]">{isZh ? '免費編輯' : 'Free editor'}</span>
+      ) : spec.runtimeStatus ? (
         <span className="inline-flex items-center gap-1 text-white/55">
           <span
             className={`h-1.5 w-1.5 rounded-full ${
