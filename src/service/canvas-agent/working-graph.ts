@@ -1,6 +1,7 @@
 // The agent's in-memory working graph and the helpers its tools share:
 // node placement, tool-param checks, model listing, and the node summaries get_canvas returns.
 
+import { supportsImageRoles, validImageRoles } from '@/service/canvas/core/image-reference-roles';
 import { nodeLabel } from './node-label';
 import { ttsParameterIssues } from '@/service/canvas/core/tool-constraints';
 import { modelRestrictions } from '@/service/canvas/core/model-restrictions';
@@ -173,8 +174,8 @@ function toolParamValueError(modelId: string, param: CanvasToolParamSpec, val: u
 // Keys the assistant may set: the catalog spec's toolParams, else the Scro tool list above.
 export function agentToolParamKeys(g: Pick<CanvasAgentWorkingGraph, "catalog">, modelId: string): readonly string[] | undefined {
   const spec = findCanvasModel(modelId, g.catalog);
-  if (spec?.toolParams) return spec.toolParams.map((p) => p.key);
-  return TOOL_PARAMS_ALLOWED_KEYS[modelId];
+  const keys = spec?.toolParams?.map(p => p.key) ?? TOOL_PARAMS_ALLOWED_KEYS[modelId];
+  return supportsImageRoles(spec) ? [...(keys ?? []), 'imageReferenceRoles'] : keys;
 }
 
 export function validateToolParamsForModel(
@@ -187,7 +188,13 @@ export function validateToolParamsForModel(
     const errors = ttsParameterIssues(toolParams);
     if (errors.length) return errors.join(' ');
   }
-  const specParams = findCanvasModel(modelId, g.catalog)?.toolParams;
+  const spec = findCanvasModel(modelId, g.catalog);
+  if (supportsImageRoles(spec) && Object.hasOwn(toolParams, 'imageReferenceRoles')) {
+    const { imageReferenceRoles, ...rest } = toolParams;
+    if (!validImageRoles(imageReferenceRoles)) return 'Invalid image reference roles. Use at most one background.';
+    toolParams = rest;
+  }
+  const specParams = spec?.toolParams;
   if (specParams) {
     for (const [key, val] of Object.entries(toolParams)) {
       const param = specParams.find((p) => p.key === key);

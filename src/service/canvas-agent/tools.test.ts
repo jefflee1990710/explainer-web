@@ -33,6 +33,22 @@ function fresh(nodes: CanvasNode[] = []) {
 }
 
 describe("canvas agent tools", () => {
+  it('reports the actual reference order and accepts a source-keyed background', () => {
+    const g = fresh(['shop', 'cup'].map(id => ({ id, type: 'media', position: { x: 0, y: 0 }, data: { label: id, mediaKind: 'image', mediaUrl: asset.url } })));
+    const result = T.add_model_node(g, {
+      modelId: 'google:gemini-nano-banana-3', prompt: 'Cafe', aspectRatio: '4:3',
+      wires: ['cup', 'shop'].map(sourceId => ({ sourceId, targetPort: 'refImages' })),
+      toolParams: { imageReferenceRoles: { shop: 'background', cup: 'object' } },
+    });
+    assert.equal(result.error, undefined);
+    const detail = T.get_node_detail(g, { nodeId: result.nodeId as string });
+    assert.deepEqual(detail.referenceOrder, [
+      { input: 'Input image 1', sourceId: 'cup', label: 'cup' },
+      { input: 'Input image 2', sourceId: 'shop', label: 'shop' },
+    ]);
+    assert.deepEqual(detail.toolParams, { imageReferenceRoles: { shop: 'background', cup: 'object' } });
+  });
+
   it('discovers Muse Video 2 and creates a priced reference-image node', () => {
     const g = fresh();
     const listed = T.list_models(g) as { models: string[] };

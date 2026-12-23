@@ -2,6 +2,7 @@
 // Callers keep importing these from "@/service/canvas/core/graph".
 
 import type { CanvasEdge, CanvasNode } from "@/model/canvas";
+import { imageRoleInstructions, supportsImageRoles } from '../image-reference-roles';
 import type { SettingsVars } from "@/model/canvas-settings";
 import {
   type CanvasModelSpec,
@@ -373,6 +374,7 @@ export function resolveNodeInputs(
   const refEdges = edgesByHandle.get("refImages") ?? [];
   const maxRefs = refImagesSpec?.maxConnections ?? refEdges.length;
   const characterRefPositions: number[] = [];
+  const refSources: string[] = [];
   let outfitReferenceWired = false;
   for (const edge of refEdges) {
     if (inputs.refImages.length >= maxRefs) break;
@@ -385,6 +387,7 @@ export function resolveNodeInputs(
         continue;
       }
       inputs.refImages.push(url);
+      refSources.push(edge.source);
       if (sourceNode.type === "character") characterRefPositions.push(inputs.refImages.length);
       const outfit = isOutfitReferenceNode(sourceNode);
       if (outfit) outfitReferenceWired = true;
@@ -486,7 +489,11 @@ export function resolveNodeInputs(
   const pendingOutfits = pendingCharacterOutfitSources(nodeId, nodes, edges);
   const outfitReason = pendingOutfits.length > 0 ? characterOutfitPendingMessage(pendingOutfits) : undefined;
 
-  const reason = depthIssue ?? outfitReason;
+  const roles = targetNode.data.toolParams?.imageReferenceRoles;
+  const instructions = roles !== undefined && supportsImageRoles(spec) && !missingUpstreamNodeIds.length
+    ? imageRoleInstructions(roles, refSources) : undefined;
+  if (instructions?.text && inputs.prompt) inputs.prompt += `\n\n${instructions.text}`;
+  const reason = depthIssue ?? outfitReason ?? instructions?.error;
   if (missingUpstreamNodeIds.length > 0 || missingRequiredFields.length > 0 || reason) {
     return {
       ok: false,

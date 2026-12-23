@@ -16,8 +16,8 @@ import type { CanvasDispatchContext } from "@/service/canvas/execution/providers
 
 const NSFW_REFUND_MESSAGE = "內容觸發安全審核限制，已自動退還 USD Credit";
 
-export function normalizeOpenRouterImageAspectRatio(raw?: string): AspectRatio | "2:3" | "3:4" {
-  if (raw === "9:16" || raw === "1:1" || raw === "2:3" || raw === "3:4") {
+export function normalizeOpenRouterImageAspectRatio(raw?: string): AspectRatio | "2:3" | "3:4" | "4:3" {
+  if (raw === "9:16" || raw === "1:1" || raw === "2:3" || raw === "3:4" || raw === "4:3") {
     return raw;
   }
   return "16:9";
@@ -76,8 +76,7 @@ export async function dispatchSyncImage(
   const response = await submit({
     model: spec.providerModelId,
     prompt: withCanvasWardrobeLock(inputs.prompt || "", inputs.characterRefPositions),
-    aspectRatio: ctx.initialJob?.inputSnapshot?.reframeQuoteId && node.data.aspectRatio === '4:3'
-      ? '4:3' : normalizeOpenRouterImageAspectRatio(node.data.aspectRatio ?? node.data.presetId),
+    aspectRatio: normalizeOpenRouterImageAspectRatio(node.data.aspectRatio ?? node.data.presetId),
     resolution: node.data.resolution === "1k" || node.data.resolution === "2k" || node.data.resolution === "4k"
       ? node.data.resolution
       : undefined,

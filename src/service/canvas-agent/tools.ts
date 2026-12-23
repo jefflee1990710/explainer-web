@@ -126,6 +126,8 @@ export const CANVAS_AGENT_TOOL_HANDLERS = {
     if (!node) return { error: `Unknown node: ${input.nodeId}` };
     const spec = node.data.modelId ? findCanvasModel(node.data.modelId, g.catalog) : undefined;
     return { ...describeNode(g, node, true), position: node.position, label: node.data.label,
+      referenceOrder: g.edges.filter(e => e.target === node.id && e.targetHandle === 'refImages')
+        .map((e, i) => ({ input: `Input image ${i + 1}`, sourceId: e.source, label: g.nodes.find(n => n.id === e.source)?.data.label })),
       inputs: spec?.inputs, negativePrompt: node.data.negativePrompt, resolution: node.data.resolution,
       seed: node.data.seed, edges: g.edges.filter(e => e.target === node.id || e.source === node.id) };
   },

@@ -1,5 +1,9 @@
 # Scro Pipeline 與全導演模型對照表
 
+### Canvas 圖片參考用途（2026-12-23）
+
+Google、OpenRouter、MiniMax 的 `refImages` 圖片模型節點可用 `toolParams.imageReferenceRoles` 按來源節點指定背景、角色、物件或風格。依實際輸入順序在送出前加入編號指令，沿用角色服裝限制，不修改原提示詞。最多一張背景，背景鎖定以提示詞要求保留場景，不是像素合成。未設定時維持原行為。共用圖片提交保留 `4:3`，不再回退 `16:9`。計費不變。
+
 ### Canvas 2.5D Reconstruction（2026-12-22，本機編輯與互動生成）
 
 `scro:depth-reframe` 可從工具列或圖片連線加入。以原圖和同尺寸、已對齊的灰階深度圖（近白遠黑）在瀏覽器編輯，外部圖須自行確認對齊；有 `derivedFrom` 時比對原圖位元組的 SHA-256。開啟編輯器或按卡片 Run 時才載入 Three.js。深度網格長邊最多 512，預覽長邊最多 1024，斷開深度突變處並填補窄縫，大洞提示減少位移。套用僅儲存 `toolParams.camera` 及 `cameraSources`；免費匯出 PNG 保留原比例，長邊上限為 4096 與 WebGL 硬體上限的較小值。免費操作不上傳、不產生下游圖片、不報價。

@@ -19,6 +19,8 @@ import { ReframeFields } from './reframe-fields';
 import { DEPTH_REFRAME_MODEL_ID } from '@/service/canvas/core/depth-reframe';
 import { SKETCH_ID } from './sketch-options';
 import { ModelPromptField } from "@/app/app/canvas/nodes/model-prompt-field";
+import { ImageReferenceRoles } from './image-reference-roles';
+import { supportsImageRoles } from '@/service/canvas/core/image-reference-roles';
 import { VideoPromptModeField } from "./video-prompt-mode-field";
 import { supportsVideoPromptMode } from "@/service/canvas/core/video-prompt-mode";
 import { SwapLightLookField } from "@/app/app/canvas/nodes/swap-light-look-field";
@@ -86,6 +88,7 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
     />
   ) : null}
 
+  {supportsImageRoles(spec) && <ImageReferenceRoles {...view} />}
   {supportsVideoPromptMode(spec) ? (
     <VideoPromptModeField
       value={data.videoPromptMode}
