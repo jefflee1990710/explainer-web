@@ -1,7 +1,7 @@
 // Scro Tool nodes (`scro:*`): auto captions and TTS / Life / Poster finish in the request;
 // every other tool hands off to a Scro domain job (video, jutsu, teleport, explainer frame).
 
-import { isImageEstimation, NORMAL_ESTIMATION_MODEL_ID } from '../../core/image-estimation';
+import { isImageEstimation, NORMAL_ESTIMATION_MODEL_ID, normalEstimationCostUsd } from '../../core/image-estimation';
 import { normalizeDepth, pollEstimation, readEstimationImage, readDepthSource, RetryDepth, submitEstimation } from '../depth-estimation';
 import { alignNormals, prepareNormalSource } from '../normal-estimation';
 import type { CanvasOutputKind } from "@/model/canvas";
@@ -45,10 +45,14 @@ export const scroProvider: CanvasProviderAdapter = {
       const { depth } = resolved;
       const { originalImage, derivedFrom } = ctx.initialJob.inputSnapshot;
       if (!depth?.key || (!normal && typeof depth.nearWhite !== 'boolean') || spec.available !== true || spec.runtimeStatus === 'unavailable' ||
-          !Number.isFinite(ctx.initialJob.chargedUsd) || ctx.initialJob.chargedUsd <= 0 || spec.basePriceUsd !== ctx.initialJob.chargedUsd ||
+          !Number.isFinite(ctx.initialJob.chargedUsd) || ctx.initialJob.chargedUsd <= 0 || (!normal && spec.basePriceUsd !== ctx.initialJob.chargedUsd) ||
           typeof originalImage !== 'string') throw Error('影像估算未啟用或報價已變更。');
       const source = await readDepthSource(originalImage, depth);
       if (source.version !== derivedFrom) throw Error('原圖已變更，請重新執行。');
+      if (normal && (ctx.initialJob.inputSnapshot.normalEndpoint !== 'microsoft/moge-2' ||
+          ctx.initialJob.chargedUsd !== normalEstimationCostUsd(source.width, source.height))) {
+        throw Error('法線估算模型或報價已變更，請重新確認。');
+      }
       const prepared = normal ? await prepareNormalSource(source) : undefined;
       const url = await depth.persist(prepared?.png ?? source.png, `canvas/${ctx.clerkUserId}/${ctx.jobIdHex}-source.png`, 'image/png');
       const { requestId } = await submitEstimation(url, depth, prepared?.imageSize);
@@ -152,12 +156,14 @@ export const scroProvider: CanvasProviderAdapter = {
       }
       let png: Buffer;
       try {
-        const result = await pollEstimation(job.externalJobId, depth, prediction);
+        const result = await pollEstimation(job.externalJobId, depth, prediction, typeof job.inputSnapshot.normalEndpoint === 'string' ? job.inputSnapshot.normalEndpoint : undefined);
         if (result.status === 'pending') return job;
         const image = await readEstimationImage(result.url, depth, prediction);
         png = normal ? await alignNormals(image, width, height) : await normalizeDepth(image, width, height, depth.nearWhite === true);
       } catch (error) {
         if (error instanceof RetryDepth || error instanceof TypeError || error instanceof DOMException) return job;
+        // Keep stage diagnostics server-side; client serialization exposes only safe issue codes.
+        console.error('Canvas image estimation failed', { jobId: job._id.toHexString(), prediction, reason: error instanceof Error ? error.message : 'Unknown error' });
         return settleFailedJob(job, normal ? '法線圖估算失敗或無法驗證 RGB 圖。' : '深度估算失敗或無法驗證灰階圖。', resolved);
       }
       const path = `canvas/${job.clerkUserId}/${job._id.toHexString()}.png`;

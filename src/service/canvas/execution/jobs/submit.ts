@@ -357,8 +357,9 @@ export async function submitCanvasNodeJob(
   let depthSnapshot;
   if (isImageEstimation(spec.id) && activeInputs.originalImage) {
     try {
-      const { width, height, version } = await readDepthSource(activeInputs.originalImage, resolved.depth);
-      depthSnapshot = { originalImage: activeInputs.originalImage, width, height, derivedFrom: version };
+      const { width, height, version } = quote.normalSource ?? await readDepthSource(activeInputs.originalImage, resolved.depth);
+      depthSnapshot = { originalImage: activeInputs.originalImage, width, height, derivedFrom: version,
+        ...(quote.normalSource ? { normalEndpoint: 'microsoft/moge-2' } : {}) };
     } catch {
       return { ok: false, code: 'INVALID_INPUTS', error: '無法讀取原圖，請確認格式及圖片大小。' };
     }

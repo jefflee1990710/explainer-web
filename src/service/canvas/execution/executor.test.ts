@@ -167,7 +167,23 @@ it('normal validates credentials and bytes before charging, then refunds a chang
   bytes = Buffer.from(await source.clone().negate().withMetadata({ orientation: 6 }).jpeg().toBuffer());
   await dispatchQueuedCanvasJobById(result.job._id, h.deps);
   assert.equal(h.refundCalls.length, 1);
-  assert.equal(h.refundCalls[0].costUsd, 0.054);
+  assert.equal(h.refundCalls[0].costUsd, 0.018);
+});
+
+it('normal quotes real source megapixels before debit and freezes the selected endpoint', async () => {
+  const h = depthHarness('scro:normal-estimation');
+  const sharp = (await import('sharp')).default;
+  const png = await sharp({create:{width:1920,height:1080,channels:3,background:'#8080ff'}}).png().toBuffer();
+  h.deps.depth = {key:'test',nearWhite:null,request:async url => {
+    assert.equal(url,h.original);
+    return new Response(new Uint8Array(png));
+  },persist:async()=>{throw Error('No provider upload during quote');}};
+  const result = await submitCanvasNodeJob(h.input,h.deps);
+  assert.ok(result.ok);
+  assert.equal(result.job.chargedUsd,0.054);
+  assert.equal(h.consumeCalls[0].costUsd,0.054);
+  assert.equal(result.job.inputSnapshot.normalEndpoint,'microsoft/moge-2');
+  assert.deepEqual([result.job.inputSnapshot.width,result.job.inputSnapshot.height],[1920,1080]);
 });
 
 it('depth rejects missing credentials or unknown polarity before debit', async () => {
@@ -205,17 +221,17 @@ for (const normal of [false, true]) for (const failure of [false, true]) it(`${n
       assert.equal(new Headers(init?.headers).has('authorization'), false);
       return new Response(new Uint8Array(url === h.original ? png : map));
     }
-    if (normal) assert.ok(String(url).startsWith('https://queue.fal.run/fal-ai/marigold-v2'));
+    if (normal) assert.ok(String(url).startsWith('https://queue.fal.run/microsoft/moge-2'));
     assert.equal(new Headers(init?.headers).get('authorization'), 'Key test');
     if (init?.method === 'POST') {
       submits++;
       assert.deepEqual(JSON.parse(String(init.body)), { image_url: base + 'source.png',
-        ...(normal ? { prediction_type: 'normals', image_size: { width: 16, height: 16 } } : {}) });
+        ...(normal ? { model: 'vitl-normal', resolution_level: 9, apply_mask: false, export_glb: false, export_ply: false } : {}) });
       return Response.json({ request_id: 'abc' });
     }
     if (String(url).endsWith('/requests/abc/status')) return Response.json({ status: ++polls === 1 ? 'IN_QUEUE' : failure ? 'FAILED' : 'COMPLETED' });
     assert.ok(String(url).endsWith('/requests/abc'));
-    return Response.json({ image: { url: 'https://v3.fal.media/map.png' } });
+    return Response.json({ [normal ? 'normal_map' : 'image']: { url: 'https://v3.fal.media/map.png' } });
   }, persist: async (bytes, path) => {
     assert.equal((await sharp(bytes).metadata()).format, 'png');
     if (path.endsWith('-source.png')) return base + 'source.png';
@@ -229,7 +245,8 @@ for (const normal of [false, true]) for (const failure of [false, true]) it(`${n
   const result = await submitCanvasNodeJob(h.input, h.deps);
   assert.ok(result.ok, JSON.stringify(result));
   const id = result.job._id;
-  assert.equal(result.job.chargedUsd, normal ? 0.054 : 0.018);
+  assert.equal(result.job.chargedUsd, 0.018);
+  if (normal) assert.equal(result.job.inputSnapshot.normalEndpoint, 'microsoft/moge-2');
   assert.equal(result.job.inputSnapshot?.originalImage, h.original);
   const version = result.job.inputSnapshot?.derivedFrom;
   assert.ok(version);

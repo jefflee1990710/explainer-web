@@ -24,7 +24,7 @@ export function modelRestrictions(spec: Pick<CanvasModelSpec, 'id' | 'providerMo
   // Cards and assistant guidance share the provider's first-frame ratio behavior.
   const adaptiveFramesOnly = kling45 || Boolean(seed?.adaptiveFramesOnly);
   const toolHints: Record<string, string> = {
-    'scro:normal-estimation': 'requires exactly one originalImage; no prompt or depthMap; paid fal Marigold V2; outputs aligned RGB surface normal PNG, not depth or a numeric tensor',
+    'scro:normal-estimation': 'requires exactly one originalImage; no prompt or depthMap; paid fal MoGe-2 vitl-normal, priced per started input megapixel; outputs aligned RGB surface normal PNG, not depth or a numeric tensor',
     'scro:depth-estimation': 'requires originalImage; paid fal Depth Anything V2; outputs aligned near-white grayscale PNG',
     'scro:depth-reframe': 'requires originalImage and depthMap; optional character/outfit refImages and prompt. Choose an imageModelId with room for two mandatory images plus every refImages wire. Generation requires a user-confirmed camera snapshot in the editor. Never submit directly.',
     'scro:character': 'requires prompt OR reference/outfit image; pending connected outputs are allowed',

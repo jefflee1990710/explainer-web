@@ -1,4 +1,5 @@
-import { isImageEstimation } from '../../core/image-estimation';
+import { isImageEstimation, NORMAL_ESTIMATION_MODEL_ID, normalEstimationCostUsd } from '../../core/image-estimation';
+import { readDepthSource } from '../depth-estimation';
 import type { CanvasNode } from '@/model/canvas';
 import type { CanvasModelSpec } from '@/model/canvas-model';
 import type { ResolvedCanvasInputs } from '@/service/canvas/core/graph/inputs';
@@ -22,7 +23,7 @@ type QuoteRequest = {
 };
 
 type QuoteResult = Extract<SubmitCanvasNodeJobResult, { ok: false }> |
-  { ok: true; costUsd: number; resolvedDurationSeconds?: number };
+  { ok: true; costUsd: number; resolvedDurationSeconds?: number; normalSource?: { width: number; height: number; version: string } };
 
 // Preview and submission share the exact duration and charge model, without creating a job.
 export async function prepareCanvasQuote(request: QuoteRequest, resolved: CanvasExecutorDeps): Promise<QuoteResult> {
@@ -85,9 +86,19 @@ export async function prepareCanvasQuote(request: QuoteRequest, resolved: Canvas
       (chargeSpec.available !== true || chargeSpec.runtimeStatus === 'unavailable' || !(chargeSpec.basePriceUsd > 0)))) {
     return { ok: false, code: 'PROVIDER_UNAVAILABLE', error: '模型尚未核價。' };
   }
-  const costUsd = frameCostUsd ?? estimateCanvasModelCostUsd(chargeSpec, {
+  let normalSource: { width: number; height: number; version: string } | undefined;
+  if (spec.id === NORMAL_ESTIMATION_MODEL_ID) {
+    try {
+      if (!activeInputs.originalImage) throw Error('Missing original');
+      const { width, height, version } = await readDepthSource(activeInputs.originalImage, resolved.depth);
+      normalSource = { width, height, version };
+    } catch {
+      return { ok: false, code: 'INVALID_INPUTS', error: '無法讀取原圖，請確認格式及圖片大小。' };
+    }
+  }
+  const costUsd = normalSource ? normalEstimationCostUsd(normalSource.width, normalSource.height) : frameCostUsd ?? estimateCanvasModelCostUsd(chargeSpec, {
     durationSeconds: resolvedDurationSeconds, resolution: node.data.resolution, referenceImages: activeInputs.refImages.length,
   });
   if (!Number.isFinite(costUsd) || costUsd < 0) return { ok: false, code: 'PROVIDER_UNAVAILABLE', error: '模型報價無效。' };
-  return { ok: true, costUsd, resolvedDurationSeconds };
+  return { ok: true, costUsd, resolvedDurationSeconds, ...(normalSource ? { normalSource } : {}) };
 }

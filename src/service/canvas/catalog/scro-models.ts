@@ -66,8 +66,8 @@ export const SCRO_STATIC_MODELS: CanvasModelSpec[] = [
     output: imageOutput(),
     presets: ['original'],
     defaultPresetId: 'original',
-    // Marigold V2 charges per image regardless of inference size.
-    basePriceUsd: mulUsd(0.03, MODEL_MARKUP),
+    // MoGe-2 bills each started input megapixel; exact price is measured server-side.
+    basePriceUsd: mulUsd(0.01, MODEL_MARKUP),
     supportsAspectRatio: false,
     available: true,
   },

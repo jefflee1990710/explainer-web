@@ -8,7 +8,8 @@ const maxBytes = 8 * 1024 * 1024;
 const limitInputPixels = 32_000_000;
 const queues = {
   depth: 'https://queue.fal.run/fal-ai/image-preprocessors',
-  normals: 'https://queue.fal.run/fal-ai/marigold-v2',
+  normals: 'https://queue.fal.run/microsoft/moge-2',
+  legacyNormals: 'https://queue.fal.run/fal-ai/marigold-v2',
 };
 type Prediction = keyof typeof queues;
 export type DepthRuntime = {
@@ -109,29 +110,31 @@ async function fal(prediction: Prediction, path: string, runtime: DepthRuntime, 
     headers: { Authorization: `Key ${runtime.key}`, 'Content-Type': 'application/json' },
   });
   if (response.status >= 500 || response.status === 429) throw new RetryDepth();
-  if (!response.ok) throw Error('Image estimation request rejected');
+  if (!response.ok) throw Error(`Image estimation ${body ? 'submit' : path.endsWith('/status') ? 'status' : 'result'} HTTP ${response.status}`);
   return response.json();
 }
 
 export async function submitEstimation(imageUrl: string, runtime: DepthRuntime, normalSize?: { width: number; height: number }): Promise<{ requestId: string }> {
   assertAllowedCanvasMediaUrl(imageUrl);
   const { request_id: requestId } = normalSize
-    ? await fal('normals', '', runtime, JSON.stringify({ image_url: imageUrl, prediction_type: 'normals', image_size: normalSize }))
+    ? await fal('normals', '', runtime, JSON.stringify({ image_url: imageUrl, model: 'vitl-normal', resolution_level: 9, apply_mask: false, export_glb: false, export_ply: false }))
     : await fal('depth', '/depth-anything/v2', runtime, JSON.stringify({ image_url: imageUrl }));
   if (typeof requestId !== 'string' || !/^[\w-]+$/.test(requestId)) throw Error('Missing request ID');
   return { requestId };
 }
 
-export async function pollEstimation(requestId: string, runtime: DepthRuntime, prediction: Prediction): Promise<{ status: 'pending' } | { status: 'done'; url: string }> {
+export async function pollEstimation(requestId: string, runtime: DepthRuntime, prediction: Prediction, endpoint?: string): Promise<{ status: 'pending' } | { status: 'done'; url: string }> {
   if (!/^[\w-]+$/.test(requestId)) throw Error('Invalid request ID');
   // fal queue receipts are scoped to the application, not its subpath.
+  if (prediction === 'normals' && endpoint !== 'microsoft/moge-2') prediction = 'legacyNormals';
   const path = `/requests/${requestId}`;
   const state = await fal(prediction, `${path}/status`, runtime);
   if (state.status === 'IN_QUEUE' || state.status === 'IN_PROGRESS') return { status: 'pending' };
   if (state.status !== 'COMPLETED' || state.error) throw Error('Image estimation request failed');
   const result = await fal(prediction, path, runtime);
-  if (typeof result.image?.url !== 'string') throw Error('Missing estimation image');
-  return { status: 'done', url: result.image.url };
+  const image = prediction === 'normals' ? result.normal_map : result.image;
+  if (typeof image?.url !== 'string') throw Error('Missing estimation image');
+  return { status: 'done', url: image.url };
 }
 
 export async function readEstimationImage(url: string, runtime: DepthRuntime, prediction: Prediction) {
