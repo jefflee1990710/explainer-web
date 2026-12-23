@@ -21,6 +21,12 @@ export function ModelNodeCardRun(view: ModelNodeCardView) {
   if (view.wait) return <>{notice}<ModelNodeWaitActions wait={view.wait} id={view.id} isZh={view.isZh} onResolveWait={view.onResolveWait} /></>;
   // ReframeFields owns the snapshot Run button; never offer generic workflow execution.
   if (view.spec?.id === DEPTH_REFRAME_MODEL_ID) return notice;
+  // Preserve existing previews without offering a run against the retired endpoint.
+  if (view.spec?.id === 'scro:normal-estimation' && !view.spec.available) {
+    return <p role="status" className="text-xs text-amber-300">{view.isZh
+      ? '供應商服務中斷，法線圖估算已暫停。既有結果仍可使用。'
+      : 'Normal Estimation is paused because the provider is unavailable. Existing results are still usable.'}</p>;
+  }
   const { id, onRunNode, isZh, isBusy, missingRequiredLabels, pendingOutfits, canRun, isRerun } = view;
   const restrictions = nodeRestrictionIssues({ id, type: 'model', position: { x: 0, y: 0 }, data: view.data }, view.edges, view.spec, view.catalog);
   const outdatedInputs = view.upstreamState?.length ? view.upstreamState : undefined;

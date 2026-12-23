@@ -4,12 +4,22 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { TEXT_STATIC_MODELS } from '@/service/canvas/catalog/text-models';
 import { ModelNodeCardRun } from './model-node-card-run';
+import { findCanvasModel } from '@/service/canvas/catalog/model-catalog';
 import { reservedFlowNodes } from '../groups/group-run-state';
 import { upstreamRunState } from '@/service/canvas/core/upstream';
 import type { CanvasNode } from '@/model/canvas';
 import type { ModelNodeCardView } from './model-node-card-view';
 import { pendingFlowWriters } from '@/service/canvas/core/execution-monitor';
 import { FFMPEG_SEQUENCE_MODEL } from '@/service/canvas/catalog/ffmpeg-sequence-model';
+
+test('paused normal cards explain the outage instead of offering Run', () => {
+  const spec = findCanvasModel('scro:normal-estimation');
+  for (const isZh of [true, false]) {
+    const html = renderToStaticMarkup(createElement(ModelNodeCardRun, { spec, isZh, canRun: true } as ModelNodeCardView));
+    assert.match(html, isZh ? /已暫停/ : /paused/);
+    assert.doesNotMatch(html, /<button/);
+  }
+});
 
 test('failed Sequence can retry with six settled sources while another branch is pending', () => {
   const sources: CanvasNode[] = Array.from({ length: 6 }, (_, i) => ({

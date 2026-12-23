@@ -19,7 +19,9 @@ test('normal estimation accepts exactly one original, never a depth port or prom
   assert.ok(!validateEdgeConnection(nodes, [], { ...wire, targetHandle: 'depthMap' }).valid);
   assert.ok(nodeRestrictionIssues(target, [], spec).length);
   assert.ok(nodeRestrictionIssues({ ...target, data: { modelId, prompt: 'depth' } }, [wire], spec).length);
-  assert.deepEqual(nodeRestrictionIssues(target, [wire], spec), []);
+  assert.equal(spec.available, false);
+  assert.match(nodeRestrictionIssues(target, [wire], spec).join(' '), /paused/);
+  assert.deepEqual(nodeRestrictionIssues(target, [wire], { ...spec, available: true, runtimeStatus: undefined }), []);
   const view = { ...target, id: 'view', data: { modelId: 'scro:depth-reframe' } };
   const output = { ...wire, source: 'n', target: 'view' };
   assert.ok(!validateEdgeConnection([...nodes, view], [], { ...output, targetHandle: 'depthMap' }).valid);

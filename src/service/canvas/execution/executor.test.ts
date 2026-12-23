@@ -132,7 +132,7 @@ for (const { assets, failure, rounded } of [
   assert.equal(h.project.nodes[0].data.outputUrl,failure?'old':job?.outputUrl);
 });
 
-function depthHarness(modelId = 'scro:depth-estimation') {
+function depthHarness(modelId = 'scro:depth-estimation', enableMockNormals = false) {
   const position = { x: 0, y: 0 };
   const original = 'https://test.public.blob.vercel-storage.com/photo.png';
   const h = createHarness({ nodes: [
@@ -141,11 +141,24 @@ function depthHarness(modelId = 'scro:depth-estimation') {
   ], edges: [{ id: 'wire', source: 'photo', sourceHandle: 'output', target: 'map', targetHandle: 'originalImage' }] });
   h.deps.findCanvasJobById = async id => h.jobs.get(id.toHexString()) ?? null;
   const input = { canvasId: h.project._id.toHexString(), clerkUserId: 'user_1', nodeId: 'map', queueToWorker: true, deferWorker: true };
+  // Exercise the dormant adapter only with mocked requests and an enabled test catalog.
+  if (enableMockNormals) h.deps.getCatalog = async () => STATIC_CANVAS_MODELS.map(s =>
+    s.id === modelId ? { ...s, available: true, runtimeStatus: undefined } : s);
   return { ...h, input, original };
 }
 
-it('normal validates credentials and bytes before charging, then refunds a changed source before fal submission', async () => {
+it('paused normals reject new jobs before reading inputs, debiting or queueing', async () => {
   const h = depthHarness('scro:normal-estimation');
+  let calls = 0;
+  h.deps.depth = { key: 'test', nearWhite: true, request: async () => { calls++; throw Error(); }, persist: async () => { calls++; throw Error(); } };
+  const result = await submitCanvasNodeJob(h.input, h.deps);
+  assert.ok(!result.ok);
+  assert.match(result.error, /paused because the provider is unavailable/);
+  assert.deepEqual([calls, h.consumeCalls.length, h.jobs.size], [0, 0, 0]);
+});
+
+it('normal validates credentials and bytes before charging, then refunds a changed source before fal submission', async () => {
+  const h = depthHarness('scro:normal-estimation', true);
   const sharp = (await import('sharp')).default;
   let bytes = Buffer.from('not an image');
   let reads = 0;
@@ -171,7 +184,7 @@ it('normal validates credentials and bytes before charging, then refunds a chang
 });
 
 it('normal quotes real source megapixels before debit and freezes the selected endpoint', async () => {
-  const h = depthHarness('scro:normal-estimation');
+  const h = depthHarness('scro:normal-estimation', true);
   const sharp = (await import('sharp')).default;
   const png = await sharp({create:{width:1920,height:1080,channels:3,background:'#8080ff'}}).png().toBuffer();
   h.deps.depth = {key:'test',nearWhite:null,request:async url => {
@@ -208,13 +221,12 @@ it('depth rejects invalid prices before debit even with a configured key', async
 });
 
 for (const normal of [false, true]) for (const failure of [false, true]) it(`${normal ? 'normal' : 'depth'} worker freezes source, persists receipt and ${failure ? 'refunds terminal failure once' : 'retries Blob and publishes provenance'}`, async () => {
-  const h = depthHarness(normal ? 'scro:normal-estimation' : 'scro:depth-estimation');
+  const h = depthHarness(normal ? 'scro:normal-estimation' : 'scro:depth-estimation', normal);
   const sharp = (await import('sharp')).default;
   const png = await sharp(Buffer.from([0, 255]), { raw: { width: 2, height: 1, channels: 1 } }).png().toBuffer();
   const base = 'https://test.public.blob.vercel-storage.com/';
   const map = normal ? await sharp({ create: { width: 16, height: 16, channels: 3, background: '#8080ff' } }).png().toBuffer() : png;
   let submits = 0, polls = 0, uploads = 0;
-  // Exercise the production catalog price and availability, not a test-only override.
   h.deps.depth = { key: 'test', nearWhite: true, request: async (url, init) => {
     assert.equal(init?.redirect, 'error');
     if (url === h.original || url === 'https://v3.fal.media/map.png') {

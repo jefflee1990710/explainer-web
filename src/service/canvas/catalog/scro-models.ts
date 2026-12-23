@@ -66,10 +66,11 @@ export const SCRO_STATIC_MODELS: CanvasModelSpec[] = [
     output: imageOutput(),
     presets: ['original'],
     defaultPresetId: 'original',
-    // MoGe-2 bills each started input megapixel; exact price is measured server-side.
+    // Keep saved graphs readable; both fal normal endpoints returned HTTP 410.
     basePriceUsd: mulUsd(0.01, MODEL_MARKUP),
     supportsAspectRatio: false,
-    available: true,
+    available: false,
+    runtimeStatus: 'unavailable',
   },
   {
     id: DEPTH_REFRAME_MODEL_ID,
