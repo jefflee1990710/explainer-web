@@ -60,10 +60,8 @@ export default async function PostsPage({ searchParams }: PostsPageProps) {
   const tag = typeof sp.tag === "string" ? sp.tag : undefined;
   const q = typeof sp.q === "string" ? sp.q : undefined;
 
-  const [paginated, { copy }] = await Promise.all([
-    listBlogPostsPaginated({ page, limit, tag, q }),
-    getBlogLocaleAndCopy(),
-  ]);
+  const { locale, copy } = await getBlogLocaleAndCopy();
+  const paginated = await listBlogPostsPaginated({ page, limit, tag, q, locale });
   const siteUrl = getSiteUrl();
   const customLimit = Boolean(sp.limit && Number(sp.limit) !== PUBLIC_BLOG_PAGE_SIZE);
   const isFilter = Boolean((tag && tag.trim()) || (q && q.trim()) || customLimit);

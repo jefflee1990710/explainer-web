@@ -10,7 +10,7 @@ export function PromptReferenceList({ references, isZh, onInsert }: { references
       <div className="mt-1.5 flex flex-wrap gap-1">
         {references.map((reference) => (
           <button key={reference.id} type="button" title={reference.name} onClick={() => onInsert(reference.text)} className="nodrag cursor-pointer rounded bg-[#c6f24b]/10 px-1.5 py-0.5 text-[11px] text-[#c6f24b]/90 transition hover:bg-[#c6f24b]/20">
-            {reference.text}
+            {reference.text} — {reference.name}
           </button>
         ))}
       </div>

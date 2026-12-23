@@ -1,4 +1,4 @@
-import { ObjectId, type Filter } from "mongodb";
+import { ObjectId } from "mongodb";
 import { put } from "@vercel/blob";
 import { blogPostsCollection } from "@/dao";
 import {
@@ -9,7 +9,7 @@ import {
   type PaginatedBlogPostsResult,
   type PublicBlogPost,
 } from "@/model/blog-post";
-import { indexablePublishedFilter } from "@/service/blog-post/indexable";
+import { blogPostListFilter, indexablePublishedFilter, type BlogPostListFilterOptions } from "@/service/blog-post/indexable";
 import { derivePostExcerpt, slugifyBlogPost } from "@/service/blog-post/slug";
 import { blogPostLanguageAlternates, isBlogLocale } from "@/service/blog-post/translations";
 
@@ -113,12 +113,9 @@ export async function createBlogPost(
   return { ok: true, post: toPublicBlogPost(doc) };
 }
 
-export type ListBlogPostsOptions = {
+export type ListBlogPostsOptions = BlogPostListFilterOptions & {
   page?: number;
   limit?: number;
-  tag?: string;
-  q?: string;
-  includeUnpublished?: boolean;
 };
 
 // List blog posts with pagination, tag filtering, and search query.
@@ -129,18 +126,7 @@ export async function listBlogPostsPaginated(
   const limit = Math.min(100, Math.max(1, Math.floor(Number(options.limit) || 12)));
   const skip = (page - 1) * limit;
 
-  const filter: Filter<BlogPost> = {};
-  if (!options.includeUnpublished) {
-    Object.assign(filter, indexablePublishedFilter());
-  }
-  if (options.tag && options.tag.trim()) {
-    filter.tags = options.tag.trim();
-  }
-  if (options.q && options.q.trim()) {
-    const escaped = options.q.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const regex = new RegExp(escaped, "i");
-    filter.$or = [{ title: regex }, { excerpt: regex }, { content: regex }, { slug: regex }];
-  }
+  const filter = blogPostListFilter(options);
 
   const collection = await blogPostsCollection();
   const [docs, total] = await Promise.all([

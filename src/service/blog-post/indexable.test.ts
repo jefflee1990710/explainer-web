@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { indexablePublishedFilter, isPartnerIntroPost } from "@/service/blog-post/indexable";
+import { blogPostListFilter, indexablePublishedFilter, isPartnerIntroPost } from "@/service/blog-post/indexable";
 import {
   blogPostLanguageAlternates,
   resolveBlogLandingPath,
@@ -20,6 +20,25 @@ test("recommendations separate Chinese scripts and include legacy posts only in 
   }
   assert.deepEqual(indexablePublishedFilter("en"), {
     published: true, $or: [{ locale: "en" }, { locale: { $exists: false } }],
+  });
+});
+
+test("public listing filters match the requested language and default unsupported languages to English", () => {
+  for (const locale of ["en", "zh-Hant", "zh-Hans"] as const) {
+    assert.deepEqual(blogPostListFilter({ locale }), indexablePublishedFilter(locale));
+  }
+  assert.deepEqual(blogPostListFilter({ locale: "ja" }), indexablePublishedFilter("en"));
+  assert.deepEqual(blogPostListFilter({}), { published: true });
+  assert.deepEqual(blogPostListFilter({ includeUnpublished: true }), {});
+});
+
+test("English listing search keeps the legacy locale condition separate from search alternatives", () => {
+  assert.deepEqual(blogPostListFilter({ locale: "en", tag: " Tips ", q: " a.b " }), {
+    ...indexablePublishedFilter("en"),
+    tags: "Tips",
+    $and: [{ $or: [
+      { title: /a\.b/i }, { excerpt: /a\.b/i }, { content: /a\.b/i }, { slug: /a\.b/i },
+    ] }],
   });
 });
 
