@@ -40,6 +40,8 @@ export function clearNodeOutput(data: CanvasNodeData, clearedAt: string): Canvas
   delete rest.lastJobId;
   delete rest.lastError;
   delete rest.lastCostUsd;
+  delete rest.lastRefundJobId;
+  delete rest.lastRefundedUsd;
   delete rest.klingDraft;
   delete rest.staleOutputUrl;
   return { ...rest, status: "idle", outputClearedAt: clearedAt };
@@ -82,6 +84,8 @@ type RememberedJobOutput = {
   status: CanvasNodeStatus;
   lastJobId: string;
   lastCostUsd?: number;
+  lastRefundJobId?: string;
+  lastRefundedUsd?: number;
   klingDraft?: CanvasNodeData['klingDraft'];
   outputUrl?: string;
   outputKind?: CanvasOutputKind;
@@ -116,6 +120,8 @@ export function applyRememberedJobOutput(data: CanvasNodeData, job: RememberedJo
     ...data,
     status: job.status,
     lastJobId: job.lastJobId,
+    lastRefundJobId: job.lastRefundJobId,
+    lastRefundedUsd: job.lastRefundedUsd,
     ...(job.lastCostUsd !== undefined ? { lastCostUsd: job.lastCostUsd } : {}),
     ...(job.klingDraft ? { klingDraft: job.klingDraft } : {}),
     ...(job.outputUrl ? { outputUrl: job.outputUrl } : {}),
@@ -150,6 +156,8 @@ export function mergeFlowPollNodeData(
     ...(server.status !== undefined ? { status: server.status } : {}),
     ...(server.lastJobId !== undefined ? { lastJobId: server.lastJobId } : {}),
     ...(server.lastCostUsd !== undefined ? { lastCostUsd: server.lastCostUsd } : {}),
+    lastRefundJobId: server.lastRefundJobId,
+    lastRefundedUsd: server.lastRefundedUsd,
     ...(server.klingDraft ? { klingDraft: server.klingDraft } : {}),
     ...(server.outputUrl !== undefined ? { outputUrl: server.outputUrl } : {}),
     ...(server.outputKind !== undefined ? { outputKind: server.outputKind } : {}),

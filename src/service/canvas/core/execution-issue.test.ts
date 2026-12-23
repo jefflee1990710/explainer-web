@@ -28,6 +28,16 @@ test('uncertain dispatch overrides transient diagnostics; charges are not settle
   assert.equal(canvasIssue({ lastError: 'content_policy_violation' }).retryable, false);
 });
 
+test('cards use only receipts bound to their current job, including zero-dollar operator receipts', () => {
+  const data = { lastJobId: '6b2ba2bf925a7bb64088be2c', lastError: 'timeout', lastCostUsd: 0.12 };
+  for (const [amount, billing] of [[0, 'not_charged'], [0.12, 'refunded'], [0.01, 'refund_unconfirmed']] as const) {
+    const receipt = { ...data, lastRefundJobId: data.lastJobId, lastRefundedUsd: amount };
+    assert.equal(canvasIssue(receipt).billing, billing);
+    assert.equal(canvasIssue({ ...receipt, lastJobId: '6b2ba2bf925a7bb64088be2d' }).billing, 'refund_unconfirmed');
+  }
+  assert.equal(canvasIssue({ ...data, refundedAt: new Date() } as typeof data).billing, 'refund_unconfirmed');
+});
+
 test('a reservation supersedes old failures, and stale previews do not mask execution', () => {
   const wait = { flowRunId: 'a', canResolve: true, blockers: [] };
   assert.equal(canvasDisplayStatus('failed', wait, true), 'waiting');

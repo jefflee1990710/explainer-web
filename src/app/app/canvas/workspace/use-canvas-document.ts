@@ -249,11 +249,14 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
         nodesRef.current = adopted;
         for (const node of adopted) {
           const saved = savedById.get(node.id);
-          if (!saved?.data.outputUrl || !saved.data.lastJobId) continue;
+          if (!saved?.data.lastJobId || saved.data.lastJobId !== node.data.lastJobId) continue;
           if (saved.data.outputUrl !== node.data.outputUrl) continue;
           jobOutputRef.current.set(node.id, {
             status: saved.data.status ?? node.data.status ?? "completed",
             lastJobId: saved.data.lastJobId,
+            lastRefundJobId: saved.data.lastRefundJobId,
+            lastRefundedUsd: saved.data.lastRefundedUsd,
+            lastError: saved.data.lastError,
             ...(saved.data.lastCostUsd !== undefined
               ? { lastCostUsd: saved.data.lastCostUsd }
               : {}),

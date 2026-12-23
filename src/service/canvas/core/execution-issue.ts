@@ -22,6 +22,7 @@ const issues = {
 export type CanvasIssueCode = keyof typeof issues;
 type IssueInput = {
   lastError?: string; modelId?: string; lastJobId?: string; lastCostUsd?: number;
+  lastRefundJobId?: string; lastRefundedUsd?: number;
   dispatchPhase?: 'dispatching' | 'accepted' | 'uncertain';
 };
 
@@ -46,6 +47,8 @@ export function canvasIssueCode({ lastError = '', modelId, dispatchPhase }: Issu
 }
 
 export function canvasIssue(input: IssueInput, receiptUsd?: number) {
+  // A receipt from a previous run must never settle the current job's display.
+  receiptUsd ??= input.lastRefundJobId === input.lastJobId ? input.lastRefundedUsd : undefined;
   const code = canvasIssueCode(input);
   const skipped = code === 'UPSTREAM_FAILED' || code === 'NOT_STARTED';
   const trace = !skipped && /^[a-f0-9]{24}$/i.test(input.lastJobId ?? '') ? input.lastJobId : undefined;

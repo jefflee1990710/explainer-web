@@ -15,6 +15,19 @@ import {
   outdatedNodeReasons,
 } from "@/service/canvas/core/stale-outputs";
 
+import { canvasIssue } from './execution-issue';
+
+it('preserves current receipts through job and flow polls, but replaces stale receipts', () => {
+  const lastJobId = '6b2ba2bf925a7bb64088be2c';
+  const receipt = { lastRefundJobId: lastJobId, lastRefundedUsd: 0 };
+  const failed = { status: 'failed' as const, lastJobId, lastCostUsd: 0.12, lastError: 'timeout', ...receipt };
+  assert.equal(canvasIssue(applyRememberedJobOutput({}, failed)).billing, 'not_charged');
+  assert.equal(canvasIssue(mergeFlowPollNodeData({}, failed)).billing, 'not_charged');
+  const newer = { ...failed, lastJobId: '6b2ba2bf925a7bb64088be2d', lastRefundJobId: undefined, lastRefundedUsd: undefined };
+  assert.equal(canvasIssue(applyRememberedJobOutput(failed, newer)).billing, 'refund_unconfirmed');
+  assert.equal(canvasIssue(mergeFlowPollNodeData(failed, newer)).billing, 'refund_unconfirmed');
+});
+
 const CLEARED_AT = "2026-11-23T08:00:00.000Z";
 
 function model(id: string, data: CanvasNodeData = {}): CanvasNode {

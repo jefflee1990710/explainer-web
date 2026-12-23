@@ -119,6 +119,7 @@ export function serializeCanvasJob(job: CanvasJob): CanvasJobDto & { issue?: Ret
     ...(job.provider !== 'higgsfield' && job.externalJobId ? { externalJobId: job.externalJobId } : {}),
     ...(job.outputNodePatch?.klingDraft ? { klingDraft: job.outputNodePatch.klingDraft } : {}),
     chargedUsd: job.chargedUsd,
+    ...(job.status === 'failed' && job.refundedUsd !== undefined ? { refundedUsd: job.refundedUsd } : {}),
     ...(issue ? { issue, error: issue.code } : {}),
     ...(job.outputUrl ? { outputUrl: job.outputUrl } : {}),
     ...(job.outputKind ? { outputKind: job.outputKind } : {}),

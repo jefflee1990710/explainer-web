@@ -198,6 +198,13 @@ export function adoptServerPreview<N extends { data: CanvasNodeData }>(
   server: { data: CanvasNodeData } | undefined,
 ): N {
   if (!server) return local;
+  // Save responses can carry newly settled receipts even when no preview changed.
+  if (server.data.lastJobId && server.data.lastJobId === local.data.lastJobId &&
+      (server.data.lastRefundJobId !== local.data.lastRefundJobId || server.data.lastRefundedUsd !== local.data.lastRefundedUsd)) {
+    local = { ...local, data: { ...local.data,
+      lastCostUsd: server.data.lastCostUsd,
+      lastRefundJobId: server.data.lastRefundJobId, lastRefundedUsd: server.data.lastRefundedUsd } };
+  }
   const serverUrl = server.data.outputUrl?.trim();
   if (!serverUrl || serverUrl === local.data.outputUrl?.trim()) return local;
   if (isNewerClearStamp(local.data.outputClearedAt, server.data.outputClearedAt)) return local;

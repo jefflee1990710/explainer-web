@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ObjectId } from "mongodb";
+import { canvasNodeDataSchema } from '@/model/canvas';
+import { canvasIssue } from '@/service/canvas/core/execution-issue';
+import { applyRememberedJobOutput } from '@/service/canvas/core/stale-outputs';
+import { adoptServerPreview } from '@/service/canvas/core/graph';
 import type { CanvasJob, CanvasProject } from "@/model/canvas";
 import {
   serializeCanvasFlowRun,
@@ -11,6 +15,22 @@ import {
 } from "@/presentation/serialize/canvas";
 
 describe("presentation/serialize/canvas", () => {
+  it('carries actual receipts through the job DTO and saves only server-rehydratable data', () => {
+    const id = new ObjectId('6b2ba2bf925a7bb64088be2c');
+    const base = { _id:id, canvasId:new ObjectId(), nodeId:'m', provider:'openrouter', modelId:'test', providerModelId:'test',
+      status:'failed', chargedUsd:0.12, error:'timeout', refundedAt:new Date(), createdAt:new Date(), updatedAt:new Date() } as CanvasJob;
+    for (const refundedUsd of [0, 0.12, undefined]) {
+      const dto = serializeCanvasJob({ ...base, refundedUsd });
+      const data = applyRememberedJobOutput({}, {status:dto.status, lastJobId:dto.id, lastCostUsd:dto.chargedUsd,
+        lastError:dto.error, ...(dto.refundedUsd !== undefined ? {lastRefundJobId:dto.id,lastRefundedUsd:dto.refundedUsd} : {})});
+      assert.equal(canvasIssue(data).billing, refundedUsd === 0 ? 'not_charged' : refundedUsd === 0.12 ? 'refunded' : 'refund_unconfirmed');
+      const saved = canvasNodeDataSchema.parse(data);
+      assert.equal(saved.lastRefundJobId, undefined);
+      assert.equal(saved.lastRefundedUsd, undefined);
+      const adopted = adoptServerPreview({data:saved}, {data});
+      assert.equal(canvasIssue(adopted.data).billing, canvasIssue(data).billing);
+    }
+  });
   it('redacts saved and polled node errors without mutating internal diagnostics', () => {
     const node = {id:'m', type:'model' as const, position:{x:0,y:0}, data:{lastError:'timeout https://private?SECRET'}};
     const safe = serializeCanvasNodes([node]);

@@ -38,7 +38,7 @@ import { liftLegacyExplainerSettings } from "@/service/canvas/legacy/director-mi
 
 import { canvasMemberFilter } from "@/service/canvas/sharing/access";
 
-type ProjectDeps = { projects: typeof canvasProjectsCollection };
+type ProjectDeps = { projects: typeof canvasProjectsCollection; jobs?: typeof canvasJobsCollection };
 const projectDeps: ProjectDeps = { projects: canvasProjectsCollection };
 
 export const DEFAULT_CANVAS_TITLE = "Untitled Canvas";
@@ -125,7 +125,40 @@ export async function getCanvasProject(
 ): Promise<CanvasProject | null> {
   if (!ObjectId.isValid(canvasId)) return null;
   const projects = await deps.projects();
-  return projects.findOne({ _id: new ObjectId(canvasId), ...canvasMemberFilter(clerkUserId) });
+  const project = await projects.findOne({ _id: new ObjectId(canvasId), ...canvasMemberFilter(clerkUserId) });
+  if (!project) return null;
+  const nodes = await hydrateCanvasRefundReceipts(project._id, project.nodes, deps.jobs);
+  return nodes === project.nodes ? project : { ...project, nodes };
+}
+
+// Call only after canvas membership is verified. Receipts stay out of editable/persisted node schemas.
+async function hydrateCanvasRefundReceipts(
+  canvasId: ObjectId,
+  nodes: CanvasNode[],
+  jobsCollection: typeof canvasJobsCollection = canvasJobsCollection,
+): Promise<CanvasNode[]> {
+  const ids = nodes.flatMap(node => node.data.status === 'failed' && /^[a-f0-9]{24}$/i.test(node.data.lastJobId ?? '')
+    ? [new ObjectId(node.data.lastJobId)] : []);
+  if (!ids.length) return nodes;
+  const jobs = await (await jobsCollection()).find({ _id: { $in: ids }, canvasId, status: 'failed' }, {
+    projection: { nodeId: 1, status: 1, chargedUsd: 1, refundedUsd: 1 },
+  }).toArray();
+  const byId = new Map(jobs.map(job => [job._id.toHexString(), job]));
+  return nodes.map(node => {
+    const data = { ...node.data };
+    // Always discard any cached/client receipt before looking up the authoritative job.
+    delete data.lastRefundJobId;
+    delete data.lastRefundedUsd;
+    const job = byId.get(data.lastJobId ?? '');
+    if (data.status === 'failed' && job?.status === 'failed' && job.nodeId === node.id) {
+      data.lastCostUsd = job.chargedUsd;
+      if (job.refundedUsd !== undefined && Number.isFinite(job.refundedUsd) && job.refundedUsd >= 0) {
+        data.lastRefundJobId = job._id.toHexString();
+        data.lastRefundedUsd = job.refundedUsd;
+      }
+    }
+    return { ...node, data };
+  });
 }
 
 // Saves partial updates (title, nodes, edges, groups, viewport, thumbnailUrl) to an owned canvas.
@@ -144,6 +177,7 @@ export async function healFinishedCanvasRuns(
 
   const projects = await canvasProjectsCollection();
   if (!await projects.findOne({ _id: canvasId, ...canvasMemberFilter(clerkUserId) })) return nodes;
+  nodes = await hydrateCanvasRefundReceipts(canvasId, nodes);
   const jobsCol = await canvasJobsCollection();
   const jobs = await jobsCol
     .find({ _id: { $in: jobIds }, canvasId, status: "completed" })

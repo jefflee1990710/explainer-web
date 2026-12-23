@@ -87,6 +87,9 @@ export type CanvasNodeData = {
   outputKind?: CanvasOutputKind;
   lastError?: string;
   lastCostUsd?: number;
+  // Read-only display receipt, hydrated from the matching authorized job (not saveable).
+  lastRefundJobId?: string;
+  lastRefundedUsd?: number;
   // Display hint only. Finalization always looks up the original paid job.
   klingDraft?: { jobId: string; seconds: number };
   // ISO time an input change cleared this preview; older outputs must not come back.

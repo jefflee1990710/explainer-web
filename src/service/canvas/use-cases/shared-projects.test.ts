@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { canvasIssue } from '../core/execution-issue';
 import { ObjectId, type Collection, type Filter } from "mongodb";
 import type { CanvasProject } from "@/model/canvas";
 import { decodeScdl, encodeScdl } from '../core/scdl/codec';
@@ -44,6 +45,22 @@ test('shared projects list and explicit lookup use accepted membership', async (
  assert.equal((await listCanvasProjects('editor', {projects}))[0], doc);
  assert.equal(await getCanvasProject('editor', String(id), {projects}), doc);
 });
+test('authorized reload hydrates only matching failed-job receipts, never legacy claim markers', async () => {
+ const jobId = new ObjectId('6b2ba2bf925a7bb64088be2c');
+ const node = {id:'m',type:'model' as const,position:{x:0,y:0},data:{lastJobId:String(jobId),lastCostUsd:0.12,lastError:'timeout',status:'failed' as const}};
+ const project = {...doc,nodes:[node]};
+ const projects = async () => ({findOne:async()=>project}) as unknown as Collection<CanvasProject>;
+ for (const [amount, jobNodeId, expected] of [[0, 'm', 'not_charged'], [0.12, 'm', 'refunded'], [undefined, 'm', 'refund_unconfirmed'], [0, 'other', 'refund_unconfirmed']] as const) {
+   const jobs = async () => ({find:(filter: Record<string, unknown>)=>{
+     assert.equal(filter.canvasId, id);
+     assert.deepEqual(filter._id, {$in:[jobId]});
+     return {toArray:async()=>[{_id:jobId,nodeId:jobNodeId,status:'failed',chargedUsd:0.12,refundedUsd:amount,refundedAt:new Date()}]};
+   }}) as unknown as Collection<import('@/model/canvas').CanvasJob>;
+   const loaded = await getCanvasProject('editor', String(id), {projects,jobs});
+   assert.equal(canvasIssue(loaded!.nodes[0].data).billing, expected);
+ }
+});
+
 test('missing canvas links never open or create an unrelated project', async () => {
  const projects = async () => ({ findOne: async () => null }) as unknown as Collection<CanvasProject>;
  assert.equal(await getCanvasProject('editor', String(id), {projects}), null);

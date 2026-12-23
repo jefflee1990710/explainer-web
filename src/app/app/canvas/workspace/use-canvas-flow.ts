@@ -160,6 +160,8 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
               status: node.data.status ?? "idle",
               lastJobId: node.data.lastJobId,
               lastCostUsd: node.data.lastCostUsd,
+              lastRefundJobId: node.data.lastRefundJobId,
+              lastRefundedUsd: node.data.lastRefundedUsd,
               outputUrl: node.data.outputUrl,
               outputKind: node.data.outputKind,
               lastError: node.data.lastError,

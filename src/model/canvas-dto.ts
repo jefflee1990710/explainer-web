@@ -78,6 +78,8 @@ export type CanvasJobDto = {
   externalJobId?: string;
   chargedUsd: number;
   refundedAt?: string;
+  // Actual settlement receipt; refundedAt alone is not payment evidence.
+  refundedUsd?: number;
   outputUrl?: string;
   outputKind?: CanvasOutputKind;
   error?: string;
