@@ -66,11 +66,10 @@ export const SCRO_STATIC_MODELS: CanvasModelSpec[] = [
     output: imageOutput(),
     presets: ['original'],
     defaultPresetId: 'original',
-    // Keep saved graphs readable; both fal normal endpoints returned HTTP 410.
+    // One Depth Anything V2 inference; local gradient conversion adds no charge.
     basePriceUsd: mulUsd(0.01, MODEL_MARKUP),
     supportsAspectRatio: false,
-    available: false,
-    runtimeStatus: 'unavailable',
+    available: true,
   },
   {
     id: DEPTH_REFRAME_MODEL_ID,

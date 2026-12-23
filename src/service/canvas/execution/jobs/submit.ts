@@ -1,7 +1,7 @@
 // Validates one model card, charges USD Credit, and either queues a worker or dispatches now.
 // Callers keep importing submitCanvasNodeJob from "@/service/canvas/execution/executor".
 
-import { isImageEstimation } from '../../core/image-estimation';
+import { DEPTH_NORMAL_ENDPOINT, isImageEstimation, NORMAL_ESTIMATION_MODEL_ID } from '../../core/image-estimation';
 import { readDepthSource } from '../depth-estimation';
 import { nodeRestrictionIssues } from '@/service/canvas/core/model-restrictions';
 import { nodeResources, resourceOwner } from '@/service/canvas/sharing/resources';
@@ -357,9 +357,9 @@ export async function submitCanvasNodeJob(
   let depthSnapshot;
   if (isImageEstimation(spec.id) && activeInputs.originalImage) {
     try {
-      const { width, height, version } = quote.normalSource ?? await readDepthSource(activeInputs.originalImage, resolved.depth);
+      const { width, height, version } = await readDepthSource(activeInputs.originalImage, resolved.depth);
       depthSnapshot = { originalImage: activeInputs.originalImage, width, height, derivedFrom: version,
-        ...(quote.normalSource ? { normalEndpoint: 'microsoft/moge-2' } : {}) };
+        ...(spec.id === NORMAL_ESTIMATION_MODEL_ID ? { normalEndpoint: DEPTH_NORMAL_ENDPOINT } : {}) };
     } catch {
       return { ok: false, code: 'INVALID_INPUTS', error: '無法讀取原圖，請確認格式及圖片大小。' };
     }

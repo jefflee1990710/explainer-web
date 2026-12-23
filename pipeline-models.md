@@ -8,7 +8,9 @@
 
 ### Canvas Normal Estimation / 法線圖估算（2026-12-23）
 
-**已暫停新提交及扣款。** MoGe-2 的 queue 結果與直接端點均實測回傳 HTTP 410，即使目錄仍標為 active。保留舊節點、歷史與已提交工作的原路由。以下為停用前的設定及驗證紀錄，不是目前可用的報價。
+**已恢復：Depth Anything V2 → CPU 法線圖，固定 $0.018/張。** `scro:normal-estimation` 只接一張原圖，不接受深度圖或提示詞。每次新工作固定 `normalEndpoint: fal-ai/image-preprocessors/depth-anything/v2`，只提交一次深度推理，沿用下節的算力預算、來源檢查、版本、輪詢、灰階驗證及退款。CPU 以 Sharp 對轉正原尺寸、近白遠黑的深度圖做 σ=0.8 px 高斯平滑，再取中央差分（邊界單側），相對起伏設為短邊 10%，將 (-dx, +dy, 1) 正規化並編碼為 OpenGL RGB PNG（Y 向上）。只發布法線圖。這是相對深度近似，非專用法線模型或公制幾何；轉換不另收費。除本機測試與模擬回應外，唯讀重用下節兩筆已完成的公開樣本，均轉為原尺寸三通道 RGB PNG（1024×1024、2048×1362）；未新增付費請求。
+
+#### 歷史設定（已停用，僅既有工作沿原路由輪詢，不再提交）
 
 `scro:normal-estimation` 只接一張 `originalImage`，不需深度圖或提示詞。2026-12-23 既有 Marigold V2 工作由供應商回報 `COMPLETED`，但供應商指定的結果 URL 回傳 HTTP 410 `This endpoint is deprecated and no longer available.`；官方文件當時仍列出該模型，不能據此斷言全服務已停用。新工作改用 [fal.ai MoGe-2 官方 API 與定價](https://fal.ai/models/microsoft/moge-2/llms.txt)：供應商按實際輸入圖片每開始一百萬像素 **$0.01**，使用者 **×1.8**。伺服器先讀取原圖，以實際縮放及補邊後的尺寸計算 `ceil(width × height / 1,000,000) × $0.018`，再扣款；單次 **$0.018–$0.09**。512×512 為 $0.018、1920×1080 為 $0.054、2048×2048 為 $0.09；超大原圖先縮至 2048 長邊。一般 Run 非同步提交 `POST https://queue.fal.run/microsoft/moge-2`，固定 `model: "vitl-normal"`、`resolution_level: 9`、`apply_mask: false`、`export_glb: false`、`export_ply: false`，保留安全檢查預設，讀取 `normal_map.url` 而非 `depth_map`。新工作凍結 `normalEndpoint`；舊 Marigold 工作只查原路由，不自動轉送或重扣款。無執行期備援。2026-12-23 唯讀 Pricing API `GET /v1/models/pricing?endpoint_id=microsoft/moge-2` 回傳 `unit_price: 0.01`、`unit: "megapixels"`、`currency: "USD"`；輸入百萬像素進位規則依上述官方文件。後續以 512×512 公開圖測試直接端點，HTTP 410、billable units 0，未取得 normals。
 

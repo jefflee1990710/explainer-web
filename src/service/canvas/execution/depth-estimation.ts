@@ -114,11 +114,9 @@ async function fal(prediction: Prediction, path: string, runtime: DepthRuntime, 
   return response.json();
 }
 
-export async function submitEstimation(imageUrl: string, runtime: DepthRuntime, normalSize?: { width: number; height: number }): Promise<{ requestId: string }> {
+export async function submitEstimation(imageUrl: string, runtime: DepthRuntime): Promise<{ requestId: string }> {
   assertAllowedCanvasMediaUrl(imageUrl);
-  const { request_id: requestId } = normalSize
-    ? await fal('normals', '', runtime, JSON.stringify({ image_url: imageUrl, model: 'vitl-normal', resolution_level: 9, apply_mask: false, export_glb: false, export_ply: false }))
-    : await fal('depth', '/depth-anything/v2', runtime, JSON.stringify({ image_url: imageUrl }));
+  const { request_id: requestId } = await fal('depth', '/depth-anything/v2', runtime, JSON.stringify({ image_url: imageUrl }));
   if (typeof requestId !== 'string' || !/^[\w-]+$/.test(requestId)) throw Error('Missing request ID');
   return { requestId };
 }

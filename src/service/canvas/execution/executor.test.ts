@@ -132,7 +132,7 @@ for (const { assets, failure, rounded } of [
   assert.equal(h.project.nodes[0].data.outputUrl,failure?'old':job?.outputUrl);
 });
 
-function depthHarness(modelId = 'scro:depth-estimation', enableMockNormals = false) {
+function depthHarness(modelId = 'scro:depth-estimation') {
   const position = { x: 0, y: 0 };
   const original = 'https://test.public.blob.vercel-storage.com/photo.png';
   const h = createHarness({ nodes: [
@@ -141,28 +141,25 @@ function depthHarness(modelId = 'scro:depth-estimation', enableMockNormals = fal
   ], edges: [{ id: 'wire', source: 'photo', sourceHandle: 'output', target: 'map', targetHandle: 'originalImage' }] });
   h.deps.findCanvasJobById = async id => h.jobs.get(id.toHexString()) ?? null;
   const input = { canvasId: h.project._id.toHexString(), clerkUserId: 'user_1', nodeId: 'map', queueToWorker: true, deferWorker: true };
-  // Exercise the dormant adapter only with mocked requests and an enabled test catalog.
-  if (enableMockNormals) h.deps.getCatalog = async () => STATIC_CANVAS_MODELS.map(s =>
-    s.id === modelId ? { ...s, available: true, runtimeStatus: undefined } : s);
   return { ...h, input, original };
 }
 
-it('paused normals reject new jobs before reading inputs, debiting or queueing', async () => {
+it('normals reject unknown depth polarity before reading inputs, debiting or queueing', async () => {
   const h = depthHarness('scro:normal-estimation');
   let calls = 0;
-  h.deps.depth = { key: 'test', nearWhite: true, request: async () => { calls++; throw Error(); }, persist: async () => { calls++; throw Error(); } };
+  h.deps.depth = { key: 'test', nearWhite: null, request: async () => { calls++; throw Error(); }, persist: async () => { calls++; throw Error(); } };
   const result = await submitCanvasNodeJob(h.input, h.deps);
   assert.ok(!result.ok);
-  assert.match(result.error, /paused because the provider is unavailable/);
+  assert.equal(result.code, 'PROVIDER_UNAVAILABLE');
   assert.deepEqual([calls, h.consumeCalls.length, h.jobs.size], [0, 0, 0]);
 });
 
 it('normal validates credentials and bytes before charging, then refunds a changed source before fal submission', async () => {
-  const h = depthHarness('scro:normal-estimation', true);
+  const h = depthHarness('scro:normal-estimation');
   const sharp = (await import('sharp')).default;
   let bytes = Buffer.from('not an image');
   let reads = 0;
-  h.deps.depth = { key: '', nearWhite: null, request: async url => {
+  h.deps.depth = { key: '', nearWhite: true, request: async url => {
     assert.equal(url, h.original);
     reads++;
     return new Response(new Uint8Array(bytes));
@@ -183,19 +180,19 @@ it('normal validates credentials and bytes before charging, then refunds a chang
   assert.equal(h.refundCalls[0].costUsd, 0.018);
 });
 
-it('normal quotes real source megapixels before debit and freezes the selected endpoint', async () => {
-  const h = depthHarness('scro:normal-estimation', true);
+it('normal bills one fixed depth fee even for a multi-megapixel input', async () => {
+  const h = depthHarness('scro:normal-estimation');
   const sharp = (await import('sharp')).default;
   const png = await sharp({create:{width:1920,height:1080,channels:3,background:'#8080ff'}}).png().toBuffer();
-  h.deps.depth = {key:'test',nearWhite:null,request:async url => {
+  h.deps.depth = {key:'test',nearWhite:true,request:async url => {
     assert.equal(url,h.original);
     return new Response(new Uint8Array(png));
   },persist:async()=>{throw Error('No provider upload during quote');}};
   const result = await submitCanvasNodeJob(h.input,h.deps);
   assert.ok(result.ok);
-  assert.equal(result.job.chargedUsd,0.054);
-  assert.equal(h.consumeCalls[0].costUsd,0.054);
-  assert.equal(result.job.inputSnapshot.normalEndpoint,'microsoft/moge-2');
+  assert.equal(result.job.chargedUsd,0.018);
+  assert.deepEqual(h.consumeCalls.map(c => c.costUsd), [0.018]);
+  assert.equal(result.job.inputSnapshot.normalEndpoint,'fal-ai/image-preprocessors/depth-anything/v2');
   assert.deepEqual([result.job.inputSnapshot.width,result.job.inputSnapshot.height],[1920,1080]);
 });
 
@@ -221,11 +218,11 @@ it('depth rejects invalid prices before debit even with a configured key', async
 });
 
 for (const normal of [false, true]) for (const failure of [false, true]) it(`${normal ? 'normal' : 'depth'} worker freezes source, persists receipt and ${failure ? 'refunds terminal failure once' : 'retries Blob and publishes provenance'}`, async () => {
-  const h = depthHarness(normal ? 'scro:normal-estimation' : 'scro:depth-estimation', normal);
+  const h = depthHarness(normal ? 'scro:normal-estimation' : 'scro:depth-estimation');
   const sharp = (await import('sharp')).default;
   const png = await sharp(Buffer.from([0, 255]), { raw: { width: 2, height: 1, channels: 1 } }).png().toBuffer();
   const base = 'https://test.public.blob.vercel-storage.com/';
-  const map = normal ? await sharp({ create: { width: 16, height: 16, channels: 3, background: '#8080ff' } }).png().toBuffer() : png;
+  const map = png;
   let submits = 0, polls = 0, uploads = 0;
   h.deps.depth = { key: 'test', nearWhite: true, request: async (url, init) => {
     assert.equal(init?.redirect, 'error');
@@ -233,20 +230,24 @@ for (const normal of [false, true]) for (const failure of [false, true]) it(`${n
       assert.equal(new Headers(init?.headers).has('authorization'), false);
       return new Response(new Uint8Array(url === h.original ? png : map));
     }
-    if (normal) assert.ok(String(url).startsWith('https://queue.fal.run/microsoft/moge-2'));
+    assert.ok(String(url).startsWith('https://queue.fal.run/fal-ai/image-preprocessors/'));
     assert.equal(new Headers(init?.headers).get('authorization'), 'Key test');
     if (init?.method === 'POST') {
       submits++;
-      assert.deepEqual(JSON.parse(String(init.body)), { image_url: base + 'source.png',
-        ...(normal ? { model: 'vitl-normal', resolution_level: 9, apply_mask: false, export_glb: false, export_ply: false } : {}) });
+      assert.equal(url, 'https://queue.fal.run/fal-ai/image-preprocessors/depth-anything/v2');
+      assert.deepEqual(JSON.parse(String(init.body)), { image_url: base + 'source.png' });
       return Response.json({ request_id: 'abc' });
     }
     if (String(url).endsWith('/requests/abc/status')) return Response.json({ status: ++polls === 1 ? 'IN_QUEUE' : failure ? 'FAILED' : 'COMPLETED' });
     assert.ok(String(url).endsWith('/requests/abc'));
-    return Response.json({ [normal ? 'normal_map' : 'image']: { url: 'https://v3.fal.media/map.png' } });
+    return Response.json({ image: { url: 'https://v3.fal.media/map.png' } });
   }, persist: async (bytes, path) => {
     assert.equal((await sharp(bytes).metadata()).format, 'png');
     if (path.endsWith('-source.png')) return base + 'source.png';
+    if (normal) {
+      const [r,g,b] = await sharp(bytes).raw().toBuffer();
+      assert.ok(r < 128 && g === 128 && b > 128);
+    }
     if (++uploads === 1) throw Error('temporary');
     return base + 'depth.png';
   } };
@@ -258,7 +259,7 @@ for (const normal of [false, true]) for (const failure of [false, true]) it(`${n
   assert.ok(result.ok, JSON.stringify(result));
   const id = result.job._id;
   assert.equal(result.job.chargedUsd, 0.018);
-  if (normal) assert.equal(result.job.inputSnapshot.normalEndpoint, 'microsoft/moge-2');
+  if (normal) assert.equal(result.job.inputSnapshot.normalEndpoint, 'fal-ai/image-preprocessors/depth-anything/v2');
   assert.equal(result.job.inputSnapshot?.originalImage, h.original);
   const version = result.job.inputSnapshot?.derivedFrom;
   assert.ok(version);

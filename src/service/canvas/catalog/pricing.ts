@@ -102,9 +102,6 @@ export function estimateCanvasModelCostUsd(
   if (spec.provider === "scro") {
     const duration = params?.durationSeconds ?? spec.defaultDurationSeconds ?? MIN_VIDEO_SECONDS;
     switch (spec.id) {
-      // Without source bytes, planning must not underquote the five-megapixel ceiling.
-      case "scro:normal-estimation":
-        return mulUsd(0.05, MODEL_MARKUP);
       case "scro:tts":
         return CANVAS_TTS_COST_USD;
       case "scro:auto-captions":
@@ -223,6 +220,5 @@ export function formatCanvasModelCostUsd(
   spec: CanvasModelSpec,
   params?: CanvasCostEstimateParams,
 ): string {
-  if (spec.id === 'scro:normal-estimation') return '$0.018–$0.09';
   return spec.basePriceUsd === null ? '—' : formatUsd(estimateCanvasModelCostUsd(spec, params));
 }

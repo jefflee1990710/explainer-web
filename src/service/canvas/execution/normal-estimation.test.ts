@@ -9,7 +9,7 @@ import { resolveNodeInputs, validateEdgeConnection } from '../core/graph';
 test('normal estimation accepts exactly one original, never a depth port or prompt', () => {
   const modelId = 'scro:normal-estimation';
   const spec = findCanvasModel(modelId)!;
-  assert.equal(formatCanvasModelCostUsd(spec), '$0.018–$0.09');
+  assert.equal(formatCanvasModelCostUsd(spec), '$0.018');
   assert.deepEqual(spec.inputs.map(p => p.id), ['originalImage']);
   const position = { x: 0, y: 0 };
   const target = { id: 'n', type: 'model' as const, data: { modelId }, position };
@@ -19,9 +19,8 @@ test('normal estimation accepts exactly one original, never a depth port or prom
   assert.ok(!validateEdgeConnection(nodes, [], { ...wire, targetHandle: 'depthMap' }).valid);
   assert.ok(nodeRestrictionIssues(target, [], spec).length);
   assert.ok(nodeRestrictionIssues({ ...target, data: { modelId, prompt: 'depth' } }, [wire], spec).length);
-  assert.equal(spec.available, false);
-  assert.match(nodeRestrictionIssues(target, [wire], spec).join(' '), /paused/);
-  assert.deepEqual(nodeRestrictionIssues(target, [wire], { ...spec, available: true, runtimeStatus: undefined }), []);
+  assert.equal(spec.available, true);
+  assert.deepEqual(nodeRestrictionIssues(target, [wire], spec), []);
   const view = { ...target, id: 'view', data: { modelId: 'scro:depth-reframe' } };
   const output = { ...wire, source: 'n', target: 'view' };
   assert.ok(!validateEdgeConnection([...nodes, view], [], { ...output, targetHandle: 'depthMap' }).valid);
@@ -30,28 +29,32 @@ test('normal estimation accepts exactly one original, never a depth port or prom
   assert.ok(!resolveNodeInputs('n', nodes, [wire, { ...wire, id: 'extra' }]).ok);
 });
 
-test('normal pricing bills rounded-up submitted megapixels and pins the normal-capable provider', async () => {
-  const { normalEstimationCostUsd } = await import('../core/image-estimation');
-  const { estimateCanvasModelCostUsd } = await import('../catalog/pricing');
-  assert.equal(estimateCanvasModelCostUsd(findCanvasModel('scro:normal-estimation')!), 0.09);
-  const { submitEstimation, pollEstimation } = await import('./depth-estimation');
-  assert.equal(normalEstimationCostUsd(512, 512), 0.018);
-  assert.equal(normalEstimationCostUsd(1920, 1080), 0.054);
-  assert.equal(normalEstimationCostUsd(2048, 2048), 0.09);
-  assert.equal(normalEstimationCostUsd(4000, 4000), 0.09);
-  assert.throws(() => normalEstimationCostUsd(0, 512));
+test('near-white gradients produce aligned OpenGL normals with correct axes and flat borders', async () => {
+  const { depthToNormals } = await import('./normal-estimation');
+  for (const vertical of [false, true]) {
+    const values = [0,0,0,64,128,192,255,255,255];
+    const pixels = Buffer.from(Array.from({length:81}, (_, i) => values[vertical ? Math.floor(i / 9) : i % 9]));
+    const input = await sharp(pixels, {raw:{width:9,height:9,channels:1}}).png().toBuffer();
+    const output = await depthToNormals(input);
+    const {data,info} = await sharp(output).raw().toBuffer({resolveWithObject:true});
+    assert.deepEqual([info.width,info.height,info.channels],[9,9,3]);
+    assert.deepEqual([...data.subarray(0,3)], [128,128,255]);
+    const [r,g,b] = data.subarray(120,123);
+    assert.ok(vertical ? r === 128 && g > 128 : r < 128 && g === 128);
+    assert.ok(b > 128 && b < 255);
+  }
+});
+
+test('existing MoGe receipts still poll the original provider', async () => {
+  const { pollEstimation } = await import('./depth-estimation');
   const calls: string[] = [];
   const runtime = { key: 'test', nearWhite: null, persist: async () => '', request: async (url: string | URL | Request, init?: RequestInit) => {
+    assert.equal(init?.method, 'GET');
     calls.push(String(url));
-    if (init?.method === 'POST') {
-      assert.equal(String(url), 'https://queue.fal.run/microsoft/moge-2');
-      assert.deepEqual(JSON.parse(String(init.body)), {image_url:'https://test.public.blob.vercel-storage.com/source.png',model:'vitl-normal',resolution_level:9,apply_mask:false,export_glb:false,export_ply:false});
-      return Response.json({request_id:'test-job'});
-    }
     if (String(url).endsWith('/status')) return Response.json({status:'COMPLETED'});
     return Response.json({normal_map:{url:'https://v3.fal.media/normal.png'},image:{url:'https://v3.fal.media/not-normal.png'}});
   }};
-  await submitEstimation('https://test.public.blob.vercel-storage.com/source.png', runtime, {width:512,height:512});
+  assert.equal(calls.length, 0);
   assert.deepEqual(await pollEstimation('test-job', runtime, 'normals', 'microsoft/moge-2'), {status:'done',url:'https://v3.fal.media/normal.png'});
   assert.ok(calls.every(url => url.startsWith('https://queue.fal.run/microsoft/moge-2')));
 });

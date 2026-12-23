@@ -13,7 +13,7 @@ import { pendingFlowWriters } from '@/service/canvas/core/execution-monitor';
 import { FFMPEG_SEQUENCE_MODEL } from '@/service/canvas/catalog/ffmpeg-sequence-model';
 
 test('paused normal cards explain the outage instead of offering Run', () => {
-  const spec = findCanvasModel('scro:normal-estimation');
+  const spec = { ...findCanvasModel('scro:normal-estimation')!, available: false };
   for (const isZh of [true, false]) {
     const html = renderToStaticMarkup(createElement(ModelNodeCardRun, { spec, isZh, canRun: true } as ModelNodeCardView));
     assert.match(html, isZh ? /已暫停/ : /paused/);

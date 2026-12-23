@@ -1,5 +1,29 @@
 import sharp from 'sharp';
 
+// Input is the validated near-white PNG from normalizeDepth, not arbitrary RGB.
+export async function depthToNormals(depth: Buffer): Promise<Buffer> {
+  const { data, info: { width, height } } = await sharp(depth, { limitInputPixels: 32_000_000 })
+    .greyscale().blur(0.8).raw().toBuffer({ resolveWithObject: true });
+  const rgb = Buffer.allocUnsafe(width * height * 3);
+  // Relative relief is 10% of the shorter side. Compensate for pixel spacing across sizes.
+  const relief = Math.min(width, height) * 0.1 / 255;
+  for (let y = 0; y < height; y++) {
+    const top = Math.max(0, y - 1), bottom = Math.min(height - 1, y + 1);
+    for (let x = 0; x < width; x++) {
+      const left = Math.max(0, x - 1), right = Math.min(width - 1, x + 1);
+      // OpenGL: X right, Y up (image rows run down), Z toward the viewer.
+      const nx = (data[y * width + left] - data[y * width + right]) * relief / (right - left || 1);
+      const ny = (data[bottom * width + x] - data[top * width + x]) * relief / (bottom - top || 1);
+      const scale = 127.5 / Math.sqrt(1 + nx * nx + ny * ny);
+      const i = (y * width + x) * 3;
+      rgb[i] = Math.round(127.5 + nx * scale);
+      rgb[i + 1] = Math.round(127.5 + ny * scale);
+      rgb[i + 2] = Math.round(127.5 + scale);
+    }
+  }
+  return sharp(rgb, { raw: { width, height, channels: 3 } }).png().toBuffer();
+}
+
 // Recompute the exact inference rectangle from the frozen EXIF-oriented dimensions.
 function normalFrame(width: number, height: number) {
   if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1 || width * height > 32_000_000) {
