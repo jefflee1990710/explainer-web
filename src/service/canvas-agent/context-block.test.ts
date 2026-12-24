@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import type { CanvasGroup, CanvasNode } from "@/model/canvas";
 import {
   addContextRef,
+  CANVAS_AGENT_MESSAGE_MAX,
   composeCanvasAgentMessage,
   contextChipLabel,
   contextMenuChoices,
@@ -80,6 +81,14 @@ describe("canvas agent context from a right-click", () => {
     );
     assert.equal(contextChipLabel({ kind: "group", id: "exp-020dc4" }, nodes, groups), "Explainer");
     assert.equal(formatCanvasAgentContext([{ kind: "node", id: "missing" }], nodes, groups), "");
+  });
+
+  it("preserves messages up to 20,000 characters and bounds longer messages", () => {
+    assert.equal(CANVAS_AGENT_MESSAGE_MAX, 20_000);
+    const text = "字".repeat(20_000);
+    assert.equal(composeCanvasAgentMessage(text, ""), text);
+    assert.equal(composeCanvasAgentMessage(text, "[Context]\nnode"), text);
+    assert.equal(composeCanvasAgentMessage(`${text}字`, ""), text);
   });
 
   it("puts the context ahead of the user's words and stays inside the message cap", () => {

@@ -387,7 +387,7 @@ export function CanvasAgentComposer({
         groups={groups}
         insert={insert}
         onOverflow={() =>
-          setLocalError(isZh ? "草稿空間不足，無法加入節點。" : "Not enough space to add the node.")
+          setLocalError(isZh ? `訊息不可超過 ${MESSAGE_MAX.toLocaleString()} 個字元。` : `Message cannot exceed ${MESSAGE_MAX.toLocaleString()} characters.`)
         }
         rows={2}
         integrated

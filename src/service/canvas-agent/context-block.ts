@@ -8,7 +8,7 @@ export type ContextMenuChoice = { kind: "node" } | { kind: "group"; groupId: str
 
 const CONTEXT_LIMIT = 8;
 const SNIPPET_CHARS = 80;
-export const CANVAS_AGENT_MESSAGE_MAX = 2000;
+export const CANVAS_AGENT_MESSAGE_MAX = 20_000;
 
 // A node always offers itself. A node inside a group also offers that group.
 // The group frame offers only the group.

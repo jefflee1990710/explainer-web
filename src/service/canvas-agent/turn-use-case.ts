@@ -37,6 +37,7 @@ import {
 } from "./chat-images";
 import { CANVAS_AGENT_HISTORY_LIMIT, runCanvasAgentTurn } from "./loop";
 import { parseCanvasAgentDocuments } from "./chat-documents";
+import { CANVAS_AGENT_MESSAGE_MAX } from "./context-block";
 
 // Consume the receipt and mark its history entry in the same transaction.
 export async function undoCanvasAgentTurn(
@@ -123,7 +124,7 @@ async function processTurn(
   if (!documents.ok) return documents;
   if (
     (!text && !images.urls.length && !documents.documents.length) ||
-    text.length > 2000 ||
+    text.length > CANVAS_AGENT_MESSAGE_MAX ||
     !isCanvasAgentLanguage(input.language)
   )
     return { ok: false as const, error: "Invalid message" };
