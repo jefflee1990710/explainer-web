@@ -1,5 +1,7 @@
 // OpenRouter account image/video models and official MiniMax API partition for Canvas.
 
+import { ARGOLINK_MUSE_2 } from '@/service/argolink/client';
+import { argolinkVideoUserUsd } from '@/service/argolink/price';
 import {
   CANVAS_HEYGEN_MAX_VIDEO_SECONDS,
   type CanvasModelSpec,
@@ -101,9 +103,9 @@ function buildOpenRouterAccountModels(): CanvasModelSpec[] {
   });
 
   const videos = OPENROUTER_ACCOUNT_VIDEO_MODELS.map((model): CanvasModelSpec => {
-    const pricingIssue = openRouterMediaPricingIssue(model.id, "video");
-    const seed = seedVideoCapabilities(model.id);
     const muse = model.id === "meta/muse-video-2";
+    const pricingIssue = muse ? undefined : openRouterMediaPricingIssue(model.id, "video");
+    const seed = seedVideoCapabilities(model.id);
     const presets = seed || muse ? [...model.aspects] : ratioPresets(model.aspects, "16:9");
     const durations = model.durations.filter((value) => value > 0);
     const minDurationSeconds = durations.length > 0 ? Math.min(...durations) : 5;
@@ -142,8 +144,9 @@ function buildOpenRouterAccountModels(): CanvasModelSpec[] {
           : presets[0];
     return {
       id: `openrouter:${model.id}`,
-      provider: "openrouter",
-      providerModelId: model.id,
+      // Preserve the saved graph ID while routing new Muse jobs to ArgoLink.
+      provider: muse ? "argolink" : "openrouter",
+      providerModelId: muse ? ARGOLINK_MUSE_2 : model.id,
       name: openRouterDisplayName(model.id, model.name),
       category: "video",
       inputs,
@@ -151,7 +154,7 @@ function buildOpenRouterAccountModels(): CanvasModelSpec[] {
       presets,
       defaultPresetId,
       // Disabled legacy nodes remain readable without generating a billable quote.
-      basePriceUsd: pricingIssue ? 0 : openRouterVideoUserUsd(model.id, {
+      basePriceUsd: muse ? argolinkVideoUserUsd(ARGOLINK_MUSE_2, { durationSeconds: defaultDurationSeconds }) : pricingIssue ? 0 : openRouterVideoUserUsd(model.id, {
         durationSeconds: defaultDurationSeconds,
         resolution: defaultOpenRouterVideoResolution(model.id),
       }),

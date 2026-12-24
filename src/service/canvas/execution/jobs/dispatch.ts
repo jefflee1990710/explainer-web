@@ -90,9 +90,12 @@ export async function dispatchQueuedCanvasJobById(
   }
   const node = project?.nodes.find((n) => n.id === job.nodeId);
   // A queued job must use the provider that was quoted at submission.
-  const spec = job.provider === 'argolink' && job.providerModelId === LEGACY_ARGOLINK_KLING_JOB_SPEC.providerModelId
+  const currentSpec = job.provider === 'argolink' && job.providerModelId === LEGACY_ARGOLINK_KLING_JOB_SPEC.providerModelId
     ? LEGACY_ARGOLINK_KLING_JOB_SPEC
     : findCanvasModel(job.modelId, catalog);
+  const spec = currentSpec && job.provider === 'openrouter' && job.modelId === 'openrouter:meta/muse-video-2'
+    ? { ...currentSpec, provider: 'openrouter' as const, providerModelId: 'meta/muse-video-2' }
+    : currentSpec;
   if (!project || !node || !spec) {
     return settleFailedJob(job, "找不到畫布節點或模型規格", resolved);
   }

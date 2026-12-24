@@ -8,6 +8,16 @@ import {
   submitArgolinkCanvasVideo,
 } from "@/service/argolink/client";
 
+test('Muse Video 2 sends 720p with up to 20 stills and paired audio', () => {
+  const referenceImageUrls = Array.from({ length: 20 }, (_, i) => `https://example.com/${i}.jpg`);
+  const input = { model: 'muse-video-2', prompt: 'snow', aspectRatio: '21:9', durationSeconds: 8, audioUrl: 'https://example.com/a.wav' };
+  assert.throws(() => argolinkCanvasVideoBody(input), /requires an image/);
+  assert.deepEqual(argolinkCanvasVideoBody({ ...input, referenceImageUrls }), {
+    model: input.model, prompt: 'snow', aspect_ratio: '21:9', resolution: '720p', duration: 8, generate_audio: true,
+    reference_images: referenceImageUrls.map(url => ({ url })), reference_audios: [{ url: input.audioUrl }],
+  });
+});
+
 test("MAGI-2 request uses duration, 1080p, ratio, and reference stills instead of frames", () => {
   const body = argolinkCanvasVideoBody({
     model: "magi-2",

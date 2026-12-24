@@ -13,6 +13,7 @@ export const ARGOLINK_WEBHOOK_PATH = "/api/webhooks/argolink";
 
 // Sand AI MAGI-2: prompt + optional reference images / audio, 4–30s, 1080p only.
 export const ARGOLINK_MAGI_2 = "magi-2";
+export const ARGOLINK_MUSE_2 = "muse-video-2";
 export const ARGOLINK_KLING_4_5 = "kling-4.5-preview";
 export const KLING_4_5_LIMITS = { minDurationSeconds: 4, maxDurationSeconds: 45, defaultDurationSeconds: 5 } as const;
 export const KLING_4_5_RATIOS = ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"] as const;
@@ -124,15 +125,22 @@ export function argolinkCanvasVideoBody(input: ArgolinkCanvasVideoInput): Record
       ...(input.callbackUrl ? { callback_url: input.callbackUrl } : {}),
     };
   }
-  const refs = cleanUrls(input.referenceImageUrls, MAGI_2_LIMITS.maxReferenceImages);
+  const muse = input.model === ARGOLINK_MUSE_2;
+  const refs = cleanUrls(input.referenceImageUrls, muse ? 21 : MAGI_2_LIMITS.maxReferenceImages);
+  if (muse) {
+    if (refs.length > 20) throw new Error('Muse Video 2 accepts at most 20 reference images.');
+    if (input.startImageUrl || input.endImageUrl || input.videoUrl) throw new Error('Muse Video 2 requires reference images instead of frames or video.');
+    if (input.audioUrl?.trim() && !refs.length) throw new Error('Muse Video 2 audio requires an image reference.');
+  }
   const video = input.videoUrl?.trim();
   const audio = input.audioUrl?.trim();
-  const ratio = MAGI_2_RATIOS.find((value) => value === input.aspectRatio) ?? "16:9";
+  const ratio = (muse ? KLING_4_5_RATIOS : MAGI_2_RATIOS).find((value) => value === input.aspectRatio) ?? "16:9";
   return {
     model: input.model,
     prompt: prompt.slice(0, MAGI_2_LIMITS.maxPromptChars),
     duration: magi2DurationSeconds(input.durationSeconds),
-    resolution: "1080p",
+    resolution: muse ? "720p" : "1080p",
+    ...(muse ? { generate_audio: true } : {}),
     aspect_ratio: ratio,
     ...(refs.length > 0 ? { reference_images: refs.map((url) => ({ url })) } : {}),
     // One motion clip. MAGI-2 rejects start_image / end_image, so stills stay in reference_images.

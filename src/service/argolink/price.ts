@@ -3,13 +3,14 @@ import { MODEL_MARKUP } from "@/service/billing/pricing-policy";
 // Reference images and audio are free; failed jobs are not charged by ArgoLink.
 
 import { mulUsd } from "@/service/billing/usd";
-import { ARGOLINK_KLING_4_5, kling45DurationSeconds, ARGOLINK_MAGI_2, magi2DurationSeconds } from "@/service/argolink/client";
+import { ARGOLINK_KLING_4_5, kling45DurationSeconds, ARGOLINK_MAGI_2, ARGOLINK_MUSE_2, magi2DurationSeconds } from "@/service/argolink/client";
 
 export const ARGOLINK_PRICE_MARKUP = MODEL_MARKUP;
 
 // Provider USD per output second.
 const PROVIDER_USD_PER_SECOND: Record<string, number> = {
   [ARGOLINK_MAGI_2]: 0.068,
+  [ARGOLINK_MUSE_2]: 0.00756,
   // Full 1080p render rate, verified 2026-12-16 on ArgoLink's model page.
   [ARGOLINK_KLING_4_5]: 0.1576,
 };
@@ -25,5 +26,7 @@ export function argolinkVideoUserUsd(modelId: string, options?: { durationSecond
   const seconds = modelId.replace(/^argolink:/, "") === ARGOLINK_KLING_4_5
     ? kling45DurationSeconds(options?.durationSeconds)
     : magi2DurationSeconds(options?.durationSeconds);
+  // Muse's sub-cent rate needs rounding only after multiplying by duration.
+  if (modelId.replace(/^argolink:/, '') === ARGOLINK_MUSE_2) return mulUsd(PROVIDER_USD_PER_SECOND[ARGOLINK_MUSE_2], ARGOLINK_PRICE_MARKUP * seconds);
   return mulUsd(argolinkVideoUserUsdPerSecond(modelId), seconds);
 }

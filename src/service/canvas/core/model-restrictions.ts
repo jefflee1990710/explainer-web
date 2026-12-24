@@ -10,7 +10,8 @@ import { seedVideoCapabilities } from '@/service/argolink/seed-capabilities';
 import { OPENROUTER_ACCOUNT_IMAGE_MODELS, OPENROUTER_ACCOUNT_VIDEO_MODELS } from '@/service/openrouter/account-media-models';
 
 export function modelRestrictions(spec: Pick<CanvasModelSpec, 'id' | 'providerModelId' | 'category'>) {
-  const id = spec.providerModelId || spec.id.replace(/^[^:]+:/, '');
+  // Muse retains its original catalog entry for ratios and duration options.
+  const id = spec.providerModelId === 'muse-video-2' ? 'meta/muse-video-2' : spec.providerModelId || spec.id.replace(/^[^:]+:/, '');
   const seed = seedVideoCapabilities(id);
   const minimax = /^(MiniMax-H3(?:-Max)?|minimax\/hailuo-3(?:-max)?)$/.test(id);
   const omni = spec.id.startsWith('google:') && /^gemini-omni-/.test(id) && spec.category === 'video';
@@ -87,6 +88,7 @@ export function nodeRestrictionIssues(node: CanvasNode, edges: readonly CanvasEd
     : connectionRestrictionIssue(node, edges);
   if (conflict) issues.push(conflict);
   const handles = edges.filter(e => e.target === node.id).map(e => e.targetHandle);
+  if (spec.providerModelId === 'muse-video-2' && handles.includes('refAudio') && !handles.includes('refImages')) issues.push('Muse Video 2 audio requires an image reference.');
   if (rules.kling45 && handles.includes('endImage') && !handles.includes('startImage')) issues.push('Kling 4.5 endImage requires startImage.');
   if (rules.kling45 && handles.some(h => ['refImages', 'video', 'refVideo', 'refAudio'].includes(h))) issues.push('Kling 4.5 does not support reference assets. Use startImage/endImage.');
   if (rules.seed && handles.includes('endImage') && !handles.includes('startImage')) issues.push('Seedance endImage requires startImage. Connect a start image or remove the end image.');

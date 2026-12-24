@@ -62,6 +62,8 @@ test('Muse rejects unsupported frames and metered video references before execut
     assert.match(connectionRestrictionIssue(node(id), wires(handle)) ?? '', /reference images/i);
   }
   assert.match(issues(id, ['video']).join(' '), /video references.*not enabled/i);
+  assert.match(issues(id, ['refAudio']).join(' '), /requires an image/);
+  assert.deepEqual(issues(id, ['refImages', 'refAudio']), []);
 });
 
 test('MiniMax frame/reference modes reject video and audio in either order', () => {
