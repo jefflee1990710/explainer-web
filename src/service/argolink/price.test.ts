@@ -5,9 +5,11 @@ import { findCanvasModel } from "@/service/canvas/catalog/model-catalog";
 import { estimateCanvasModelCostUsd } from "@/service/canvas/catalog/pricing";
 import { argolinkVideoUserUsd } from "@/service/argolink/price";
 
-test('Muse Video 2 rounds the complete quote, not individual seconds', () => {
-  assert.equal(argolinkVideoUserUsd('muse-video-2', { durationSeconds: 8 }), 0.1089);
-  assert.equal(argolinkVideoUserUsd('muse-video-2', { durationSeconds: 30 }), 0.4082);
+test('Muse Video 2 retains the original retail rate on ArgoLink', () => {
+  const spec = findCanvasModel('openrouter:meta/muse-video-2')!;
+  assert.equal(spec.provider, 'argolink');
+  assert.equal(estimateCanvasModelCostUsd(spec, { durationSeconds: 8 }), 1.152);
+  assert.equal(argolinkVideoUserUsd('muse-video-2', { durationSeconds: 30 }), 4.32);
 });
 
 test("unpriced ArgoLink models cannot borrow MAGI-2 pricing", () => {

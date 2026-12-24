@@ -45,7 +45,7 @@ describe("service/canvas/catalog modular split", () => {
     assert.equal(spec.defaultDurationSeconds, 5);
     assert.equal(spec.provider, 'argolink');
     assert.equal(spec.providerModelId, 'muse-video-2');
-    assert.equal(spec.basePriceUsd, 0.068);
+    assert.equal(spec.basePriceUsd, 0.72);
   });
 
   it("composes STATIC_CANVAS_MODELS in exact provider order and resolves legacy MiniMax IDs", () => {

@@ -18,6 +18,8 @@ const PROVIDER_USD_PER_SECOND: Record<string, number> = {
 export function argolinkVideoUserUsdPerSecond(modelId: string): number {
   const bare = modelId.replace(/^argolink:/, "");
   if (!Object.hasOwn(PROVIDER_USD_PER_SECOND, bare)) throw new Error(`ArgoLink ${bare} has no verified video price`);
+  // Keep Muse's original retail rate independent of the provider switch.
+  if (bare === ARGOLINK_MUSE_2) return 0.144;
   return mulUsd(PROVIDER_USD_PER_SECOND[bare], ARGOLINK_PRICE_MARKUP);
 }
 
@@ -26,7 +28,5 @@ export function argolinkVideoUserUsd(modelId: string, options?: { durationSecond
   const seconds = modelId.replace(/^argolink:/, "") === ARGOLINK_KLING_4_5
     ? kling45DurationSeconds(options?.durationSeconds)
     : magi2DurationSeconds(options?.durationSeconds);
-  // Muse's sub-cent rate needs rounding only after multiplying by duration.
-  if (modelId.replace(/^argolink:/, '') === ARGOLINK_MUSE_2) return mulUsd(PROVIDER_USD_PER_SECOND[ARGOLINK_MUSE_2], ARGOLINK_PRICE_MARKUP * seconds);
   return mulUsd(argolinkVideoUserUsdPerSecond(modelId), seconds);
 }
