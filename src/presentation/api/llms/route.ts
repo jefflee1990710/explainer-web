@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { listPublishedBlogPostsForLlms } from "@/service/blog-post/blog-posts";
 import { PLANS } from "@/service/billing/plans";
 import { formatUsd, formatUsdRate, mulUsd } from "@/service/billing/usd";
-import { WELCOME_CREDIT_USD } from "@/service/billing/welcome-credits";
 import {
   BLUEPRINT_COST_USD,
   IMAGE_COST_USD,
@@ -142,7 +141,7 @@ export function buildLlmsFullTxt(
     "",
     "## 3. Pricing & Plans (`/pricing`)",
     "",
-    `New accounts receive ${formatUsd(WELCOME_CREDIT_USD)} welcome USD Credit. Storyboard drafting is free before approval. USD Credit is spent only when generating character blueprints (${formatUsd(BLUEPRINT_COST_USD)}), Life photos, posters, keyframe stills (${formatUsd(IMAGE_COST_USD)}/image), or rendered video clips (${formatUsdRate(VIDEO_COST_PER_SECOND_USD)} across all storyboard, explainer, realistic, and story videos with voice included; ${formatUsdRate(TALKING_HEAD_COST_PER_SECOND_USD)} for 1080p sitting talking-head with voice included; ${formatUsd(IMAGE_COST_USD)} + ${formatUsdRate(VIDEO_COST_PER_SECOND_USD)} for Scro Swap / Teleport; ${formatUsd(mulUsd(VIDEO_COST_PER_SECOND_USD, 6))} for 6s Extend).`,
+    `Storyboard drafting is free before approval. USD Credit is spent only when generating character blueprints (${formatUsd(BLUEPRINT_COST_USD)}), Life photos, posters, keyframe stills (${formatUsd(IMAGE_COST_USD)}/image), or rendered video clips (${formatUsdRate(VIDEO_COST_PER_SECOND_USD)} across all storyboard, explainer, realistic, and story videos with voice included; ${formatUsdRate(TALKING_HEAD_COST_PER_SECOND_USD)} for 1080p sitting talking-head with voice included; ${formatUsd(IMAGE_COST_USD)} + ${formatUsdRate(VIDEO_COST_PER_SECOND_USD)} for Scro Swap / Teleport; ${formatUsd(mulUsd(VIDEO_COST_PER_SECOND_USD, 6))} for 6s Extend).`,
     "",
     `- **Starter** ($${PLANS.starter.amountUsd}/month): ${formatUsd(PLANS.starter.monthlyCreditUsd)} monthly USD Credit — ideal for testing Scro and solo creators.`,
     `- **Pro** ($${PLANS.pro.amountUsd}/month): ${formatUsd(PLANS.pro.monthlyCreditUsd)} monthly USD Credit — for business owners publishing regular shorts and Life posts.`,

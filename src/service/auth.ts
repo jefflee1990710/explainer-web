@@ -8,9 +8,8 @@ import {
 import { AFFILIATE_ENABLED, isAffiliateAccount } from "@/service/affiliate/enabled";
 import { pickReferralCode } from "@/service/affiliate/referral-code";
 import { REFERRAL_COOKIE } from "@/service/affiliate/rates";
-import { signupDiscountPercent, signupPromoEnabled } from "@/service/billing/promo";
 import { withUnlimitedCredits } from "@/service/billing/unlimited-credits";
-import { evaluateWelcomeGrant } from "@/service/billing/welcome-guard";
+import { WELCOME_CREDIT_USD } from "@/service/billing/welcome-credits";
 import { seedStarterCharacters } from "@/service/character/starter-cast";
 import { usersCollection } from "@/dao";
 import { isEmailOrUidBlocked } from "@/dao/blocked-users";
@@ -94,29 +93,18 @@ export async function upsertAppUserFromIdentity(
   }
 
   // Terms and privacy are accepted in the first-login dialog, not at account creation.
-  // The discount is written only on insert, so turning the promo off later does not remove it.
-  // Welcome credits are gated by email verification, normalized email, deviceId, and IP rate limit.
-  const grant = await evaluateWelcomeGrant({
-    clerkUserId: uid,
-    email,
-    emailVerified: identity.emailVerified,
-    deviceId: identity.deviceId,
-    clientIp: identity.clientIp,
-  });
-  const promoOn = signupPromoEnabled();
-  const discountPercent = signupDiscountPercent();
+  // Initialize only on insert; a concurrent login must not reset an existing wallet.
   const inserted = await users.updateOne(
     { clerkUserId: uid },
     {
       $set: { email, name, updatedAt: now },
       $setOnInsert: {
         clerkUserId: uid,
-        creditUsd: grant.creditUsd,
+        creditUsd: WELCOME_CREDIT_USD,
         bonusCreditUsd: 0,
-        creditLimitUsd: grant.creditUsd,
+        creditLimitUsd: WELCOME_CREDIT_USD,
         creditMigratedAt: now,
         createdAt: now,
-        ...(promoOn && discountPercent > 0 ? { signupDiscountPercent: discountPercent } : {}),
       },
     },
     { upsert: true },

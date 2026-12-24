@@ -2,6 +2,10 @@
 
 import * as service from "@/service/billing/actions";
 
+export async function previewPromotionAction(code: string) {
+  return service.previewPromotionAction(code);
+}
+
 export async function startCheckoutAction(
   ...args: Parameters<typeof service.startCheckoutAction>
 ) {

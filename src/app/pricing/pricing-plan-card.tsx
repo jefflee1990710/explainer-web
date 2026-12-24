@@ -20,7 +20,7 @@ export function PricingPlanCard({ plan, signedIn = false }: { plan: PlanDefiniti
   const id = plan.id as PlanId;
   const name = t(`plans.${id}.name`);
   const dark = Boolean(plan.highlight);
-  const href = signedIn ? "/app/billing" : "/sign-up";
+  const href = signedIn ? "/app/usage#monthly-plans" : "/sign-up";
 
   return (
     <article

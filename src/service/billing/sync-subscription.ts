@@ -6,7 +6,7 @@ import {
 import { invoiceRefillCreditUsd, isPlanId, planByPriceId, PLANS } from "@/service/billing/plans";
 import { grantPackCreditUsd, resetMonthlyCreditUsd, walletConcurrencyFilter } from "@/service/billing/credits";
 import { applyMonthlyRefillUsd, resolveUserUsdBalance } from "@/service/billing/credit-balance";
-import { adhocBonusPercent, packCreditUsdWithBonus } from "@/service/billing/promo";
+import { checkoutPackCreditUsd } from "@/service/billing/promo";
 import { CREDIT_PACKS, isPackId } from "@/service/billing/packs";
 import { toUsdUnits } from "@/service/billing/usd";
 import { recordPurchaseCommission } from "@/service/affiliate/engine";
@@ -200,7 +200,7 @@ export async function grantPackFromCheckout(session: Stripe.Checkout.Session) {
   const clerkUserId = session.metadata?.clerkUserId;
   if (!isPackId(packId) || !clerkUserId) return;
   const pack = CREDIT_PACKS[packId];
-  const grantedUsd = packCreditUsdWithBonus(pack.creditUsd, adhocBonusPercent());
+  const grantedUsd = checkoutPackCreditUsd(pack.creditUsd, session.metadata?.creditUsd);
   await grantPackCreditUsd(clerkUserId, grantedUsd, session.id);
 
   const amountPaidCents = session.amount_total ?? 0;

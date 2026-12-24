@@ -4,7 +4,7 @@ import { createContext, useContext, type ReactNode } from "react";
 
 const AdhocBonusContext = createContext(0);
 
-// Server layout passes the env percent so pack pickers match what checkout grants.
+// Server layout passes the current pack policy so pack pickers match what checkout grants.
 export function AdhocBonusProvider({
   percent,
   children,

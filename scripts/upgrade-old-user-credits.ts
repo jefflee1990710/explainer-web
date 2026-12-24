@@ -1,7 +1,6 @@
 import fs from "node:fs/promises";
 import { loadEnvConfig } from "@next/env";
 import { usersCollection } from "@/dao/users";
-import { WELCOME_CREDIT_USD } from "@/service/billing/welcome-credits";
 import { resolveUserUsdBalance } from "@/service/billing/credit-balance";
 import { legacyCreditsToUsd } from "@/service/billing/usd";
 import { sendMail } from "@/service/notify/smtp";
@@ -15,7 +14,7 @@ import {
 loadEnvConfig(process.cwd());
 
 // CLI flags:
-//   --target=6.00 Target USD Credit balance (defaults to WELCOME_CREDIT_USD)
+//   --target=6.00 Required: legacy upgrades must never default to the new $0 signup balance.
 //   --apply       Update MongoDB users with legacy 20 credits ($0.80) to targetCreditUsd
 //   --send        Send the HTML notification email from noreply@scro.io to upgraded users
 async function main() {
@@ -23,8 +22,11 @@ async function main() {
   const apply = args.includes("--apply");
   const send = args.includes("--send");
   const targetArg = args.find((a) => a.startsWith("--target="));
-  const targetCreditUsd = targetArg ? Number(targetArg.split("=")[1]) : WELCOME_CREDIT_USD;
+  const targetCreditUsd = Number(targetArg?.split("=")[1]);
   const previousUsd = legacyCreditsToUsd(20);
+  if (!Number.isFinite(targetCreditUsd) || targetCreditUsd <= previousUsd) {
+    throw new Error(`Provide --target above the legacy balance of ${previousUsd} USD.`);
+  }
 
   const users = await usersCollection();
   const matchedUsers = await users

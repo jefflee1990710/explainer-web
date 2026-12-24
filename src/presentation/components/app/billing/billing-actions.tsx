@@ -7,32 +7,41 @@ import { track } from "@/presentation/components/analytics/track";
 import { PLANS } from "@/service/billing/plans";
 import type { PlanId } from "@/model/subscription";
 
+import type { PromotionSelection } from '@/service/billing/subscription-promotion';
+
 export function CheckoutButton({
   planId,
   label,
+  promotion,
+  disabled,
   variant = "accent",
 }: {
   planId: PlanId;
+  promotion?: PromotionSelection;
+  disabled?: boolean;
   label: string;
   variant?: "accent" | "lime";
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
   async function onClick() {
     setPending(true);
     setError("");
-    const result = await startCheckoutAction(planId);
-    if (!result.ok) {
-      setError(result.error);
+    const result = await startCheckoutAction(planId, { promotion }).catch(() => null);
+    if (!result?.ok) {
+      const message = promotion
+        ? (locale === 'zh-Hant' ? '無法確認折扣，請移除後重新套用優惠碼。' : locale === 'zh-Hans' ? '无法确认折扣，请移除后重新应用优惠码。' : 'Could not confirm this discount. Remove and reapply the code.')
+        : result?.error ?? (locale === 'en' ? 'Could not open checkout. Please retry.' : '未能開啟付款頁，請重試。');
+      setError(message);
       setPending(false);
       return;
     }
     const plan = PLANS[planId];
     track("begin_checkout", {
       currency: "USD",
-      value: plan.amountUsd,
+      value: promotion ? promotion.amount / 100 : plan.amountUsd,
       item_id: plan.id,
       item_name: plan.name,
     });
@@ -44,7 +53,7 @@ export function CheckoutButton({
       <button
         type="button"
         onClick={() => void onClick()}
-        disabled={pending}
+        disabled={pending || disabled}
         className={`min-h-11 w-full cursor-pointer rounded-xl px-3 py-2 text-sm font-semibold transition-colors disabled:cursor-wait disabled:opacity-60 ${
           variant === "lime"
             ? "bg-lime text-[#12141c] hover:bg-[var(--studio-teal-hover)]"

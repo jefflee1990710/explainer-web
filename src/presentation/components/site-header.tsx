@@ -8,26 +8,16 @@ import { useI18n } from "@/presentation/components/i18n-provider";
 import { LanguageSwitcher } from "@/presentation/components/language-switcher";
 import { canvasLaunchHref } from "@/presentation/components/canvas-launch-href";
 import { SiteAccountMenu, type SiteAccount } from "@/presentation/components/site-account-menu";
-import { SignupPromoBanner } from "@/presentation/components/signup-promo-banner";
-import { WELCOME_CREDIT_USD } from "@/service/billing/welcome-credits";
 
 // Sticky translucent bar with desktop navigation and a responsive mobile drawer menu.
 export function SiteHeader({
   signedIn = false,
   showAffiliate = false,
   account,
-  showPromo = false,
-  promoDiscountPercent = 0,
-  promoCredits = WELCOME_CREDIT_USD,
-  promoBonusPercent = 0,
 }: {
   signedIn?: boolean;
   showAffiliate?: boolean;
   account?: SiteAccount;
-  showPromo?: boolean;
-  promoDiscountPercent?: number;
-  promoCredits?: number;
-  promoBonusPercent?: number;
 }) {
   const { t, locale } = useI18n();
   const plazaLabel = locale === "zh-Hant" ? "Canvas 廣場" : locale === "zh-Hans" ? "Canvas 广场" : "Canvas Plaza";
@@ -44,15 +34,6 @@ export function SiteHeader({
 
   return (
     <div className="sticky top-0 z-50">
-      {showPromo ? (
-        <SignupPromoBanner
-          variant="public"
-          signedIn={signedIn}
-          discountPercent={promoDiscountPercent}
-          credits={promoCredits}
-          bonusPercent={promoBonusPercent}
-        />
-      ) : null}
       <header className="border-b border-white/10 bg-[#0a0c10]/90 text-white backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <BrandMark wordClassName="text-lg font-bold tracking-tight text-white sm:text-xl" />

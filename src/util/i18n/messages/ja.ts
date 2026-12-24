@@ -144,10 +144,10 @@ export const ja: Partial<Messages> = {
       cta: "今すぐ演出を始める",
     },
     freeCredit: {
-      eyebrow: "無料スターター USD Credit",
+      eyebrow: "Scro Canvas",
       title: "Explainer か AI Influencer から始める。",
-      body: "アカウントを作り、$1.50 の無料 USD Credit を受け取り、キャラクターを固定して、最初の Explainer を出す。",
-      cta: "$1.50 無料 USD Credit を受け取る",
+      body: "アカウントを作り、キャラクターを決めて、最初の解説動画を企画しましょう。",
+      cta: "アカウントを作成",
       ctaPricing: "料金を見る",
     },
   },
@@ -224,8 +224,8 @@ export const ja: Partial<Messages> = {
     cta: {
       eyebrow: "正しいツールを選ぶ",
       title: "学ぶより、出す。",
-      body: "無料 USD Credit を受け取り、ディレクターを選び、AI Influencer を固定し、カットを仕上げて公開——もう講座も失敗生成の山も不要。",
-      cta: "無料 USD Credit を受け取る",
+      body: "ディレクターを選び、AI Influencer を固定し、カットを仕上げて公開——もう講座も失敗生成の山も不要。",
+      cta: "アカウントを作成",
       ctaPricing: "料金を見る",
     },
   },
@@ -271,7 +271,7 @@ export const ja: Partial<Messages> = {
     cta: {
       eyebrow: "数分でトーキングヘッド",
       title: "顔は出さない。言葉は出る。",
-      body: "無料 USD Credit を受け取り、AI Influencer を固定し、脚本を打って字幕付きトーキングヘッドを公開——必要なら効果音で磨き上げ。",
+      body: "AI Influencer を固定し、脚本を打って字幕付きトーキングヘッドを公開——必要なら効果音で磨き上げ。",
       cta: "トーキングヘッドを始める",
       ctaCantonese: "香港広東語 · 中小企業向け",
       ctaPricing: "料金を見る",
@@ -323,7 +323,7 @@ export const ja: Partial<Messages> = {
     cta: {
       eyebrow: "今日ショートを始める",
       title: "新しい制作請求書なしで、新しいプロモ Reel。",
-      body: "無料 USD Credit を受け取り、商品をアップロードし、班が借りられないシーンで仮想キャラに売らせる。",
+      body: "商品をアップロードし、班が借りられないシーンで仮想キャラに売らせる。",
       cta: "商品プロモを作る",
       ctaPricing: "料金を見る",
     },
@@ -394,7 +394,7 @@ export const ja: Partial<Messages> = {
     cta: {
       eyebrow: "注目がまだ安く稼げるうちに",
       title: "あなたの物語はすでに価値がある。顔を与えよう。",
-      body: "無料 USD Credit を受け取り、AI Influencer を作り、経験を注いで公開——稼いだ目を収益に。",
+      body: "AI Influencer を作り、経験を注いで公開——稼いだ目を収益に。",
       cta: "自分の AI Influencer を作る",
       ctaPricing: "料金を見る",
     },
@@ -445,7 +445,7 @@ export const ja: Partial<Messages> = {
     cta: {
       eyebrow: "美しく説明する",
       title: "あなたのコンセプトには、明快な 45 秒がふさわしい。",
-      body: "無料 USD Credit を受け取り、Explainer ディレクターとホワイトボードを選び、観客が最後まで見るショートを出す。",
+      body: "Explainer ディレクターとホワイトボードを選び、観客が最後まで見るショートを出す。",
       cta: "Explainer を始める",
       ctaFeatures: "すべての機能",
       ctaPricing: "料金を見る",
@@ -492,7 +492,7 @@ export const ja: Partial<Messages> = {
     cta: {
       eyebrow: "広東語で出す",
       title: "香港の人がわかる言葉で商品を語らせる。",
-      body: "無料 USD Credit を受け取り、客が本当にわかる広東語トーキングヘッドを——撮影班なしで。",
+      body: "客が本当にわかる広東語トーキングヘッドを——撮影班なしで。",
       cta: "広東語で始める",
       ctaTalkingHead: "トーキングヘッド概要",
       ctaPricing: "料金を見る",
@@ -620,13 +620,13 @@ export const ja: Partial<Messages> = {
     ctaTitleSidebar: "あなたの専門知識を毎日の AI ショート動画に",
     ctaTitleInline: "顔出し不要。あなたの知識で AI Influencer と高維持率 Explainer 動画を作成",
     ctaBodySidebar:
-      "無料アカウント作成で $1.50 の体験 USD Credit を進呈。ブラウザ録音による 21 言語の音声クローン、AI 絵コンテ、字幕編集に対応。",
+      "ブラウザ録音による 21 言語の音声クローン、AI 絵コンテ、字幕編集に対応。",
     ctaBodyInline:
-      "無料登録で $1.50 の体験 USD Credit を獲得。内蔵マイクで 21 言語の音声クローン、AI Influencer の顔・衣装固定、Reels・Shorts・TikTok 動画を数分で制作できます。",
+      "内蔵マイクで 21 言語の音声クローン、AI Influencer の顔・衣装固定、Reels・Shorts・TikTok 動画を数分で制作できます。",
     ctaPrimarySignedIn: "ワークスペースを開く →",
-    ctaPrimarySignedOut: "無料登録して $1.50 USD Credit を受け取る →",
+    ctaPrimarySignedOut: "無料で登録 →",
     ctaSecondary: "活用例を見る",
-    ctaBullet1: "$1.50 無料スターター USD Credit",
+    ctaBullet1: "絵コンテの下書きは無料",
     ctaBullet2: "21 言語の音声クローン",
     ctaBullet3: "AI ディレクター＆字幕エディター内蔵",
     productLink: "この製品を見る",

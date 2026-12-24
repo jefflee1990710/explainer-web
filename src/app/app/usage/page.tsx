@@ -40,7 +40,6 @@ export default async function UsagePage({
       creditLimitUsd={balance.creditLimitUsd}
       monthlyCreditUsd={monthlyCreditUsd}
       bonusCreditUsd={balance.bonusCreditUsd}
-      discountPercent={user.signupDiscountPercent ?? 0}
       periodEnd={active ? sub?.currentPeriodEnd : undefined}
       subscribed={active}
       activePlanId={active && sub ? sub.planId : undefined}

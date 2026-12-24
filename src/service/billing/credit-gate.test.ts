@@ -8,7 +8,6 @@ import {
   hasPaidOrCreditAccess,
   walletConcurrencyFilter,
 } from "@/service/billing/credits";
-import { WELCOME_CREDIT_USD } from "@/service/billing/welcome-credits";
 import { checkoutUrls } from "@/service/billing/checkout-urls";
 import { upgradeablePlans } from "@/service/billing/plans";
 import {
@@ -73,11 +72,12 @@ test("checkoutUrls send popup returns to the done page", () => {
 });
 
 test("evaluateCreditSpendGate and assertFreeTrialClipAllowed allow unsubscribed users to spend welcome USD credit on images and Clip 1 preview, then prompt subscription on Clip 2+", () => {
-  // Unsubscribed user with $1.50 welcome credit can create a blueprint ($0.27), frame ($0.135), or Clip 1 preview ($0.975)
+  // A previously issued grant remains spendable after signup incentives end.
+  const LEGACY_WELCOME_CREDIT_USD = 1.5;
   assert.equal(
     evaluateCreditSpendGate({
       email: "newuser@example.com",
-      creditUsd: WELCOME_CREDIT_USD,
+      creditUsd: LEGACY_WELCOME_CREDIT_USD,
       costUsd: FRAMES_COST_USD,
       sub: null,
     }),
@@ -86,7 +86,7 @@ test("evaluateCreditSpendGate and assertFreeTrialClipAllowed allow unsubscribed 
   assert.equal(
     evaluateCreditSpendGate({
       email: "newuser@example.com",
-      creditUsd: WELCOME_CREDIT_USD,
+      creditUsd: LEGACY_WELCOME_CREDIT_USD,
       costUsd: FRAME_COST_USD,
       sub: null,
     }),
@@ -95,7 +95,7 @@ test("evaluateCreditSpendGate and assertFreeTrialClipAllowed allow unsubscribed 
   assert.equal(
     evaluateCreditSpendGate({
       email: "newuser@example.com",
-      creditUsd: WELCOME_CREDIT_USD,
+      creditUsd: LEGACY_WELCOME_CREDIT_USD,
       costUsd: MIN_VIDEO_COST_USD,
       sub: null,
     }),

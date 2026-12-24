@@ -276,10 +276,10 @@ export const zhHant: Messages = {
       cta: "開始編寫分鏡",
     },
     freeCredit: {
-      eyebrow: "免費體驗 USD Credit",
-      title: "帶住 $1.50 免費 USD Credit，直接喺 Canvas 開始。",
-      body: "建立帳號即領 $1.50 免費 USD Credit，打開 Scro Canvas，幾分鐘就出到第一條 AI 影片。",
-      cta: "立即領取免費 USD Credit",
+      eyebrow: "Scro Canvas",
+      title: "喺 Canvas 規劃你嘅第一條 AI 影片。",
+      body: "建立帳號後，揀個範本開始寫分鏡。草擬分鏡唔會扣 USD Credit。",
+      cta: "建立帳號",
       ctaPricing: "查看方案",
     },
     ip: {
@@ -1227,7 +1227,7 @@ export const zhHant: Messages = {
     monthlyPlansSubtitle: "每月重置補滿方案價格 1.1 倍的 USD Credit，可用於 Scro 全站生成。",
     payAsYouGoPlan: "Pay as you go",
     payAsYouGoName: "Pay as you go",
-    payAsYouGoBlurb: "新註冊贈送 $1.50 免費 USD Credit；需要時再訂閱或加值。",
+    payAsYouGoBlurb: "可按需要訂閱方案或單次加值 USD Credit。",
     payAsYouGoFooter: "無每月固定費用",
     periodInfo: "每月 {monthly} USD Credit，週期至 {date}",
     manageSubscription: "管理訂閱",
@@ -1360,8 +1360,8 @@ export const zhHant: Messages = {
     cta: {
       eyebrow: "揀正確嘅工具",
       title: "少啲學習。多啲出片。",
-      body: "領免費 USD Credit，揀導演，鎖定 AI Influencer，改好成片再發佈——唔使再上堂，亦唔使燒一堆失敗生成。",
-      cta: "立即領取免費 USD Credit",
+      body: "揀導演，鎖定 AI Influencer，改好成片再發佈——唔使再上堂，亦唔使燒一堆失敗生成。",
+      cta: "建立帳號",
       ctaPricing: "查看方案",
     },
   },
@@ -1407,7 +1407,7 @@ export const zhHant: Messages = {
     cta: {
       eyebrow: "幾分鐘出一條口播",
       title: "你唔使出鏡。你嘅字照樣出街。",
-      body: "領免費 USD Credit，鎖定 AI Influencer，打好講稿，出連字幕口播——想再 polish 就加音效。",
+      body: "鎖定 AI Influencer，打好講稿，出連字幕口播——想再 polish 就加音效。",
       cta: "開始做口播",
       ctaCantonese: "香港粵語 · 中小企版",
       ctaPricing: "查看方案",
@@ -1459,7 +1459,7 @@ export const zhHant: Messages = {
     cta: {
       eyebrow: "今日開始出短片",
       title: "新宣傳片，唔使新一張製作發票。",
-      body: "領免費 USD Credit，上載產品，畀虛擬人物喺劇組租唔到嘅場景幫你賣。",
+      body: "上載產品，畀虛擬人物喺劇組租唔到嘅場景幫你賣。",
       cta: "做產品宣傳短片",
       ctaPricing: "查看方案",
     },
@@ -1530,7 +1530,7 @@ export const zhHant: Messages = {
     cta: {
       eyebrow: "趁注意力仲易賺，快啲開始",
       title: "你嘅故事本身就值錢。畀佢一張臉。",
-      body: "領免費 USD Credit，建立 AI Influencer，注入經驗再發佈——然後將賺到嘅眼球變成收入。",
+      body: "建立 AI Influencer，注入經驗再發佈——然後將賺到嘅眼球變成收入。",
       cta: "建立我嘅 AI Influencer",
       ctaPricing: "查看方案",
     },
@@ -1581,7 +1581,7 @@ export const zhHant: Messages = {
     cta: {
       eyebrow: "講得靚、講得清",
       title: "你嘅概念，值得清楚嘅 45 秒。",
-      body: "領免費 USD Credit，揀 Explainer 導演同白板風格，出一條觀眾睇得完嘅短片。",
+      body: "揀 Explainer 導演同白板風格，出一條觀眾睇得完嘅短片。",
       cta: "開始做 Explainer",
       ctaFeatures: "全部功能",
       ctaPricing: "查看方案",
@@ -1628,7 +1628,7 @@ export const zhHant: Messages = {
     cta: {
       eyebrow: "用粵語出片",
       title: "畀產品講香港人聽得明嘅話。",
-      body: "領免費 USD Credit，產出客人真正聽得明嘅粵語口播——唔使組劇組。",
+      body: "產出客人真正聽得明嘅粵語口播——唔使組劇組。",
       cta: "用粵語開始",
       ctaTalkingHead: "口播功能總覽",
       ctaPricing: "查看方案",
@@ -1949,13 +1949,13 @@ export const zhHant: Messages = {
     ctaTitleSidebar: "把你的專業變成日更 AI 短片",
     ctaTitleInline: "不用親自上鏡，用你的知識打造專屬 AI 網紅與高留存 Explainer 短片",
     ctaBodySidebar:
-      "立即免費註冊領取 $1.50 體驗 USD Credit。支援麥克風錄音複製聲線、21 國語言配音、白板解說與一鍵字幕剪輯。",
+      "支援麥克風錄音複製聲線、21 國語言配音、白板解說與一鍵字幕剪輯。",
     ctaBodyInline:
-      "註冊即送 $1.50 免費體驗 USD Credit。內建麥克風即時錄音複製聲線（支援廣東話、國語、英文等 21 種語言）、手繪分鏡草稿與 AI 導演，幾分鐘產出 Reels、Shorts 與 TikTok 成片。",
+      "內建麥克風即時錄音複製聲線（支援廣東話、國語、英文等 21 種語言）、手繪分鏡草稿與 AI 導演，幾分鐘產出 Reels、Shorts 與 TikTok 成片。",
     ctaPrimarySignedIn: "進入創作工作台 →",
-    ctaPrimarySignedOut: "免費註冊 Scro 領取 $1.50 USD Credit →",
+    ctaPrimarySignedOut: "免費註冊 Scro →",
     ctaSecondary: "查看範例成果",
-    ctaBullet1: "免信用卡立即試用",
+    ctaBullet1: "免費草擬分鏡",
     ctaBullet2: "21 種語言聲線複製",
     ctaBullet3: "內建 AI 導演與字幕剪輯",
     productLink: "睇呢個產品",
@@ -2113,13 +2113,6 @@ export const zhHant: Messages = {
   errors: errorsZhHant,
   directors: directorsZhHant,
   signupPromo: {
-    badge: "優惠",
-    banner:
-      "而家登記：訂閱永久 {pay} 折，並即送 {credits} 免費 USD Credit。加購 USD Credit 再送 {bonus}%。",
-    locked: "你嘅訂閱已鎖定永久 {pay} 折。加購 USD Credit 再送 {bonus}%。",
-    cta: "立即登記",
-    ctaPricing: "查看方案",
-    ctaBilling: "去訂閱",
     giftBadge: "登記附送",
     packBonus: "今次加購已包含額外 {bonus}% USD Credit",
   },

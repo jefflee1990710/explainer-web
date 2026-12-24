@@ -3,19 +3,22 @@
 import Image from "next/image";
 import { useI18n } from "@/presentation/components/i18n-provider";
 import type { PlanDefinition } from "@/service/billing/plans";
-import { payPercent } from "@/service/billing/promo";
+import type { PromotionQuote } from "@/service/billing/subscription-promotion";
 import { formatUsd } from "@/service/billing/usd";
 import { CheckoutButton } from "./billing-actions";
 
-export function BillingPlanCard({ plan, discountPercent, subscribed, current }: {
+export function BillingPlanCard({ plan, quote, pending, subscribed, current }: {
   plan: PlanDefinition;
-  discountPercent: number;
+  quote: PromotionQuote | null;
+  pending: boolean;
   subscribed: boolean;
   current: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const planName = t(`plans.${plan.id}.name`);
-  const price = plan.amountUsd * payPercent(discountPercent) / 100;
+  const amount = quote?.amounts[plan.id];
+  const promotion = quote && amount !== undefined ? { code: quote.code, id: quote.id, amount } : undefined;
+  const price = promotion ? promotion.amount / 100 : plan.amountUsd;
   const featured = current || (!subscribed && plan.highlight);
 
   return (
@@ -28,12 +31,13 @@ export function BillingPlanCard({ plan, discountPercent, subscribed, current }: 
         <h3 className="font-display text-xl font-bold">{planName}</h3>
         <p className="flex-1 text-sm text-muted">{t(`plans.${plan.id}.blurb`)}</p>
         <div>
-          {discountPercent > 0 && <p className="mb-1 text-sm text-muted"><s>{formatUsd(plan.amountUsd)}</s> · −{discountPercent}%</p>}
+          {promotion && <p className="mb-1 text-sm text-muted"><s>{formatUsd(plan.amountUsd)}</s> · −{formatUsd(plan.amountUsd - price)}</p>}
+          {quote && !promotion && <p className="mb-1 text-sm text-muted">{locale === 'zh-Hant' ? '此方案不適用' : locale === 'zh-Hans' ? '此方案不适用' : 'Code not valid for this plan'}</p>}
           <p><strong className="text-2xl tracking-tight">{formatUsd(price)}</strong> <span className="text-sm text-muted">{t("common.perMonth")}</span></p>
           <p className="mt-1 text-sm font-medium">{formatUsd(plan.monthlyCreditUsd)} USD Credit</p>
         </div>
         {/* Existing subscriptions are managed through Billing, not a second checkout. */}
-        {!subscribed && <CheckoutButton planId={plan.id} label={t("billing.subscribePlan", { plan: planName })} variant={featured ? "lime" : "accent"} />}
+        {!subscribed && <CheckoutButton planId={plan.id} promotion={promotion} disabled={pending || (!!quote && !promotion)} label={t("billing.subscribePlan", { plan: planName })} variant={featured ? "lime" : "accent"} />}
       </div>
     </article>
   );

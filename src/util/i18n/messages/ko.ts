@@ -144,10 +144,10 @@ export const ko: Partial<Messages> = {
       cta: "지금 연출 시작",
     },
     freeCredit: {
-      eyebrow: "무료 스타터 USD Credit",
+      eyebrow: "Scro Canvas",
       title: "Explainer 또는 AI Influencer로 시작하세요.",
-      body: "계정을 만들고 무료 USD Credit를 받은 뒤 캐릭터를 고정하고, 첫 Explainer를 발행하세요.",
-      cta: "무료 USD Credit 받기",
+      body: "계정을 만들고 캐릭터를 정한 뒤 첫 설명 영상을 기획하세요.",
+      cta: "계정 만들기",
       ctaPricing: "요금제 보기",
     },
   },
@@ -224,8 +224,8 @@ export const ko: Partial<Messages> = {
     cta: {
       eyebrow: "올바른 도구 선택",
       title: "덜 배우고, 더 발행.",
-      body: "무료 USD Credit를 받고, 디렉터를 고르고, AI Influencer를 고정한 뒤 컷을 마무리해 발행——또 다른 강의나 실패한 생성 더미 없이.",
-      cta: "무료 USD Credit 받기",
+      body: "Scro에서, 디렉터를 고르고, AI Influencer를 고정한 뒤 컷을 마무리해 발행——또 다른 강의나 실패한 생성 더미 없이.",
+      cta: "계정 만들기",
       ctaPricing: "요금제 보기",
     },
   },
@@ -271,7 +271,7 @@ export const ko: Partial<Messages> = {
     cta: {
       eyebrow: "몇 분 만에 토킹헤드",
       title: "얼굴은 안 나와도. 말은 나갑니다.",
-      body: "무료 USD Credit를 받고 AI Influencer를 고정한 뒤 대본을 입력해 자막 토킹헤드를 발행——필요하면 효과음으로 다듬기.",
+      body: "Scro에서 AI Influencer를 고정한 뒤 대본을 입력해 자막 토킹헤드를 발행——필요하면 효과음으로 다듬기.",
       cta: "토킹헤드 시작",
       ctaCantonese: "홍콩 광둥어 · 중소기업",
       ctaPricing: "요금제 보기",
@@ -323,7 +323,7 @@ export const ko: Partial<Messages> = {
     cta: {
       eyebrow: "오늘 숏폼 시작",
       title: "새 제작 청구서 없이 새 프로모 Reel.",
-      body: "무료 USD Credit를 받고 상품을 올린 뒤, 팀이 빌릴 수 없는 장면에서 가상 캐릭터가 팔게 하세요.",
+      body: "Scro에서 상품을 올린 뒤, 팀이 빌릴 수 없는 장면에서 가상 캐릭터가 팔게 하세요.",
       cta: "상품 프로모 만들기",
       ctaPricing: "요금제 보기",
     },
@@ -394,7 +394,7 @@ export const ko: Partial<Messages> = {
     cta: {
       eyebrow: "시선이 아직 싸게 벌릴 때",
       title: "당신 이야기는 이미 가치 있습니다. 얼굴을 주세요.",
-      body: "무료 USD Credit를 받고 AI Influencer를 만들고 경험을 부은 뒤 발행——번 시선을 수익으로.",
+      body: "Scro에서 AI Influencer를 만들고 경험을 부은 뒤 발행——번 시선을 수익으로.",
       cta: "내 AI Influencer 만들기",
       ctaPricing: "요금제 보기",
     },
@@ -445,7 +445,7 @@ export const ko: Partial<Messages> = {
     cta: {
       eyebrow: "아름답게 설명",
       title: "당신 개념에는 선명한 45초가 어울립니다.",
-      body: "무료 USD Credit를 받고 Explainer 디렉터와 화이트보드를 골라, 관객이 끝까지 보는 숏폼을 내보내세요.",
+      body: "Scro에서 Explainer 디렉터와 화이트보드를 골라, 관객이 끝까지 보는 숏폼을 내보내세요.",
       cta: "Explainer 시작",
       ctaFeatures: "모든 기능",
       ctaPricing: "요금제 보기",
@@ -492,7 +492,7 @@ export const ko: Partial<Messages> = {
     cta: {
       eyebrow: "광둥어로 내보내기",
       title: "홍콩 사람이 알아듣는 말로 상품을 말하게.",
-      body: "무료 USD Credit를 받고, 손님이 진짜 알아듣는 광둥어 토킹헤드를——촬영팀 없이.",
+      body: "Scro에서, 손님이 진짜 알아듣는 광둥어 토킹헤드를——촬영팀 없이.",
       cta: "광둥어로 시작",
       ctaTalkingHead: "토킹헤드 개요",
       ctaPricing: "요금제 보기",
@@ -620,13 +620,13 @@ export const ko: Partial<Messages> = {
     ctaTitleSidebar: "당신의 전문 지식을 매일 올라가는 AI 릴스로",
     ctaTitleInline: "직접 출연하지 않고도 지식으로 나만의 AI 인플루언서 & Explainer 영상 제작",
     ctaBodySidebar:
-      "무료 계정을 만들고 $1.50 체험 USD Credit을 받으세요. 21개 언어 음성 복제, AI 스토리보드, 자막 편집을 지원합니다.",
+      "21개 언어 음성 복제, AI 스토리보드, 자막 편집을 지원합니다.",
     ctaBodyInline:
-      "지금 무료 가입하고 $1.50 체험 USD Credit을 받으세요. 내장 마이크로 21개 언어 음성을 복제하고 AI 인플루언서의 얼굴과 옷장을 고정해 몇 분 만에 Reels, Shorts, TikTok 영상을 완성하세요.",
+      "내장 마이크로 21개 언어 음성을 복제하고 AI 인플루언서의 얼굴과 옷장을 고정해 몇 분 만에 Reels, Shorts, TikTok 영상을 완성하세요.",
     ctaPrimarySignedIn: "스튜디오 작업 공간 열기 →",
-    ctaPrimarySignedOut: "무료 가입하고 $1.50 USD Credit 받기 →",
+    ctaPrimarySignedOut: "무료 가입 →",
     ctaSecondary: "활용 사례 보기",
-    ctaBullet1: "$1.50 무료 스타터 USD Credit",
+    ctaBullet1: "무료 스토리보드 초안 작성",
     ctaBullet2: "21개 언어 음성 복제",
     ctaBullet3: "내장 AI 디렉터 & 편집기",
     productLink: "이 제품 보기",

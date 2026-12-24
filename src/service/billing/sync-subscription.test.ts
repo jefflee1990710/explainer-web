@@ -5,7 +5,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import type Stripe from "stripe";
 import { CREDIT_PACKS, isPackId } from "./packs";
-import { packCreditUsdWithBonus } from "./promo";
+import { checkoutPackCreditUsd } from "./promo";
 
 // Execute the real checkout path with all persistence, payment and mail dependencies mocked.
 const compiled = ts.transpileModule(
@@ -57,7 +57,7 @@ function fixture(options: {
     "@/service/billing/usd": {},
     "@/service/notify/operator-notice": {},
     "@/service/billing/packs": { CREDIT_PACKS, isPackId },
-    "@/service/billing/promo": { adhocBonusPercent: () => 5, packCreditUsdWithBonus },
+    "@/service/billing/promo": { checkoutPackCreditUsd },
     "@/service/billing/credits": {
       grantPackCreditUsd: async (uid: string, creditUsd: number, checkoutId: string) => {
         events.push("grant");
@@ -96,7 +96,7 @@ function fixture(options: {
   const grant = exports.grantPackFromCheckout;
   const session = (overrides: Record<string, unknown> = {}) => ({
     id: "cs_paid", mode: "payment", payment_status: "paid", amount_total: 875,
-    metadata: { packId: "pack10", clerkUserId: user.clerkUserId }, ...overrides,
+    metadata: { packId: "pack10", clerkUserId: user.clerkUserId, creditUsd: "10.5" }, ...overrides,
   }) as unknown as Stripe.Checkout.Session;
   return { grant, session, notices, events, claims, processedCheckoutIds, options };
 }

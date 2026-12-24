@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { ArrowUpRight, CreditCard, ReceiptText, Wallet } from "lucide-react";
 import type { PlanId } from "@/model/subscription";
 import { track } from "@/presentation/components/analytics/track";
-import { BillingPlanCard } from "./billing-plan-card";
+import { SubscriptionPlans } from "./subscription-plans";
 import { BuyCreditsSection } from "./buy-credits-section";
 import { useI18n } from "@/presentation/components/i18n-provider";
 import { creditsUsedUsd } from "@/service/billing/credit-balance";
@@ -20,7 +20,6 @@ export function UsageView({
   creditLimitUsd,
   monthlyCreditUsd,
   bonusCreditUsd,
-  discountPercent,
   periodEnd,
   subscribed,
   activePlanId,
@@ -33,7 +32,6 @@ export function UsageView({
   creditLimitUsd: number;
   monthlyCreditUsd: number;
   bonusCreditUsd: number;
-  discountPercent: number;
   periodEnd?: Date;
   subscribed: boolean;
   activePlanId?: PlanId;
@@ -112,9 +110,7 @@ export function UsageView({
           <h2 className="font-display text-2xl font-bold">{t("billing.monthlyPlansTitle")}</h2>
           {subscribed && <Link href="/app/billing" className={linkStyle}>{t("billing.manageSubscription")}<ArrowUpRight size={16} aria-hidden /></Link>}
         </div>
-        <div className="mt-4 grid gap-4 @min-[470px]:grid-cols-2 @min-[960px]:grid-cols-4">
-          {plans.map(plan => <BillingPlanCard key={plan.id} plan={plan} discountPercent={discountPercent} subscribed={subscribed} current={activePlanId === plan.id} />)}
-        </div>
+        <SubscriptionPlans plans={plans} subscribed={subscribed} activePlanId={activePlanId} />
       </section>
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--studio-line)] pt-5">
         <div><h2 className="font-bold">{t("landing.enterprise.cardLabel")}</h2><p className="mt-1 text-sm text-muted">{t("landing.enterprise.body")}</p></div>

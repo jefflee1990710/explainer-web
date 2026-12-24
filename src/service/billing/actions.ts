@@ -2,10 +2,9 @@ import type Stripe from "stripe";
 import { requireAppUser } from "@/service/auth";
 import { checkoutUrls } from "@/service/billing/checkout-urls";
 import { resolveUserUsdBalance } from "@/service/billing/credit-balance";
-import { adhocBonusPercent, packCreditUsdWithBonus } from "@/service/billing/promo";
-import { ensureSignupCoupon } from "@/service/billing/signup-coupon";
+import { checkoutPromotion, quotePromotion, type PromotionSelection } from './subscription-promotion';
 import { CREDIT_PACKS, isPackId } from "@/service/billing/packs";
-import { isPlanId, PLAN_RANK, PLANS, priceIdForPlan } from "@/service/billing/plans";
+import { isPlanId, PLAN_IDS, PLAN_RANK, PLANS, priceIdForPlan } from "@/service/billing/plans";
 import {
   getActiveSubscription,
   isSubscriptionActive,
@@ -13,7 +12,6 @@ import {
 } from "@/service/billing/credits";
 import { getOrCreateStripePrices, getStripe } from "@/service/billing/stripe";
 import { syncStripeSubscription } from "@/service/billing/sync-subscription";
-import { formatUsd } from "@/service/billing/usd";
 import { getAppUrl } from "@/util/app-url";
 import { usersCollection } from "@/dao";
 import type { PackId } from "@/model/billing-settings";
@@ -24,7 +22,15 @@ export type CheckoutOptions = {
   popup?: boolean;
 };
 
-export async function startCheckoutAction(planId: PlanId, options: CheckoutOptions = {}) {
+export async function previewPromotionAction(code: string) {
+  const user = await requireAppUser();
+  if (typeof code !== 'string' || !code.trim() || code.length > 128) return null;
+  const prices = await getOrCreateStripePrices();
+  const ids = Object.fromEntries(PLAN_IDS.map(id => [id, priceIdForPlan(id, prices)]));
+  return quotePromotion(getStripe(), code, ids, user.stripeCustomerId);
+}
+
+export async function startCheckoutAction(planId: PlanId, options: CheckoutOptions & { promotion?: PromotionSelection } = {}) {
   const user = await requireAppUser();
   if (!isPlanId(planId)) {
     return { ok: false as const, error: "找不到方案" };
@@ -53,8 +59,12 @@ export async function startCheckoutAction(planId: PlanId, options: CheckoutOptio
   }
 
   const urls = checkoutUrls({ planId }, options.popup);
-  const discount = user.signupDiscountPercent ?? 0;
-  const coupon = discount > 0 ? await ensureSignupCoupon(stripe, discount) : null;
+  const promotion = options.promotion !== undefined
+    ? await checkoutPromotion(stripe, options.promotion, planId, priceId, customerId)
+    : null;
+  if (options.promotion !== undefined && !promotion) {
+    return { ok: false as const, error: 'PROMOTION_CHANGED' };
+  }
   const monthlyCreditUsd = String(PLANS[planId].monthlyCreditUsd);
   const session = await stripe.checkout.sessions.create({
     mode: "subscription",
@@ -62,7 +72,7 @@ export async function startCheckoutAction(planId: PlanId, options: CheckoutOptio
     line_items: [{ price: priceId, quantity: 1 }],
     success_url: urls.success_url,
     cancel_url: urls.cancel_url,
-    ...(coupon ? { discounts: [{ coupon }] } : {}),
+    ...(promotion ? { discounts: [{ promotion_code: promotion }] } : {}),
     metadata: { clerkUserId: user.clerkUserId, planId, monthlyCreditUsd },
     subscription_data: {
       metadata: { clerkUserId: user.clerkUserId, planId, monthlyCreditUsd },
@@ -108,8 +118,6 @@ export async function startPlanUpgradeAction(planId: PlanId, options: CheckoutOp
   }
 
   try {
-    const discount = user.signupDiscountPercent ?? 0;
-    const coupon = discount > 0 ? await ensureSignupCoupon(stripe, discount) : null;
     const monthlyCreditUsd = PLANS[planId].monthlyCreditUsd;
     const updated = await stripe.subscriptions.update(sub.stripeSubscriptionId, {
       items: [{ id: itemId, price: priceId }],
@@ -118,7 +126,7 @@ export async function startPlanUpgradeAction(planId: PlanId, options: CheckoutOp
         planId,
         monthlyCreditUsd: String(monthlyCreditUsd),
       },
-      ...(coupon ? { discounts: [{ coupon }] } : {}),
+      // Leave any existing Stripe subscription discount untouched on upgrade.
       proration_behavior: "always_invoice",
       payment_behavior: "pending_if_incomplete",
       expand: ["latest_invoice"],
@@ -159,7 +167,6 @@ export async function startPackCheckoutAction(packId: PackId, options: CheckoutO
   }
 
   const pack = CREDIT_PACKS[packId];
-  const grantedUsd = packCreditUsdWithBonus(pack.creditUsd, adhocBonusPercent());
   const stripe = getStripe();
   const prices = await getOrCreateStripePrices();
   const priceId = prices.creditPacks[packId]?.priceId;
@@ -190,19 +197,10 @@ export async function startPackCheckoutAction(packId: PackId, options: CheckoutO
     line_items: [{ price: priceId, quantity: 1 }],
     success_url: urls.success_url,
     cancel_url: urls.cancel_url,
-    ...(grantedUsd > pack.creditUsd
-      ? {
-          custom_text: {
-            submit: {
-              message: `This pack adds ${formatUsd(grantedUsd)} USD Credit, including the extra bonus.`,
-            },
-          },
-        }
-      : {}),
     metadata: {
       clerkUserId: user.clerkUserId,
       packId,
-      creditUsd: String(grantedUsd),
+      creditUsd: String(pack.creditUsd),
     },
   });
 

@@ -8,8 +8,6 @@ import { TaskQueueBanner } from "@/presentation/components/app/tasks/task-queue-
 import { useTaskPoll } from "@/presentation/components/app/tasks/use-task-poll";
 import { useI18n } from "@/presentation/components/i18n-provider";
 import { StudioShell } from "@/presentation/studio/studio-shell";
-import { SignupPromoBanner } from "@/presentation/components/signup-promo-banner";
-import { WELCOME_CREDIT_USD } from "@/service/billing/welcome-credits";
 // Logged-in chrome. Page content sits in the studio shell.
 export function AppShell({
   creditUsd,
@@ -19,8 +17,6 @@ export function AppShell({
   name,
   avatarUrl,
   affiliateEnabled = false,
-  signupDiscountPercent = 0,
-  promoBonusPercent = 0,
   children,
 }: {
   creditUsd: number;
@@ -32,9 +28,6 @@ export function AppShell({
   avatarUrl?: string;
   // Rail item only. The page and actions check the same user flag.
   affiliateEnabled?: boolean;
-  // Permanent rate locked at signup. Zero when this account has no promo.
-  signupDiscountPercent?: number;
-  promoBonusPercent?: number;
   children: React.ReactNode;
 }) {
   const { t, locale } = useI18n();
@@ -48,16 +41,6 @@ export function AppShell({
   return (
     <StudioShell
       taskBadge={runningCount}
-      banner={
-        signupDiscountPercent > 0 ? (
-          <SignupPromoBanner
-            variant="locked"
-            discountPercent={signupDiscountPercent}
-            creditUsd={WELCOME_CREDIT_USD}
-            bonusPercent={promoBonusPercent}
-          />
-        ) : null
-      }
       headerEnd={<TaskQueueBanner initialPending={activeTasks} />}
       toolbar={
         <SignedInAccount

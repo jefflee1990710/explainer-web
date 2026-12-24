@@ -188,10 +188,10 @@ export function BillingView({
                 <PortalButton label={t("billing.billingPortal")} variant="ghost" />
               ) : null}
               <Link
-                href="/app/usage"
+                href="/app/usage#monthly-plans"
                 className="inline-flex min-h-[40px] items-center rounded-full border border-accent-ink/15 bg-white px-4 text-xs font-bold text-foreground transition hover:border-accent-ink"
               >
-                {isEn ? "Go to Usage & Top-up" : "前往用量與儲值"}
+                {t('billing.monthlyPlansTitle')}
               </Link>
               <Link
                 href="/app/invoices"

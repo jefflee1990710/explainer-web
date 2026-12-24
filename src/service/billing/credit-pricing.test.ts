@@ -12,7 +12,6 @@ import { invoiceRefillCreditUsd, planMarginPct, PLANS } from "@/service/billing/
 import { mulUsd } from "@/service/billing/usd";
 import { typicalGrossMargin } from "@/service/billing/unit-economics";
 import { maxStackPct } from "@/service/affiliate/rates";
-import { SIGNUP_PAY_PERCENT } from "@/service/billing/pricing-policy";
 import {
   BLUEPRINT_COST_USD,
   chargedClipUsd,
@@ -133,11 +132,8 @@ test("chargedClipUsd reads chargedUsd first, falls back to legacy creditsCharged
   assert.equal(chargedClipUsd(undefined), 1.17);
 });
 
-test("a new account receives $1.50 welcome USD credit: two stills plus a 5s preview, not a full video", () => {
-  assert.equal(WELCOME_CREDIT_USD, 1.5);
-  assert.equal(WELCOME_CREDIT_USD >= FRAME_COST_USD + videoCostUsd(6, "realistic"), false);
-  assert.equal(WELCOME_CREDIT_USD >= FRAMES_COST_USD + MIN_VIDEO_COST_USD, true);
-  assert.equal(WELCOME_CREDIT_USD < videoCostUsd(15, "realistic"), true);
+test("new accounts start without welcome credit", () => {
+  assert.equal(WELCOME_CREDIT_USD, 0);
 });
 
 test("upgrade is offered only when remaining USD credit cannot pay for the video", () => {
@@ -160,7 +156,7 @@ test("localizedPackName and localizedPackBlurb format USD packs according to sel
 test("discounted plans cover typical provider costs after the full affiliate stack", () => {
   assert.equal(maxStackPct(), 5);
   for (const plan of Object.values(PLANS)) {
-    const paid = plan.amountUsd * SIGNUP_PAY_PERCENT / 100;
+    const paid = plan.amountUsd * 0.85; // Example Stripe promotion code: 15% off.
     const netUsd = paid * (1 - maxStackPct() / 100);
     assert.ok(typicalGrossMargin(netUsd, plan.monthlyCreditUsd) > 0, plan.id);
   }

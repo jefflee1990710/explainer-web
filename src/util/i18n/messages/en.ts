@@ -281,10 +281,10 @@ export const en: Messages = {
       cta: "Start directing now",
     },
     freeCredit: {
-      eyebrow: "Free starter USD Credit",
-      title: "Start on Canvas with $1.50 free USD Credit.",
-      body: "Create an account, claim $1.50 free USD Credit, open Scro Canvas, and ship your first AI video in minutes.",
-      cta: "Claim $1.50 free USD Credit",
+      eyebrow: "Scro Canvas",
+      title: "Plan your first AI video on Canvas.",
+      body: "Create an account, pick a template, and draft your storyboard before you spend any USD Credit.",
+      cta: "Create an account",
       ctaPricing: "See pricing",
     },
     ip: {
@@ -1239,7 +1239,7 @@ export const en: Messages = {
     monthlyPlansSubtitle: "Each month refills 1.1× the plan price in USD Credit, usable across Scro.",
     payAsYouGoPlan: "Pay as you go",
     payAsYouGoName: "Pay as you go",
-    payAsYouGoBlurb: "Start with $1.50 free USD Credit; subscribe or top up when you need more.",
+    payAsYouGoBlurb: "Subscribe or top up with a one-time USD Credit pack.",
     payAsYouGoFooter: "No monthly charge",
     periodInfo: "{monthly} USD Credit / month · period ends {date}",
     manageSubscription: "Manage subscription",
@@ -1373,8 +1373,8 @@ export const en: Messages = {
     cta: {
       eyebrow: "Pick the right tool",
       title: "Less learning. More shipping.",
-      body: "Claim $1.50 free USD Credit, pick a director, lock an AI Influencer, edit the cut, and publish — without another course or a stack of failed generations.",
-      cta: "Claim $1.50 free USD Credit",
+      body: "Pick a director, lock an AI Influencer, edit the cut, and publish — without another course or a stack of failed generations.",
+      cta: "Create an account",
       ctaPricing: "See pricing",
     },
   },
@@ -1420,7 +1420,7 @@ export const en: Messages = {
     cta: {
       eyebrow: "Talking head in minutes",
       title: "Your face stays off camera. Your words still ship.",
-      body: "Claim free USD Credit, lock an AI Influencer, type the script, and publish a captioned talking-head — then polish with SFX if you want.",
+      body: "On Scro, lock an AI Influencer, type the script, and publish a captioned talking-head — then polish with SFX if you want.",
       cta: "Start a talking-head",
       ctaCantonese: "HK Cantonese for SMEs",
       ctaPricing: "See pricing",
@@ -1472,7 +1472,7 @@ export const en: Messages = {
     cta: {
       eyebrow: "Start the short today",
       title: "New promo reels without new production invoices.",
-      body: "Claim free USD Credit, upload a product, and let your virtual character sell it in a scene no crew would book.",
+      body: "On Scro, upload a product, and let your virtual character sell it in a scene no crew would book.",
       cta: "Make a product promo",
       ctaPricing: "See pricing",
     },
@@ -1543,7 +1543,7 @@ export const en: Messages = {
     cta: {
       eyebrow: "Start while attention is still cheap to earn",
       title: "Your story is already valuable. Give it a face.",
-      body: "Claim free USD Credit, create an AI Influencer, pour in your experience, and publish — then monetize the eyes you earn.",
+      body: "On Scro, create an AI Influencer, pour in your experience, and publish — then monetize the eyes you earn.",
       cta: "Create my AI Influencer",
       ctaPricing: "See pricing",
     },
@@ -1594,7 +1594,7 @@ export const en: Messages = {
     cta: {
       eyebrow: "Explain it beautifully",
       title: "Your concept deserves a clear 45 seconds.",
-      body: "Claim free USD Credit, pick the explainer director, set whiteboard style, and ship a short your audience finishes.",
+      body: "On Scro, pick the explainer director, set whiteboard style, and ship a short your audience finishes.",
       cta: "Start an explainer",
       ctaFeatures: "All features",
       ctaPricing: "See pricing",
@@ -1641,7 +1641,7 @@ export const en: Messages = {
     cta: {
       eyebrow: "Ship in Cantonese",
       title: "Let your product speak Hong Kong.",
-      body: "Claim free USD Credit and produce Cantonese talking-heads your customers actually understand — without a film crew.",
+      body: "Produce Cantonese talking-heads your customers actually understand — without a film crew.",
       cta: "Start in Cantonese",
       ctaTalkingHead: "Talking-head overview",
       ctaPricing: "See pricing",
@@ -1965,13 +1965,13 @@ export const en: Messages = {
     ctaTitleSidebar: "Turn your expertise into daily AI reels",
     ctaTitleInline: "Turn your knowledge into high-retention AI Influencer & Explainer videos",
     ctaBodySidebar:
-      "Create a free account to claim $1.50 starter USD Credit. Clone your voice in-browser across 21 languages, plan storyboards with AI, and ship ready-to-post Reels.",
+      "Clone your voice in-browser across 21 languages, plan storyboards with AI, and ship ready-to-post Reels.",
     ctaBodyInline:
-      "Register now and claim $1.50 free starter USD Credit. Record your voice with the built-in mic across 21 languages, lock your AI Influencer's face & wardrobe, and ship scroll-stopping Reels, Shorts, and TikToks in minutes.",
+      "Record your voice with the built-in mic across 21 languages, lock your AI Influencer's face & wardrobe, and ship scroll-stopping Reels, Shorts, and TikToks in minutes.",
     ctaPrimarySignedIn: "Open Studio Workspace →",
-    ctaPrimarySignedOut: "Register Free & Claim $1.50 USD Credit →",
+    ctaPrimarySignedOut: "Create a free account →",
     ctaSecondary: "See Examples",
-    ctaBullet1: "$1.50 free starter USD Credit",
+    ctaBullet1: "Free storyboard drafting",
     ctaBullet2: "21-language voice cloning",
     ctaBullet3: "Built-in AI directors & editor",
     productLink: "See this product",
@@ -2129,13 +2129,6 @@ export const en: Messages = {
   errors: errorsEn,
   directors: directorsEn,
   signupPromo: {
-    badge: "Offer",
-    banner:
-      "New accounts keep every subscription at {pay}% of the list price, forever, plus {credits} free USD Credit. Extra USD Credit packs include {bonus}% more.",
-    locked: "Your subscription stays at {pay}% of the list price. Extra USD Credit packs include {bonus}% more.",
-    cta: "Create account",
-    ctaPricing: "See plans",
-    ctaBilling: "View billing",
     giftBadge: "Included",
     packBonus: "Includes {bonus}% extra USD Credit",
   },

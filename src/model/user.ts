@@ -22,7 +22,7 @@ export type AppUser = {
   // Legacy integer credit fields kept optional for lazy read fallback and migration.
   credits?: number;
   bonusCredits?: number;
-  // Permanent subscription percent off, locked when the account was created during a signup promo.
+  // Historical records only; new checkout never reads this field.
   signupDiscountPercent?: number;
   creditLimit?: number;
   processedCheckoutIds?: string[];

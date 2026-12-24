@@ -5,7 +5,7 @@ import { track } from "@/presentation/components/analytics/track";
 import { canvasLaunchHref } from "@/presentation/components/canvas-launch-href";
 import { useI18n } from "@/presentation/components/i18n-provider";
 
-// Conversion CTA banner / sidebar card encouraging readers to register for Scro and claim free credits.
+// Conversion CTA banner / sidebar card encouraging readers to register for Scro.
 export function BlogPostRegisterCta({
   variant = "inline",
   signedIn = false,

@@ -1495,12 +1495,6 @@ export type Messages = {
   errors: ErrorsMessages;
   directors: DirectorsMessages;
   signupPromo: {
-    badge: string;
-    banner: string;
-    locked: string;
-    cta: string;
-    ctaPricing: string;
-    ctaBilling: string;
     giftBadge: string;
     packBonus: string;
   };

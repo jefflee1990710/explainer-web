@@ -112,10 +112,10 @@ export function DashboardView({
                   : `目前方案可產片，剩餘 ${formatUsd(credits)} USD Credit。`
               : toUsdUnits(credits) > 0
                 ? locale === "zh-Hant"
-                  ? `目前已領取 ${formatUsd(credits)} 免費體驗 USD Credit（可直接用於免費寫分鏡、建立角色、拍 Life 日常照與產生場景圖）。`
+                  ? `剩餘 ${formatUsd(credits)} USD Credit，可用於建立角色、拍 Life 日常照與產生場景圖。`
                   : locale === "zh-Hans"
-                    ? `目前已领取 ${formatUsd(credits)} 免费体验 USD Credit（可直接用于免费写分镜、创建角色、拍 Life 日常照与生成场景图）。`
-                    : `You have ${formatUsd(credits)} free trial USD Credit ready to draft storyboards, create characters, snap Life photos, and generate scene frames.`
+                    ? `剩余 ${formatUsd(credits)} USD Credit，可用于创建角色、拍 Life 日常照与生成场景图。`
+                    : `You have ${formatUsd(credits)} USD Credit available for characters, Life photos, and scene frames.`
                 : t("dashboard.notSubscribed")}
           </p>
         </div>

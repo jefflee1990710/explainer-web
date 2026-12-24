@@ -20,6 +20,5 @@ export function mediaMarkup(id: string): number {
 
 // Shares of actual cash paid, in referral order. No commission on usage.
 export const AFFILIATE_BUY_RATES = { 1: 0.04, 2: 0.0075, 3: 0.0025 } as const;
-export const SIGNUP_PAY_PERCENT = 85;
 export const MONTHLY_CREDIT_BONUS_PERCENT = 10;
-export const PACK_CREDIT_BONUS_PERCENT = 5;
+export const PACK_CREDIT_BONUS_PERCENT = 0;
