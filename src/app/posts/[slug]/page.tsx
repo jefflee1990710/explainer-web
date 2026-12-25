@@ -213,6 +213,7 @@ export default async function PostDetailPage({ params }: PostDetailPageProps) {
 
             <BlogPostContent
               content={post.content}
+              locale={post.locale}
               inlineCta={<BlogPostRegisterCta variant="inline" signedIn={signedIn} />}
               bottomCta={<BlogPostRegisterCta variant="bottom" signedIn={signedIn} />}
             />

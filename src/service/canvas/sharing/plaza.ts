@@ -116,6 +116,16 @@ export async function readPlazaPreview(id: string) {
   ]).next();
 }
 
+// One lightweight query for the homepage, independent of gallery pagination.
+export async function listFeaturedPreviews(ids: string[]) {
+  const rows = await (await plazaCollection()).aggregate<{ _id: ObjectId; image: string }>([
+    { $match: { _id: { $in: ids.map(id => objectId.parse(id)) } } },
+    { $project: { image: { $cond: [{ $eq: ['$result.kind', 'image'] }, '$result.url', '$coverUrl'] } } },
+    ...liveSource,
+  ]).toArray();
+  return new Map(rows.map(row => [row._id.toHexString(), row.image]));
+}
+
 // Batch lookup for related guides and sitemap; never link removed or private canvases.
 export async function publishedPlazaIds(ids: string[]) {
   const rows = await (await plazaCollection()).aggregate<Pick<CanvasPublication, '_id'>>([

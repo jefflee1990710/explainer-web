@@ -75,8 +75,8 @@ export function sitemapLanguageAlternates(siteUrl: string, path: string): Record
   return Object.fromEntries(entries);
 }
 
-export function socialImage(alt: string): NonNullable<Metadata["openGraph"]>["images"] {
-  return [{ url: SOCIAL_IMAGE_PATH, width: 1200, height: 630, alt }];
+export function socialImage(alt: string, url = SOCIAL_IMAGE_PATH): NonNullable<Metadata["openGraph"]>["images"] {
+  return [{ url, width: 1200, height: 630, alt }];
 }
 
 // Shared head tags for an indexable public page: canonical, hreflang, and a 1200×630 share image.
@@ -88,6 +88,8 @@ export function publicPageMetadata(args: {
   index?: boolean;
 }): Metadata {
   const index = args.index !== false;
+  // A fresh homepage URL lets social crawlers bypass the previous influencer artwork.
+  const imagePath = args.path === '/' ? '/scro-one-canvas.jpg' : SOCIAL_IMAGE_PATH;
   const canonical = index ? localePath(args.path, args.locale) : args.path;
   return {
     title: args.title,
@@ -101,13 +103,13 @@ export function publicPageMetadata(args: {
       siteName: "Scro",
       type: "website",
       locale: openGraphLocale(args.locale),
-      images: socialImage(args.title),
+      images: socialImage(args.title, imagePath),
     },
     twitter: {
       card: "summary_large_image",
       title: args.title,
       description: args.description,
-      images: [SOCIAL_IMAGE_PATH],
+      images: [imagePath],
     },
   };
 }

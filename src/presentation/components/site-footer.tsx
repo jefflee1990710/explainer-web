@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useI18n } from "@/presentation/components/i18n-provider";
 import { canvasLaunchHref } from "@/presentation/components/canvas-launch-href";
-import { SITE_FEATURE_LINKS } from "@/presentation/components/site-features-menu";
+import { BrandMark } from "@/presentation/components/brand-mark";
 
 /** Partner directory listings (dofollow backlinks for free-listing verification). */
 const DIRECTORY_LINKS = [
@@ -23,63 +23,37 @@ const DIRECTORY_LINKS = [
   { label: "IndieLaunch", href: "https://indielaunch.dev" },
 ] as const;
 
-// Site-wide links to pricing, examples, and the legal documents.
-export function SiteFooter({
-  showAffiliate = false,
-  signedIn = false,
-}: {
-  showAffiliate?: boolean;
-  signedIn?: boolean;
-}) {
-  const { t } = useI18n();
+// Product navigation stays in the header; partner listings are available on demand.
+const partnerLabels: Record<string, string> = {
+  "zh-Hant": "合作目錄",
+  "zh-Hans": "合作目录",
+  ja: "掲載サイト",
+  ko: "제휴 디렉터리",
+};
+
+export function SiteFooter({ signedIn = false }: { signedIn?: boolean }) {
+  const { t, locale } = useI18n();
+  const partnerLabel = partnerLabels[locale] ?? "Partner directories";
 
   return (
     <footer className="border-t border-white/10 bg-[#0a0c10] text-zinc-400">
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-zinc-500">{t("legal.rights")}</p>
-          <nav className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium text-zinc-400">
-            <Link href={canvasLaunchHref(signedIn)} className="text-[#A3FF47] hover:text-white">
-              Scro Canvas
-            </Link>
-            <Link href="/scroswap" className="hover:text-white">
-              Scro Swap
-            </Link>
-            <Link href="/teleport" className="hover:text-white">
-              Teleport
-            </Link>
-            {SITE_FEATURE_LINKS.map((item) => (
-              <Link key={item.href} href={item.href} className="hover:text-white">
-                {t(item.labelKey)}
-              </Link>
-            ))}
-            <Link href="/posts" className="hover:text-white">
-              {t("nav.blog")}
-            </Link>
-            <Link href="/examples" className="hover:text-white">
-              {t("nav.features")}
-            </Link>
-            {showAffiliate ? (
-              <Link href="/affiliate" className="hover:text-white">
-                {t("nav.affiliate")}
-              </Link>
-            ) : null}
-            <Link href="/pricing" className="hover:text-white">
-              {t("nav.pricing")}
-            </Link>
-            <Link href="/contact" className="hover:text-white">
-              {t("contactPage.navLabel")}
-            </Link>
-            <Link href="/terms" className="hover:text-white">
-              {t("legal.terms")}
-            </Link>
-            <Link href="/privacy" className="hover:text-white">
-              {t("legal.privacy")}
-            </Link>
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="flex flex-col gap-5 py-7 md:flex-row md:items-center md:justify-between md:py-9">
+          <div className="shrink-0 space-y-1">
+            <BrandMark href={canvasLaunchHref(signedIn)} wordClassName="text-xl font-bold tracking-tight text-white" />
+            <p className="text-sm">{t("landing.hero.title")}</p>
+          </div>
+          <nav className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm text-zinc-300 sm:flex sm:flex-wrap md:justify-end [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_a]:transition-colors [&_a:hover]:text-[#c6f24b]">
+            <Link href="/posts">{t("nav.blog")}</Link>
+            <Link href="/contact">{t("contactPage.navLabel")}</Link>
+            <Link href="/terms">{t("legal.terms")}</Link>
+            <Link href="/privacy">{t("legal.privacy")}</Link>
           </nav>
         </div>
-        <div className="mt-6 border-t border-zinc-100 pt-4">
-          <p className="text-xs font-medium uppercase tracking-wide text-zinc-400">Directories</p>
+        <div className="relative border-t border-white/10 py-2 text-xs">
+          <p className="absolute top-2 left-0 flex min-h-11 items-center">{t("legal.rights")}</p>
+          <details>
+            <summary className="ml-auto min-h-11 w-fit cursor-pointer py-3.5 hover:text-white">{partnerLabel}</summary>
           <nav
             aria-label="Partner directories"
             className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-500"
@@ -96,7 +70,6 @@ export function SiteFooter({
               </a>
             ))}
           </nav>
-          <p className="mt-4 text-xs font-medium uppercase tracking-wide text-zinc-400">Badges</p>
           <nav
             aria-label="Directory listing badges"
             className="mt-2 flex flex-wrap items-center gap-4"
@@ -135,6 +108,7 @@ export function SiteFooter({
               />
             </a>
           </nav>
+          </details>
         </div>
       </div>
     </footer>

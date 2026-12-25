@@ -2,14 +2,16 @@ import type { Metadata } from "next";
 import { PolicyLayout } from "@/presentation/components/legal/policy-layout";
 import { getAuthSession } from "@/service/auth";
 import { LandingCanvasShowcase } from "@/presentation/components/landing-canvas-showcase";
-import { LandingCast } from "@/presentation/components/landing-cast";
-import { LandingCatalog } from "@/presentation/components/landing-catalog";
-import { LandingFreeCredit } from "@/presentation/components/landing-free-credit";
+import { Suspense } from "react";
+import Link from "next/link";
 import { LandingHero } from "@/presentation/components/landing-hero";
-import { LandingSteps } from "@/presentation/components/landing-steps";
-import { StudioPowertoolsBand } from "@/presentation/components/studio-powertools-band";
+import { canvasLaunchHref } from "@/presentation/components/canvas-launch-href";
 import { PLANS } from "@/service/billing/plans";
-import { catalogShowcaseStats } from "@/service/character/catalog-stats";
+import { commerceLocale } from "@/service/canvas/commerce/catalog";
+import { HomeCollaboration } from "./home-collaboration";
+import { HomePlaza } from "./home-plaza";
+import { HomeTutorials } from "./home-tutorials";
+import { homeCopy } from "./home-copy";
 import { getSiteUrl } from "@/util/app-url";
 import { getMessages } from "@/util/i18n";
 import { getRequestLocale } from "@/util/i18n/request-locale";
@@ -26,12 +28,13 @@ export async function generateMetadata(): Promise<Metadata> {
   });
 }
 
-// Canvas-First Homepage: canvas hero, 4-step idea-to-reel walkthrough, 3 steps, AI Characters, and Canvas studio engine.
+// Stream the two public feeds independently so neither blocks the hero or walkthrough.
 export default async function HomePage() {
   const [session, locale] = await Promise.all([getAuthSession(), getRequestLocale()]);
   const messages = getMessages(locale);
   const siteUrl = getSiteUrl();
-  const catalogStats = catalogShowcaseStats();
+  const lang = commerceLocale(locale);
+  const copy = homeCopy[lang];
   const signedIn = Boolean(session);
 
   const jsonLd = {
@@ -79,14 +82,12 @@ export default async function HomePage() {
           url: `${siteUrl}/pricing`,
         },
         featureList: [
-          "Scro Canvas Visual AI Workflow Studio with 6 One-Click Templates",
-          "Free Canvas AI Assistant that builds workflows from natural language",
-          "Up to 120s 1080p Lip-Sync Talking-Head Videos & 21-Language AI Voiceovers",
-          "Whiteboard, Paper Cutout & 3D Papercraft Automated Explainer Videos",
-          "Scro Swap Character & Outfit Replacement with 17 Cinematic Lighting Looks",
-          "Scene Teleport: Keep Subject Motion & Voice While Relocating Backgrounds",
-          "2K Posters, Lifestyle Photos & Consistent AI Character Identity Lock",
-          "Automated Multi-Clip Merging, Voice Mixing, Trimming & Aspect Formatting",
+          "Connect reusable text, voice, image and video nodes in Canvas",
+          "Build workflows from natural language with Canvas Assistant",
+          "Collaborate on scripts with shared cursors and live text editing",
+          "Create voiceovers and lip-synced talking heads",
+          "Storyboard short films and animate cartoon characters",
+          "Copy Canvas Plaza workflows for fashion and product photography",
         ],
       },
     ],
@@ -100,11 +101,21 @@ export default async function HomePage() {
       />
       <LandingHero signedIn={signedIn} />
       <LandingCanvasShowcase signedIn={signedIn} />
-      <LandingSteps signedIn={signedIn} />
-      <LandingCast />
-      <LandingCatalog stats={catalogStats} signedIn={signedIn} />
-      <StudioPowertoolsBand signedIn={signedIn} />
-      <LandingFreeCredit signedIn={signedIn} />
+      <div className="bg-[#0d0e13] px-4 text-white md:px-8">
+        <HomeCollaboration lang={lang} signedIn={signedIn} />
+        <Suspense fallback={<div aria-hidden className="min-h-[48rem]" />}>
+          <HomePlaza lang={lang} />
+        </Suspense>
+        <Suspense fallback={<div aria-hidden className="min-h-[32rem]" />}>
+          <HomeTutorials lang={lang} />
+        </Suspense>
+      </div>
+      <section className="bg-[#c6f24b] px-4 py-14 text-[#12141c] md:px-8">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-6">
+          <h2 className="font-display text-3xl font-bold tracking-tight sm:text-5xl">{copy.end}</h2>
+          <Link href={canvasLaunchHref(signedIn)} className="inline-flex min-h-12 items-center rounded-full bg-[#12141c] px-7 font-bold text-white hover:text-[#c6f24b]">{copy.open}</Link>
+        </div>
+      </section>
     </PolicyLayout>
   );
 }

@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import type { BlogLocale } from "@/model/blog-post";
+import { BlogPrompt } from "./blog-prompt";
 
 type TableAlignment = "left" | "center" | "right";
 
@@ -156,10 +158,12 @@ function tokenizeMarkdownBlocks(content: string): string[] {
 // with an optional mid-article and end-of-article CTA slot.
 export function BlogPostContent({
   content,
+  locale = "en",
   inlineCta,
   bottomCta,
 }: {
   content: string;
+  locale?: BlogLocale;
   inlineCta?: ReactNode;
   bottomCta?: ReactNode;
 }) {
@@ -222,10 +226,21 @@ export function BlogPostContent({
         if (!block) return null;
         const headingMeta = blockHeadingMeta[idx];
 
+        // Enhance the opening playback link only. The closing download stays a plain link.
+        const video = idx === 0 && block.match(/^\[([^\]]+)\]\((https:\/\/[a-z0-9-]+\.public\.blob\.vercel-storage\.com\/[^\s()?]+\.mp4)\)/i);
+        if (video) {
+          return (
+            <div key={idx} className="space-y-3">
+              <video controls playsInline preload="none" aria-label={video[1]} src={video[2]} className="aspect-video w-full rounded-2xl bg-black" />
+              <p>{renderInline(block)}</p>
+            </div>
+          );
+        }
         const renderedBlock = (() => {
         if (block.startsWith("```") && block.endsWith("```")) {
           const lines = block.split("\n");
           const code = lines.slice(1, -1).join("\n");
+          if (lines[0] === "```text") return <BlogPrompt key={idx} text={code} locale={locale} />;
           return (
             <pre
               key={idx}
