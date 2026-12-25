@@ -92,7 +92,7 @@ export function MotionDialog({ initial, duration, isZh, underlay, onClose, onSav
       </aside>
     </div>
     <footer className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-4">
-      <p className="mr-auto text-white/65">{isZh ? '儲存不收費。按「執行」會按節點報價在伺服器渲染。' : 'Saving is free. Run renders on the server at the displayed node price.'}</p>
+      <p className="mr-auto text-white/65">{isZh ? '儲存只會更新草稿。按「執行」才會使用點數渲染。' : 'Save updates the draft. Run uses credits to render.'}</p>
       <button type="button" className={button} onClick={onClose}>{isZh ? '取消' : 'Cancel'}</button>
       <button type="button" disabled={!valid} className="rounded-lg bg-[#c6f24b] px-3 py-1.5 font-bold text-[#11141b] disabled:opacity-40"
         onClick={() => valid && onSave(valid)}>{isZh ? '儲存場景' : 'Save scene'}</button>

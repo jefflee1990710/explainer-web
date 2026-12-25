@@ -7,14 +7,13 @@ import { JSDOM } from 'jsdom';
 import { ReactFlowProvider } from '@xyflow/react';
 import type { CanvasNodeData } from '@/model/canvas';
 import { MOTION_STATIC_MODELS as catalog } from '@/service/canvas/catalog/motion-models';
-import { formatUsd } from '@/service/billing/usd';
 import { canvasModelLogo } from '../model-logo';
 import { ModelNodeCardFields } from '../nodes/model-node-card-fields';
 import { ModelNodeCardRun } from '../nodes/model-node-card-run';
 import type { ModelNodeCardView } from '../nodes/model-node-card-view';
 import { motionDefaults, sidebarCategory } from './motion-options';
 
-test('all motion cards use catalog defaults, normal Run pricing and bilingual video-only controls', async () => {
+test('all motion cards use catalog defaults, price-free Run and Re-run labels and bilingual video-only controls', async () => {
   const dom = new JSDOM('<div id="root"></div>', { pretendToBeVisual: true });
   Object.assign(globalThis, { React, window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, InputEvent: dom.window.InputEvent, IS_REACT_ACT_ENVIRONMENT: true });
   const { createRoot } = await import('react-dom/client');
@@ -37,8 +36,12 @@ test('all motion cards use catalog defaults, normal Run pricing and bilingual vi
         promptPort: spec.inputs[0], templateVars: [], canRun: true, pendingOutfits: [], missingRequiredLabels: [],
         onUpdateNodeData: (_: string, next: Partial<CanvasNodeData>) => { patch = next; } } as unknown as ModelNodeCardView;
       for (const isZh of [false, true]) {
-        await act(async () => root.render(<ReactFlowProvider><ModelNodeCardFields {...view} isZh={isZh} /><ModelNodeCardRun {...view} isZh={isZh} /></ReactFlowProvider>));
-        assert.ok(document.body.textContent?.includes(formatUsd(spec.basePriceUsd!)));
+        for (const isRerun of [false, true]) {
+          await act(async () => root.render(<ReactFlowProvider><ModelNodeCardFields {...view} isZh={isZh} /><ModelNodeCardRun {...view} isZh={isZh} isRerun={isRerun} /></ReactFlowProvider>));
+          const label = isRerun ? (isZh ? '重新執行' : 'Re-run') : (isZh ? '執行' : 'Run');
+          assert.ok(Array.from(document.querySelectorAll('button')).some(button => button.textContent === label));
+          assert.doesNotMatch(document.body.textContent ?? '', /\$|USD/);
+        }
         assert.equal(!!document.querySelector('input[type="range"][min="1"][max="30"]'), video);
         assert.equal(!!document.querySelector('option[value="60"]'), video);
         assert.equal(!!document.querySelector('option[value="reel"]'), spec.id === 'scro:hyperframes');

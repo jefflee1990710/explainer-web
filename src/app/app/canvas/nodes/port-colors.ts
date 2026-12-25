@@ -30,7 +30,7 @@ export const CATEGORY_LABELS: Record<
   text: { "zh-Hant": "文字", en: "Text" },
   'motion-graphics': { 'zh-Hant': '動態圖像', en: 'Motion Graphics' },
   "scro-tool": { "zh-Hant": "Scro 工具", en: "Scro Tool" },
-  ffmpeg: { "zh-Hant": "影音處理（FFmpeg）", en: "Media processing (FFmpeg)" },
+  ffmpeg: { "zh-Hant": "影音處理", en: "Media processing" },
   editing: { "zh-Hant": "圖片編輯", en: "Image editing" },
   segmentation: { "zh-Hant": "去背/分割", en: "Cutout" },
   upscale: { "zh-Hant": "畫質提升", en: "Upscaling" },

@@ -1,7 +1,5 @@
 import { DEPTH_REFRAME_MODEL_ID } from '@/service/canvas/core/depth-reframe';
 import { nodeRestrictionIssues } from '@/service/canvas/core/model-restrictions';
-import { estimateCanvasModelCostUsd } from '@/service/canvas/catalog/pricing';
-import { formatUsd } from '@/service/billing/usd';
 import { isMotionTool } from '../motion/motion-options';
 import { Loader2, Play, RotateCcw } from "lucide-react";
 import type { ModelNodeCardView } from "@/app/app/canvas/nodes/model-node-card-view";
@@ -43,8 +41,6 @@ export function ModelNodeCardRun(view: ModelNodeCardView) {
     return issue;
   }) : restrictions;
   const eligible = canRun && priced && !view.referenceUploading && !restrictions.length;
-  const estimate = motion && priced && !restrictions.length && !isBusy
-    ? formatUsd(estimateCanvasModelCostUsd(view.spec, view.data)) : null;
   const runnable = eligible && view.upstreamState !== null;
   const missingTitle =
     missingRequiredLabels.length > 0
@@ -95,7 +91,6 @@ export function ModelNodeCardRun(view: ModelNodeCardView) {
           <Play className="h-3.5 w-3.5 shrink-0 fill-current" />
         )}
         <span>{!priced ? (isZh ? '暫不可用' : 'Unavailable') : runLabel}</span>
-        {estimate && runnable && <span>· {estimate}</span>}
       </button>
       </ModelNodeRunMenu>
     </div>
