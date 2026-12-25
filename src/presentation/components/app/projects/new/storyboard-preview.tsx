@@ -15,7 +15,6 @@ import {
 } from "@/service/director/phase-a-edit";
 import type { PublicProject } from "@/presentation/serialize";
 import { formatUsd } from "@/service/billing/usd";
-import { FRAMES_COST_USD } from "@/service/production-plan";
 import type { PhaseAEditInput } from "@/model/project";
 import { ReviseStoryboardDialog } from "@/presentation/components/app/projects/new/revise-storyboard-dialog";
 import { StoryboardClipRow } from "@/presentation/components/app/projects/new/storyboard-clip-row";
@@ -215,7 +214,7 @@ export function StoryboardPreview({
             <>
               <p className="font-display text-sm font-bold">{t("brief.storyboard.approveTitle")}</p>
               <p className="mt-2 text-sm">
-                {t("brief.storyboard.approvePricing", { frameCost: formatUsd(FRAMES_COST_USD) })}
+                {t("brief.footer.noCharge")}{" "}
                 <span className="text-muted">
                   {t("brief.storyboard.approveRemaining", { remaining: formatUsd(credits) })}
                 </span>

@@ -230,10 +230,10 @@ export function HomeInfluencerCreateForm({
           <p className="text-xs text-[var(--studio-muted)]">
             {walletSubscribed || toUsdUnits(walletCreditUsd) >= toUsdUnits(BLUEPRINT_COST_USD)
               ? locale === "en"
-                ? `Cost ${formatUsd(BLUEPRINT_COST_USD)} (Remaining ${formatUsd(walletCreditUsd)})`
+                ? `Uses credits (${formatUsd(walletCreditUsd)} left)`
                 : locale === "zh-Hans"
-                  ? `扣 ${formatUsd(BLUEPRINT_COST_USD)}（剩余 ${formatUsd(walletCreditUsd)}）`
-                  : `扣 ${formatUsd(BLUEPRINT_COST_USD)}（剩餘 ${formatUsd(walletCreditUsd)}）`
+                  ? `需扣额度（剩余 ${formatUsd(walletCreditUsd)}）`
+                  : `需扣額度（剩餘 ${formatUsd(walletCreditUsd)}）`
               : t("characters.subscribeRequired")}
           </p>
           <button

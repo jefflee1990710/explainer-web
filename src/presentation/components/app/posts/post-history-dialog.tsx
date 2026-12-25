@@ -30,8 +30,6 @@ import type {
   PublicCharacterVersion,
   PublicProduct,
 } from "@/presentation/serialize";
-import { formatUsd } from "@/service/billing/usd";
-import { FRAME_COST_USD } from "@/service/credit-costs";
 
 function versionImageUrl(v?: PublicCharacterVersion | null): string {
   if (!v) return "";
@@ -615,7 +613,7 @@ export function PostHistoryDialog({
                           : "執行元素重繪"}
                     </span>
                     <span className="rounded-xl bg-[#12141c]/10 px-2 py-0.5 text-xs font-bold">
-                      ✦ {formatUsd(FRAME_COST_USD)}
+                      ✦ {t("common.usesCredits")}
                     </span>
                   </button>
                 </div>

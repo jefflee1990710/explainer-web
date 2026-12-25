@@ -26,13 +26,13 @@ test('missing input blocks generation; preview and cancel never start jobs; conf
   const button = (name: string) => Array.from(document.querySelectorAll('button')).find(b => b.textContent === name)!;
   try {
     await act(async () => root.render(render()));
-    assert.equal(button('查看報價並生成').disabled, true);
+    assert.equal(button('預覽並生成').disabled, true);
     await act(async () => root.render(render('https://example.com/local.png')));
-    await act(async () => button('查看報價並生成').click());
+    await act(async () => button('預覽並生成').click());
     assert.match(document.querySelector('dialog')!.textContent!, /鏡頭描述.*產品廣告/);
     await act(async () => button('取消').click());
     assert.deepEqual(runs, []);
-    await act(async () => button('查看報價並生成').click());
+    await act(async () => button('預覽並生成').click());
     await act(async () => button('確認執行').click());
     assert.deepEqual(runs, [[['script','film'],false]]);
   } finally {

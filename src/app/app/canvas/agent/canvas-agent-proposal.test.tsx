@@ -25,5 +25,5 @@ test('review card shows separate groups and decisions without executing',()=>{
   const html = renderToStaticMarkup(<CanvasAgentProposal disabled={false} isZh={false} onDecision={()=>assert.fail()}
     proposal={{executionRequested:true,groups:[{changes:['+ Intro'],reorder:false},{changes:['− Outro'],reorder:false}]}}/>);
   assert.equal(html.match(/type="checkbox"/g)?.length,2);
-  for(const pattern of [/Intro/,/Outro/,/Apply selected/,/Reject all/,/quote separately/]) assert.match(html,pattern);
+  for(const pattern of [/Intro/,/Outro/,/Apply selected/,/Reject all/,/scope separately/]) assert.match(html,pattern);
 });

@@ -29,6 +29,18 @@ test('snapshot exposes only selected previews and keeps the graph independent of
   assert.equal(buildPublication(project, { ...input, resultId: 'a' }).result.kind, 'image');
 });
 
+test('suggests the last available stage, not the last upload, without overriding a published selection', () => {
+  const source = structuredClone(project.nodes);
+  source.push({id:'start',type:'model',position,data:{outputKind:'image',outputUrl:host+'start.jpg'}});
+  const flow = {...project,nodes:source,edges:[{id:'wire',source:'start',target:'b',sourceHandle:'output',targetHandle:'startImage'}]};
+  const state = editorState(flow, null);
+  assert.equal(state.suggestedResultId, 'b');
+  const post = buildPublication(flow, {...input,revision:state.revision,resultId:'start'});
+  assert.equal(editorState(flow,post).suggestedResultId,'start');
+  delete source[1].data.outputUrl;
+  assert.equal(editorState(flow,null).suggestedResultId,'start');
+});
+
 test('rejects stale drafts, invalid choices, empty fields and missing consent', () => {
   for (const patch of [{ revision: 'old' }, { coverId: 'b' }, { resultId: 'missing' }, { title: ' ' }, { description: '' }, { confirmed: false }]) {
     assert.throws(() => buildPublication(project, { ...input, ...patch }));

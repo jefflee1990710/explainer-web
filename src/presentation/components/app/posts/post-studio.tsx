@@ -45,8 +45,6 @@ import type {
   PublicStyle,
 } from "@/presentation/serialize";
 import type { CharacterSelectionMap } from "@/service/character/character-presets";
-import { formatUsd } from "@/service/billing/usd";
-import { FRAME_COST_USD } from "@/service/credit-costs";
 import { checkBrandUpload, resolveBrandContentType } from "@/service/video-edit/edit-state";
 import { translateAppError } from "@/util/i18n/translate-app-error";
 
@@ -603,9 +601,7 @@ export function PostStudio({
                 ? "Generate"
                 : "生成海報"
           }
-          creditBadge={
-            sourceImageUrl && !createPrompt.trim() ? "$0.00" : formatUsd(FRAME_COST_USD)
-          }
+          creditBadge={sourceImageUrl && !createPrompt.trim() ? undefined : t("common.usesCredits")}
           error={error}
         />
       </div>

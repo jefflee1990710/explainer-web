@@ -62,7 +62,7 @@ test('interactive card offers eligible generators, selected image pricing and re
   const html = renderToStaticMarkup(<ReframeFields {...view} />);
   assert.match(html,/Image model/);
   assert.match(html,/Resolution/);
-  assert.match(html,/0\.0918/);
+  assert.doesNotMatch(html,/\$|0\.0918/);
   assert.doesNotMatch(html,/4K/);
 });
 
@@ -83,11 +83,11 @@ test('loading a rounded source retains the selected Nano Banana 3 and generation
     Object.defineProperties(image, { naturalWidth: { value: 1376 }, naturalHeight: { value: 768 } });
     await act(async () => image.dispatchEvent(new dom.window.Event('load')));
     assert.equal(document.querySelector('select')?.value, 'google:gemini-nano-banana-3');
-    assert.match(document.body.textContent!, /16:9 · Estimated generation/);
+    assert.match(document.body.textContent!, /16:9/);
     assert.doesNotMatch(document.body.textContent!, /No model supports/);
     const run = () => Array.from(document.querySelectorAll('button')).find(b => b.textContent?.includes('Run'))!;
     assert.equal(run().disabled, false);
-    assert.match(run().textContent!, /0\.0907/);
+    assert.doesNotMatch(document.body.textContent!, /\$|0\.0907/);
     const camera = preset('High Angle');
     const toolParams = { ...view.toolParams, camera, cameraSources: { originalImage: 'photo.png', depthMap: 'map.png' } };
     await render({ toolParams });
@@ -142,8 +142,9 @@ test('card double-click starts one offscreen load, handles failure and never sub
 
 test('editor labels distinguish paid generation from saving camera settings only', () => {
   const html = renderToStaticMarkup(<ReframeEditor originalImage="photo.png" depthMap="map.png" isZh={false}
-    price="$0.0918" onApply={() => {}} onClose={() => {}} />);
-  assert.match(html, /Generate AI image · \$0\.0918/);
+    canQuote onApply={() => {}} onClose={() => {}} />);
+  assert.match(html, /Generate AI image/);
+  assert.doesNotMatch(html, /\$0\.0918|displayed price/);
   assert.doesNotMatch(html, /confirmation/);
   assert.match(html, /Save camera only/);
   assert.match(html, /does not generate/);

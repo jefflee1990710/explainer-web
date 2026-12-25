@@ -3,6 +3,7 @@
 import { useI18n } from "@/presentation/components/i18n-provider";
 import { Spinner } from "@/presentation/components/spinner";
 import { StudioButton } from "@/presentation/studio/studio-button";
+import { paidLabel } from "./generation-notice";
 import { formatUsd } from "@/service/billing/usd";
 import { planSelected } from "@/service/production-plan";
 import type { PublicVideo } from "@/presentation/serialize";
@@ -27,7 +28,7 @@ export function SelectionBar({
   onVideos: (clipNumbers: number[]) => void;
   onClear: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const frames = planSelected(project, clipNumbers, "frames");
   const videos = planSelected(project, clipNumbers, "videos");
   const skippedVideos = clipNumbers.length - videos.videos.length;
@@ -53,14 +54,14 @@ export function SelectionBar({
           disabled={busy || frames.frames.length === 0}
           className="min-h-9 px-3 text-xs"
         >
-          {t("production.selection.framesButton", { cost: formatUsd(frames.cost) })}
+          {t("production.selection.framesButton", { cost: paidLabel[locale] })}
         </StudioButton>
         <StudioButton
           onClick={() => onVideos(videos.videos)}
           disabled={busy || videos.videos.length === 0}
           className="min-h-9 px-3 text-xs"
         >
-          {t("production.selection.videosButton", { cost: formatUsd(videos.cost) })}
+          {t("production.selection.videosButton", { cost: paidLabel[locale] })}
         </StudioButton>
         <button
           type="button"

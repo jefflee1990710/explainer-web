@@ -42,6 +42,7 @@ inputs: []
 - 先唯讀檢查 systemd ExecStart、Dockerfile、目前容器 revision label、SSM Online、磁碟空間與 worker flags。不得輸出 `/etc/scro-sequence/environment` 的內容或完整 Docker Env。
 - 僅部署已驗證推送的精確 SHA。沿用現有來源傳輸／建置流程；公開 repo 可下載 GitHub 精確 SHA archive，私人 repo 只能使用既有授權。不得上傳本機環境檔或 `.git`。
 - 在獨立 release/build 目錄建置，不覆寫運行中來源。以現有 Dockerfile 為基礎；不可使用 `worker:deploy`（該腳本是 Vast GPU，不是本 CPU worker）。
+- CPU Worker 的來源封包必須包含 `.cursor/skills/*/SKILL.md`（保留目錄結構）。沿用 `/opt/scro-sequence/Dockerfile` 的指南複製及非空檢查，切換前在候選映像執行 `docker run --rm --network none <image> ./node_modules/.bin/tsx --test src/service/canvas-agent/scene-tools.test.ts src/service/canvas/video-prompt-engine.test.ts`，失敗不得切換。
 - Docker image 必須帶 `org.opencontainers.image.revision=<完整 SHA>`。先完成建置及無副作用的模型目錄／依賴檢查，再切換 production image tag；保留舊 image ID／rollback tag。
 - 保留既有 environment 與 systemd 設定，要求 `WORKER_QUEUE_ENABLED=1`、`WORKER_CPU_ONLY=1`，禁止 `WORKER_SEQUENCE_ONLY`。不得啟用 GPU、Comfy 或提交測試生成。
 - 透過 systemd 既有 240 秒 Docker stop／300 秒 service stop 契約優雅重啟，不 `kill -9` 運行中的工作。

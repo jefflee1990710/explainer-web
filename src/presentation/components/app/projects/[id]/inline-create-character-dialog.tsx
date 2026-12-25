@@ -11,6 +11,7 @@ import { Spinner } from "@/presentation/components/spinner";
 import type { PublicCharacter, PublicStyle } from "@/presentation/serialize";
 import { isCreditGateError } from "@/service/billing/credit-gate";
 import { MAX_CHARACTER_REFERENCES } from "@/service/character/reference-urls";
+import { generationNotice } from "@/presentation/components/project/generation-notice";
 import { formatUsd, toUsdUnits } from "@/service/billing/usd";
 import { BLUEPRINT_COST_USD } from "@/service/production-plan";
 import { translateAppError } from "@/util/i18n/translate-app-error";
@@ -297,10 +298,7 @@ export function InlineCreateCharacterDialog({
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-accent-ink/10 pt-4">
             <p className="text-xs text-muted">
               {walletSubscribed || toUsdUnits(walletCredits) >= toUsdUnits(BLUEPRINT_COST_USD)
-                ? t("characters.costLine", {
-                    cost: formatUsd(BLUEPRINT_COST_USD),
-                    remaining: formatUsd(walletCredits),
-                  })
+                ? `${generationNotice(locale)} ${t("brief.storyboard.approveRemaining", { remaining: formatUsd(walletCredits) })}`
                 : t("characters.subscribeRequired")}
             </p>
             <div className="flex items-center gap-2">

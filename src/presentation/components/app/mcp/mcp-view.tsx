@@ -263,9 +263,9 @@ export function McpView({
             </h2>
             <p className="mt-1 text-xs text-muted">
               {tr(
-                "點選下方功能切換查看對應的 REST 端點、請求參數、計費標準與可一鍵複製的 cURL 範例。",
-                "点选下方功能切换查看对应的 REST 端点、请求参数、计费标准与可一键复制的 cURL 范例。",
-                "Select a studio feature below to inspect its endpoint, parameters, credit cost, and ready-to-run cURL examples.",
+                "點選下方功能查看對應的 REST 端點、請求參數與可一鍵複製的 cURL 範例。",
+                "点选下方功能查看对应的 REST 端点、请求参数与可一键复制的 cURL 范例。",
+                "Select a studio feature below to inspect its endpoint, parameters, and ready-to-run cURL examples.",
               )}
             </p>
           </div>
@@ -317,9 +317,9 @@ export function McpView({
             </div>
             <div className="rounded-xl border border-accent-ink/10 bg-paper px-3.5 py-2 text-right text-xs">
               <span className="block font-semibold text-muted">
-                {tr("計費標準", "计费标准", "Credit Cost")}
+                {tr("生成", "生成", "Generation")}
               </span>
-              <span className="mt-0.5 block font-bold">{activeDoc.creditCost}</span>
+              <span className="mt-0.5 block font-bold">{t("common.usesCredits")}</span>
             </div>
           </div>
 
@@ -410,7 +410,8 @@ export function McpView({
 
           <McpInstallBlock
             title={tr("回應範例 (201 Created)", "响应范例 (201 Created)", "Sample Response (201 Created)")}
-            code={JSON.stringify(activeDoc.sampleResponse, null, 2)}
+            // Omit example charges without changing API responses or usage history.
+            code={JSON.stringify(activeDoc.sampleResponse, (key, value) => key === "costUsd" ? undefined : value, 2)}
           />
         </div>
       </section>

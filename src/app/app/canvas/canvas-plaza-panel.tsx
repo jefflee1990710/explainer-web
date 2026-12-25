@@ -37,7 +37,7 @@ export function CanvasPlazaPanel({ canvasId, isZh, saveBeforePlaza }: {
       await saveBeforePlaza();
       const next = await plazaEditorAction(canvasId);
       setEditor(next);
-      setDraft(next.draft ?? empty);
+      setDraft(next.draft ?? { ...empty, resultId: next.suggestedResultId });
       setNeedsReview(false);
     } catch {
       setError(t('無法儲存畫布或載入發佈設定，請重試。', 'Could not save the canvas or load publishing settings. Please retry.'));

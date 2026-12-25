@@ -293,7 +293,6 @@ function LifeDressStudio({
           <RoomPreviewPanel
             character={character}
             version={version}
-            cost={cost}
             pending={pending}
             error={error}
             onRetry={() => void run("retry", () => retryCharacterVersionAction(character.id, version.id))}

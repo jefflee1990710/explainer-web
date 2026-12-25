@@ -33,11 +33,6 @@ import { useI18n } from "@/presentation/components/i18n-provider";
 import { StyleSelectDialog } from "@/presentation/components/style-select-dialog";
 import type { PublicCharacter, PublicStyle } from "@/presentation/serialize";
 import type { CharacterSelectionMap } from "@/service/character/character-presets";
-import { addUsd, formatUsd, mulUsd } from "@/service/billing/usd";
-import {
-  FRAME_COST_USD,
-  VIDEO_COST_PER_SECOND_USD,
-} from "@/service/credit-costs";
 
 const ASPECT_OPTIONS: readonly AspectRatio[] = ["9:16", "16:9", "1:1"];
 const DURATION_OPTIONS = [5, 6, 8, 10] as const;
@@ -103,7 +98,7 @@ export function SimpleVideoStudio({
   styles: PublicStyle[];
 }) {
   const router = useRouter();
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const isEn = locale === "en";
 
   const [prompt, setPrompt] = useState("");
@@ -168,12 +163,6 @@ export function SimpleVideoStudio({
         1,
       ),
     [selectedCharacterIds, characters, styleId, characterSelections],
-  );
-
-  const perSecondCost = VIDEO_COST_PER_SECOND_USD;
-  const estimatedCost = addUsd(
-    firstFrameUrl ? 0 : FRAME_COST_USD,
-    mulUsd(perSecondCost, durationSeconds),
   );
 
   async function handleUploadImage(
@@ -954,7 +943,7 @@ export function SimpleVideoStudio({
                 ? "Generate"
                 : "生成"
           }
-          creditBadge={formatUsd(estimatedCost)}
+          creditBadge={t("common.usesCredits")}
           error={error}
         />
       </DirectorDockStage>

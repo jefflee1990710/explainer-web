@@ -24,8 +24,8 @@ test('defaults to full, confirms only the displayed completed draft at its origi
     Object.assign(view.data,{lastJobId:'draft',status:'completed',outputUrl:'video',klingDraft:{jobId:'draft',seconds:5}});
     await render();
     const button=document.querySelector('button')!;
-    assert.match(button.textContent!,/\$1\.773/);
-    window.confirm=()=>false;
+    assert.doesNotMatch(document.body.innerHTML, /\$|USD/);
+    window.confirm=message=>{assert.doesNotMatch(String(message), /\$|USD/);assert.match(String(message), /credits/i);return false;};
     button.click();
     assert.deepEqual(calls,[]);
     window.confirm=()=>true;

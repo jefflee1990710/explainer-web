@@ -171,7 +171,7 @@ export function VersionDetail({
               className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-accent-ink px-3.5 text-xs font-semibold text-lime transition hover:-translate-y-0.5 disabled:opacity-60"
             >
               {pending === "retry" ? <Spinner className="h-3.5 w-3.5" /> : null}
-              {t("characters.retryCredits", { cost: formatUsd(cost) })}
+              {t("characters.retryCredits", { cost: t("common.usesCredits") })}
             </button>
           ) : null}
         </div>
@@ -426,7 +426,7 @@ export function VersionDetail({
               className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full bg-accent px-4 text-xs font-bold text-white shadow-[2px_2px_0_0_#12141c] transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {pending === "edit" ? <Spinner className="h-3.5 w-3.5" /> : null}
-              {t("characters.generateNewVersion", { cost: formatUsd(cost) })}
+              {t("characters.generateNewVersion", { cost: t("common.usesCredits") })}
             </button>
           </div>
         </form>

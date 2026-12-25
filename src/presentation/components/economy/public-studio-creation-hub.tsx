@@ -17,13 +17,6 @@ import { AuthForm } from "@/presentation/components/auth/auth-form";
 import { DialogBackdrop } from "@/presentation/components/dialog-backdrop";
 import { useI18n } from "@/presentation/components/i18n-provider";
 import type { PublicStyle } from "@/presentation/serialize";
-import { addUsd, formatUsd, formatUsdRate, mulUsd } from "@/service/billing/usd";
-import {
-  FRAME_COST_USD,
-  VIDEO_COST_PER_SECOND_USD,
-  scroSwapCostUsd,
-  teleportCostUsd,
-} from "@/service/credit-costs";
 
 export type PublicCreationMode = "simple" | "economy" | "explainer" | "scroswap" | "teleport";
 
@@ -135,19 +128,6 @@ export function PublicStudioCreationHub({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const autoTriggeredRef = useRef(false);
-
-  const perSecondCostUsd = VIDEO_COST_PER_SECOND_USD;
-  const perSecondRateLabel = formatUsdRate(perSecondCostUsd);
-
-  const estimatedCostUsd =
-    mode === "scroswap"
-      ? scroSwapCostUsd({ mediaKind: "video", durationSeconds })
-      : mode === "teleport"
-        ? teleportCostUsd({ durationSeconds })
-        : mode === "explainer"
-          ? addUsd(mulUsd(FRAME_COST_USD, 3), mulUsd(perSecondCostUsd, 15))
-          : addUsd(firstFrameDataUrl ? 0 : FRAME_COST_USD, mulUsd(perSecondCostUsd, durationSeconds));
-  const estimatedCostLabel = formatUsd(estimatedCostUsd);
 
   function readFileAsDataUrl(
     e: ChangeEvent<HTMLInputElement>,
@@ -409,8 +389,8 @@ export function PublicStudioCreationHub({
       : "Scro Simple 極簡生片工作台 · 鏡頭優先單鏡電影",
     title: isEn ? "Bring Your Shot to Life in One Pass" : "一鍵生成單鏡高畫質電影短片",
     sub: isEn
-      ? `Generate 6–12s cinematic video clips with First/Last Frame latent lock & reference images at just ${perSecondRateLabel}.`
-      : `每秒只需 ${perSecondRateLabel}（支援首尾幀 Latent 鎖定與參考圖，純視覺無 Lip-Sync）。`,
+      ? "Generate 6–12s cinematic video clips with First/Last Frame latent lock & reference images."
+      : "支援首尾幀 Latent 鎖定與參考圖，純視覺無 Lip-Sync。",
   };
 
   const modeTabs: Array<{ id: PublicCreationMode; href: string; label: string; badge: string }> = [
@@ -418,7 +398,7 @@ export function PublicStudioCreationHub({
       id: "simple",
       href: "/simple",
       label: isEn ? "⚡ Simple Video" : "⚡ Simple 極簡生片",
-      badge: perSecondRateLabel,
+      badge: isEn ? "Single shot" : "單鏡頭",
     },
     {
       id: "explainer",
@@ -542,17 +522,12 @@ export function PublicStudioCreationHub({
                 </h2>
                 <p className="text-xs text-zinc-400">
                   {isEn
-                    ? "Configure your video below and review the estimated cost before generating."
-                    : "先喺下面設定影片，確認預計費用後再撳生成。"}
+                    ? "Review your video settings before generating."
+                    : "先喺下面確認影片設定，再撳生成。"}
                 </p>
               </div>
             </div>
 
-            {isSimple || mode === "explainer" ? (
-              <div className="inline-flex items-center rounded-full border border-[#A3FF47]/30 bg-[#A3FF47]/15 px-3.5 py-1.5 text-xs font-bold text-[#A3FF47]">
-                ⚡ {perSecondRateLabel}
-              </div>
-            ) : null}
           </div>
 
           {/* MODE 1 & 2: SIMPLE / EXPLAINER FORM */}
@@ -787,7 +762,7 @@ export function PublicStudioCreationHub({
                     >
                       {DURATION_OPTIONS.map((d) => (
                         <option key={d} value={d}>
-                          {d}s ({formatUsd(mulUsd(perSecondCostUsd, d))})
+                          {d}s
                         </option>
                       ))}
                     </select>
@@ -935,7 +910,7 @@ export function PublicStudioCreationHub({
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <p className="text-xs text-zinc-400">
-              {isEn ? `Estimated cost: ${estimatedCostLabel}` : `預計扣除：${estimatedCostLabel}`}
+              {isEn ? "Generating a video uses credits." : "生成影片會扣除額度。"}
             </p>
             <button
               type="button"
@@ -950,8 +925,8 @@ export function PublicStudioCreationHub({
                     : "正在生成影片..."
                   : signedIn
                     ? isEn
-                      ? `Generate Now · ${estimatedCostLabel}`
-                      : `立即生成 · ${estimatedCostLabel}`
+                      ? "Generate Now"
+                      : "立即生成"
                     : isEn
                       ? "Sign in to generate"
                       : "登入後生成"}
@@ -980,8 +955,8 @@ export function PublicStudioCreationHub({
             </button>
             <div className="mb-4 rounded-2xl bg-[#12141c] px-4 py-3 text-xs font-bold text-[#A3FF47]">
               {isEn
-                ? `Sign up or sign in to continue. Estimated cost: ${estimatedCostLabel}.`
-                : `登入或註冊後繼續。預計扣除：${estimatedCostLabel}。`}
+                ? "Sign up or sign in to continue. Generating a video uses credits."
+                : "登入或註冊後繼續。生成影片會扣除額度。"}
             </div>
             <AuthForm
               mode={authMode}

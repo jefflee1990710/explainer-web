@@ -2,7 +2,7 @@
 
 import { useI18n } from "@/presentation/components/i18n-provider";
 import { Spinner } from "@/presentation/components/spinner";
-import { formatUsd } from "@/service/billing/usd";
+import { paidLabel } from "./generation-notice";
 import type { SceneChatChange, SceneChatField } from "@/model/project";
 
 // One production-chat bubble. The regenerate control sits inside the latest AI reply.
@@ -15,7 +15,6 @@ export function SceneChatMessage({
   variant = "normal",
   regenerating = false,
   redrawAt,
-  credits = 0,
   onRegenerate,
 }: {
   role: "user" | "assistant";
@@ -26,7 +25,6 @@ export function SceneChatMessage({
   variant?: "normal" | "pending" | "error";
   regenerating?: boolean;
   redrawAt?: string;
-  credits?: number;
   onRegenerate?: () => void;
 }) {
   const { t, locale } = useI18n();
@@ -90,7 +88,7 @@ export function SceneChatMessage({
                 onClick={onRegenerate}
                 className="mt-2 inline-flex min-h-11 cursor-pointer items-center rounded-full bg-accent px-3 text-left text-xs font-semibold text-white shadow-[2px_2px_0_0_#12141c] transition hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
-                {t("production.sceneChat.regenerate", { credits: formatUsd(credits) })}
+                {t("production.sceneChat.regenerate", { credits: paidLabel[locale] })}
               </button>
             )
           ) : null}

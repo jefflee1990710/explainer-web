@@ -49,10 +49,10 @@ export function ReframeFields(view: ModelNodeCardView) {
   const key = JSON.stringify([workspace?.canvasId, id, sources, saved, previous, check.inputs, toolParams.imageModelId, resolution, expected, view.data?.lastJobId]);
   const disabled = !originalImage || !depthMap || originalImage === depthMap || unknownSource || view.isBusy || view.isFlowRunning;
   const close = () => setSession(undefined);
-  const price = expected > 0 && Number.isFinite(expected) ? `$${expected.toFixed(4)}` : undefined;
+  const canQuote = expected > 0 && Number.isFinite(expected);
   const issue = generationIssue ?? (view.upstreamState === null || view.upstreamState?.length || view.wait || view.referenceUploading
     ? (isZh ? '請先更新上游輸出。' : 'Update upstream outputs first.') : undefined);
-  const blocked = !!(disabled || issue || !price || (session && key !== session));
+  const blocked = !!(disabled || issue || !canQuote || (session && key !== session));
   const submission = useReframeRun({ view, workspace, inputs: check.inputs, sources, saved, key, expected, blocked, stale, close });
   const running = submission.busy || view.isBusy;
   const Icon = running ? Loader2 : view.isRerun ? RotateCcw : Play;
@@ -78,21 +78,21 @@ export function ReframeFields(view: ModelNodeCardView) {
       </select>}
     </fieldset>
     {loaded && (!ratio || !models.length) ? <p>{isZh ? '沒有支援此比例或圖片張數的模型，仍可免費匯出。' : 'No model supports this ratio or image count. Free export is still available.'}</p>
-      : price && <p>{loaded && `${photo.width} × ${photo.height} → `}{ratio} · {isZh ? '生成預估' : 'Estimated generation'} {price}</p>}
+      : canQuote && ratio && <p>{loaded && `${photo.width} × ${photo.height} → `}{ratio}</p>}
     <button type="button" disabled={disabled || submission.busy} onClick={() => { submission.clearError(); setSession(key); }} className="flex w-full items-center justify-center gap-2 rounded-lg bg-white/10 py-2 font-bold text-white disabled:opacity-40">
       <Camera className="size-4" />{isZh ? '編輯機位' : 'Edit Camera'}
     </button>
     {stale ? <p role="alert" className="text-amber-300">{isZh ? '已存機位與來源不符。請編輯並重新儲存機位。' : 'Saved camera sources changed. Edit and save the camera again.'}</p>
-      : <p>{saved ? (isZh ? '已存機位' : 'Saved camera') : (isZh ? '原始機位' : 'Original camera')} · {isZh ? '按執行即按顯示費用生成。' : 'Run generates at the displayed price.'}</p>}
+      : <p>{saved ? (isZh ? '已存機位' : 'Saved camera') : (isZh ? '原始機位' : 'Original camera')} · {isZh ? '按執行會扣除額度並生成圖片。' : 'Run uses credits to generate an image.'}</p>}
     {issue && loaded && ratio && <p className="text-amber-300">{issue}</p>}
     {!session && submission.error && <p role="alert" className="text-rose-300">{submission.error}</p>}
     <button type="button" disabled={blocked || stale || submission.busy || !!session} onClick={() => void submission.run()}
       className={`nodrag flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-[10px] px-3 py-2 text-xs font-bold transition disabled:cursor-not-allowed disabled:bg-white/8 disabled:text-white/40 ${view.isRerun ? 'bg-sky-500/12 text-sky-200 hover:bg-sky-500/20' : 'bg-[#c6f24b] text-[#11141b] hover:brightness-105'}`}>
-      <Icon className={`size-3.5 ${running ? 'animate-spin' : ''}`} /><span>{label}{price && ` · ${price}`}</span>
+      <Icon className={`size-3.5 ${running ? 'animate-spin' : ''}`} /><span>{label}</span>
     </button>
     {session && createPortal(<Suspense fallback={<button type="button" className="fixed inset-0 z-50 bg-black/70 text-white" onClick={close}>{isZh ? '載入中… 取消' : 'Loading… Cancel'}</button>}>
       <Editor originalImage={originalImage ?? ''} depthMap={depthMap ?? ''} derivedFrom={derivedFrom} initial={stale ? undefined : saved} isZh={isZh}
-        sourceDimensions={loaded ? photo : undefined} generationIssue={issue} price={price} readOnly={actions?.readOnly} submitError={submission.error}
+        sourceDimensions={loaded ? photo : undefined} generationIssue={issue} canQuote={canQuote} readOnly={actions?.readOnly} submitError={submission.error}
         blocked={disabled || key !== session} onClose={close} onApply={camera => {
           onUpdateNodeData(id, { toolParams: { ...toolParams, camera, cameraSources: sources } });
           close();

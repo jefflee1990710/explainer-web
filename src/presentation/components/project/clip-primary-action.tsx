@@ -5,8 +5,9 @@ import { RefreshIcon } from "@/presentation/components/project/production-icons"
 import { Spinner } from "@/presentation/components/spinner";
 import { StudioButton } from "@/presentation/studio/studio-button";
 import { canRedrawFrames, clipNextAction, clipNextActionText } from "@/service/clip-next-action";
-import { formatUsd, toUsdUnits } from "@/service/billing/usd";
-import { FRAMES_COST_USD, needsVideoUpgradeUsd } from "@/service/production-plan";
+import { paidLabel } from "./generation-notice";
+import { toUsdUnits } from "@/service/billing/usd";
+import { needsVideoUpgradeUsd } from "@/service/production-plan";
 import type { ClipState } from "@/service/clip-stage";
 
 export function ClipPrimaryAction({
@@ -32,7 +33,7 @@ export function ClipPrimaryAction({
   onCancelVideo: () => void;
   onSelect: (clipNumber: number) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const action = clipNextAction(state, nextUnfinished);
   const text = clipNextActionText(t, action);
   const videoUpgrade = action.kind === "video" && needsVideoUpgradeUsd(credits, action.cost);
@@ -60,9 +61,7 @@ export function ClipPrimaryAction({
           className="w-full justify-center gap-2"
         >
           <RefreshIcon className="h-3.5 w-3.5" />
-          {t("production.action.rerenderFrame", {
-            cost: formatUsd(state.frameCost ?? FRAMES_COST_USD),
-          })}
+          {t("production.action.rerenderFrame", { cost: paidLabel[locale] })}
         </StudioButton>
       ) : null}
       <StudioButton
@@ -73,7 +72,7 @@ export function ClipPrimaryAction({
       >
         {busy ? <Spinner className="h-4 w-4" /> : null}
         {cancellable ? t("production.video.cancelQueued") : text.label}
-        {!cancellable && action.cost > 0 ? ` · ${formatUsd(action.cost)}` : ""}
+        {!cancellable && action.cost > 0 ? ` · ${paidLabel[locale]}` : ""}
       </StudioButton>
       <p className="text-[11px] leading-4 text-[var(--studio-muted)]">
         {cancellable

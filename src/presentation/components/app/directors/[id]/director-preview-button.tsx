@@ -5,8 +5,6 @@ import { useRouter } from "next/navigation";
 import { generateDirectorPreviewAction } from "@/presentation/actions/directors";
 import { Spinner } from "@/presentation/components/spinner";
 import { useI18n } from "@/presentation/components/i18n-provider";
-import { formatUsd } from "@/service/billing/usd";
-import { FRAME_COST_USD } from "@/service/credit-costs";
 import type { DirectorPreviewStatus } from "@/model/skill";
 import { translateAppError } from "@/util/i18n/translate-app-error";
 
@@ -63,7 +61,7 @@ export function DirectorPreviewButton({
 
   const label = generating
     ? t("directors.previewGenerating")
-    : t("directors.generatePreview", { credits: formatUsd(FRAME_COST_USD) });
+    : t("directors.generatePreview", { credits: t("common.usesCredits") });
 
   return (
     <div className={`flex flex-wrap items-center ${compact ? "gap-2" : "mt-4 gap-3"}`}>

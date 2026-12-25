@@ -17,7 +17,8 @@ import {
 } from "@/presentation/components/app/tasks/optimistic-tasks";
 import { beginTaskRefresh, endTaskRefresh } from "@/presentation/components/app/tasks/task-refresh";
 import { notifyTasksChanged } from "@/presentation/components/app/tasks/task-signal";
-import { formatUsd, toUsdUnits } from "@/service/billing/usd";
+import { paidLabel } from "@/presentation/components/project/generation-notice";
+import { toUsdUnits } from "@/service/billing/usd";
 import { FRAME_COST_USD } from "@/service/credit-costs";
 import { translateAppError } from "@/util/i18n/translate-app-error";
 import type { PublicVideo } from "@/presentation/serialize";
@@ -41,7 +42,7 @@ export function VideoEditCoverDialog({
   forExport?: boolean;
   onExportQueued?: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const titleId = useId();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
@@ -203,7 +204,7 @@ export function VideoEditCoverDialog({
               {generating ? <Spinner className="h-3.5 w-3.5" /> : null}
               {generating
                 ? t("video.cover.generating")
-                : t("video.cover.generate", { credits: formatUsd(FRAME_COST_USD) })}
+                : t("video.cover.generate", { credits: paidLabel[locale] })}
             </StudioButton>
           </div>
         </div>

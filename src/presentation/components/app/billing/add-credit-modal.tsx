@@ -8,12 +8,7 @@ import { track } from "@/presentation/components/analytics/track";
 import { useI18n } from "@/presentation/components/i18n-provider";
 import { useAdhocBonusPercent } from "@/presentation/components/adhoc-bonus";
 import { packCreditUsdWithBonus } from "@/service/billing/promo";
-import { formatUsd, formatUsdRate } from "@/service/billing/usd";
-import {
-  FRAME_COST_USD,
-  TALKING_HEAD_COST_PER_SECOND_USD,
-  VIDEO_COST_PER_SECOND_USD,
-} from "@/service/credit-costs";
+import { formatUsd } from "@/service/billing/usd";
 import {
   CREDIT_PACKS,
   localizedPackBlurb,
@@ -106,10 +101,8 @@ export function AddCreditModal({ onClose }: { onClose: () => void }) {
         {/* Same per-image / per-second USD rates as the usage page. */}
         <p className="mt-1 text-xs text-muted">
           {locale === "en"
-            ? `${formatUsd(FRAME_COST_USD)}/image · ${formatUsdRate(VIDEO_COST_PER_SECOND_USD)} video · ${formatUsdRate(TALKING_HEAD_COST_PER_SECOND_USD)} talking-head. One-time top-ups never expire.`
-            : locale === "zh-Hans"
-              ? `图片 ${formatUsd(FRAME_COST_USD)}/张 · 影片 ${formatUsdRate(VIDEO_COST_PER_SECOND_USD)} · 口播 ${formatUsdRate(TALKING_HEAD_COST_PER_SECOND_USD)}。单次充值永久保留。`
-              : `圖片 ${formatUsd(FRAME_COST_USD)}/張 · 影片 ${formatUsdRate(VIDEO_COST_PER_SECOND_USD)} · 口播 ${formatUsdRate(TALKING_HEAD_COST_PER_SECOND_USD)}。單次加值永久保留。`}
+            ? 'One-time top-ups never expire.'
+            : locale === 'zh-Hans' ? '单次充值永久保留。' : '單次加值永久保留。'}
         </p>
         {bonusPercent > 0 ? (
           <p className="mt-1 text-xs font-semibold text-[#c6f24b]">

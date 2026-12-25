@@ -48,6 +48,7 @@ export const ko: Partial<Messages> = {
     academy: "Scro Academy",
   },
   common: {
+    usesCredits: "크레딧 사용",
     credits: "USD Credit",
     pending: "진행 중",
     perMonth: "/월",

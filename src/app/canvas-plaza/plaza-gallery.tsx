@@ -7,7 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { listPlazaAction } from "@/presentation/actions/canvas-plaza";
 import { useI18n } from "@/presentation/components/i18n-provider";
 import { PlazaDialog } from "./plaza-dialog";
-import { PlazaMedia } from "./plaza-media";
+import { PlazaResultPreview } from './plaza-result-preview';
 
 type Page = Awaited<ReturnType<typeof listPlazaAction>>;
 
@@ -57,8 +57,8 @@ export function PlazaGallery({ initial, signedIn }: { initial: Page | null; sign
           <li key={item.id}>
             <button type="button" aria-haspopup="dialog" className="group block w-full cursor-pointer rounded-xl text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#A3FF47]"
               onClick={event => { trigger.current = event.currentTarget; select(item.id); }}>
-              <span className="grid aspect-[4/3] overflow-hidden rounded-xl bg-[#151922]">
-                <PlazaMedia kind="cover" url={item.coverUrl} title={item.title} />
+              <span className="block aspect-[4/3] overflow-hidden rounded-xl bg-[#151922]">
+                <PlazaResultPreview result={item.result} coverUrl={item.coverUrl} title={item.title} />
               </span>
               <span className="mt-3 line-clamp-2 text-base font-semibold wrap-anywhere group-hover:text-[#A3FF47]">{item.title}</span>
             </button>

@@ -32,6 +32,21 @@ test("Japanese and Korean cover Features nav and AI Influencer marketing SEO", (
   assert.ok(ko.landing.ip?.title);
 });
 
+test("generation notices omit rates but keep balances and monthly plan credits", () => {
+  for (const locale of LOCALE_IDS) {
+    const { common, characters, billing, talkingHeadPage } = getMessages(locale);
+    assert.ok(common.usesCredits, locale);
+    assert.match(characters.costLine, /\{remaining\}/, locale);
+    assert.match(billing.creditsClips, /\{credits\}/, locale);
+    for (const notice of [
+      common.usesCredits, characters.subtitle, characters.costLine, talkingHeadPage.steps.s2Body,
+      billing.clipCostNote, billing.videoUpgradeBody, billing.subscribeBody, billing.topUpBody,
+    ]) {
+      assert.doesNotMatch(notice, /\$\d|\{(?:credits|cost)\}/, locale);
+    }
+  }
+});
+
 test("homepage keeps the Scro slogan across locales", () => {
   for (const locale of LOCALE_IDS) {
     const messages = getMessages(locale);

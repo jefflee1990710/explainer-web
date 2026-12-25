@@ -2,12 +2,7 @@
 
 import { useI18n } from "@/presentation/components/i18n-provider";
 import { creditProgressUsd } from "@/service/billing/credit-balance";
-import { addUsd, formatUsd, formatUsdRate, subUsd, toUsdUnits } from "@/service/billing/usd";
-import {
-  FRAME_COST_USD,
-  TALKING_HEAD_COST_PER_SECOND_USD,
-  VIDEO_COST_PER_SECOND_USD,
-} from "@/service/credit-costs";
+import { addUsd, formatUsd, subUsd, toUsdUnits } from "@/service/billing/usd";
 import { AddCreditButton } from "@/presentation/components/app/billing/add-credit-modal";
 import { PortalButton } from "@/presentation/components/app/billing/billing-actions";
 import type { PlanId } from "@/model/subscription";
@@ -125,14 +120,6 @@ export function CreditsTiersOverview({
           ) : null}
         </div>
       </div>
-
-      <p className="mt-5 text-xs text-muted">
-        {locale === "en"
-          ? `${formatUsd(FRAME_COST_USD)}/image · ${formatUsdRate(VIDEO_COST_PER_SECOND_USD)} standard video · ${formatUsdRate(TALKING_HEAD_COST_PER_SECOND_USD)} talking-head video (voice included).`
-          : locale === "zh-Hans"
-            ? `图片 ${formatUsd(FRAME_COST_USD)}/张 · 标准影片 ${formatUsdRate(VIDEO_COST_PER_SECOND_USD)} · 口播影片 ${formatUsdRate(TALKING_HEAD_COST_PER_SECOND_USD)}（含语音）。`
-            : `圖片 ${formatUsd(FRAME_COST_USD)}/張 · 標準影片 ${formatUsdRate(VIDEO_COST_PER_SECOND_USD)} · 口播影片 ${formatUsdRate(TALKING_HEAD_COST_PER_SECOND_USD)}（含語音）。`}
-      </p>
 
       <div className="mt-5 flex flex-wrap gap-2 border-t border-accent-ink/10 pt-5">
         <PortalButton label={t("billing.billingPortal")} />

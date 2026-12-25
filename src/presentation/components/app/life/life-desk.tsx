@@ -66,7 +66,6 @@ import { InlineCreateCharacterDialog } from "@/presentation/components/app/proje
 import { useI18n } from "@/presentation/components/i18n-provider";
 import { Spinner } from "@/presentation/components/spinner";
 import { isCreditGateError } from "@/service/billing/credit-gate";
-import { formatUsd } from "@/service/billing/usd";
 import { FRAME_COST_USD } from "@/service/credit-costs";
 import type { PublicCharacter, PublicStyle } from "@/presentation/serialize";
 import type {
@@ -1283,7 +1282,7 @@ export function LifeDesk({
                 ? "Generate"
                 : "生成"
           }
-          creditBadge={formatUsd(FRAME_COST_USD)}
+          creditBadge={t("common.usesCredits")}
           error={error}
         />
       </DirectorDockStage>
@@ -1544,7 +1543,7 @@ export function LifeDesk({
                   {pending === "regenerate" ? (
                     <Spinner className="mr-1.5 h-3.5 w-3.5" />
                   ) : null}
-                  AI 重新生成 · {t("life.cost", { cost: formatUsd(FRAME_COST_USD) })}
+                  AI 重新生成 · {t("common.usesCredits")}
                 </button>
               </div>
 

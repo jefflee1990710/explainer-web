@@ -10,6 +10,7 @@ import {
   Play,
   Square,
 } from "lucide-react";
+import { CanvasNotificationButton } from "./canvas-notification-button";
 import { CanvasHeaderFlowStatus } from "@/app/app/canvas/canvas-header-flow-status";
 import { CanvasShareDialog } from "./canvas-share-dialog";
 import { CanvasHeaderTitle } from "@/app/app/canvas/canvas-header-title";
@@ -206,6 +207,7 @@ export function CanvasTopbar({
       <div className="flex items-center gap-2">
         <div ref={avatarSlot} />
         {nodeActivity}
+        <CanvasNotificationButton isZh={isZh} />
         <button type="button" onClick={() => setSharingOpen(true)} className="h-8 rounded-[10px] border border-white/15 bg-white/4 px-3 text-xs font-semibold text-white/85 hover:border-[#c6f24b]/40">{isZh ? "分享" : "Share"}</button>
         {isFlowRunning ? (
           <button

@@ -632,7 +632,6 @@ export function CharacterGeneratorForm({
             <p className="text-[11px] text-muted">
               {walletSubscribed || toUsdUnits(walletCredits) >= toUsdUnits(BLUEPRINT_COST_USD)
                 ? t("characters.costLine", {
-                    cost: formatUsd(BLUEPRINT_COST_USD),
                     remaining: formatUsd(walletCredits),
                   })
                 : t("characters.subscribeRequired")}

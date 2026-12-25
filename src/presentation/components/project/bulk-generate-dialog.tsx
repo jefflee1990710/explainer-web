@@ -13,6 +13,7 @@ import {
   planGenerateAllScenes,
   planRemaining,
 } from "@/service/production-plan";
+import { generationNotice } from "./generation-notice";
 import { toUsdUnits } from "@/service/billing/usd";
 import type { PublicVideo } from "@/presentation/serialize";
 
@@ -40,7 +41,7 @@ export function BulkGenerateDialog({
   onCancel: () => void;
   onConfirm: (mode: BulkMode) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const titleId = useId();
   const confirmRef = useRef<HTMLButtonElement>(null);
   const plan = useMemo(() => planForMode(project, mode), [project, mode]);
@@ -90,7 +91,9 @@ export function BulkGenerateDialog({
         {plan.cost === 0 ? (
           <p className="mt-4 text-xs text-[var(--studio-muted)]">{t("production.bulk.empty")}</p>
         ) : (
-          <p className="mt-4 text-xs text-[var(--studio-muted)]">{t("production.bulk.confirmShortcut")}</p>
+          <p className="mt-4 text-xs text-[var(--studio-muted)]">
+            {generationNotice(locale)} · {t("production.bulk.confirmShortcut")}
+          </p>
         )}
         {!pending && plan.cost > 0 && short ? (
           <p className="mt-2 text-xs text-accent">{t("production.bulk.insufficientCredits")}</p>

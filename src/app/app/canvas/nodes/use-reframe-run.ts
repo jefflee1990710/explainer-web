@@ -73,7 +73,7 @@ export function useReframeRun({ view, workspace, inputs, sources, saved, key, ex
           }
         },
       });
-      if (result === 'price') setError(isZh ? '報價已變更，未扣款。請重新整理後查看新價格。' : 'Price changed. No charge. Reload to review the new price.');
+      if (result === 'price') setError(isZh ? '報價已變更，未扣款。請重新整理後再試。' : 'The rate changed. No credits were used. Reload and try again.');
       if (result === 'ok') close();
     } catch {
       if (current()) setError(isZh ? '無法確認提交結果。請檢查圖片、深度圖、WebGL、餘額及任務狀態後再試。' : 'Could not verify submission. Check images, depth map, WebGL, balance and job status before retrying.');

@@ -683,7 +683,7 @@ function CanvasWorkspaceInner({
     try {
       const res = await refreshCanvasModelsAction();
       setModels(res.models);
-      toast.success(isZh ? "已更新最新模型狀態與定價" : "Model prices & status refreshed");
+      toast.success(isZh ? "已更新模型狀態" : "Model status refreshed");
     } catch {
       toast.error(isZh ? "更新模型清單失敗" : "Failed to refresh models");
     } finally {

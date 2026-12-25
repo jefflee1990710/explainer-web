@@ -3,15 +3,16 @@
 import { useState } from 'react';
 import type { CanvasModelCategory, CanvasModelSpec } from '@/model/canvas-model';
 import { canvasModelDisplayName } from '@/service/canvas/catalog/model-names';
-import { goals, recommendModels, sidebarCost, unavailable, type CostOrder, type Goal } from './model-recommendations';
+import { goals, recommendModels, unavailable, type CostOrder, type Goal } from './model-recommendations';
 
 const selectStyle = 'w-full min-w-0 rounded-md border border-white/10 bg-[#131823] px-1.5 py-1 text-white/90';
 const goalKeys = Object.keys(goals) as Goal[];
 
 export function costLabel(model: CanvasModelSpec, zh: boolean) {
   if (unavailable(model)) return zh ? '暫不可用' : 'Unavailable';
-  const cost = sidebarCost(model);
-  return cost === undefined ? (zh ? '估價未知' : 'Unknown cost') : `≈$${cost}`;
+  // Keep estimates internal to ranking; the guide only shows billing status.
+  if (model.provider === 'ffmpeg') return zh ? '免費' : 'Free';
+  return zh ? '付費' : 'Paid';
 }
 
 export function CanvasModelGuide({ models, category, locale, order, onOrder, onAdd }: {
@@ -61,7 +62,6 @@ export function CanvasModelGuide({ models, category, locale, order, onOrder, onA
             </button>
           ))}
           <p>{zh ? '草稿優先低估價。品質依解析度、比例控制與輸入埠推估，未經評測。僅檢查目錄埠，實際相容性與費用依連線和設定而定。' : 'Draft favors cost. Quality uses resolution, aspect controls and ports, without benchmarks. Port match only. Wiring and settings affect compatibility and price.'}</p>
-          {goal === 'text' && order === 'default' && <p>{zh ? '輸入及輸出各 1,000 tokens 估價。' : 'Estimate for 1,000 tokens in and 1,000 out.'}</p>}
         </> : <p>{zh ? '沒有可用且符合輸入需求的模型。請刷新目錄或更換目標。' : 'No available model matches these inputs. Refresh or change goal.'}</p>}
       </details>
     </div>

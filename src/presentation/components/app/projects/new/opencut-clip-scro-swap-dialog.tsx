@@ -25,8 +25,7 @@ import type {
   PublicVideo,
 } from "@/presentation/serialize";
 import { MAX_CHARACTER_REFERENCES } from "@/service/character/reference-urls";
-import { formatUsd } from "@/service/billing/usd";
-import { scroSwapCostUsd } from "@/service/credit-costs";
+import { paidLabel } from "@/presentation/components/project/generation-notice";
 import { checkBrandUpload, resolveBrandContentType } from "@/service/video-edit/edit-state";
 import { translateAppError } from "@/util/i18n/translate-app-error";
 
@@ -476,7 +475,7 @@ export function OpenCutClipScroSwapDialog({
             {submitting ? <Spinner className="h-3.5 w-3.5" /> : null}
             <span>
               {isEn ? "Apply Scro Swap" : "套用 Scro Swap 換角"} ·{" "}
-              {formatUsd(scroSwapCostUsd({ durationSeconds, mediaKind: "video" }))}
+              {paidLabel[locale]}
             </span>
           </button>
         </div>

@@ -4,7 +4,6 @@ import { useRef, useState } from "react";
 import { VideoComparisonControls } from "./video-comparison-controls";
 import { X } from "lucide-react";
 import { DialogBackdrop } from "@/presentation/components/dialog-backdrop";
-import { formatUsd } from "@/service/billing/usd";
 import type { CanvasModelSpec } from "@/service/canvas/catalog/model-catalog";
 import { TextModelPicker } from "./nodes/text-model-picker";
 import { analyzerModels, createAnalyzer, selectOutput, type CompareAddition, type CompareItem } from "./canvas-compare";
@@ -50,8 +49,6 @@ export function CanvasCompareDialog({ items, models, isZh, onAdd, onClose }: {
               // eslint-disable-next-line @next/next/no-img-element -- Canvas media URLs are dynamic.
               : <img loading="lazy" className="h-full w-full object-contain" src={item.url} alt={item.title} />}
           </div>
-          <p className="mb-3 text-xs text-white/65">{item.costUsd == null ? (isZh ? "無費用紀錄" : "No cost recorded")
-            : `${item.estimated ? (isZh ? "預估" : "Estimate") : (isZh ? "上次費用" : "Last cost")} ${formatUsd(item.costUsd)}`}</p>
           <button type="button" className="w-full rounded-lg bg-[#c6f24b] px-3 py-2 text-xs font-bold text-[#11141b] hover:brightness-110"
             onClick={() => add(selectOutput(items, item, isZh))}>{isZh ? "選為新媒體節點" : "Select as new media node"}</button>
         </article>)}

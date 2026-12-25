@@ -13,7 +13,8 @@ import {
 } from "@/service/director/dual-beat";
 import { LANGUAGE_PRESETS } from "@/service/director/languages";
 import { formatUsd, toUsdUnits } from "@/service/billing/usd";
-import { FRAME_COST_USD, FRAMES_COST_USD } from "@/service/production-plan";
+import { generationNotice, paidLabel } from "./generation-notice";
+import { FRAMES_COST_USD } from "@/service/production-plan";
 import { translateAppError } from "@/util/i18n/translate-app-error";
 import type { ClipStoryboardInput, StoryboardRow, VoLanguage } from "@/model/project";
 
@@ -42,7 +43,7 @@ export function ClipEditDialog({
   onClose: () => void;
   onSave: (input: ClipStoryboardInput, regenerate: boolean) => Promise<boolean>;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const titleId = useId();
   const sceneId = useId();
   const cameraId = useId();
@@ -260,11 +261,7 @@ export function ClipEditDialog({
 
           <footer className="space-y-2 border-t border-accent-ink/10 px-6 py-4">
             <p className="text-xs text-muted">
-              {t("production.clipEdit.costNote", {
-                cost: formatUsd(FRAMES_COST_USD),
-                frameCost: formatUsd(FRAME_COST_USD),
-                remaining: formatUsd(credits),
-              })}
+              {generationNotice(locale)} {t("brief.storyboard.approveRemaining", { remaining: formatUsd(credits) })}
             </p>
             {!valid ? (
               <p className="text-xs font-medium text-accent">
@@ -306,7 +303,7 @@ export function ClipEditDialog({
                 {pending === "regenerate" ? <Spinner /> : <RefreshIcon />}
                 {pending === "regenerate"
                   ? t("production.action.submitting")
-                  : t("production.clipEdit.saveAndRedrawBoth", { cost: formatUsd(FRAMES_COST_USD) })}
+                  : t("production.clipEdit.saveAndRedrawBoth", { cost: paidLabel[locale] })}
               </button>
             </div>
           </footer>

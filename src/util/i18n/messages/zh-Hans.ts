@@ -49,6 +49,7 @@ export const zhHans: Partial<Messages> = {
     openCanvas: "打开 Canvas",
   },
   common: {
+    usesCredits: "需扣额度",
     credits: "USD Credit",
     pending: "进行中",
     perMonth: "/ 月",

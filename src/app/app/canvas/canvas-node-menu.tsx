@@ -74,7 +74,7 @@ export function CanvasNodeMenu({
         {isZh ? '生成影片變體' : 'Generate variations'}
         <div className="mt-2 flex gap-1">
           {variationCounts.map(count => <button key={count} role="menuitem" type="button"
-            aria-label={isZh ? `預覽 ${count} 個變體的費用` : `Preview cost for ${count} variations`}
+            aria-label={isZh ? `確認生成 ${count} 個付費變體前先預覽` : `Preview ${count} paid variations before confirming`}
             className="flex-1 cursor-pointer rounded-md bg-white/5 py-1.5 hover:bg-white/15"
             onClick={() => onVariations(count)}>{count}×</button>)}
         </div>

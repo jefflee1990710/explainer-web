@@ -3,8 +3,6 @@ import { SKETCH_ID, sketchDefaults } from '../nodes/sketch-options';
 import type { CanvasEdge, CanvasNode } from "@/model/canvas";
 import type { CanvasModelSpec } from "@/model/canvas-model";
 import { canvasModelDisplayName } from "@/service/canvas/catalog/model-names";
-import { formatCanvasModelCostUsd } from "@/service/canvas/catalog/pricing";
-import { canvasTextUserRates, formatTextTokenRate } from "@/service/canvas/catalog/text-token-price";
 import {
   VIDEO_STYLE_TRANSFER_MODEL_ID,
   videoStyleTransferNodeData,
@@ -85,9 +83,7 @@ export function smartChoices(
         ? zh
           ? "免費"
           : "Free"
-        : spec.category === "text"
-          ? formatTextTokenRate(canvasTextUserRates(spec.id), zh)
-          : `≈ ${formatCanvasModelCostUsd(spec, { durationSeconds: node.data.durationSeconds, resolution: node.data.resolution, referenceImages: handle === "refImages" ? 1 : 0 })}`;
+        : zh ? "付費" : "Paid";
     const recommended =
       !spec ||
       (preferred.includes(spec.id) &&

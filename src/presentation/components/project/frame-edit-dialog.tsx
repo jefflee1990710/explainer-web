@@ -17,6 +17,7 @@ import {
   clipStartScene,
   clipStartVo,
 } from "@/service/director/dual-beat";
+import { generationNotice, paidLabel } from "./generation-notice";
 import { formatUsd, toUsdUnits } from "@/service/billing/usd";
 import { FRAME_COST_USD } from "@/service/production-plan";
 import { displayMediaSrc } from "@/util/media-src";
@@ -71,7 +72,7 @@ export function FrameEditDialog({
   onClose: () => void;
   onRegenerate: (revision: FrameRevisionInput) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const titleId = useId();
   const remarkId = useId();
   const editorRef = useRef<AnnotationEditorHandle>(null);
@@ -293,10 +294,7 @@ export function FrameEditDialog({
 
             <div className="mt-auto space-y-2 border-t border-accent-ink/10 pt-4">
               <p className="text-xs text-muted">
-                {t("production.frameEdit.redrawCost", {
-                  cost: formatUsd(FRAME_COST_USD),
-                  remaining: formatUsd(credits),
-                })}
+                {generationNotice(locale)} {t("brief.storyboard.approveRemaining", { remaining: formatUsd(credits) })}
                 {!hasChanges ? t("production.frameEdit.redrawNoChangesNote") : ""}
               </p>
               {!enoughCredits ? (
@@ -319,7 +317,7 @@ export function FrameEditDialog({
                   className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-white shadow-[3px_3px_0_0_#12141c] transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
                 >
                   <RefreshIcon />
-                  {t("production.frameEdit.redrawButton", { cost: formatUsd(FRAME_COST_USD) })}
+                  {t("production.frameEdit.redrawButton", { cost: paidLabel[locale] })}
                 </button>
               </div>
             </div>

@@ -29,6 +29,7 @@ import { CanvasAgentThreads } from './canvas-agent-threads';
 import { CanvasVideoReviewActions } from './canvas-video-review-actions';
 import { CanvasAgentPins } from './canvas-agent-pins';
 import { CanvasAgentProgress } from './canvas-agent-progress';
+import { visibleAgentQuote } from './visible-agent-quote';
 import { useAgentActivity } from './use-agent-activity';
 import { CanvasAgentComposer, type CanvasAgentDraft } from "@/app/app/canvas/agent/canvas-agent-composer";
 import { useCanvasAgentTurnQueue } from './use-canvas-agent-turn-queue';
@@ -571,7 +572,7 @@ export function CanvasAgentDock({
                 role={message.role}
                 nodes={contextNodes}
                 groups={contextGroups}
-                text={message.text}
+                text={visibleAgentQuote(message)}
                 imageUrls={message.imageUrls}
                 documents={message.documents}
                 planPreview={message.planPreview}
@@ -647,7 +648,7 @@ export function CanvasAgentDock({
             ) : null}
 
             {turnQueue.active && turnQueue.provisional ? (
-              <CanvasAgentMessage copy={copy} isZh={isZh} role="assistant" nodes={contextNodes} groups={contextGroups} text={turnQueue.provisional} note={isZh ? '處理中，尚未儲存' : 'Processing · not saved yet'} />
+              <CanvasAgentMessage copy={copy} isZh={isZh} role="assistant" nodes={contextNodes} groups={contextGroups} text={visibleAgentQuote({ role: 'assistant', text: turnQueue.provisional, activity })} note={isZh ? '處理中，尚未儲存' : 'Processing · not saved yet'} />
             ) : null}
             {phase === "applying" ? (
               <CanvasAgentMessage

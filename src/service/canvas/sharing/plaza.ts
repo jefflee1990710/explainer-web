@@ -9,6 +9,17 @@ import { isAllowedCanvasMediaUrl } from '../execution/media-url-guard';
 import { revisionViewFromGraph } from '../history/reconstruct';
 import { createCanvasProject } from '../use-cases/projects';
 import { publicGraph, cleanSettings } from './public';
+import { computeExecutionWaves } from '../core/graph/waves';
+
+// Suggest the deepest ready output for new listings. Publication still requires explicit review.
+function suggestedResult(project: CanvasProject, choices: { id: string }[]) {
+  const ready = new Set(choices.map(choice => choice.id));
+  try {
+    return computeExecutionWaves(project.nodes, project.edges).flat().reverse().find(id => ready.has(id)) ?? '';
+  } catch {
+    return ''; // Leave selection manual for invalid graphs.
+  }
+}
 
 const objectId = z.string().regex(/^[a-f0-9]{24}$/).transform(id => new ObjectId(id));
 const publishSchema = z.object({
@@ -36,7 +47,8 @@ export function editorState(project: CanvasProject, post: CanvasPublication | nu
   // Include output replacements even when a background update didn't touch updatedAt.
   const revision = createHash('sha256').update(JSON.stringify([project.nodes, project.edges, project.groups])).digest('hex');
   const draft = post ? { title: post.title, description: post.description, coverId: post.coverId, resultId: post.resultId } : null;
-  return { choices, revision, version: post?.version.toHexString() ?? null, draft };
+  return { choices, revision, version: post?.version.toHexString() ?? null, draft,
+    suggestedResultId: post?.resultId ?? suggestedResult(project, choices) };
 }
 
 export async function getPlazaEditor(owner: string, id: string) {
@@ -86,10 +98,10 @@ const liveSource = [
 
 export async function listPlaza(cursor?: string) {
   const filter = cursor === undefined ? {} : { version: { $lt: objectId.parse(cursor) } };
-  const rows = await (await plazaCollection()).aggregate<Pick<CanvasPublication, '_id' | 'title' | 'version' | 'coverUrl'>>([
-    { $match: filter }, { $sort: { version: -1 } }, { $project: { title: 1, coverUrl: 1, version: 1 } }, ...liveSource, { $limit: 25 },
+  const rows = await (await plazaCollection()).aggregate<Pick<CanvasPublication, '_id' | 'title' | 'version' | 'coverUrl' | 'result'>>([
+    { $match: filter }, { $sort: { version: -1 } }, { $project: { title: 1, coverUrl: 1, version: 1, result: 1 } }, ...liveSource, { $limit: 25 },
   ]).toArray();
-  const items = rows.slice(0, 24).map(row => ({ id: row._id.toHexString(), title: row.title, coverUrl: row.coverUrl }));
+  const items = rows.slice(0, 24).map(row => ({ id: row._id.toHexString(), title: row.title, coverUrl: row.coverUrl, result: row.result }));
   return { items, cursor: rows.length > 24 ? rows[23].version.toHexString() : undefined };
 }
 
@@ -99,7 +111,7 @@ export async function readPlazaPreview(id: string) {
   if (!parsed.success) return null;
   return (await plazaCollection()).aggregate<Pick<CanvasPublication, 'title' | 'description' | 'coverUrl'>>([
     { $match: { _id: parsed.data } },
-    { $project: { title: 1, description: 1, coverUrl: 1 } },
+    { $project: { title: 1, description: 1, coverUrl: { $cond: [{ $eq: ['$result.kind', 'image'] }, '$result.url', '$coverUrl'] } } },
     ...liveSource,
   ]).next();
 }

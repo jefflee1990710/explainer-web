@@ -19,11 +19,7 @@ import type {
   VoLanguage,
   VoiceGender,
 } from "@/model/project";
-import { formatUsdRate } from "@/service/billing/usd";
-import {
-  TALKING_HEAD_COST_PER_SECOND_USD,
-  VIDEO_COST_PER_SECOND_USD,
-} from "@/service/credit-costs";
+import { paidLabel } from "@/presentation/components/project/generation-notice";
 import {
   TALKING_HEAD_POSE_IDS,
   localizedTalkingHeadPose,
@@ -471,10 +467,6 @@ export function DirectorDockBrief({
         : locale === "en"
           ? "Generate"
           : "生成";
-
-  const creditEstimate = talkingHead
-    ? formatUsdRate(TALKING_HEAD_COST_PER_SECOND_USD)
-    : formatUsdRate(VIDEO_COST_PER_SECOND_USD);
 
   return (
     <>
@@ -1030,7 +1022,7 @@ export function DirectorDockBrief({
           generateDisabled={!canSubmit}
           generating={submitting}
           generateLabel={generateLabel}
-          creditBadge={creditEstimate}
+          creditBadge={paidLabel[locale]}
           error={error}
           footerNotice={
             restarting || (castNeed > 0 && !isCastCountValid(ruleSlug, characterIds.length)) ? (

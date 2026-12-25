@@ -8,15 +8,15 @@ import { getSiteUrl } from '@/util/app-url';
 import { absolutePublicUrl, localePath, openGraphLocale } from '@/util/seo/public-metadata';
 import { publishedPlazaIds, readPublication } from '@/service/canvas/sharing/plaza';
 import { commerceTemplates, commerceLocale, commerceLocales, guideAlternates, guideLanguage, guidePath } from '@/service/canvas/commerce/catalog';
-import { commerceEstimate } from '@/service/canvas/commerce/estimate';
+import { findCanvasModel } from '@/service/canvas/catalog/model-catalog';
 import { commerceGuide } from '@/service/canvas/commerce/guides';
 import { PlazaMedia } from '../plaza-media';
 import { GuideActions } from './guide-actions';
 
 const labels = {
-  en: ['Example input', 'Generated result', 'Example brief', 'How to use this template', 'Before you publish', 'Common questions', 'Related templates', 'Free to browse and copy. Generation uses credits only after confirmation.', 'Estimated media cost', 'Text tokens are extra.', 'AI-generated sample product and output. Check details against your own item.', 'images', 'videos', 'See the quote before running.'],
-  'zh-Hant': ['示範輸入', '生成效果', '示範需求', '三步開始', '上架前檢查', '常見問題', '相關模板', '免費瀏覽及複製。確認執行後才會扣除生成費用。', '預計媒體費用', '文字按用量另計。', '示範商品及效果均由 AI 生成，請以實物核對細節。', '張圖片', '條影片', '執行前請查看報價。'],
-  'zh-Hans': ['示例输入', '生成效果', '示例需求', '三步开始', '上架前检查', '常见问题', '相关模板', '免费浏览和复制，确认运行后才会扣除生成费用。', '预计媒体费用', '文字按用量另计。', '示例商品和效果均由 AI 生成，请对照实物检查细节。', '张图片', '条视频', '运行前请查看报价。'],
+  en: ['Example input', 'Generated result', 'Example brief', 'How to use this template', 'Before you publish', 'Common questions', 'Related templates', 'Free to browse and copy. Generation uses credits only after confirmation.', 'AI-generated sample product and output. Check details against your own item.', 'images', 'videos'],
+  'zh-Hant': ['示範輸入', '生成效果', '示範需求', '三步開始', '上架前檢查', '常見問題', '相關模板', '免費瀏覽及複製。確認執行後才會扣除額度。', '示範商品及效果均由 AI 生成，請以實物核對細節。', '張圖片', '條影片'],
+  'zh-Hans': ['示例输入', '生成效果', '示例需求', '三步开始', '上架前检查', '常见问题', '相关模板', '免费浏览和复制，确认运行后才会扣除额度。', '示例商品和效果均由 AI 生成，请对照实物检查细节。', '张图片', '条视频'],
 };
 type Props = { params: Promise<{slug:string}>; searchParams: Promise<{hl?:string|string[]}> };
 // Request-local only: unpublishing must remove the example, metadata and copy action together.
@@ -47,11 +47,13 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 
 export default async function CommercePage(props: Props) {
   const [{template,post,guide,locale,path,url},session] = await Promise.all([view(props),getAuthSession()]);
-  const [before,after,brief,how,checks,faq,more,notice,price,token,disclaimer,images,videos,fallback] = labels[locale];
+  const [before,after,brief,how,checks,faq,more,notice,disclaimer,images,videos] = labels[locale];
   const candidates = commerceTemplates.filter(t=>guide.related.includes(t.index) && t.index!==template.index);
   const live = await publishedPlazaIds(candidates.map(t=>t.id));
   const related = candidates.filter(t=>live.has(t.id));
-  const estimate = commerceEstimate(post.graph.nodes);
+  const outputs = post.graph.nodes.filter(n => n.type === 'model').map(n => findCanvasModel(n.data.modelId ?? '')?.category);
+  const imageCount = outputs.filter(type => type === 'image').length;
+  const videoCount = outputs.filter(type => type === 'video').length;
   const schema = {'@context':'https://schema.org','@graph':[
     {'@type':'Article',headline:guide.title,description:guide.description,mainEntityOfPage:url,inLanguage:locale,
       image:post.result.kind==='image'?[post.coverUrl,post.result.url]:[post.coverUrl],author:{'@type':'Organization',name:'Scro'}},
@@ -72,7 +74,7 @@ export default async function CommercePage(props: Props) {
             <h1 className="text-4xl leading-tight font-bold tracking-tight text-balance sm:text-5xl">{guide.title}</h1>
             <p className="mt-5 text-lg leading-relaxed text-zinc-300">{guide.intro}</p>
             <GuideActions id={template.id} version={post.version.toHexString()} signedIn={!!session} path={path} locale={locale}/>
-            <p className="mt-5 text-sm text-zinc-300">{estimate ? <>{[estimate.images && `${estimate.images} ${images}`,estimate.videos && `${estimate.videos} ${videos}`].filter(Boolean).join(' + ')} · {price} <strong className="text-white">US${estimate.mediaUsd}</strong> {estimate.texts>0 && token}</> : fallback}</p>
+            <p className="mt-5 text-sm text-zinc-300">{[imageCount && `${imageCount} ${images}`, videoCount && `${videoCount} ${videos}`].filter(Boolean).join(' + ')}</p>
             <p className="mt-2 text-sm text-zinc-400">{notice}</p>
           </div>
           <figure>

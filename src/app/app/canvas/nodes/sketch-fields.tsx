@@ -6,7 +6,6 @@ import { toast } from 'sonner';
 import type { CanvasAspectRatio, CanvasResolution } from '@/model/canvas';
 import { AspectRatioSelect } from '@/presentation/components/aspect-ratio-select';
 import { canvasModelDisplayName } from '@/service/canvas/catalog/model-names';
-import { formatCanvasModelCostUsd } from '@/service/canvas/catalog/pricing';
 import { CanvasModelLogo } from '../model-logo';
 import { uploadCanvasMediaFile } from '../workspace/upload-canvas-media';
 import type { ModelNodeCardView } from './model-node-card-view';
@@ -71,7 +70,6 @@ export function SketchFields(view: ModelNodeCardView) {
       <button type="button" onClick={() => setPicking(true)} className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-[#0b0e14] p-2 text-left hover:border-[#c6f24b]/50">
         {model && <CanvasModelLogo providerModelId={model.providerModelId} className="size-5 shrink-0" />}
         <span className="min-w-0 flex-1 truncate">{model ? canvasModelDisplayName(model, locale) : (isZh ? '選擇相容的圖片模型' : 'Choose a compatible image model')}</span>
-        {model && <span className="text-white/55">{formatCanvasModelCostUsd(model, { resolution: data.resolution, referenceImages: count + 1 })}</span>}
         <ChevronDown className="size-3" />
       </button>
       <div className="flex gap-2">

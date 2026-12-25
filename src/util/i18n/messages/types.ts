@@ -158,6 +158,7 @@ export type Messages = {
     poses: LifePoseLabels;
   };
   common: {
+    usesCredits: string;
     credits: string;
     pending: string;
     perMonth: string;

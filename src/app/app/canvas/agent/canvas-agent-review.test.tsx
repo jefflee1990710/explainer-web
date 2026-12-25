@@ -14,7 +14,7 @@ test('execution scope shows only nodes needing updates without pricing or execut
     id:'q', fingerprint:'f', expiresAt:'', blockers:[], request:{nodeIds:['a','b','c'], mode:'run'}, unknownPrice:true, totalUsd:0.1234,
     nodes:[{id:'a',label:'Clip',willRun:true,costUsd:0.1234},{id:'b',label:'Writer',willRun:true,costUsd:null,tokenRates:{inputUsdPerMillion:1.5,outputUsdPerMillion:6}},{id:'c',label:'Still',willRun:false,costUsd:0}],
   }} />);
-  for (const pattern of [/Confirm execution scope/, /Clip/, /Writer/, /Run/, /Confirm and run/]) assert.match(html, pattern);
+  for (const pattern of [/Confirm execution scope/, /Clip/, /Writer/, /Run/, /paid nodes uses credits/, /Confirm and run/]) assert.match(html, pattern);
   assert.doesNotMatch(html, /Still|Reuse output|subtotal|total|\$|USD|million|unknown|charge|pays/i);
 });
 

@@ -384,7 +384,7 @@ export function CharacterBaseChatPanel({
                             <Spinner className="h-3 w-3" />
                           ) : null}
                           <span>
-                            {t("characters.retryCredits", { cost: formatUsd(BLUEPRINT_COST_USD) })}
+                            {t("characters.retryCredits", { cost: t("common.usesCredits") })}
                           </span>
                         </button>
                       </div>
@@ -488,8 +488,8 @@ export function CharacterBaseChatPanel({
             ) : null}
             <span>
               {isEn
-                ? `Send (${formatUsd(BLUEPRINT_COST_USD)})`
-                : `送出 (${formatUsd(BLUEPRINT_COST_USD)})`}
+                ? "Send"
+                : "送出"}
             </span>
           </button>
         </div>
@@ -497,7 +497,6 @@ export function CharacterBaseChatPanel({
         <p className="text-[10px] text-muted">
           {subscribed || toUsdUnits(credits) >= toUsdUnits(BLUEPRINT_COST_USD)
             ? t("characters.costLine", {
-                cost: formatUsd(BLUEPRINT_COST_USD),
                 remaining: formatUsd(credits),
               })
             : t("characters.subscribeRequired")}

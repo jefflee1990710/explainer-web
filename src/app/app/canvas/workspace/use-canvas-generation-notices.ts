@@ -4,7 +4,6 @@ import { useEffect, useRef } from "react";
 import type { CanvasNode } from "@/model/canvas";
 import { showBrowserGenerationNotice } from "@/presentation/components/app/tasks/browser-generation-notice";
 import { useI18n } from "@/presentation/components/i18n-provider";
-import { formatUsd } from "@/service/billing/usd";
 import { findCanvasModel, type CanvasModelSpec } from "@/service/canvas/catalog/model-catalog";
 import { canvasModelDisplayName } from "@/service/canvas/catalog/model-names";
 import { currentMediaMeta } from "@/service/canvas/core/media-meta";
@@ -12,6 +11,7 @@ import { displayModelText } from "@/service/canvas/core/model-display";
 import { isOutputStale } from "@/service/canvas/core/stale-outputs";
 import { canvasPageHref } from "../canvas-href";
 import { CATEGORY_LABELS } from "../nodes/port-colors";
+import { canvasNotificationsEnabled } from "./canvas-notification-preference";
 
 export function useCanvasGenerationNotices(
   canvasId: string,
@@ -38,6 +38,8 @@ export function useCanvasGenerationNotices(
       // Fast flow jobs can finish between polls without ever appearing as running.
       if (!jobId || data.status !== "completed" || completed.current.get(id) === jobId || isOutputStale(data)) continue;
       completed.current.set(id, jobId);
+      // Consume muted completions too, so re-enabling does not replay old results.
+      if (!canvasNotificationsEnabled()) continue;
 
       const spec = data.modelId ? findCanvasModel(data.modelId, models) : undefined;
       const model = type === "character"
@@ -56,7 +58,6 @@ export function useCanvasGenerationNotices(
         visual && size,
         visual && data.aspectRatio,
         (kind === "audio" || kind === "video") && seconds && `${seconds}s`,
-        data.lastCostUsd !== undefined && formatUsd(data.lastCostUsd),
         canvasTitle,
       ];
       void showBrowserGenerationNotice({

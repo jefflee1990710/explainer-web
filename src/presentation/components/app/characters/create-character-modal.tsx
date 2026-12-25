@@ -214,7 +214,6 @@ export function CreateCharacterModal({
             <p className="text-xs text-muted">
               {walletSubscribed || toUsdUnits(walletCredits) >= toUsdUnits(BLUEPRINT_COST_USD)
                 ? t("characters.costLine", {
-                    cost: formatUsd(BLUEPRINT_COST_USD),
                     remaining: formatUsd(walletCredits),
                   })
                 : t("characters.subscribeRequired")}

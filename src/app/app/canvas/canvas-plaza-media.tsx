@@ -18,7 +18,7 @@ export function CanvasPlazaMedia({ choices, coverId, resultId, isZh, onPick }: {
   const result = isZh ? '成果' : 'Result';
   const row = 'grid grid-cols-[minmax(0,1fr)_3rem_3rem] items-center gap-1';
   return <fieldset>
-    <legend className="mb-1 text-white/70">{isZh ? '同一張圖片可同時作為封面與成果。' : 'One image can be both the cover and the result.'}</legend>
+    <legend className="mb-1 text-white/70">{isZh ? '廣場優先展示成果，封面作為備用。可選同一張圖片。' : 'The Plaza previews the result first. The cover is a fallback and can be the same image.'}</legend>
     <div className={`${row} text-center text-white/60`}>
       <span className="text-left">{isZh ? '媒體節點' : 'Media node'}</span><span>{cover}</span><span>{result}</span>
     </div>

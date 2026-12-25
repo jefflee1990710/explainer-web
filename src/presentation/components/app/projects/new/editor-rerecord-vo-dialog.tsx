@@ -10,7 +10,6 @@ import { Spinner } from "@/presentation/components/spinner";
 import type { PublicVideo } from "@/presentation/serialize";
 import { formatUsd } from "@/service/billing/usd";
 import { isTalkingHeadSkill } from "@/service/director/talking-head";
-import { clipVideoCost } from "@/service/production-plan";
 
 // Dialog & toolbar trigger inside the Editor so the user can re-record or upload a new VO audio
 // and immediately regenerate the talking-head clip video with the new audio + character.
@@ -114,8 +113,6 @@ export function EditorReRecordVoDialog({
       setSavingMode("");
     }
   }
-
-  const estimatedCost = clipVideoCost(project, clipNumber);
 
   return (
     <>
@@ -247,10 +244,10 @@ export function EditorReRecordVoDialog({
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-accent-ink/10 bg-paper/90 px-6 py-3.5">
               <span className="text-[11px] font-medium text-muted">
                 {isEn
-                  ? `Video generation cost: ~${formatUsd(estimatedCost)} (Remaining: ${formatUsd(credits)} USD Credit)`
+                  ? `Video generation uses credits. (Remaining: ${formatUsd(credits)} USD Credit)`
                   : isZhHans
-                    ? `重新生成影片约需 ${formatUsd(estimatedCost)}（当前余额：${formatUsd(credits)} USD Credit）`
-                    : `重新生成影片約需 ${formatUsd(estimatedCost)}（目前餘額：${formatUsd(credits)} USD Credit）`}
+                    ? `重新生成影片会扣除点数（当前余额：${formatUsd(credits)} USD Credit）`
+                    : `重新生成影片會扣除點數（目前餘額：${formatUsd(credits)} USD Credit）`}
               </span>
               <div className="flex items-center gap-2">
                 <button

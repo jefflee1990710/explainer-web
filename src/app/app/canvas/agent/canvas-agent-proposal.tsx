@@ -24,7 +24,7 @@ export function CanvasAgentProposal({proposal,isZh,disabled,applying=false,note,
       </ul>
     </div>)}
     <p>{isZh?'未選的修改將捨棄。套用不會執行生成。':'Unchecked changes will be discarded. Applying does not run generation.'}</p>
-    {proposal.executionRequested && <p>{ids.length===proposal.groups.length ? (isZh?'套用後，請另行確認執行範圍。':'Confirm the execution quote separately after applying.') : (isZh?'只套用部分變更後，請重新要求執行。':'Ask to run again after applying only some changes.')}</p>}
+    {proposal.executionRequested && <p>{ids.length===proposal.groups.length ? (isZh?'套用後，請另行確認執行範圍。':'Confirm the execution scope separately after applying.') : (isZh?'只套用部分變更後，請重新要求執行。':'Ask to run again after applying only some changes.')}</p>}
     <div className="flex gap-3">
       <button type="button" disabled={!ids.length} className="rounded-lg bg-[#c6f24b] px-3 py-2 font-semibold text-black disabled:opacity-40" onClick={()=>onDecision(ids)}>{isZh?'套用所選':'Apply selected'} ({ids.length})</button>
       <button type="button" className="hover:underline" onClick={()=>onDecision(null)}>{isZh?'全部拒絕':'Reject all'}</button>

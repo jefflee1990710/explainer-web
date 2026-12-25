@@ -379,7 +379,7 @@ export function CanvasSidebar({
             type="button"
             onClick={onRefreshModels}
             disabled={isRefreshingModels}
-            title={isZh ? "重新同步模型狀態與定價" : "Refresh live prices"}
+            title={isZh ? "重新同步模型狀態" : "Refresh model status"}
             className="grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-[9px] border border-white/10 bg-white/5 text-white/65 transition hover:border-white/20 hover:text-white disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${isRefreshingModels ? "animate-spin" : ""}`} />

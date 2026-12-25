@@ -69,8 +69,8 @@ export function QuickRunPanel({ isZh = true, title, nodes, edges, models, busy, 
         </fieldset>
         <div className="mt-6 space-y-3 border-t border-white/10 pt-5 text-sm" aria-live="polite">
           {running ? <button className="rounded-lg border border-white/20 p-3" onClick={onStop}>{t('生成中 · 停止工作流','Generating · Stop workflow')}</button> : <>
-            {quote?.ids.length ? <p>{t('預估','Estimate')} US${quote.estimate.toFixed(4)}{quote.variable ? t(`，另有 ${quote.variable} 項按用量計費或待定價`, ` + ${quote.variable} variable charges`) : ''}</p> : <p>{t('請切換至完整畫布檢查連線。','Check connections in the full canvas.')}</p>}
-            <button disabled={!ready} onClick={() => setPreview(true)} className="w-full rounded-xl bg-[#c6f24b] py-3 font-semibold text-black disabled:opacity-40">{regenerate ? t('查看報價並全部重新生成','Review cost & regenerate all') : t('查看報價並生成','Review cost & generate')}</button>
+            {!quote?.ids.length && <p>{t('請切換至完整畫布檢查連線。','Check connections in the full canvas.')}</p>}
+            <button disabled={!ready} onClick={() => setPreview(true)} className="w-full rounded-xl bg-[#c6f24b] py-3 font-semibold text-black disabled:opacity-40">{regenerate ? t('預覽並全部重新生成','Review & regenerate all') : t('預覽並生成','Review & generate')}</button>
             <p className="text-xs text-white/60">{missing.length ? t(`尚需上傳 ${missing.length} 個檔案。`,`Uploads remaining: ${missing.length}`) : blank ? t('請填妥所有設定。','Complete the settings.') : busy ? t('請等待目前工作完成。','Wait for the current run.') : t('下一步確認執行後才會扣款。','Credits are used only after confirmation.')}</p>
           </>}
         </div>
@@ -80,7 +80,7 @@ export function QuickRunPanel({ isZh = true, title, nodes, edges, models, busy, 
         <div className={`grid gap-4 ${outputs.length > 1 ? 'sm:grid-cols-2' : ''}`}>
           {outputs.map(node => <QuickRunOutput isZh={isZh} key={node.id} node={node} title={title} stale={outdated.has(node.id)} />)}
         </div>
-        {nodes.some(n => n.data.status === 'failed') && <p role="alert" className="mt-4 text-sm text-red-300">{t('部分步驟失敗，請查看完整畫布或重新確認報價後重試。','Some steps failed. Check the full canvas or review the quote to retry.')}</p>}
+        {nodes.some(n => n.data.status === 'failed') && <p role="alert" className="mt-4 text-sm text-red-300">{t('部分步驟失敗，請查看完整畫布或重新確認後重試。','Some steps failed. Check the full canvas or confirm a retry.')}</p>}
       </section>
     </main>
     {preview && ready && <CanvasRunPreview nodes={nodes} edges={edges} models={models} locked={new Set()} isZh={isZh} quickMode={regenerate ? 'all' : 'reuse'}

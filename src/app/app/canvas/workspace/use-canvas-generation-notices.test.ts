@@ -8,6 +8,8 @@ import { I18nProvider } from "@/presentation/components/i18n-provider";
 import { STATIC_CANVAS_MODELS } from "@/service/canvas/catalog/model-catalog";
 import { useCanvasGenerationNotices } from "./use-canvas-generation-notices";
 
+import { CANVAS_NOTIFICATION_KEY } from "./canvas-notification-preference";
+
 const image = "https://assets.example.com/new.png";
 const node = (id: string, data: CanvasNodeData, type: CanvasNode["type"] = "model"): CanvasNode =>
   ({ id, type, data, position: { x: 0, y: 0 } });
@@ -35,7 +37,7 @@ async function workspace(t: TestContext, locale: "en" | "zh-Hant") {
     // eslint-disable-next-line react/no-children-prop -- I18nProvider requires children alongside the server locale.
     root.render(React.createElement(I18nProvider, { initialLocale: locale, children: React.createElement(Observer, { nodes }) }));
   });
-  return { notices, render };
+  return { notices, render, storage: dom.window.localStorage };
 }
 
 test("notifies once per completed job, including running jobs on load and fast flow reruns", async t => {
@@ -56,7 +58,7 @@ test("notifies once per completed job, including running jobs on load and fast f
   assert.equal(notices.length, 2);
   assert.equal(notices[0].title, "片頭 · 生圖 完成");
   assert.deepEqual(notices[0].options, {
-    body: "Nano Banana 3 · 2K · 16:9 · $0.0907 · Demo", tag: "gen:canvas:c:a", icon: image, image,
+    body: "Nano Banana 3 · 2K · 16:9 · Demo", tag: "gen:canvas:c:a", icon: image, image,
     data: { href: "/app/canvas/c?hl=zh-Hant" },
   });
   assert.match(notices[1].title, /預告 · 影片/);
@@ -64,6 +66,20 @@ test("notifies once per completed job, including running jobs on load and fast f
   assert.equal(notices[1].options.image, undefined);
   await render(node("still", { ...still.data, lastJobId: "rerun" }));
   assert.equal(notices[2].options.tag, "gen:canvas:c:rerun");
+});
+
+test("muted completions are consumed without replay when notifications are enabled again", async t => {
+  const { notices, render, storage } = await workspace(t, "en");
+  await render(node("muted", { status: "running", lastJobId: "muted-job" }));
+  storage.setItem(CANVAS_NOTIFICATION_KEY, "false");
+  const done = node("muted", { status: "completed", lastJobId: "muted-job", outputKind: "text" });
+  await render(done);
+  assert.equal(notices.length, 0);
+  storage.setItem(CANVAS_NOTIFICATION_KEY, "true");
+  await render(done);
+  assert.equal(notices.length, 0);
+  await render(node("muted", { ...done.data, lastJobId: "next-job" }));
+  assert.equal(notices.length, 1);
 });
 
 test("ignores waiting, restored, failed and stale results; text and outfit completions notify", async t => {

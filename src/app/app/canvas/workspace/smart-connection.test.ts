@@ -17,12 +17,13 @@ const video: CanvasNode = {
 const from = { nodeId: "still", type: "source", id: "output" } as const;
 const to = { nodeId: "clip", type: "target", id: "startImage" } as const;
 
-test("output drag offers priced compatible actions, retaining distinct image roles", () => {
+test("output drag labels compatible paid actions without amounts, retaining distinct image roles", () => {
   const choices = smartChoices(from, position, [image], [], models, false);
   assert.ok(choices[0].recommended);
   const clips = choices.filter((c) => c.node.data.modelId === video.data.modelId);
   assert.deepEqual(clips.map((c) => c.edge.targetHandle).sort(), ["endImage", "refImages", "startImage"]);
-  assert.ok(clips[0].price.includes("$"));
+  assert.equal(clips[0].price, "Paid");
+  assert.ok(clips.every(clip => !clip.price.includes("$")));
   for (const { node, edge } of choices) {
     assert.equal(edge.source, "still");
     assert.equal(edge.target, node.id);

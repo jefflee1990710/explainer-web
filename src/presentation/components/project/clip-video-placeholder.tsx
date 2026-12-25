@@ -3,23 +3,21 @@
 import { useI18n } from "@/presentation/components/i18n-provider";
 import { PlayIcon } from "@/presentation/components/project/production-icons";
 import { Spinner } from "@/presentation/components/spinner";
-import { formatUsd } from "@/service/billing/usd";
+import { paidLabel } from "./generation-notice";
 
 export function ClipVideoPlaceholder({
   pending,
   disabled = false,
-  cost,
   overImage = false,
   onGenerate,
 }: {
   pending: boolean;
   disabled?: boolean;
-  cost: number;
   // Start still sits behind this control until the clip file exists.
   overImage?: boolean;
   onGenerate: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   return (
     <button
       type="button"
@@ -48,11 +46,11 @@ export function ClipVideoPlaceholder({
             overImage ? "rounded-full bg-black/70 px-2 py-0.5 text-[10px] text-white" : "text-[13px]"
           }`}
         >
-          {t("production.video.playAfterGenerate")}
+          {t("production.video.playAfterGenerate")}{overImage ? ` · ${paidLabel[locale]}` : ""}
         </span>
         {overImage ? null : (
           <span className="text-[11px] text-[var(--studio-muted)]">
-            {t("production.video.generateThisClip", { cost: formatUsd(cost) })}
+            {t("production.video.generateThisClip", { cost: paidLabel[locale] })}
           </span>
         )}
       </span>

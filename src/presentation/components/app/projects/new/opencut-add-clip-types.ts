@@ -5,5 +5,4 @@ export type OpenCutAddClipCard = {
   title: string;
   badge: string;
   description: string;
-  costLabel: string;
 };

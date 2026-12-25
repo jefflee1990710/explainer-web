@@ -17,7 +17,7 @@ type Props = {
   blocked?: boolean;
   sourceDimensions?: { width: number; height: number };
   generationIssue?: string;
-  price?: string;
+  canQuote?: boolean;
   submitError?: string;
   readOnly?: boolean;
   onClose: () => void;
@@ -30,7 +30,7 @@ function clamp(key: keyof typeof CAMERA_LIMITS, n: number) {
   return Math.max(min, Math.min(max, n));
 }
 
-export function ReframeEditor({ originalImage, depthMap, derivedFrom, initial, isZh, blocked, sourceDimensions, generationIssue, price, submitError, readOnly, onClose, onApply, onGenerate }: Props) {
+export function ReframeEditor({ originalImage, depthMap, derivedFrom, initial, isZh, blocked, sourceDimensions, generationIssue, canQuote, submitError, readOnly, onClose, onApply, onGenerate }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<ReframeScene | null>(null);
@@ -178,13 +178,13 @@ export function ReframeEditor({ originalImage, depthMap, derivedFrom, initial, i
         : actionError === 'size' ? <p role="alert">{isZh ? '取景 PNG 超過 15 MiB，未上傳或扣款。請改用較小的原圖及對應深度圖，或直接匯出。' : 'PNG snapshot exceeds 15 MiB. Nothing uploaded or charged. Use a smaller original and matching depth map, or export locally.'}</p>
         : actionError && <p role="alert">{isZh ? '無法確認結果。請查看任務狀態、餘額及輸入是否變更，重新載入後再試。' : 'Could not confirm the result. Check job status, balance and inputs; reload before retrying.'}</p>}
       {submitError && <p role="alert" className="text-rose-300">{submitError}</p>}
-      <p className="text-white/70">{isZh ? '按「生成 AI 圖片」即按顯示費用提交目前機位。「僅儲存機位」會關閉編輯器，不會生成或扣款。' : 'Generate AI image submits the current camera at the displayed price. Save camera only closes the editor and does not generate or charge.'}</p>
+      <p className="text-white/70">{isZh ? '「生成 AI 圖片」會扣除額度。「僅儲存機位」不會生成或扣款。' : 'Generate AI image uses credits. Saving the camera alone does not generate or charge.'}</p>
       {dimensions && <p className="text-white/70">{isZh ? '原圖' : 'Source'}: {dimensions.width} × {dimensions.height} px · {isZh ? 'AI 成品畫幅' : 'AI output'}: {ratio ?? (isZh ? '不支援' : 'Unsupported')} · {isZh ? '原圖及快照不裁切；AI 成品依標準畫幅生成，比例可能略有不同。' : 'Original and snapshot are not cropped; AI output uses the standard ratio and may differ slightly.'}</p>}
       {generationReason && <p role="status" className="text-amber-300">{generationReason}</p>}
       <footer className="flex flex-wrap justify-end gap-2">
         <button type="button" className={`${button} mr-auto`} disabled={busy} onClick={onClose}>{isZh ? '取消' : 'Cancel'}</button>
         <button type="button" className={button} disabled={disabled} onClick={() => void snapshot(false)}>{isZh ? '匯出取景' : 'Export View'}</button>
-        <button type="button" className={button} disabled={disabled || readOnly || !price || !onGenerate || !!generationReason || !ratio} onClick={() => void snapshot(true)}>{isZh ? '生成 AI 圖片' : 'Generate AI image'}{price && ` · ${price}`}</button>
+        <button type="button" className={button} disabled={disabled || readOnly || !canQuote || !onGenerate || !!generationReason || !ratio} onClick={() => void snapshot(true)}>{isZh ? '生成 AI 圖片' : 'Generate AI image'}</button>
         <button type="button" disabled={disabled || readOnly} className="rounded-lg bg-[#c6f24b] px-3 py-1.5 font-bold text-[#11141b] disabled:opacity-40" onClick={() => onApply(camera)}>{isZh ? '僅儲存機位' : 'Save camera only'}</button>
       </footer>
     </div>

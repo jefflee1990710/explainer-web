@@ -237,8 +237,8 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
           if (res.code === "INSUFFICIENT_CREDIT") {
             toast.error(
               isZh
-                ? `USD Credit 餘額不足（需 ${formatUsd(res.requiredUsd ?? 0)}，剩餘 ${formatUsd(res.availableUsd ?? 0)}），請先前往加值`
-                : `Insufficient USD Credit (need ${formatUsd(res.requiredUsd ?? 0)}, remaining ${formatUsd(res.availableUsd ?? 0)})`,
+                ? `USD Credit 餘額不足（剩餘 ${formatUsd(res.availableUsd ?? 0)}），請先前往加值`
+                : `Insufficient USD Credit (${formatUsd(res.availableUsd ?? 0)} remaining). Please top up.`,
             );
           } else {
             toast.error(formatCanvasJobError(res.job?.modelId, res.error, isZh, res.job?.id, res.job?.chargedUsd));
@@ -267,11 +267,7 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
         applyJobUpdates([res.job]);
         setSaveStatus("saved");
         if (res.job.status === "completed") {
-          toast.success(
-            isZh
-              ? `節點完成（扣除 ${formatUsd(res.job.chargedUsd)}）`
-              : `Node completed (${formatUsd(res.job.chargedUsd)})`,
-          );
+          toast.success(isZh ? "節點完成" : "Node completed");
         }
       } catch {
         if (activeProjectIdRef.current !== canvasId) return;

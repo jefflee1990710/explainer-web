@@ -48,6 +48,7 @@ export const ja: Partial<Messages> = {
     academy: "Scro Academy",
   },
   common: {
+    usesCredits: "クレジット消費",
     credits: "USD Credit",
     pending: "処理中",
     perMonth: "/ 月",

@@ -203,7 +203,7 @@ export function RoomWardrobePanel({
           className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-accent px-4 text-sm font-bold text-white shadow-[2px_2px_0_0_#12141c] transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
         >
           {pending === "edit" ? <Spinner className="h-4 w-4" /> : null}
-          {t("characters.generateNewVersion", { cost: formatUsd(cost) })}
+          {t("characters.generateNewVersion", { cost: t("common.usesCredits") })}
         </button>
       </div>
 

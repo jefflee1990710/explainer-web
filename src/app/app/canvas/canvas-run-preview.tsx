@@ -30,7 +30,6 @@ export function CanvasRunPreview({nodes, edges, models, locked, isZh, onClose, o
     </select>}
     {plan ? <><p className="my-3">{t('執行','Run')} {plan.ids.length} · {t('沿用','Reuse')} {plan.reused}</p>
       <ol className="max-h-[35vh] list-decimal overflow-auto pl-6 text-xs text-white/75">{plan.ids.map(id=><li className="py-1" key={id}>{labels.get(id)}</li>)}</ol>
-      <p className="my-2">{t('估計費用','Estimated cost')} ${plan.estimate.toFixed(4)} {plan.variable ? t(`另有 ${plan.variable} 項按用量或未知費用`,`+ ${plan.variable} metered or unpriced`) : ''}</p>
       <p className="text-xs text-white/60">{t('實際費用按執行時的素材、模型與用量計算。','Actual charges depend on inputs, rates and usage at execution.')}</p></> : <p role="alert">{upstreamIds ? t('節點忙碌、鎖定或連線已變更，請重新預覽。','Nodes busy, locked or changed. Preview again.') : t('請先檢查工作流連線。','Check the graph connections first.')}</p>}
     <div className="mt-4 flex justify-end gap-4"><button autoFocus onClick={onClose}>{t('取消','Cancel')}</button><button disabled={!plan?.ids.length} className="rounded-lg bg-[#c6f24b] px-4 py-2 font-semibold text-black disabled:opacity-40" onClick={()=>plan && onRun(plan.ids,mode==='all')}>{t('確認執行','Confirm run')}</button></div>
   </dialog>;

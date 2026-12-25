@@ -27,8 +27,7 @@ import type {
   PublicStyle,
   PublicVideo,
 } from "@/presentation/serialize";
-import { addUsd, formatUsd } from "@/service/billing/usd";
-import { FRAME_COST_USD, videoCostUsd } from "@/service/credit-costs";
+import { generationNotice } from "@/presentation/components/project/generation-notice";
 import { Cancel01Icon, ArrowLeft01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 
@@ -593,10 +592,7 @@ export function OpenCutAddClipModal({
         {/* Footer */}
         <div className="flex items-center justify-between border-t border-[var(--studio-line)] px-6 py-4 bg-[var(--studio-fill)]">
           <div className="text-xs text-muted-foreground">
-            {selectedMode === "simple" &&
-              `${formatUsd(addUsd(FRAME_COST_USD, videoCostUsd(simpleDuration)))} USD Credit`}
-            {selectedMode === "swap" && "Scro Swap"}
-            {selectedMode === "teleport" && "Teleport"}
+            {generationNotice(locale)}
           </div>
           <div className="flex items-center gap-2">
             <button

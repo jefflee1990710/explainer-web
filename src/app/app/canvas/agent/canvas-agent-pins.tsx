@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Pin, PinOff } from 'lucide-react';
 import type { CanvasAgentMessageDto } from '@/model/canvas-agent';
 import { listPinnedCanvasAgentMessagesAction, setCanvasAgentMessagePinnedAction } from '@/presentation/actions/canvas-agent-threads';
+import { visibleAgentQuote } from './visible-agent-quote';
 import { visibleReferenceText } from './canvas-reference-text';
 
 type Props = {
@@ -76,12 +77,12 @@ export function CanvasAgentPins({ canvasId, threadId, messages, isZh, disabled, 
     {pins.length > 0 && <details className="sticky top-0 z-10 max-h-[30dvh] shrink-0 overflow-y-auto rounded-lg border border-white/10 bg-[#151a23] px-2 text-xs text-white/80">
       <summary className="cursor-pointer truncate py-2 font-medium text-[#c6f24b]">
         <Pin className="mr-1 inline size-3" />{isZh ? '置頂訊息' : 'Pinned messages'} ({pins.length})
-        <span className="ml-2 text-white/65">{visibleReferenceText(pins[0].text) || pins[0].documents?.[0]?.name || (isZh ? '圖片' : 'Image')}</span>
+        <span className="ml-2 text-white/65">{visibleReferenceText(visibleAgentQuote(pins[0])) || pins[0].documents?.[0]?.name || (isZh ? '圖片' : 'Image')}</span>
       </summary>
       {pins.map(message => <div key={message.id} className="flex items-start gap-2 border-t border-white/10 py-2">
         <div className="min-w-0 flex-1 whitespace-pre-wrap break-words leading-relaxed">
           <span className="mr-1 text-white/50">{message.role === 'user' ? (isZh ? '你' : 'You') : (isZh ? '助理' : 'Assistant')}</span>
-          {visibleReferenceText(message.text)}
+          {visibleReferenceText(visibleAgentQuote(message))}
           {message.documents?.map(doc => <div key={doc.url} className="text-white/60">{doc.name}</div>)}
           {message.imageUrls?.map(url => <a key={url} href={url} target="_blank" rel="noreferrer" className="mr-1 inline-block">
             {/* eslint-disable-next-line @next/next/no-img-element -- saved upload from the user's Blob folder */}

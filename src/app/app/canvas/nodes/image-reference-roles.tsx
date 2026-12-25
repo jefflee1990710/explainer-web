@@ -11,14 +11,15 @@ export function ImageReferenceRoles({ id, nodes, edges, toolParams, updateToolPa
   if (!refs.length && !stale) return null;
   const labels = isZh ? ['背景鎖定', '角色', '物件', '風格'] : ['Background lock', 'Character', 'Object', 'Style'];
   return (
-    <fieldset disabled={isBusy || isFlowRunning} className="nodrag nowheel max-h-44 space-y-1 overflow-y-auto text-[11px]">
+    // Fieldsets default to min-content width; allow long source labels to shrink inside the card.
+    <fieldset disabled={isBusy || isFlowRunning} className="nodrag nowheel min-w-0 w-full max-h-44 space-y-1 overflow-x-hidden overflow-y-auto text-[11px]">
       <legend className="text-white/55">{isZh ? '參考圖用途' : 'Reference roles'}</legend>
       {refs.map(({ id: edgeId, source }, i) => {
         const data = nodes.find(n => n.id === source)?.data;
         return (
-          <label key={edgeId} className="flex items-center gap-2">
-            <span className="min-w-0 flex-1 truncate">{i + 1} · {data?.label || data?.fileName || data?.modelId || source}</span>
-            <select className="cursor-pointer rounded border border-white/10 bg-[#0b0e14] p-1" value={roles[source] ?? ''}
+          <label key={edgeId} className="grid min-w-0 grid-cols-[minmax(0,1fr)_104px] items-center gap-2">
+            <span className="min-w-0 truncate" title={data?.label || data?.fileName || data?.modelId || source}>{i + 1} · {data?.label || data?.fileName || data?.modelId || source}</span>
+            <select className="min-w-0 w-full cursor-pointer rounded border border-white/10 bg-[#0b0e14] p-1" value={roles[source] ?? ''}
               onChange={event => {
                 const role = imageRoles.find(item => item === event.target.value);
                 // Selecting a new base image releases the previous background.

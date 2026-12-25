@@ -1,4 +1,4 @@
-// A click authorizes only the displayed price for the scene that was clicked.
+// Only submit when the server quote matches the estimate captured at click time.
 export async function submitReframe(input: {
   expected: number;
   current: () => boolean;

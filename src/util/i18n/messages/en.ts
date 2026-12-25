@@ -127,6 +127,7 @@ export const en: Messages = {
     poses: LIFE_POSES_EN,
   },
   common: {
+    usesCredits: "Uses credits",
     credits: "USD Credit",
     pending: "pending",
     perMonth: "/ mo",
@@ -438,7 +439,7 @@ export const en: Messages = {
   characters: {
     title: "Characters",
     subtitle:
-      "Build reusable character blueprints. Each blueprint costs $0.27 (edits $0.14); edit from any version.",
+      "Build reusable character blueprints and edit from any version. Generating or editing a blueprint uses credits.",
     create: "New character",
     createSimple: "Simple Create",
     createSimpleHint: "Name, style, photos, and an optional description.",
@@ -996,7 +997,7 @@ export const en: Messages = {
     describeLabel: "Description (optional)",
     describePlaceholder:
       "e.g. Seven-year-old boy, round face, three tufts of hair, blue plaid pajamas and black cloth shoes.",
-    costLine: "Costs {cost} ({remaining} left)",
+    costLine: "Uses credits ({remaining} left)",
     subscribeRequired: "An active subscription is required to generate a blueprint.",
     generateBlueprint: "Generate blueprint",
     referencesTitle: "Reference photos (optional, up to {max})",
@@ -1163,7 +1164,7 @@ export const en: Messages = {
     voiceFillNeedsBlueprint: "Finish a blueprint first.",
     voiceSampleTitle: "Demo voice",
     voiceSampleHint:
-      "Upload 5–120 seconds of clean speech (MP3, WAV or M4A, up to 10MB) or record directly with the built-in mic. Videos with this character automatically use your cloned voice (1080p talking-head includes voice in its $0.08/s rate).",
+      "Upload 5–120 seconds of clean speech (MP3, WAV or M4A, up to 10MB) or record directly with the built-in mic. Videos with this character automatically use your cloned voice (voice is included in 1080p talking-head videos).",
     voiceSampleUpload: "Upload demo voice",
     voiceSampleReplace: "Replace",
     voiceSampleRemove: "Remove",
@@ -1251,9 +1252,9 @@ export const en: Messages = {
     bonusUnused: " · unused top-up {bonus}",
     periodEnds: " · period ends {date}",
     clipCostNote:
-      "Each 2K image or poster costs $0.14. Character blueprint costs $0.27. Standard video costs $0.20/s ($0.98 minimum). 1080p talking-head video (voice included) costs $0.08/s. Scro Swap & Teleport cost $0.14 + $0.20/s.",
+      "Generating images, posters, character blueprints and videos uses credits. Talking-head videos include voice.",
     videoUpgradeTitle: "Not enough USD Credit for a video",
-    videoUpgradeBody: "A video costs {credits} USD Credit. Upgrade your plan to keep generating.",
+    videoUpgradeBody: "Generating video uses credits. Upgrade your plan to keep generating.",
     videoUpgradeCta: "Upgrade plan",
     videoUpgradeDismiss: "Not now",
     bonusRollsOver: "Unused top-up USD Credit never expires.",
@@ -1261,11 +1262,11 @@ export const en: Messages = {
     creditsClips: "{credits} / mo USD Credit",
     subscribePlan: "Subscribe {plan}",
     subscribeTitle: "Subscribe to continue",
-    subscribeBody: "This action needs {credits} USD Credit. After you subscribe, generation continues here.",
+    subscribeBody: "This action uses credits. After you subscribe, generation continues here.",
     subscribeCta: "Subscribe and continue",
     topUpTitle: "Not enough USD Credit",
     topUpBody:
-      "This action needs {credits} USD Credit. Top up or upgrade your plan, then generation continues here.",
+      "This action uses credits. Top up or upgrade your plan, then generation continues here.",
     choosePlan: "Choose a plan",
     choosePack: "Choose a USD Credit pack",
     chooseUpgrade: "Or upgrade your plan",
@@ -1401,7 +1402,7 @@ export const en: Messages = {
       s1Title: "Choose character & outfit",
       s1Body: "Lock face, wardrobe, and a simple set your audience will recognize.",
       s2Title: "Type the script or upload your voice",
-      s2Body: "Paste the lines or record/upload your own voice. Render up to 120s continuous 1080p talking-head clips, Dialogue Q&A, or B-Roll cutaways at just $0.08/s.",
+      s2Body: "Paste the lines or record/upload your own voice. Render up to 120s continuous 1080p talking-head clips, Dialogue Q&A, or B-Roll cutaways.",
       s3Title: "Generate with captions",
       s3Body: "Get a talking-head cut with on-screen captions — scroll-stop ready.",
     },

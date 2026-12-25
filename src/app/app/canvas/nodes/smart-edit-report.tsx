@@ -15,8 +15,8 @@ export function SmartEditReport({ modelId, isZh, text }: Props) {
       <p className="text-[10px] text-white/40">
         {modelId === "scro:clean-speech"
           ? isZh
-            ? "接上有聲影片後按 Run：Scribe 辨識每個字的時間，剪走語氣詞、重複句和長停頓（$0.20／小時）。"
-            : "Wire a video with speech, then Run: Scribe times every word and cuts fillers, restarts, and long pauses ($0.20/hour)."
+            ? "接上有聲影片後按 Run：Scribe 辨識每個字的時間，剪走語氣詞、重複句和長停頓。此功能會使用額度。"
+            : "Wire a video with speech, then Run: Scribe times every word and cuts fillers, restarts, and long pauses. This uses credits."
           : isZh
             ? "接上橫向影片後按 Run：每秒取一格，跟住講者的臉裁成直向。"
             : "Wire a wide video, then Run: about one frame a second is checked and the crop follows the speaker's face."}

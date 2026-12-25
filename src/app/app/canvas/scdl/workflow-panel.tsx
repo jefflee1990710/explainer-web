@@ -38,7 +38,7 @@ export function WorkflowPanel({graph,read,apply,models,isZh,disabled}:Props) {
     setTemplate(g);setPreview('');setMessage('');
   }
   function summary(info:ReturnType<typeof previewWorkflow>['batch']) {
-    return `${info.copies} ${t('份','copies')} · ${info.nodes} ${t('個節點','nodes')} · ${t('執行時已知估算','Known run estimate')} $${info.usd.toFixed(4)} USD · ${info.unknown} ${t('項費用未定','unknown costs')}`;
+    return `${info.copies} ${t('份','copies')} · ${info.nodes} ${t('個節點','nodes')} · ${t('執行付費節點會扣除點數','Running paid nodes uses credits')}`;
   }
   // Consume the sample only after a successful append, leaving the rest for review.
   async function append(sample=false) {
