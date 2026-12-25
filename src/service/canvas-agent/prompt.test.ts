@@ -100,7 +100,8 @@ describe("canvas agent prompt", () => {
     assert.ok(/openrouter:heygen\/avatar-iv .*startImage\*:image,refAudio\*:audio,prompt:text/.test(text));
     assert.ok(/talking head.*startImage.*refAudio.*durationSeconds/i.test(text));
     assert.ok(/scro:tts.*spoken transcript only/.test(text));
-    assert.ok(!/tool "talking-head"|scro:explainer|scro:talking-head|set_director_finish|planning for free|free planning card/.test(text));
+    assert.match(text, /scro:explainer-video/);
+    assert.ok(!/tool "talking-head"|scro:explainer(?!-video)|scro:talking-head|set_director_finish|planning for free|free planning card/.test(text));
     assert.doesNotMatch(text, /tool "(?:swap|teleport)"/);
     assert.doesNotMatch(text, /Swap, Teleport, and Talking Head land as director cards/);
     assert.doesNotMatch(text, /^scro:life \|/m);

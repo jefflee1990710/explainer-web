@@ -186,6 +186,10 @@ export function validateToolParamsForModel(
   toolParams?: Record<string, unknown>,
 ): string | null {
   if (!toolParams) return null;
+  if (modelId === 'scro:explainer-video' && toolParams.duration !== undefined &&
+    (typeof toolParams.duration !== 'number' || ![15, 30, 45, 60].includes(toolParams.duration))) {
+    return 'Explainer Video duration must be 15, 30, 45 or 60 seconds.';
+  }
   if (modelId === 'scro:tts') {
     const errors = ttsParameterIssues(toolParams);
     if (errors.length) return errors.join(' ');
@@ -261,6 +265,7 @@ export function canvasAgentModelLine(spec: CanvasModelSpec): string {
   if (spec.category === "text") {
     return `${spec.id} | ${spec.name} | ${spec.output.type} | ${ports} | ${formatTextTokenRate(canvasTextUserRates(spec.id), false)}`;
   }
+  if (spec.id === 'scro:explainer-video') return `${spec.id} | ${spec.name} | planner | ${spec.agentHint}`;
   if (spec.basePriceUsd === null) return [`${spec.id} | ${spec.name} | ${spec.output.type} | ${ports} | unpriced`, ...modelRestrictions(spec).hints].join(' | ');
   const cost = estimateCanvasModelCostUsd(spec);
   const seconds = spec.output.type === "video" ? spec.defaultDurationSeconds : undefined;

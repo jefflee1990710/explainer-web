@@ -41,6 +41,9 @@ function price(g: CanvasAgentWorkingGraph, nodeId: string) {
   const spec = style ? styleTransferImageModels(g.catalog).find(m => m.id === readStyleTransferModelId(node))
     : findCanvasModel(modelId, g.catalog);
   if (!spec || spec.available === false) return unknown('Model unavailable');
+  if (modelId === 'scro:explainer-video') {
+    return { nodeId, modelId, costUsd: 0, reason: 'Planning card only; estimate the generated workflow separately.' };
+  }
   if (isPlanDirectorNode(node)) {
     if (!readDirectorPlan(node)) return unknown('Director planning is free; future generated clips are unknown');
     return { nodeId, modelId, costUsd: 0, reason: 'Planning only; select generated nodes separately' };

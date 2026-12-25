@@ -33,6 +33,20 @@ function fresh(nodes: CanvasNode[] = []) {
 }
 
 describe("canvas agent tools", () => {
+  it('creates an inline Explainer Video brief without an orphan prompt or runnable output', async () => {
+    const { computeExecutionWaves, getNodeOutputPortType } = await import('@/service/canvas/core/graph');
+    const g = fresh();
+    const modelId = 'scro:explainer-video';
+    assert.ok(T.add_model_node(g, { modelId, durationSeconds: 23 }).error);
+    const result = T.add_model_node(g, { modelId, promptText: 'How rain forms', durationSeconds: 45,
+      aspectRatio: '1:1', toolParams: { style: 'diagram', language: 'yue' } });
+    assert.equal(result.error, undefined);
+    assert.equal(g.nodes.length, 1);
+    assert.equal(g.nodes[0].data.prompt, 'How rain forms');
+    assert.deepEqual(g.nodes[0].data.toolParams, { style: 'diagram', language: 'yue', duration: 45, aspectRatio: '1:1' });
+    assert.equal(getNodeOutputPortType(g.nodes[0]), null);
+    assert.deepEqual(computeExecutionWaves(g.nodes, g.edges), []);
+  });
   it('reports the actual reference order and accepts a source-keyed background', () => {
     const g = fresh(['shop', 'cup'].map(id => ({ id, type: 'media', position: { x: 0, y: 0 }, data: { label: id, mediaKind: 'image', mediaUrl: asset.url } })));
     const result = T.add_model_node(g, {

@@ -1,5 +1,11 @@
 # Scro Pipeline 與全導演模型對照表
 
+### Canvas Explainer Video（2026-12-26）
+
+- `scro:explainer-video` 是 Motion Graphics 的規劃卡。Build 只傳送主題（最多 2,000 字元）及選項，不提交媒體工作。每位畫布成員每分鐘最多 4 次規劃。Web 使用 `ARGOLINK_API_KEY`，單次 ArgoLink Chat Completions `gpt-6.3-astra`，輸入上限 12,000 tokens、輸出 4,096 tokens、120s timeout，不重試。規劃由 Scro 支付（供應商每百萬 input/output tokens $2/$10，預算 $0.06496），不扣用戶點數。
+- 參考 [iart-ai/explainer-video-skills](https://github.com/iart-ai/explainer-video-skills) 的旁白優先、單一視覺主題與分鏡節奏。只接收經驗證的文字及色碼，不執行產生的程式或外部 skill。Motion Graphics / Product Demo 使用 HyperFrames；Diagram / Whiteboard / Isometric / Data Story 使用 SVG Animation。等角及白板為向量風格，不是 3D 模擬或手部追蹤。
+- 15/30/45/60 秒對應 3/5/6/8 幕，720p、30 fps，9:16、16:9 或 1:1。每幕一個動畫與一個 ElevenLabs TTS（Bella 預設 1.2×，英文、粵語、國語（繁體或簡體）、日文或韓文），接到可編輯的 `ffmpeg:sequence`。字幕可關閉、簡潔、粗體或逐字高亮。SRT 由分鏡時段估算，不是錄音強制對齊，改稿後需檢查字幕及聲音長度。每次建立獨立群組；執行後按各節點既有費率計費。舊 Director 只隱藏工具箱入口。
+
 ### Canvas Motion Graphics（2026-12-25）
 
 `scro:svg-image`、`scro:svg-refine` 輸出 PNG，`scro:svg-animation`、`scro:ui-animation`、`scro:kinetic-text`、`scro:animated-chart` 輸出無聲 H.264 MP4（透明背景為 VP9 WebM）。皆需文字，最多兩張參考圖，UI Animation 和 Refine 至少一張。UI 以第一張截圖等比置中作底圖，SVG 是上層。Refine / SVG Animation 會凍結第一張相連的 Scro SVG 作品場景。支援 16:9、9:16、1:1、4:5、4:3、3:4；靜態長邊 1024 / 2048（預設）/ 4096，影片短邊 720（預設）/ 1080 / 2160，另一邊取最近偶數；1–30 整秒（預設 5）、24 / 30（預設）/ 60 fps。

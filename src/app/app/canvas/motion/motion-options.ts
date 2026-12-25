@@ -5,7 +5,9 @@ import { motionOutputType } from '@/service/canvas/catalog/motion-models';
 
 export const isMotionTool = (id: string) => Boolean(motionOutputType(id));
 // The sidebar groups these tools without changing their catalog category.
-export const sidebarCategory = (spec: CanvasModelSpec) => isMotionTool(spec.id) ? 'motion-graphics' : spec.category;
+export const EXPLAINER_VIDEO_ID = 'scro:explainer-video';
+export const sidebarCategory = (spec: CanvasModelSpec) =>
+  spec.id === EXPLAINER_VIDEO_ID || isMotionTool(spec.id) ? 'motion-graphics' : spec.category;
 
 export function motionDefaults(spec: CanvasModelSpec): CanvasNodeData {
   const video = spec.output.type === 'video';

@@ -1,11 +1,7 @@
 "use client";
 
 // Left drawer for /app/canvas. Tabs run down the left edge; the list fills the right.
-// Collapsed, it becomes an icon column:
-// 1) Models (generators, edit, cutout, upscale)
-// 2) Director (Talking Head Director, Explainer, Scro Swap, Teleport)
-// 3) Tools (Prompt, Setting, Life Photo, Poster, Character, Style Transfer, Video Style Transfer, and FFmpeg)
-// 4) Assets (library upload, or the Outfit tab: saved looks + system defaults)
+// Collapsed, it keeps the Models, Tools and Assets icons.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Film, Loader2, Music, PanelLeftClose, PanelLeftOpen, RefreshCw, Search, Upload } from "lucide-react";
@@ -45,7 +41,7 @@ export const CANVAS_DRAG_ASSET_MIME = "application/x-scro-canvas-asset";
 
 const SIDEBAR_WIDTH_KEY = "scro.canvasSidebar.width";
 const SIDEBAR_HIDDEN_KEY = "scro.canvasSidebar.hidden";
-// The left rail holds the four tabs. The rest of the width is the list.
+// The left rail holds the tabs. The rest of the width is the list.
 const SIDEBAR_MIN_WIDTH = 340;
 const SIDEBAR_MAX_WIDTH = 520;
 const SIDEBAR_DEFAULT_WIDTH = 340;
@@ -95,9 +91,7 @@ function nodeMatchesQuery(spec: CanvasModelSpec, query: string, locale: string):
   ) {
     return true;
   }
-  if (!DIRECTOR_MODEL_IDS.has(spec.id)) return false;
-  if ("導演".includes(q)) return true;
-  return q.length >= 3 && "director".includes(q);
+  return false;
 }
 
 export function CanvasSidebar({
@@ -220,21 +214,16 @@ export function CanvasSidebar({
       models.filter((spec) => spec.provider === "openrouter").map((spec) => spec.category),
     );
     return models
-      .filter((spec) => !spec.hiddenInSidebar)
+      // Filter before grouping or searching; existing canvases keep the full catalog.
+      .filter((spec) => !spec.hiddenInSidebar && !DIRECTOR_MODEL_IDS.has(spec.id))
       .filter((spec) => spec.provider !== "mentalok" || !openRouterCategories.has(spec.category))
       .sort((a, b) => (providerRank[a.provider] ?? 9) - (providerRank[b.provider] ?? 9));
   }, [models]);
   const tabCategories: SidebarCategory[] = tab === "models" ? MODEL_CATEGORIES : TOOL_CATEGORIES;
-  const listedModels = useMemo(() => {
-    if (tab === "directors") {
-      return availableModels.filter((spec) => DIRECTOR_MODEL_IDS.has(spec.id));
-    }
-    return availableModels.filter(
-      (spec) =>
-        tabCategories.includes(sidebarCategory(spec)) &&
-        (tab !== "tools" || !DIRECTOR_MODEL_IDS.has(spec.id)),
-    );
-  }, [availableModels, tab, tabCategories]);
+  const listedModels = useMemo(
+    () => availableModels.filter((spec) => tabCategories.includes(sidebarCategory(spec))),
+    [availableModels, tabCategories],
+  );
   const modelCount = useMemo(
     () => availableModels.filter((spec) => MODEL_CATEGORIES.includes(spec.category)).length,
     [availableModels],
@@ -253,23 +242,10 @@ export function CanvasSidebar({
   const searchSections = useMemo((): SidebarSection[] | null => {
     if (!searching) return null;
     const sections: SidebarSection[] = [];
-    const directors = availableModels.filter(
-      (spec) => DIRECTOR_MODEL_IDS.has(spec.id) && nodeMatchesQuery(spec, query, locale),
-    );
-    if (directors.length > 0) {
-      sections.push({
-        key: "directors",
-        label: isZh ? "導演" : "Director",
-        models: directors,
-        showPrompt: false,
-        showSetting: false,
-      });
-    }
     for (const cat of [...MODEL_CATEGORIES, ...TOOL_CATEGORIES]) {
       const models = availableModels.filter(
         (spec) =>
           sidebarCategory(spec) === cat &&
-          !DIRECTOR_MODEL_IDS.has(spec.id) &&
           nodeMatchesQuery(spec, query, locale),
       );
       const showPrompt = cat === "scro-tool" && canvasPromptToolVisible(query, false);
@@ -406,9 +382,7 @@ export function CanvasSidebar({
           availableModels.some((spec) => sidebarCategory(spec) === cat),
         )}
         toolCategories={TOOL_CATEGORIES.filter((cat) =>
-          availableModels.some(
-            (spec) => sidebarCategory(spec) === cat && !DIRECTOR_MODEL_IDS.has(spec.id),
-          ),
+          availableModels.some((spec) => sidebarCategory(spec) === cat),
         )}
         activeCategory={tab === "models" || tab === "tools" ? activeCategory : null}
         assetSection={tab === "assets" ? assetSection : null}
@@ -526,7 +500,7 @@ export function CanvasSidebar({
                 ) : null}
               </div>
             ) : null}
-            {(tab === "directors" || activeCategory
+            {(activeCategory
               ? [{ label: "", models: filteredModels }]
               : visibleCategories.map((cat) => ({
                   label: isZh ? CATEGORY_LABELS[cat]["zh-Hant"] : CATEGORY_LABELS[cat].en,
@@ -564,13 +538,7 @@ export function CanvasSidebar({
             {filteredModels.length === 0 &&
             !(tab === "tools" && (promptToolVisible || settingsToolVisible)) ? (
               <p className="py-6 text-center text-xs text-white/40">
-                {tab === "directors"
-                  ? isZh
-                    ? "找不到符合的導演"
-                    : "No matching directors"
-                  : isZh
-                    ? "找不到符合的模型"
-                    : "No matching models"}
+                {isZh ? "找不到符合的模型" : "No matching models"}
               </p>
             ) : null}
           </div>

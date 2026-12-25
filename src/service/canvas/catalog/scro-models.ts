@@ -44,6 +44,20 @@ const originalImagePort = () => ({
 export const SCRO_STATIC_MODELS: CanvasModelSpec[] = [
   ...MOTION_STATIC_MODELS,
   {
+    // Planning only. The generated Sequence owns the actual video output.
+    id: 'scro:explainer-video', provider: 'scro', providerModelId: 'explainer-video',
+    name: 'Explainer Video', category: 'scro-tool', inputs: [promptPort(true)], output: videoOutput(),
+    presets: ['plan'], defaultPresetId: 'plan', basePriceUsd: null, available: true,
+    agentHint: 'Editable brief only. Set prompt inline. The user clicks Build workflow on the card, then runs the resulting group. Never run or wire from the planner.',
+    toolParams: [
+      oneOf('style', ['motion', 'diagram', 'whiteboard', 'isometric', 'product', 'data']),
+      num('duration', 15, 60, '15, 30, 45 or 60 seconds'), oneOf('aspectRatio', ['9:16', '16:9', '1:1']),
+      oneOf('language', ['en', 'yue', 'zh-TW', 'zh-CN', 'ja', 'ko']),
+      oneOf('voice', ['bella', 'brian', 'una', 'yu', 'cathy', 'alan']), num('speed', 0.5, 2),
+      oneOf('captions', ['off', 'clean', 'bold', 'active-word']),
+    ],
+  },
+  {
     id: DEPTH_ESTIMATION_MODEL_ID,
     provider: 'scro',
     providerModelId: 'depth-estimation',

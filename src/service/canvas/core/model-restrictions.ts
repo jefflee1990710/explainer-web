@@ -36,7 +36,7 @@ export function modelRestrictions(spec: Pick<CanvasModelSpec, 'id' | 'providerMo
     'scro:character': 'requires prompt OR reference/outfit image; pending connected outputs are allowed',
     'scro:sketch-to-image': 'requires Canvas PNG sketchUrl and reference-capable imageModelId. Optional styleId (auto), prompt and referenceUrl. Sketch and uploaded reference count toward the image limit.',
     'scro:style-transfer': 'requires reference-capable imageModelId; prompt mode needs stylePrompt, preset needs styleId, reference needs refImages and a model accepting two images',
-    'scro:tts': 'language yue/zh/en; ttsSpeed 0.5–2; ttsConversational boolean; voice and character IDs must be strings',
+    'scro:tts': 'language yue/zh/en/ja/ko; ttsSpeed 0.5–2; ttsConversational boolean; voice and character IDs must be strings',
     'ffmpeg:overlay': 'requires image OR overlayVideo in addition to base video',
     'ffmpeg:crop': 'custom crop requires ffmpegCropW/H >= 2; letterbox mode detects black bars',
     'ffmpeg:text': 'requires non-empty ffmpegText',

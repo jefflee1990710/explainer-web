@@ -3,6 +3,8 @@
 // Explainer, Talking Head, Swap, and Teleport planning, row reveal, and Build.
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useExplainerVideo } from './use-explainer-video';
+import { EXPLAINER_VIDEO_ID } from '../motion/motion-options';
 import { type Edge } from "@xyflow/react";
 import { toast } from "sonner";
 import type {
@@ -204,9 +206,11 @@ export function useCanvasDirectors(deps: CanvasDirectorsHookDeps) {
     [setNodes, scheduleAutosave],
   );
 
+  const buildVideo = useExplainerVideo(deps);
   const onPlanExplainer = useCallback(
-    (nodeId: string) => void startDirectorPlan(nodeId),
-    [startDirectorPlan],
+    (nodeId: string) => nodesRef.current.find(n => n.id === nodeId)?.data.modelId === EXPLAINER_VIDEO_ID
+      ? buildVideo(nodeId) : startDirectorPlan(nodeId),
+    [nodesRef, buildVideo, startDirectorPlan],
   );
 
   // Card label for the Replan confirm: model name, plus the clip number from a Director row id.

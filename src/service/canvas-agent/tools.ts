@@ -202,6 +202,9 @@ export const CANVAS_AGENT_TOOL_HANDLERS = {
       const spec = node.data.modelId ? findCanvasModel(node.data.modelId, g.catalog) : undefined;
       // Generic updates must not change planning inputs, including through a batch.
       if (isPlanningModel(node.data.modelId)) return { error: DIRECTOR_ERROR };
+      if (spec?.id === 'scro:explainer-video' && (input.aspectRatio !== undefined || input.durationSeconds !== undefined)) {
+        return { error: 'Use toolParams.aspectRatio and toolParams.duration for the Explainer Video planning card.' };
+      }
       if (input.prompt !== undefined) patch.prompt = input.prompt;
       if (input.aspectRatio !== undefined) {
         if (!spec?.supportsAspectRatio) return { error: "This model does not take an aspect ratio." };
@@ -253,7 +256,9 @@ export const CANVAS_AGENT_TOOL_HANDLERS = {
     }
     if (sourceNode && !directorSource && isExplainerPlannerNode(sourceNode)) {
       return {
-        error: "An Explainer planning card has no output. Its expanded FFmpeg Concat node carries the final video.",
+        error: sourceNode.data.modelId === 'scro:explainer-video'
+          ? 'Build the workflow on the card first. Connect from the resulting Sequence.'
+          : 'An Explainer planning card has no output. Its expanded FFmpeg Concat node carries the final video.',
       };
     }
     const targetNode = g.nodes.find((n) => n.id === input.targetId);

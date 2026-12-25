@@ -25,7 +25,10 @@ export function isDirectorPlannerNode(node: Pick<CanvasNode, "type" | "data">): 
   );
 }
 
-export const isExplainerPlannerNode = isDirectorPlannerNode;
+// Both planners are excluded from rendering, but only legacy Directors use phase A.
+export function isExplainerPlannerNode(node: Pick<CanvasNode, 'type' | 'data'>): boolean {
+  return (node.type === 'model' && node.data.modelId === 'scro:explainer-video') || isDirectorPlannerNode(node);
+}
 
 function str(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value : undefined;

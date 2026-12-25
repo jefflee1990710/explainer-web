@@ -156,6 +156,12 @@ export const CANVAS_MODEL_LOCAL_NAMES: Record<string, LocalizedName> = {
     ja: "Talking Head Director",
     ko: "Talking Head Director",
   },
+  "scro:explainer-video": {
+    "zh-Hant": "解說影片",
+    "zh-Hans": "解说视频",
+    ja: "解説動画",
+    ko: "설명 영상",
+  },
   "scro:explainer": {
     "zh-Hant": "Explainer 解說短片",
     "zh-Hans": "Explainer 解说短片",

@@ -50,6 +50,15 @@ export function addModelNode(
   if (!spec) {
     return { error: `Unknown model "${input.modelId}". Call list_models and use an exact id.` };
   }
+  // A brief is edited inline and has no media ports. Do not create an orphan prompt.
+  if (spec.id === 'scro:explainer-video') {
+    if (input.wires?.length) return { error: 'Explainer Video requires an inline prompt, not wires.' };
+    input = { ...input, prompt: input.prompt ?? input.promptText, promptText: undefined,
+      toolParams: { ...input.toolParams,
+        ...(input.aspectRatio ? { aspectRatio: input.aspectRatio } : {}),
+        ...(input.durationSeconds !== undefined ? { duration: input.durationSeconds } : {}),
+      }, aspectRatio: undefined, durationSeconds: undefined };
+  }
   const paramError = validateToolParamsForModel(g, spec.id, input.toolParams);
   if (paramError) return { error: paramError };
   if (motionOutputType(spec.id)) {

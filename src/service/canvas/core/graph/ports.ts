@@ -46,6 +46,8 @@ export function getNodeOutputPortType(
   catalog: readonly CanvasModelSpec[] = STATIC_CANVAS_MODELS,
   sourceHandle?: string | null,
 ): CanvasPortType | null {
+  // Explainer Video publishes through the generated Sequence, not its planning card.
+  if (node.type === 'model' && node.data.modelId === 'scro:explainer-video') return null;
   // Director outputs are text; the Director has no plain output.
   if (isPlanDirectorNode(node)) return parseDirectorHandle(sourceHandle) ? "text" : null;
   if (node.type === "media") {
@@ -119,6 +121,10 @@ export function validateEdgeConnection(
 
   if (!sourceNode || !targetNode) {
     return { valid: false, reason: "Source or target node does not exist" };
+  }
+
+  if (targetNode.data.modelId === 'scro:explainer-video') {
+    return { valid: false, reason: 'Enter a topic directly on the Explainer Video card.' };
   }
 
   if (candidate.source === candidate.target) {

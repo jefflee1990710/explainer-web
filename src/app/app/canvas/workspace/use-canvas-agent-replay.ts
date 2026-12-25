@@ -10,7 +10,7 @@ import {
 } from "@/presentation/actions/canvas-agent";
 import { isPlanDirectorNode } from "@/service/canvas/directors/explainer-director";
 import {
-  isExplainerPlannerNode,
+  isDirectorPlannerNode,
   readPlannerParams,
 } from "@/service/canvas/directors/explainer-planner";
 import type { CanvasModelSpec } from "@/service/canvas/catalog/model-catalog";
@@ -87,7 +87,7 @@ export function useCanvasAgentReplay({
           if (!touched.has(n.id)) continue;
           if (
             (added.has(n.id) &&
-              isExplainerPlannerNode(n) &&
+              isDirectorPlannerNode(n) &&
               !readPlannerParams(n).plannerVideoId) ||
             (added.has(n.id) && isPlanDirectorNode(n) &&
               n.data.toolParams?.replanRequested === true)

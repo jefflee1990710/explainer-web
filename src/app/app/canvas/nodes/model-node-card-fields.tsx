@@ -269,6 +269,10 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
               <option value="yue">廣東話 (yue)</option>
               <option value="zh">國語 (zh)</option>
               <option value="en">English (en)</option>
+              {spec.id === 'scro:tts' && <>
+                <option value="ja">日本語 (ja)</option>
+                <option value="ko">한국어 (ko)</option>
+              </>}
             </select>
           </div>
 
@@ -326,8 +330,8 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
           </label>
           <input
             type="range"
-            min={0.8}
-            max={1.5}
+            min={0.5}
+            max={2}
             step={0.05}
             value={Number(toolParams.ttsSpeed ?? 1)}
             onChange={(e) => updateToolParam("ttsSpeed", Number(e.target.value))}

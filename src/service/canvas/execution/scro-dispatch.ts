@@ -110,7 +110,9 @@ function normalizeDurationPreset(raw?: string): DurationPreset {
 }
 
 function resolveTtsVoiceId(node: CanvasNode): { voiceId: string; language: VoLanguage } {
-  const language = normalizeLanguage(readToolParamStr(node, "language"));
+  // Canvas narration also accepts Japanese and Korean without changing legacy Director defaults.
+  const raw = readToolParamStr(node, 'language');
+  const language = raw === 'ja' || raw === 'ko' ? raw : normalizeLanguage(raw);
   const preset = readToolParamStr(node, "ttsVoiceId") ?? readToolParamStr(node, "voicePreset");
   const presetMap: Record<string, string> = {
     alan: YUE_MALE_NARRATOR_VOICE_ID,

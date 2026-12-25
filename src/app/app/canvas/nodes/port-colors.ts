@@ -77,7 +77,7 @@ export type CanvasNodeActionsContextValue = {
   onSaveCharacterBlueprint?: (nodeId: string) => void | Promise<void>;
   onOpenLightbox: (item: CanvasLightboxItem) => void;
   // Starts or retries free Explainer planning on a planning card.
-  onPlanExplainer: (nodeId: string) => void;
+  onPlanExplainer: (nodeId: string) => void | Promise<void>;
   // Expands a Swap or Teleport director into trim → render → grade.
   onBuildScroDirector: (nodeId: string) => void;
   // Nodes whose preview is an old version and why.

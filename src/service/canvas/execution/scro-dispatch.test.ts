@@ -105,6 +105,21 @@ describe("scro canvas dispatch — validation", () => {
 });
 
 describe("scro canvas dispatch — sync execution", () => {
+  for (const language of ['ja', 'ko']) {
+    it(`keeps the planned ${language} language when synthesizing a preset`, async () => {
+      let received: string | undefined;
+      await executeScroSyncNode({
+        clerkUserId: 'user', jobIdHex: 'job', modelId: 'scro:tts',
+        node: makeNode('tts', 'scro:tts', { toolParams: { language, voicePreset: 'bella' } }),
+        inputs: emptyInputs({ prompt: language === 'ja' ? 'こんにちは' : '안녕하세요' }),
+      }, {
+        synthesizeSpeech: async (_voice, _text, opts) => { received = opts?.language; return Buffer.from('mock'); },
+        persistAudioBuffer: async () => 'https://blob.example/voice.mp3',
+      });
+      assert.equal(received, language);
+    });
+  }
+
   it("runs scro:tts, applies speed only when != 1, and returns audio Blob URL", async () => {
     let speedApplied = 0;
     let persistedPath = "";

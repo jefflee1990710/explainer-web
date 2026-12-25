@@ -4,7 +4,7 @@
 // open; picking one filters the list on the right.
 
 import type { ReactNode } from "react";
-import { ChevronLeft, Clapperboard, Film, FolderHeart, Sparkles } from "lucide-react";
+import { ChevronLeft, Film, FolderHeart, Sparkles } from "lucide-react";
 import type { CanvasSidebarTab } from "@/app/app/canvas/canvas-sidebar-icons";
 import { CATEGORY_LABELS, type SidebarCategory } from "@/app/app/canvas/nodes/port-colors";
 import type { CanvasModelCategory } from "@/service/canvas/catalog/model-catalog";
@@ -54,11 +54,6 @@ export function CanvasSidebarNav({
       id: "models",
       label: isZh ? `模型 (${modelCount})` : `Models (${modelCount})`,
       icon: <Sparkles className="h-3.5 w-3.5 shrink-0" />,
-    },
-    {
-      id: "directors",
-      label: isZh ? "導演工作流" : "Director workflows",
-      icon: <Clapperboard className="h-3.5 w-3.5 shrink-0" />,
     },
     {
       id: "tools",

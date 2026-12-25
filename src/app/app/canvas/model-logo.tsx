@@ -1,4 +1,4 @@
-import { ChartNoAxesCombined, MousePointerClick, PenTool, PlaySquare, Spline, Type, type LucideIcon } from 'lucide-react';
+import { Presentation, ChartNoAxesCombined, MousePointerClick, PenTool, PlaySquare, Spline, Type, type LucideIcon } from 'lucide-react';
 
 // Built-in tools use line icons; provider marks live in public/canvas/model-logos.
 export type CanvasModelLogoAsset = { alt: string } & ({ src: string } | { icon: LucideIcon });
@@ -54,6 +54,7 @@ const MODEL_LOGOS: ReadonlyArray<{
   { match: /^normal-estimation$/, asset: { src: "/canvas/model-logos/adjust.png", alt: "Normal estimation" } },
   { match: /^depth-estimation$/, asset: { src: "/canvas/model-logos/adjust.png", alt: "Depth estimation" } },
   { match: /^depth-reframe$/, asset: { src: "/canvas/model-logos/smart-reframe.png", alt: "2.5D reconstruction" } },
+  { match: /^explainer-video$/, asset: { icon: Presentation, alt: 'Explainer video' } },
   { match: /^svg-image$/, asset: { icon: PenTool, alt: 'SVG image' } },
   { match: /^hyperframes$/, asset: { icon: PlaySquare, alt: 'HyperFrames' } },
   { match: /^svg-animation$/, asset: { icon: PlaySquare, alt: 'SVG animation' } },
