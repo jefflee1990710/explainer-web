@@ -9,6 +9,9 @@ alwaysApply: true
 - **Environment & Direct Service Execution (Dogfooding First)**:
   - Marketing scripts in `Marketing/` have full access to the app's `.env` and `.env.local` via `loadEnvConfig(process.cwd())` from `@next/env` (including `OPENROUTER_API_KEY`, `FAL_KEY`, `MINIMAX_API_KEY`, `MONGODB_URI`, `BLOB_READ_WRITE_TOKEN`, and Telegram credentials).
   - **Always prioritize reusing Scro's internal services** in `src/service/**` (such as `src/service/teleport/pipeline.ts` for Background Swap / Teleport, `src/service/jutsu/pipeline.ts` for Scro Swap, `src/service/character/`, `src/service/director/`, and `src/service/reel/concat.ts`) alongside `src/service/openrouter/generate.ts` so every marketing campaign dogfoods real Scro features.
+- **SEO tutorial articles**:
+  - Capture the actual Canvas workflow and relevant node settings as screenshots; place them beside step-by-step instructions explaining inputs, connections, prompts and execution. Finished result images alone are not enough. Never fabricate UI captures or expose private data in screenshots.
+  - Keep long prompts collapsed by default with a one-click copy action for the full original text; optional full-text preview must stay height-bounded.
 - **Mandatory Telegram Delivery (Media + Product Ideas)**:
   1. Every generated marketing image or video **MUST** be sent to Telegram immediately upon completion using `sendMarketingPhotoToTelegram` / `sendMarketingVideoToTelegram` in `Marketing/telegram.ts`.
   2. Whenever you notice a missing capability, UX friction, or product improvement idea while dogfooding Scro's services for marketing, **send those feature ideas as a structured message to Telegram** (`sendMarketingTextToTelegram`) so the founder receives actionable product feedback alongside the promo assets.
