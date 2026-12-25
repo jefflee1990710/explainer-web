@@ -43,6 +43,7 @@ export function clearNodeOutput(data: CanvasNodeData, clearedAt: string): Canvas
   delete rest.lastRefundJobId;
   delete rest.lastRefundedUsd;
   delete rest.klingDraft;
+  delete rest.motionArtwork;
   delete rest.staleOutputUrl;
   return { ...rest, status: "idle", outputClearedAt: clearedAt };
 }
@@ -87,6 +88,7 @@ type RememberedJobOutput = {
   lastRefundJobId?: string;
   lastRefundedUsd?: number;
   klingDraft?: CanvasNodeData['klingDraft'];
+  motionArtwork?: CanvasNodeData['motionArtwork'];
   outputUrl?: string;
   outputKind?: CanvasOutputKind;
   lastError?: string;
@@ -128,6 +130,8 @@ export function applyRememberedJobOutput(data: CanvasNodeData, job: RememberedJo
     ...(job.outputKind ? { outputKind: job.outputKind } : {}),
     lastError: job.status === "failed" ? job.lastError : undefined,
   };
+  if (job.motionArtwork) next.motionArtwork = job.motionArtwork;
+  else if (job.status === 'completed' && job.outputUrl) delete next.motionArtwork;
   if (job.status === "completed" && job.outputUrl && job.outputUrl !== data.outputUrl) {
     delete next.staleOutputUrl;
   }
@@ -164,6 +168,8 @@ export function mergeFlowPollNodeData(
     ...(server.outputMeta !== undefined ? { outputMeta: server.outputMeta } : {}),
     lastError: server.status === "failed" ? server.lastError : undefined,
   };
+  if (server.motionArtwork) next.motionArtwork = server.motionArtwork;
+  else if (server.outputUrl && server.outputUrl !== local.outputUrl) delete next.motionArtwork;
   // These Scro nodes write their SRT or cut report into `data.text` on completion.
   if (
     SERVER_TEXT_MODELS.has(local.modelId ?? "") &&

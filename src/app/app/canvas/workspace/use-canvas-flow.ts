@@ -162,6 +162,7 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
               lastCostUsd: node.data.lastCostUsd,
               lastRefundJobId: node.data.lastRefundJobId,
               lastRefundedUsd: node.data.lastRefundedUsd,
+              motionArtwork: node.data.motionArtwork,
               outputUrl: node.data.outputUrl,
               outputKind: node.data.outputKind,
               lastError: node.data.lastError,

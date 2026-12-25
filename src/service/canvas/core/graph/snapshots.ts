@@ -9,6 +9,7 @@ export type CompletedCanvasOutput = {
   outputNodePatch?: Partial<CanvasNodeData>;
   outputUrl?: string;
   outputKind?: CanvasOutputKind;
+  motionArtwork?: CanvasNodeData['motionArtwork'];
   updatedAt: Date;
 };
 
@@ -21,7 +22,16 @@ export function mergeCanvasNodeSnapshots(
   const previousById = new Map(existing.map((node) => [node.id, node]));
   return incoming.map((node) => {
     const previous = previousById.get(node.id);
-    const merged = mergeOneNode(previous, node);
+    // Never accept generated scenes or auxiliary URLs from an editable snapshot.
+    if (node.data.motionArtwork !== undefined) {
+      node = { ...node, data: { ...node.data } };
+      delete node.data.motionArtwork;
+    }
+    let merged = mergeOneNode(previous, node);
+    if (previous?.data.motionArtwork && previous.type === merged.type && previous.data.modelId === merged.data.modelId &&
+        previous.data.outputUrl && previous.data.outputUrl === merged.data.outputUrl) {
+      merged = { ...merged, data: { ...merged.data, motionArtwork: previous.data.motionArtwork } };
+    }
     if (!previous || previous.type !== merged.type) return merged;
     // Preserve the draft hint when an older autosave catches up with a completed job.
     const draft = previous.data.klingDraft;
@@ -154,6 +164,7 @@ export function applyCompletedJobOutputs(
       data: {
         ...node.data,
         outputUrl: job.outputUrl,
+        ...(job.motionArtwork ? { motionArtwork: job.motionArtwork } : {}),
         // A restored depth map must keep its provenance, not become an external image.
         ...(job.outputNodePatch?.outputMeta?.derivedFrom && job.outputNodePatch.outputMeta.url === job.outputUrl
           ? { outputMeta: job.outputNodePatch.outputMeta } : {}),
@@ -206,7 +217,13 @@ export function adoptServerPreview<N extends { data: CanvasNodeData }>(
       lastRefundJobId: server.data.lastRefundJobId, lastRefundedUsd: server.data.lastRefundedUsd } };
   }
   const serverUrl = server.data.outputUrl?.trim();
-  if (!serverUrl || serverUrl === local.data.outputUrl?.trim()) return local;
+  if (!serverUrl) return local;
+  if (serverUrl === local.data.outputUrl?.trim()) {
+    if (server.data.motionArtwork && !local.data.motionArtwork && local.data.modelId === server.data.modelId) {
+      return { ...local, data: { ...local.data, motionArtwork: server.data.motionArtwork } };
+    }
+    return local;
+  }
   if (isNewerClearStamp(local.data.outputClearedAt, server.data.outputClearedAt)) return local;
   if (isNewerJob(local.data.lastJobId, server.data.lastJobId)) return local;
   const data: CanvasNodeData = {
@@ -218,6 +235,8 @@ export function adoptServerPreview<N extends { data: CanvasNodeData }>(
     ...(server.data.outputMeta?.url === serverUrl ? { outputMeta: server.data.outputMeta } : {}),
     lastError: server.data.lastError,
   };
+  if (server.data.motionArtwork) data.motionArtwork = server.data.motionArtwork;
+  else delete data.motionArtwork;
   if (server.data.staleOutputUrl) data.staleOutputUrl = server.data.staleOutputUrl;
   else delete data.staleOutputUrl;
   return { ...local, data };
@@ -228,6 +247,7 @@ export type CompletedNodeJob = {
   nodeId: string;
   outputUrl?: string;
   outputKind?: CanvasOutputKind;
+  motionArtwork?: CanvasNodeData['motionArtwork'];
   chargedUsd?: number;
 };
 
@@ -248,7 +268,7 @@ export function restoreBusyNodesFromCompletedJobs<N extends { id: string; type: 
     const busy = node.data.status === "queued" || node.data.status === "running";
     const completed = node.data.status === "completed";
     if (!busy && !completed) return node;
-    if (completed && node.data.outputUrl?.trim() === outputUrl) return node;
+    if (completed && node.data.outputUrl?.trim() === outputUrl && (!job.motionArtwork || node.data.motionArtwork)) return node;
     restoredIds.push(node.id);
     const data: CanvasNodeData = {
       ...node.data,
@@ -258,6 +278,8 @@ export function restoreBusyNodesFromCompletedJobs<N extends { id: string; type: 
       ...(job.chargedUsd !== undefined ? { lastCostUsd: job.chargedUsd } : {}),
       lastError: undefined,
     };
+    if (job.motionArtwork) data.motionArtwork = job.motionArtwork;
+    else delete data.motionArtwork;
     if (data.staleOutputUrl && data.staleOutputUrl !== outputUrl) delete data.staleOutputUrl;
     return { ...node, data };
   });

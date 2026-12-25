@@ -14,7 +14,8 @@ import {
   usersCollection,
   videosCollection,
 } from "@/dao";
-import type { CanvasNode } from "@/model/canvas";
+import type { CanvasNode, MotionArtwork } from "@/model/canvas";
+import { motionOutputType } from '../catalog/motion-models';
 import type { Character } from "@/model/character";
 import type { JutsuMode, JutsuObjectEditMode } from "@/model/jutsu-job";
 import type { AspectRatio, DurationPreset, Project, VoLanguage } from "@/model/project";
@@ -279,9 +280,14 @@ export async function executeScroSyncNode(
     modelId: string;
     node: CanvasNode;
     inputs: ResolvedCanvasInputs;
+    upstreamScene?: unknown;
   },
   deps?: Partial<ScroSyncDeps>,
-): Promise<{ outputUrl: string; outputKind: "image" | "audio" }> {
+): Promise<{ outputUrl: string; outputKind: "image" | "audio" | "video"; motionArtwork?: MotionArtwork }> {
+  if (motionOutputType(params.modelId)) {
+    const { runMotion } = await import('./motion/run');
+    return runMotion(params, persistBuffer);
+  }
   const resolved: ScroSyncDeps = {
     canvasResourceOwner,
     ownsCanvasResource,

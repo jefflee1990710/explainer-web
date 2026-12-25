@@ -34,7 +34,8 @@ import type {
   CanvasLibraryAssetsResult,
 } from "@/model/canvas-dto";
 import { canvasModelDisplayName } from "@/service/canvas/catalog/model-names";
-import { CATEGORY_LABELS } from "@/app/app/canvas/nodes/port-colors";
+import { sidebarCategory } from './motion/motion-options';
+import { CATEGORY_LABELS, type SidebarCategory } from "@/app/app/canvas/nodes/port-colors";
 import { CanvasModelGuide, costLabel } from './canvas-model-guide';
 import { sortByCost, unavailable, type CostOrder } from './model-recommendations';
 import { CanvasModelTile } from "@/app/app/canvas/canvas-model-tile";
@@ -67,7 +68,7 @@ const MODEL_CATEGORIES: CanvasModelCategory[] = [
   "segmentation",
   "upscale",
 ];
-const TOOL_CATEGORIES: CanvasModelCategory[] = ["scro-tool", "ffmpeg"];
+const TOOL_CATEGORIES: SidebarCategory[] = ["scro-tool", "motion-graphics", "ffmpeg"];
 const TILE_GRID = "grid gap-1.5 [grid-template-columns:repeat(auto-fill,minmax(5.25rem,1fr))]";
 
 type SidebarSection = {
@@ -82,7 +83,7 @@ type SidebarSection = {
 function nodeMatchesQuery(spec: CanvasModelSpec, query: string, locale: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
-  const labels = CATEGORY_LABELS[spec.category];
+  const labels = CATEGORY_LABELS[sidebarCategory(spec)];
   if (
     spec.name.toLowerCase().includes(q) ||
     canvasModelDisplayName(spec, locale).toLowerCase().includes(q) ||
@@ -140,7 +141,7 @@ export function CanvasSidebar({
   const [assetSection, setAssetSection] = useState<AssetNavSection | null>(null);
   const [query, setQuery] = useState("");
   // null shows every group of the current tab. There is no "All" chip.
-  const [category, setCategory] = useState<CanvasModelCategory | null>(null);
+  const [category, setCategory] = useState<SidebarCategory | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [width, setWidth] = useState(SIDEBAR_DEFAULT_WIDTH);
   const [nodesHidden, setNodesHidden] = useState(false);
@@ -223,14 +224,14 @@ export function CanvasSidebar({
       .filter((spec) => spec.provider !== "mentalok" || !openRouterCategories.has(spec.category))
       .sort((a, b) => (providerRank[a.provider] ?? 9) - (providerRank[b.provider] ?? 9));
   }, [models]);
-  const tabCategories = tab === "models" ? MODEL_CATEGORIES : TOOL_CATEGORIES;
+  const tabCategories: SidebarCategory[] = tab === "models" ? MODEL_CATEGORIES : TOOL_CATEGORIES;
   const listedModels = useMemo(() => {
     if (tab === "directors") {
       return availableModels.filter((spec) => DIRECTOR_MODEL_IDS.has(spec.id));
     }
     return availableModels.filter(
       (spec) =>
-        tabCategories.includes(spec.category) &&
+        tabCategories.includes(sidebarCategory(spec)) &&
         (tab !== "tools" || !DIRECTOR_MODEL_IDS.has(spec.id)),
     );
   }, [availableModels, tab, tabCategories]);
@@ -239,7 +240,7 @@ export function CanvasSidebar({
     [availableModels],
   );
   const visibleCategories = useMemo(() => {
-    const present = new Set(listedModels.map((spec) => spec.category));
+    const present = new Set(listedModels.map(sidebarCategory));
     return tabCategories.filter((cat) => present.has(cat));
   }, [listedModels, tabCategories]);
 
@@ -267,7 +268,7 @@ export function CanvasSidebar({
     for (const cat of [...MODEL_CATEGORIES, ...TOOL_CATEGORIES]) {
       const models = availableModels.filter(
         (spec) =>
-          spec.category === cat &&
+          sidebarCategory(spec) === cat &&
           !DIRECTOR_MODEL_IDS.has(spec.id) &&
           nodeMatchesQuery(spec, query, locale),
       );
@@ -289,7 +290,7 @@ export function CanvasSidebar({
   const filteredModels = useMemo(() => {
     const q = query.trim().toLowerCase();
     const matching = listedModels.filter((spec) => {
-      if (activeCategory && spec.category !== activeCategory) return false;
+      if (activeCategory && sidebarCategory(spec) !== activeCategory) return false;
       if (!q) return true;
       return (
         spec.name.toLowerCase().includes(q) ||
@@ -402,11 +403,11 @@ export function CanvasSidebar({
         tab={tab}
         modelCount={modelCount}
         modelCategories={MODEL_CATEGORIES.filter((cat) =>
-          availableModels.some((spec) => spec.category === cat),
+          availableModels.some((spec) => sidebarCategory(spec) === cat),
         )}
         toolCategories={TOOL_CATEGORIES.filter((cat) =>
           availableModels.some(
-            (spec) => spec.category === cat && !DIRECTOR_MODEL_IDS.has(spec.id),
+            (spec) => sidebarCategory(spec) === cat && !DIRECTOR_MODEL_IDS.has(spec.id),
           ),
         )}
         activeCategory={tab === "models" || tab === "tools" ? activeCategory : null}
@@ -494,7 +495,7 @@ export function CanvasSidebar({
           {/* Model list, grouped by kind when showing everything */}
           <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2.5">
             {tab === 'models' && (
-              <CanvasModelGuide models={listedModels} category={activeCategory} locale={locale}
+              <CanvasModelGuide models={listedModels} category={activeCategory === 'motion-graphics' ? null : activeCategory} locale={locale}
                 order={costOrder} onOrder={setCostOrder} onAdd={onAddModel} />
             )}
             {tab === "tools" && (promptToolVisible || settingsToolVisible) ? (
@@ -529,7 +530,7 @@ export function CanvasSidebar({
               ? [{ label: "", models: filteredModels }]
               : visibleCategories.map((cat) => ({
                   label: isZh ? CATEGORY_LABELS[cat]["zh-Hant"] : CATEGORY_LABELS[cat].en,
-                  models: filteredModels.filter((spec) => spec.category === cat),
+                  models: filteredModels.filter((spec) => sidebarCategory(spec) === cat),
                 }))
             ).map((section) => section.models.length === 0 ? null : (
               <div key={section.label || "flat"} className="space-y-1.5">

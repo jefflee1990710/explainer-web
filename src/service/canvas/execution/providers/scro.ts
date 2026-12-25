@@ -1,6 +1,7 @@
 // Scro Tool nodes (`scro:*`): auto captions and TTS / Life / Poster finish in the request;
 // every other tool hands off to a Scro domain job (video, jutsu, teleport, explainer frame).
 
+import { motionOutputType } from '../../catalog/motion-models';
 import { isImageEstimation, NORMAL_ESTIMATION_MODEL_ID, DEPTH_NORMAL_ENDPOINT } from '../../core/image-estimation';
 import { normalizeDepth, pollEstimation, readEstimationImage, readDepthSource, RetryDepth, submitEstimation } from '../depth-estimation';
 import { alignNormals, depthToNormals } from '../normal-estimation';
@@ -23,7 +24,8 @@ const SYNC_TOOL_IDS = new Set(["scro:tts", "scro:life", "scro:poster", "scro:cha
 export const scroProvider: CanvasProviderAdapter = {
   provider: "scro",
   presetFromCatalog: false,
-  credentialError: (spec, { depth }) => {
+  credentialError: (spec, { depth, hasArgolinkKey }) => {
+    if (motionOutputType(spec.id) && !hasArgolinkKey()) return 'Motion Graphics 需要設定 ARGOLINK_API_KEY。';
     if (isImageEstimation(spec.id) && (!depth?.key || typeof depth.nearWhite !== 'boolean')) {
       return spec.id === NORMAL_ESTIMATION_MODEL_ID ? '法線圖估算服務尚未啟用。' : '深度估算服務尚未啟用。';
     }
@@ -114,16 +116,18 @@ export const scroProvider: CanvasProviderAdapter = {
       });
     }
 
-    if (SYNC_TOOL_IDS.has(spec.id)) {
+    if (SYNC_TOOL_IDS.has(spec.id) || motionOutputType(spec.id)) {
       const out = await resolved.executeScroSyncNode({
         clerkUserId: ctx.clerkUserId,
         jobIdHex: ctx.jobIdHex,
         canvasIdHex: ctx.canvasIdHex,
+        upstreamScene: ctx.initialJob.inputSnapshot.upstreamScene,
         modelId: spec.id,
         node,
         inputs,
       });
-      return completedResult(ctx, { outputUrl: out.outputUrl, outputKind: out.outputKind });
+      // Keep the generated artwork alongside the render through ledger settlement.
+      return completedResult(ctx, out);
     }
 
     const submitted = await resolved.submitScroAsyncNode({

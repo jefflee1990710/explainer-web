@@ -1,5 +1,6 @@
 'use client';
 
+import { motionOutputType } from '@/service/canvas/catalog/motion-models';
 import { isImageEstimation } from '@/service/canvas/core/image-estimation';
 import { useState } from 'react';
 import type { CanvasAgentGraph } from '@/model/canvas-agent';
@@ -21,7 +22,7 @@ export function CanvasGenerationMatches({ canvasId, node, withAgentSave, acceptG
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const spec = node?.data.modelId ? findCanvasModel(node.data.modelId) : undefined;
-  if (!node || node.type !== 'model' || (spec?.category !== 'image' && spec?.category !== 'video' && !isImageEstimation(spec?.id))) return null;
+  if (!node || node.type !== 'model' || (spec?.category !== 'image' && spec?.category !== 'video' && !isImageEstimation(spec?.id) && !motionOutputType(spec?.id ?? ''))) return null;
   const nodeId = node.id;
   async function choose(jobId?: string) {
     setBusy(true);

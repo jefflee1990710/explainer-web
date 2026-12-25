@@ -1,5 +1,8 @@
 import { DEPTH_REFRAME_MODEL_ID } from '@/service/canvas/core/depth-reframe';
 import { nodeRestrictionIssues } from '@/service/canvas/core/model-restrictions';
+import { estimateCanvasModelCostUsd } from '@/service/canvas/catalog/pricing';
+import { formatUsd } from '@/service/billing/usd';
+import { isMotionTool } from '../motion/motion-options';
 import { Loader2, Play, RotateCcw } from "lucide-react";
 import type { ModelNodeCardView } from "@/app/app/canvas/nodes/model-node-card-view";
 import { CharacterOutfitPendingNotice } from "@/app/app/canvas/nodes/character-outfit-pending-notice";
@@ -31,7 +34,17 @@ export function ModelNodeCardRun(view: ModelNodeCardView) {
   const restrictions = nodeRestrictionIssues({ id, type: 'model', position: { x: 0, y: 0 }, data: view.data }, view.edges, view.spec, view.catalog);
   const outdatedInputs = view.upstreamState?.length ? view.upstreamState : undefined;
   const run = () => outdatedInputs ? onRunNode(id, outdatedInputs) : onRunNode(id);
-  const eligible = canRun && !view.referenceUploading && !restrictions.length;
+  // Invalid saved settings must not throw while the user repairs them.
+  const motion = isMotionTool(view.spec.id);
+  const priced = !motion || (view.spec.basePriceUsd != null && view.spec.available !== false && view.spec.runtimeStatus !== 'unavailable');
+  const messages = motion && isZh ? restrictions.map(issue => {
+    if (issue === 'Enter or connect a prompt.') return '請輸入提示詞或連接文字節點。';
+    if (issue === 'Connect refImages.') return '請連接至少一張參考圖。';
+    return issue;
+  }) : restrictions;
+  const eligible = canRun && priced && !view.referenceUploading && !restrictions.length;
+  const estimate = motion && priced && !restrictions.length && !isBusy
+    ? formatUsd(estimateCanvasModelCostUsd(view.spec, view.data)) : null;
   const runnable = eligible && view.upstreamState !== null;
   const missingTitle =
     missingRequiredLabels.length > 0
@@ -59,7 +72,7 @@ export function ModelNodeCardRun(view: ModelNodeCardView) {
     <div className="flex flex-col gap-1.5">
       {notice}
       <CharacterOutfitPendingNotice pending={pendingOutfits} isZh={isZh} />
-      {restrictions.length > 0 && <p role="alert" className="text-xs text-rose-300">{restrictions.join(' ')}</p>}
+      {messages.length > 0 && <p role="alert" className="text-xs text-rose-300">{messages.join(' ')}</p>}
       <ModelNodeRunMenu id={id} isZh={isZh} disabled={!eligible} singleDisabled={!runnable} onRun={run}>
       <button
         type="button"
@@ -81,7 +94,8 @@ export function ModelNodeCardRun(view: ModelNodeCardView) {
         ) : (
           <Play className="h-3.5 w-3.5 shrink-0 fill-current" />
         )}
-        <span>{runLabel}</span>
+        <span>{!priced ? (isZh ? '暫不可用' : 'Unavailable') : runLabel}</span>
+        {estimate && runnable && <span>· {estimate}</span>}
       </button>
       </ModelNodeRunMenu>
     </div>

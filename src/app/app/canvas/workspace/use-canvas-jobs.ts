@@ -93,6 +93,7 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
           lastCostUsd: job.chargedUsd,
           ...(job.refundedUsd !== undefined ? { lastRefundJobId: job.id, lastRefundedUsd: job.refundedUsd } : {}),
           ...(job.klingDraft ? {klingDraft:job.klingDraft} : {}),
+          ...(job.motionArtwork ? { motionArtwork: job.motionArtwork } : {}),
           ...(outputUrl ? { outputUrl } : {}),
           ...(outputKind ? { outputKind } : {}),
           ...(job.status === "failed" && job.error ? { lastError: job.error } : {}),

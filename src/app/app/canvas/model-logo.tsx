@@ -1,9 +1,7 @@
-// Brand marks for the canvas model list. Files live in public/canvas/model-logos.
+import { ChartNoAxesCombined, MousePointerClick, PenTool, PlaySquare, Spline, Type, type LucideIcon } from 'lucide-react';
 
-export type CanvasModelLogoAsset = {
-  src: string;
-  alt: string;
-};
+// Built-in tools use line icons; provider marks live in public/canvas/model-logos.
+export type CanvasModelLogoAsset = { alt: string } & ({ src: string } | { icon: LucideIcon });
 
 const MODEL_LOGOS: ReadonlyArray<{
   match: RegExp;
@@ -56,6 +54,13 @@ const MODEL_LOGOS: ReadonlyArray<{
   { match: /^normal-estimation$/, asset: { src: "/canvas/model-logos/adjust.png", alt: "Normal estimation" } },
   { match: /^depth-estimation$/, asset: { src: "/canvas/model-logos/adjust.png", alt: "Depth estimation" } },
   { match: /^depth-reframe$/, asset: { src: "/canvas/model-logos/smart-reframe.png", alt: "2.5D reconstruction" } },
+  { match: /^svg-image$/, asset: { icon: PenTool, alt: 'SVG image' } },
+  { match: /^hyperframes$/, asset: { icon: PlaySquare, alt: 'HyperFrames' } },
+  { match: /^svg-animation$/, asset: { icon: PlaySquare, alt: 'SVG animation' } },
+  { match: /^kinetic-text$/, asset: { icon: Type, alt: 'Kinetic text' } },
+  { match: /^animated-chart$/, asset: { icon: ChartNoAxesCombined, alt: 'Animated chart' } },
+  { match: /^ui-animation$/, asset: { icon: MousePointerClick, alt: 'UI animation' } },
+  { match: /^svg-refine$/, asset: { icon: Spline, alt: 'SVG refine' } },
   { match: /^motion$/, asset: { src: "/canvas/model-logos/smart-reframe.png", alt: "Camera motion" } },
   { match: /^callout$/, asset: { src: "/canvas/model-logos/overlay.png", alt: "Callout" } },
   { match: /^blur$/, asset: { src: "/canvas/model-logos/adjust.png", alt: "Blur and mosaic" } },
@@ -113,6 +118,7 @@ export function CanvasModelLogo({
 }) {
   const logo = canvasModelLogo(providerModelId);
   if (!logo) return null;
+  if ('icon' in logo) return <logo.icon aria-hidden="true" className={`shrink-0 text-[#c6f24b] ${className}`} />;
   return (
     // Brand marks are decorative; the model name sits beside them.
     // eslint-disable-next-line @next/next/no-img-element

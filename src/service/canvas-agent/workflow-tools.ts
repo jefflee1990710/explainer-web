@@ -2,6 +2,7 @@ import { tool } from 'ai';
 import { z } from 'zod';
 import { canvasAspectRatioSchema } from '@/model/canvas';
 import { findCanvasModel } from '@/service/canvas/catalog/model-catalog';
+import { motionOutputType } from '@/service/canvas/catalog/motion-models';
 import { estimateCanvasModelCostUsd } from '@/service/canvas/catalog/pricing';
 import { isOutputStale } from '@/service/canvas/core/stale-outputs';
 import { wiredSourceMedia } from '@/service/canvas/core/edit-media';
@@ -45,7 +46,8 @@ function price(g: CanvasAgentWorkingGraph, nodeId: string) {
     return { nodeId, modelId, costUsd: 0, reason: 'Planning only; select generated nodes separately' };
   }
   if (spec.category === 'text') return unknown('Billed by actual token usage');
-  const bySource = ['scro:auto-captions', 'scro:clean-speech'].includes(modelId) || spec.supportsDuration === false;
+  const bySource = ['scro:auto-captions', 'scro:clean-speech'].includes(modelId) ||
+    (spec.supportsDuration === false && motionOutputType(modelId) !== 'image');
   const port = spec.inputs.some(p => p.required && p.id === 'refAudio') ? 'refAudio' : 'video';
   const durationSeconds = bySource ? wiredSourceMedia(g, nodeId, port).media?.durationSec : node.data.durationSeconds;
   if (bySource && !durationSeconds) return unknown('Source length unknown');

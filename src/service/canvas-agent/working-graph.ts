@@ -3,6 +3,8 @@
 
 import { supportsImageRoles, validImageRoles } from '@/service/canvas/core/image-reference-roles';
 import { nodeLabel } from './node-label';
+import { motionOutputType } from '@/service/canvas/catalog/motion-models';
+import { motionParamPreview, motionSummary } from './motion';
 import { ttsParameterIssues } from '@/service/canvas/core/tool-constraints';
 import { modelRestrictions } from '@/service/canvas/core/model-restrictions';
 import type {
@@ -263,7 +265,12 @@ export function canvasAgentModelLine(spec: CanvasModelSpec): string {
   const cost = estimateCanvasModelCostUsd(spec);
   const seconds = spec.output.type === "video" ? spec.defaultDurationSeconds : undefined;
   const price = seconds ? `${cost}/${seconds}s` : String(cost);
-  return [`${spec.id} | ${spec.name} | ${spec.output.type} | ${ports} | $${price}`, ...modelRestrictions(spec).hints].join(' | ');
+  const hints = modelRestrictions(spec).hints;
+  if (motionOutputType(spec.id)) {
+    hints.push(`ratios: ${spec.presets.join('/')}`);
+    if (seconds) hints.push(`${spec.minDurationSeconds}–${spec.maxDurationSeconds} whole seconds`);
+  }
+  return [`${spec.id} | ${spec.name} | ${spec.output.type} | ${ports} | $${price}`, ...hints].join(' | ');
 }
 
 function clip(text: string | undefined): string | undefined {
@@ -390,7 +397,9 @@ export function describeNode(g: CanvasAgentWorkingGraph, node: CanvasNode, full 
           prompt: text(node.data.prompt),
           aspectRatio: node.data.aspectRatio,
           durationSeconds: node.data.durationSeconds,
-          ...(node.data.modelId === SEQUENCE_MODEL_ID
+          ...(motionOutputType(node.data.modelId ?? '')
+            ? { motion: motionSummary(node.data, full), toolParams: motionParamPreview(params) }
+            : node.data.modelId === SEQUENCE_MODEL_ID
             ? { timeline: describeSequence(g, node.id) }
             : node.data.toolParams
               ? { toolParams: params }

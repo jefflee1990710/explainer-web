@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { CanvasAgentLanguage } from "@/model/canvas-agent";
 import { canvasAgentEditNodeLines } from "@/service/canvas-agent/edit-catalog";
 import { CANVAS_AGENT_TOOL_HANDLERS as tools } from "@/service/canvas-agent/tools";
+import { motionOutputType } from '@/service/canvas/catalog/motion-models';
 import { agentModels, CANVAS_AGENT_MAX_ADDED_NODES, canvasAgentModelLine, type CanvasAgentWorkingGraph } from "@/service/canvas-agent/working-graph";
 
 const skills = new Map<string, string>();
@@ -45,6 +46,7 @@ const nativePolicy = `Never create, replan or execute a Director. Build explaine
 function catalog(graph: CanvasAgentWorkingGraph) {
   return agentModels(graph).map(spec => {
     const limits: string[] = [];
+    if (motionOutputType(spec.id)) return canvasAgentModelLine(spec);
     if (spec.supportsAspectRatio && spec.presets.length) limits.push(spec.presets.join("/"));
     if (spec.output.type === "video") {
       if (spec.supportsDuration === false) limits.push("no duration control");
@@ -80,6 +82,8 @@ export function buildCanvasAgentSystemPrompt(input: {
 - Budget ${CANVAS_AGENT_MAX_ADDED_NODES} new nodes per turn including implicit prompts, writers, references and finishing nodes. For larger jobs finish coherent fully wired scenes, save_remaining_work with exact pending tasks in the chat language and invite continuation. Resume against the current graph and saved checkpoints without rebuilding finished work. Never present partial work as complete.
 
 # Model and asset choices
+- For editable vector artwork use add_model_node: scro:svg-image or scro:svg-refine for stills, scro:hyperframes for HyperFrames HTML-rendered motion video, scro:svg-animation, scro:kinetic-text, scro:animated-chart or scro:ui-animation for video. Provide a prompt; wire up to two refImages (required for UI Animation and SVG Refine), optional refAudio only for Kinetic Text. Use toolParams.motionData for supplied chart data, motionStyle, motionColors, motionFont, motionBackground (transparent or hex), motionLoop (boolean), motionFps (24/30/60). Preserve requested ratios including 4:5. HyperFrames alone supports motionMode standard|reel and integer motionBpm 40–240 (default 120). Reel directs silent beat-grid animation, preserving duration/FPS and existing edited scene timing.
+- To revise existing artwork read get_node_detail.motion, then update_node on the same node with toolParams.motionEdit describing the changes and layers to preserve. This clears motionLocal automatically. Never supply raw motionScene, XML artwork or asset URLs. Editing does not render; request_execution requires separate user price confirmation.
 - After wiring image references, check get_node_detail.referenceOrder on the target. Never put internal IDs in generation prompts or assume numbers from old turns. On Google, OpenRouter and MiniMax image nodes with refImages, set toolParams.imageReferenceRoles as a complete map from actual source node IDs to background, character, object or style when roles are clear. For an exact location use one background and preserve the source framing and ratio where supported unless the user requests a different composition. For style inspiration do not lock the location. Let Scro number these roles at execution; avoid hardcoded numbers in the brief. Recheck after rewiring.
 - Use the live catalog below or list_models. Match requested model, output type, required inputs, port counts, mode, ratio, supported duration and price before choosing. Compare compatible options on fidelity, continuity, motion, audio and total cost including references and writers. Prefer the simpler affordable fit. Explain important compromises. Never invent model IDs, URLs, prices, controls or port combinations. A default price example is not a duration limit. Omit unsupported fields. Do not mix frame and reference modes on models that exclude this.
 - Reuse matching footage and references. Chat attachments appear only when provided, e.g. Chat image 1 (chat-image-1). Use add_media_node with the asset ID. A saved character produces an image via a character node. Reuse the intended character across shots and voice. Wire the actual image to every compatible consumer. A name alone does not carry identity.

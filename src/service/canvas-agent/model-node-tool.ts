@@ -1,5 +1,7 @@
 // add_model_node: one model card, plus its prompt node and reference wires in the same call.
 import { modelRestrictions, nodeRestrictionIssues } from '@/service/canvas/core/model-restrictions';
+import { motionOutputType } from '@/service/canvas/catalog/motion-models';
+import { prepareMotionPatch } from './motion';
 import { DIRECTOR_ERROR, isDirectorModel } from './director-policy';
 
 import type { CanvasAspectRatio } from "@/model/canvas";
@@ -50,6 +52,15 @@ export function addModelNode(
   }
   const paramError = validateToolParamsForModel(g, spec.id, input.toolParams);
   if (paramError) return { error: paramError };
+  if (motionOutputType(spec.id)) {
+    const data = { modelId: spec.id, aspectRatio: input.aspectRatio, durationSeconds: input.durationSeconds, toolParams: input.toolParams };
+    const error = prepareMotionPatch({ modelId: spec.id }, data);
+    if (error) return { error };
+    // Check the requested duration before generic clamping can silently change the quote.
+    const issues = nodeRestrictionIssues({ id: 'draft', type: 'model', position: { x: 0, y: 0 }, data }, [], spec, g.catalog, false);
+    if (issues.length) return { error: issues.join(' | ') };
+    input = { ...input, toolParams: data.toolParams };
+  }
   const label = input.label?.trim() || (input.promptText ? `${spec.name} · ${input.promptText}` : undefined);
   const created = addNode(
     g,

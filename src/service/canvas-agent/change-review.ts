@@ -113,7 +113,7 @@ export function buildChangeReviewTools(graph: CanvasAgentWorkingGraph, input: {a
           const error = restoreFields(graph,pair.previous,args.restorePaths);
           if (error) return {ok:false,error};
         }
-        const preview = (v:unknown) => typeof v === 'string' ? v.slice(0,240) : typeof v === 'object' ? undefined : v;
+        const preview = (v:unknown) => typeof v === 'string' ? v.slice(0,240).replace(/(?:https?:\/\/|data:|blob:)\S+/gi, '[URL]') : typeof v === 'object' ? undefined : v;
         return {ok:true, version, currentVersion:context.currentVersion, total:changes.length, staged:args.restorePaths,
           changes:changes.slice(offset,offset+40).map(c => ({path:c.path,kind:c.kind,before:preview(c.before),after:preview(c.after)}))};
       },

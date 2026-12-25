@@ -8,7 +8,24 @@ import { type CanvasSettingsData, canvasSettingsDataSchema } from "@/model/canva
 // "settings" holds a tool's settings (Explainer, Swap, Teleport); it never runs.
 export type CanvasNodeType = "media" | "prompt" | "model" | "character" | "settings";
 export type CanvasMediaKind = "image" | "video" | "audio";
-export type CanvasAspectRatio = "16:9" | "9:16" | "1:1" | "4:3" | "3:4" | "3:2" | "2:3" | "21:9" | "2:1" | "1:2" | "9:21";
+// Generated scene and auxiliary assets belong to a specific rendered output.
+export type MotionArtwork = {
+  scene: unknown;
+  firstUrl?: string;
+  lastUrl?: string;
+  svgUrl?: string;
+  underlayUrl?: string;
+};
+
+const motionArtworkSchema: z.ZodType<MotionArtwork> = z.object({
+  scene: z.unknown(),
+  firstUrl: z.string().optional(),
+  lastUrl: z.string().optional(),
+  svgUrl: z.string().optional(),
+  underlayUrl: z.string().optional(),
+});
+
+export type CanvasAspectRatio = "4:5" | "16:9" | "9:16" | "1:1" | "4:3" | "3:4" | "3:2" | "2:3" | "21:9" | "2:1" | "1:2" | "9:21";
 export type CanvasResolution = "1k" | "2k" | "4k" | "480p" | "720p" | "1080p";
 export type CanvasNodeStatus =
   | "idle"
@@ -85,6 +102,7 @@ export type CanvasNodeData = {
   lastJobId?: string;
   outputUrl?: string;
   outputKind?: CanvasOutputKind;
+  motionArtwork?: MotionArtwork;
   lastError?: string;
   lastCostUsd?: number;
   // Read-only display receipt, hydrated from the matching authorized job (not saveable).
@@ -265,6 +283,7 @@ export type CanvasJob = {
   refundedAt?: Date;
   outputUrl?: string;
   outputKind?: CanvasOutputKind;
+  motionArtwork?: MotionArtwork;
   error?: string;
   // Fused FFmpeg chain: the head job lists the follower jobs it renders in the same worker run.
   fusedJobIds?: string[];
@@ -328,6 +347,7 @@ export const canvasAspectRatioSchema = z.enum([
   "2:1",
   "1:2",
   "9:21",
+  "4:5",
 ]);
 export const canvasResolutionSchema = z.enum(["1k", "2k", "4k", "480p", "720p", "1080p"]);
 export const canvasNodeStatusSchema = z.enum([
@@ -419,6 +439,7 @@ export const canvasNodeDataSchema: z.ZodType<CanvasNodeData> = z.preprocess((val
   lastJobId: z.string().optional(),
   outputUrl: z.string().optional(),
   outputKind: canvasOutputKindSchema.optional(),
+  motionArtwork: motionArtworkSchema.optional(),
   lastError: z.string().optional(),
   lastCostUsd: z.number().finite().nonnegative().optional(),
   klingDraft: z.object({ jobId: z.string().regex(/^[a-f0-9]{24}$/), seconds: z.number().int().min(3).max(45) }).optional(),
@@ -544,6 +565,7 @@ export const canvasJobSchema: z.ZodType<CanvasJob> = z.object({
   refundedAt: z.date().optional(),
   outputUrl: z.string().optional(),
   outputKind: canvasOutputKindSchema.optional(),
+  motionArtwork: motionArtworkSchema.optional(),
   error: z.string().optional(),
   createdAt: z.date(),
   updatedAt: z.date(),

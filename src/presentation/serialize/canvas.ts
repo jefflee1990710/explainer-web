@@ -123,6 +123,7 @@ export function serializeCanvasJob(job: CanvasJob): CanvasJobDto & { issue?: Ret
     ...(issue ? { issue, error: issue.code } : {}),
     ...(job.outputUrl ? { outputUrl: job.outputUrl } : {}),
     ...(job.outputKind ? { outputKind: job.outputKind } : {}),
+    ...(job.motionArtwork ? { motionArtwork: job.motionArtwork } : {}),
     createdAt: job.createdAt.toISOString(),
     updatedAt: job.updatedAt.toISOString(),
   };

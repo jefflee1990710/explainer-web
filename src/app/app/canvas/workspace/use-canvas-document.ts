@@ -11,6 +11,7 @@ import { graphDelta, reconcileGraph } from '@/service/canvas-agent/reconcile';
 import type { CanvasAgentGraph } from '@/model/canvas-agent';
 import { canvasMetrics } from './local-metrics';
 import { savePair } from './save-pair';
+import { isMotionTool, motionDefaults } from '../motion/motion-options';
 import { SKETCH_ID, sketchDefaults } from '../nodes/sketch-options';
 import { saveCanvasEditorAction, uploadCanvasMediaAction } from "@/presentation/actions/canvas";
 import { restoreCanvasRevisionAction } from "@/presentation/actions/canvas-history";
@@ -260,6 +261,7 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
             ...(saved.data.lastCostUsd !== undefined
               ? { lastCostUsd: saved.data.lastCostUsd }
               : {}),
+            motionArtwork: saved.data.motionArtwork,
             outputUrl: saved.data.outputUrl,
             ...(saved.data.outputKind
               ? { outputKind: saved.data.outputKind }
@@ -860,7 +862,7 @@ export function useCanvasDocument(deps: CanvasDocumentHookDeps) {
         id: `model-${crypto.randomUUID().slice(0, 8)}`,
         type: "model",
         position: pos,
-        data: spec.id === SKETCH_ID ? sketchDefaults(models) : {
+        data: isMotionTool(spec.id) ? motionDefaults(spec) : spec.id === SKETCH_ID ? sketchDefaults(models) : {
           modelId: spec.id,
           presetId: spec.defaultPresetId,
           aspectRatio: spec.supportsAspectRatio ? "16:9" : undefined,

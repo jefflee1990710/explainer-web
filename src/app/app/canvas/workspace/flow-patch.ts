@@ -29,7 +29,7 @@ export function flowPatch(snapshot: readonly Pick<CanvasNode, 'id' | 'data' | 't
         }
         // Metadata is deserialized on every poll, even when its values are identical.
         const changed = (Object.keys(data) as (keyof CanvasNodeData)[]).some(key =>
-          data[key] !== node.data[key] && (key !== 'outputMeta' || JSON.stringify(data[key]) !== JSON.stringify(node.data[key])));
+          data[key] !== node.data[key] && ((key !== 'outputMeta' && key !== 'motionArtwork') || JSON.stringify(data[key]) !== JSON.stringify(node.data[key])));
         return changed || data.staleOutputUrl !== node.data.staleOutputUrl ? {...node, data} : node;
       });
     },

@@ -7,8 +7,10 @@ import { nodeRestrictionIssues } from '@/service/canvas/core/model-restrictions'
 import { decodeScdl, encodeScdl } from '@/service/canvas/core/scdl/codec';
 import { generationInputsChanged } from '@/service/canvas/core/scdl/local-state';
 import { validateScdlGraph } from '@/service/canvas/core/scdl/validate';
+import { motionOutputType } from '@/service/canvas/catalog/motion-models';
+import { motionParamPreview, prepareMotionPatch } from './motion';
 import { isPlanningModel } from './director-policy';
-import { markStale, validateToolParamsForModel, type CanvasAgentWorkingGraph } from './working-graph';
+import { agentToolParamKeys, markStale, validateToolParamsForModel, type CanvasAgentWorkingGraph } from './working-graph';
 
 const editSchema = z.object({
   revision: z.string().min(1),
@@ -43,8 +45,10 @@ function parsePatch(g: CanvasAgentWorkingGraph, node: CanvasNode, xml: string) {
   if (patch.toolParams) {
     const error = validateToolParamsForModel(g, spec!.id, patch.toolParams);
     if (error) throw Error(error);
-    patch.toolParams = { ...node.data.toolParams, ...patch.toolParams };
   }
+  const motionError = prepareMotionPatch(node.data, patch);
+  if (motionError) throw Error(motionError);
+  if (patch.toolParams) patch.toolParams = { ...node.data.toolParams, ...patch.toolParams };
   return patch;
 }
 
@@ -98,8 +102,23 @@ export function scdlTools(g: CanvasAgentWorkingGraph) {
       execute: async ({ nodeIds, labelsOnly }) => {
         const full = encodeScdl(g);
         const ids = new Set(nodeIds);
-        const nodes = g.nodes.filter(n => !nodeIds || ids.has(n.id));
-        const xml = nodeIds || labelsOnly ? encodeScdl({ nodes: labelsOnly ? nodes.map(n => ({ ...n, data: { label: n.data.label } })) : nodes, edges: [] }) : full;
+        // Keep the revision tied to the full document, but project only safe editable fields.
+        const nodes = g.nodes.filter(n => !nodeIds || ids.has(n.id)).map(n => {
+          if (labelsOnly) return { ...n, data: { label: n.data.label } };
+          const data = { ...n.data };
+          delete data.mediaUrl;
+          delete data.motionArtwork;
+          if (data.toolParams) {
+            data.toolParams = { ...data.toolParams };
+            delete data.toolParams.motionScene;
+            if (data.modelId && motionOutputType(data.modelId)) {
+              const allowed = agentToolParamKeys(g, data.modelId) ?? [];
+              data.toolParams = motionParamPreview(Object.fromEntries(Object.entries(data.toolParams).filter(([key]) => allowed.includes(key))));
+            }
+          }
+          return { ...n, data };
+        });
+        const xml = encodeScdl(nodeIds || labelsOnly ? { nodes, edges: [] } : { ...g, nodes });
         return { revision: revisionOf(full), xml };
       },
     }),

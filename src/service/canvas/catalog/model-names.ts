@@ -8,6 +8,12 @@ import type { LocaleId } from "@/util/i18n/locales";
 type LocalizedName = Partial<Record<LocaleId, string>>;
 
 export const CANVAS_MODEL_LOCAL_NAMES: Record<string, LocalizedName> = {
+  "scro:svg-image": { "zh-Hant": "SVG 圖像", "zh-Hans": "SVG 图像", ja: "SVG 画像", ko: "SVG 이미지" },
+  "scro:svg-animation": { "zh-Hant": "SVG 動畫", "zh-Hans": "SVG 动画", ja: "SVG アニメーション", ko: "SVG 애니메이션" },
+  "scro:kinetic-text": { "zh-Hant": "動態文字", "zh-Hans": "动态文字", ja: "テキストアニメーション", ko: "텍스트 애니메이션" },
+  "scro:animated-chart": { "zh-Hant": "動態圖表", "zh-Hans": "动态图表", ja: "グラフアニメーション", ko: "차트 애니메이션" },
+  "scro:ui-animation": { "zh-Hant": "介面動畫", "zh-Hans": "界面动画", ja: "UI アニメーション", ko: "UI 애니메이션" },
+  "scro:svg-refine": { "zh-Hant": "SVG 精修", "zh-Hans": "SVG 精修", ja: "SVG の調整", ko: "SVG 다듬기" },
   "google:lyria-4": {
     "zh-Hant": "Lyria 4 音樂生成",
     "zh-Hans": "Lyria 4 音乐生成",

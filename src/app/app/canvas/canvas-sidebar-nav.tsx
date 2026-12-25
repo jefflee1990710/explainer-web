@@ -6,7 +6,7 @@
 import type { ReactNode } from "react";
 import { ChevronLeft, Clapperboard, Film, FolderHeart, Sparkles } from "lucide-react";
 import type { CanvasSidebarTab } from "@/app/app/canvas/canvas-sidebar-icons";
-import { CATEGORY_LABELS } from "@/app/app/canvas/nodes/port-colors";
+import { CATEGORY_LABELS, type SidebarCategory } from "@/app/app/canvas/nodes/port-colors";
 import type { CanvasModelCategory } from "@/service/canvas/catalog/model-catalog";
 
 export type AssetNavSection = "characters" | "products" | "recent" | "outfit";
@@ -36,11 +36,11 @@ export function CanvasSidebarNav({
   tab: CanvasSidebarTab;
   modelCount: number;
   modelCategories: readonly CanvasModelCategory[];
-  toolCategories: readonly CanvasModelCategory[];
-  activeCategory: CanvasModelCategory | null;
+  toolCategories: readonly SidebarCategory[];
+  activeCategory: SidebarCategory | null;
   assetSection: AssetNavSection | null;
   onSelectTab: (tab: CanvasSidebarTab) => void;
-  onSelectCategory: (tab: "models" | "tools", category: CanvasModelCategory | null) => void;
+  onSelectCategory: (tab: "models" | "tools", category: SidebarCategory | null) => void;
   onSelectAsset: (section: AssetNavSection | null) => void;
   onToggleCollapsed?: () => void;
   collapseLabel: string;
@@ -181,7 +181,7 @@ function ChildButton({
     <button
       type="button"
       onClick={onClick}
-      className={`w-full cursor-pointer truncate px-2 py-1 text-left text-[11px] font-semibold transition ${
+      className={`w-full cursor-pointer text-wrap px-2 py-1 text-left text-[11px] font-semibold transition ${
         active ? "text-[#c6f24b]" : "text-white/75 hover:text-white"
       }`}
     >

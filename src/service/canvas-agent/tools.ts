@@ -26,6 +26,8 @@ import { characterOutfitPort, libraryAssetNodeDraft } from "@/service/canvas/cor
 import { isExplainerPlannerNode } from "@/service/canvas/directors/explainer-planner";
 import { DIRECTOR_ERROR, isPlanningModel } from './director-policy';
 import { findCanvasModel } from "@/service/canvas/catalog/model-catalog";
+import { motionOutputType } from '@/service/canvas/catalog/motion-models';
+import { prepareMotionPatch } from './motion';
 import { isGenerationInputPatch } from "@/service/canvas/core/stale-outputs";
 import {
   updateSettings,
@@ -208,7 +210,7 @@ export const CANVAS_AGENT_TOOL_HANDLERS = {
       if (input.durationSeconds !== undefined) {
         if (!spec || spec.output.type !== "video") return { error: "Only video models have a duration." };
         if (spec.supportsDuration === false) return { error: 'This model follows its source duration.' };
-        patch.durationSeconds = clampDuration(spec, input.durationSeconds);
+        patch.durationSeconds = motionOutputType(spec.id) ? input.durationSeconds : clampDuration(spec, input.durationSeconds);
       }
       if (input.toolParams !== undefined) {
         const paramError = validateToolParamsForModel(
@@ -217,8 +219,11 @@ export const CANVAS_AGENT_TOOL_HANDLERS = {
           input.toolParams,
         );
         if (paramError) return { error: paramError };
-        patch.toolParams = { ...(node.data.toolParams ?? {}), ...input.toolParams };
+        patch.toolParams = input.toolParams;
       }
+      const motionError = prepareMotionPatch(node.data, patch);
+      if (motionError) return { error: motionError };
+      if (patch.toolParams) patch.toolParams = { ...node.data.toolParams, ...patch.toolParams };
     }
     if (Object.keys(patch).length === 0) return { error: "Nothing to update." };
 

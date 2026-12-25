@@ -14,6 +14,8 @@ import { ConcatToSequenceButton } from "@/app/app/canvas/nodes/concat-to-sequenc
 import { SequenceNodeSummary } from "@/app/app/canvas/nodes/sequence-node-summary";
 import { SEQUENCE_MODEL_ID } from "@/model/canvas-sequence";
 import { ModelNodeFailedBanner } from "@/app/app/canvas/nodes/model-node-failed-banner";
+import { MotionFields } from '../motion/motion-fields';
+import { isMotionTool } from '../motion/motion-options';
 import { SketchFields } from './sketch-fields';
 import { ReframeFields } from './reframe-fields';
 import { DEPTH_REFRAME_MODEL_ID } from '@/service/canvas/core/depth-reframe';
@@ -48,10 +50,12 @@ const RESOLUTION_OPTIONS = ["1k", "2k", "4k"] as const;
 
 export function ModelNodeCardFields(view: ModelNodeCardView) {
   const { id, data, catalog, locale, nodes, edges, characterOptions, onUpdateNodeData, showAdvanced, setShowAdvanced, promptEditorOpen, setPromptEditorOpen, isZh, spec, isBusy, isFlowRunning, promptPort, isPromptWired, status, durationSeconds, activePreset, outdated, templateVars, toolParams, updateToolParam } = view;
+  const motion = isMotionTool(spec.id);
   const seedModel = argolinkSeedModel(spec.providerModelId);
   const seedVideo = seedVideoCapabilities(spec.providerModelId);
   // Resolve the same media as submission without changing the saved text-mode ratio.
-  const frameEdge = modelRestrictions(spec).adaptiveFramesOnly ? edges.find(
+  const rules = modelRestrictions(spec);
+  const frameEdge = rules.adaptiveFramesOnly ? edges.find(
     (edge) => edge.target === id && edge.targetHandle === "startImage",
   ) : undefined;
   const followsFrameRatio = Boolean(frameEdge);
@@ -59,8 +63,8 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
   const source = showStartFrame && nodes.find(node => node.id === frameEdge.source);
   const frameUrl = source ? extractMediaUrl(source, frameEdge.sourceHandle) : undefined;
   // Match Seed pickers to the provider while accepting saved legacy values.
-  const resolutionOptions: readonly string[] = seedVideo?.resolutions ?? (seedModel ? ["1k", "2k"] : RESOLUTION_OPTIONS);
-  const selectedResolution = data.resolution && resolutionOptions.includes(data.resolution)
+  const resolutionOptions: readonly string[] = motion ? rules.resolutions ?? [] : seedVideo?.resolutions ?? (seedModel ? ["1k", "2k"] : RESOLUTION_OPTIONS);
+  const selectedResolution = motion ? data.resolution ?? rules.defaultResolution : data.resolution && resolutionOptions.includes(data.resolution)
     ? data.resolution
     : seedVideo ? "720p" : seedModel ? "2k" : data.resolution ?? "2k";
   const promptEdited = data.toolParams?.promptEdited === true;
@@ -69,7 +73,10 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
   const savePrompt = (prompt: string) => {
     onUpdateNodeData(
       id,
-      isPromptWired ? { prompt, toolParams: { ...toolParams, promptEdited: true } } : { prompt },
+      // Editing the prompt requests AI generation rather than replaying the local scene.
+      isPromptWired || (motion && toolParams.motionLocal) ? { prompt, toolParams: {
+        ...toolParams, ...(isPromptWired && { promptEdited: true }), ...(motion && { motionLocal: false }),
+      } } : { prompt },
     );
   };
   return (
@@ -129,7 +136,7 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
             <AspectRatioSelect label={isZh?'比例':'Ratio'} disabled={followsFrameRatio}
               value={followsFrameRatio?'adaptive':data.aspectRatio??'16:9'}
               display={followsFrameRatio?(isZh?'跟隨首幀':'Match first frame'):undefined}
-              options={seedModel || spec.provider==='google' || spec.provider==='argolink' || spec.provider==='higgsfield'?spec.presets:ASPECT_OPTIONS}
+              options={motion || seedModel || spec.provider==='google' || spec.provider==='argolink' || spec.provider==='higgsfield'?spec.presets:ASPECT_OPTIONS}
               onChange={ratio=>onUpdateNodeData(id,{aspectRatio:ratio as CanvasNodeData['aspectRatio']})} />
           )}
         </div>
@@ -158,7 +165,7 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
         </div>
       ) : null}
 
-      {(spec.category === "video" && spec.supportsDuration !== false) ||
+      {((spec.category === "video" || motion) && spec.supportsDuration !== false) ||
       spec.id === "scro:talking-head" ||
       spec.id === "scro:swap" ||
       spec.id === "scro:teleport" ||
@@ -201,7 +208,8 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
   ) : null}
 
   {/* Scro Tool & FFmpeg Node Controls */}
-  {spec.provider === "scro" &&
+  {motion && <MotionFields {...view} />}
+  {spec.provider === "scro" && !motion &&
   spec.id !== SKETCH_ID && spec.id !== DEPTH_REFRAME_MODEL_ID &&
   spec.id !== "scro:explainer-frame" &&
   spec.id !== "scro:director-frame" &&

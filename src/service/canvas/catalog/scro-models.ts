@@ -1,5 +1,6 @@
 // Scro production director, render, TTS, and caption tool nodes (`scro:*`).
 
+import { MOTION_STATIC_MODELS } from './motion-models';
 import type { CanvasModelSpec } from "@/model/canvas-model";
 import { DEPTH_REFRAME_MODEL_ID } from '@/service/canvas/core/depth-reframe';
 import { DEPTH_ESTIMATION_MODEL_ID, NORMAL_ESTIMATION_MODEL_ID } from '../core/image-estimation';
@@ -41,6 +42,7 @@ const originalImagePort = () => ({
 });
 
 export const SCRO_STATIC_MODELS: CanvasModelSpec[] = [
+  ...MOTION_STATIC_MODELS,
   {
     id: DEPTH_ESTIMATION_MODEL_ID,
     provider: 'scro',

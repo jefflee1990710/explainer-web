@@ -1,7 +1,7 @@
 // Only trusted jobs from this exact flow may replace approved output values.
 import type { CanvasNode, CanvasEdge, CanvasJob, CanvasNodeData } from '@/model/canvas';
 const runtimeKeys = ['status', 'lastJobId', 'lastError', 'lastCostUsd'] as const;
-const outputKeys = ['text', 'outputUrl', 'outputKind', 'staleOutputUrl', 'outputMeta', 'outputClearedAt'] as const;
+const outputKeys = ['text', 'outputUrl', 'outputKind', 'staleOutputUrl', 'outputMeta', 'motionArtwork', 'outputClearedAt'] as const;
 export function executionSettings(nodes: readonly CanvasNode[], edges: readonly CanvasEdge[], outputNodeIds: readonly string[] = [], jobs: readonly CanvasJob[] = []): string {
   return JSON.stringify({nodes:nodes.map(n=>{
     const data={...n.data};

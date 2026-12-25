@@ -2,6 +2,7 @@
 // Uses integer-scaled arithmetic from `src/service/billing/usd.ts` to avoid floating-point drift.
 
 import { HIGGSFIELD_KLING_4_5_USER_USD_PER_SECOND, KLING_DRAFT_USER_USD_PER_SECOND } from './higgsfield-models';
+import { motionCostUsd, motionOutputType } from './motion-models';
 import { MODEL_MARKUP } from "@/service/billing/pricing-policy";
 import { gptImageUserUsd } from '@/service/argolink/image-models';
 import { formatUsd, mulUsd, roundUsd4, addUsd } from "@/service/billing/usd";
@@ -101,6 +102,8 @@ export function estimateCanvasModelCostUsd(
   }
 
   if (spec.provider === "scro") {
+    const motion = motionOutputType(spec.id);
+    if (motion) return motionCostUsd(motion, params?.resolution, params?.durationSeconds);
     const duration = params?.durationSeconds ?? spec.defaultDurationSeconds ?? MIN_VIDEO_SECONDS;
     switch (spec.id) {
       case "scro:tts":

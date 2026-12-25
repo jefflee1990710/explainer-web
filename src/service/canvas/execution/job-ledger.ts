@@ -413,6 +413,7 @@ export async function markJobCompleted(
     outputKind: CanvasOutputKind;
     externalJobId?: string;
     statusUrl?: string;
+    motionArtwork?: CanvasJob['motionArtwork'];
     extraNodePatch?: Partial<CanvasNodeData>;
     includeCostInPatch?: boolean;
   },
@@ -435,7 +436,9 @@ export async function markJobCompleted(
     ...(completion.statusUrl !== undefined ? { statusUrl: completion.statusUrl } : {}),
     outputUrl: completion.outputUrl,
     outputKind: completion.outputKind,
+    ...(completion.motionArtwork ? { motionArtwork: completion.motionArtwork } : {}),
     outputNodePatch: {
+      ...(completion.motionArtwork ? { motionArtwork: completion.motionArtwork } : {}),
       outputUrl: completion.outputUrl,
       outputKind: completion.outputKind,
       ...(completion.extraNodePatch ?? {}),
@@ -459,6 +462,7 @@ export async function markJobCompleted(
       outputKind: completion.outputKind,
       ...(includeCost ? { lastCostUsd: job.chargedUsd } : {}),
       lastError: undefined,
+      motionArtwork: completion.motionArtwork,
       ...(completion.extraNodePatch ?? {}),
     },
     ...(completion.outputKind === "image" ? { thumbnailUrl: completion.outputUrl } : {}),

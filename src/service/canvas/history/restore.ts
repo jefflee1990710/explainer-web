@@ -2,7 +2,9 @@ import { ObjectId, type ClientSession, type Filter, type UpdateFilter } from 'mo
 import { runningFlows } from '@/service/canvas/core/active-flows';
 import type { CanvasProject } from '@/model/canvas';
 import type { CanvasHistorySource, CanvasRevisionFailure, CanvasRevisionView } from '@/model/canvas-history';
-import { canvasProjectsCollection } from '@/dao/canvas';
+import { canvasJobsCollection, canvasProjectsCollection } from '@/dao/canvas';
+import type { CanvasJob } from '@/model/canvas';
+import { motionOutputType } from '../catalog/motion-models';
 import { canvasRevisionsCollection, updateCanvasWithHistory, withCanvasHistoryTransaction } from '@/dao/canvas-revisions';
 import { canvasMemberFilter } from '@/service/canvas/sharing/access';
 import { authorizeResourceEdits, type CanvasResourceGrant } from '@/service/canvas/sharing/resources';
@@ -18,6 +20,7 @@ type RevisionStore = {
 };
 export type CanvasHistoryDeps = {
   projects: () => Promise<ProjectStore>;
+  artworkJobs?: (canvasId: ObjectId, urls: string[], session: ClientSession) => Promise<Pick<CanvasJob, 'modelId' | 'outputUrl' | 'motionArtwork'>[]>;
   revisions: () => Promise<RevisionStore>;
   write: (filter: Filter<CanvasProject>, update: UpdateFilter<CanvasProject>, actor: string, source: CanvasHistorySource, session: ClientSession) => Promise<CanvasProject | null>;
   owns: (kind: CanvasResourceGrant['kind'], id: string, actor: string) => Promise<boolean>;
@@ -28,6 +31,9 @@ type PlanResult = { ok: true; view: CanvasRevisionView; project: VersionedProjec
 const defaults: CanvasHistoryDeps = {
   projects: () => canvasProjectsCollection() as Promise<ProjectStore>,
   revisions: () => canvasRevisionsCollection() as Promise<RevisionStore>,
+  artworkJobs: async (canvasId, urls, session) => (await canvasJobsCollection()).find({
+    canvasId, status: 'completed', outputUrl: { $in: urls }, motionArtwork: { $exists: true },
+  }, { session, projection: { modelId: 1, outputUrl: 1, motionArtwork: 1 } }).toArray(),
   write: updateCanvasWithHistory,
   owns: ownsCanvasResource,
   transact: (work) => withCanvasHistoryTransaction(work),
@@ -83,6 +89,17 @@ export async function restoreCanvasRevision(userId: string, canvasId: string, ve
       } catch (error) {
         if (error instanceof Error && error.message.includes('私人資源')) return { ok: false, reason: 'forbidden' };
         throw error;
+      }
+      // Revision diffs exclude private scenes. Rehydrate only the actual rendered files.
+      const urls = plan.graph.nodes.flatMap(({ type, data }) =>
+        type === 'model' && data.outputUrl && motionOutputType(data.modelId ?? '') ? [data.outputUrl] : []);
+      if (urls.length && deps.artworkJobs) {
+        const jobs = await deps.artworkJobs(plan.project._id, urls, session);
+        for (const { type, data } of plan.graph.nodes) {
+          if (type !== 'model' || !data.outputUrl) continue;
+          const job = jobs.find(item => item.outputUrl === data.outputUrl && item.modelId === data.modelId);
+          if (job?.motionArtwork) data.motionArtwork = job.motionArtwork;
+        }
       }
       const updatedAt = new Date(Math.max(Date.now(), plan.project.updatedAt.getTime() + 1));
       const saved = await deps.write({

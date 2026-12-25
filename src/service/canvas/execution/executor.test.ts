@@ -1399,6 +1399,47 @@ describe("canvas executor", () => {
     assert.equal(polled.jobs[0]?.outputUrl, "https://blob.example/concat.mp4");
   });
 
+  it('freezes the wired SVG source and bills a vertical animation at its submitted settings', async () => {
+    const position = { x: 0, y: 0 };
+    const scene = { width: 1024, height: 1024, elements: [{ type: 'circle', x: 50, y: 50, r: 20 }] };
+    const h = createHarness({
+      nodes: [
+        { id: 'svg', type: 'model', position, data: { modelId: 'scro:svg-image', prompt: 'circle', status: 'completed', outputKind: 'image', outputUrl: 'https://blob.example/circle.png', motionArtwork: { scene } } },
+        { id: 'animate', type: 'model', position, data: { modelId: 'scro:svg-animation', prompt: 'bounce', aspectRatio: '9:16', resolution: '1080p', durationSeconds: 6 } },
+      ],
+      edges: [{ id: 'wire', source: 'svg', sourceHandle: 'output', target: 'animate', targetHandle: 'refImages' }],
+      overrides: { executeScroSyncNode: async request => {
+        assert.deepEqual(request.upstreamScene, scene);
+        return { outputUrl: 'https://blob.example/render.mp4', outputKind: 'video' };
+      } },
+    });
+    const result = await submitCanvasNodeJob({ clerkUserId: 'user_1', canvasId: h.project._id.toHexString(), nodeId: 'animate' }, h.deps);
+    assert.ok(result.ok, JSON.stringify(result));
+    assert.equal(result.job.chargedUsd, 0.2483);
+    assert.equal(result.job.status, 'completed');
+    assert.deepEqual(result.job.inputSnapshot.upstreamScene, scene);
+  });
+
+  it('persists, polls and restores generated motion artwork with the rendered file', async () => {
+    const motionArtwork = { scene: { title: 'Demo' }, firstUrl: 'first.png', lastUrl: 'last.png', svgUrl: 'scene.svg', underlayUrl: 'base.png' };
+    const h = createHarness({
+      nodes: [{ id: 'svg', type: 'model', position: { x: 0, y: 0 },
+        data: { modelId: 'scro:svg-image', prompt: 'A circle', aspectRatio: '4:5', resolution: '2k' } }],
+      overrides: { executeScroSyncNode: async () => ({ outputUrl: 'https://blob.example/render.png', outputKind: 'image', motionArtwork }) },
+    });
+    const context = { clerkUserId: 'user_1', canvasId: h.project._id.toHexString() };
+    const result = await submitCanvasNodeJob({ ...context, nodeId: 'svg' }, h.deps);
+    assert.ok(result.ok, JSON.stringify(result));
+    assert.deepEqual(h.project.nodes[0].data.motionArtwork, motionArtwork);
+    const { jobs } = await pollCanvasJobs({ ...context, jobIds: [result.job._id.toHexString()] }, h.deps);
+    const { serializeCanvasJob } = await import('@/presentation/serialize/canvas');
+    assert.deepEqual(serializeCanvasJob(jobs[0]).motionArtwork, motionArtwork);
+    assert.deepEqual(jobs[0].outputNodePatch?.motionArtwork, motionArtwork);
+    delete h.project.nodes[0].data.motionArtwork;
+    const { restoreGenerationNodes } = await import('../history/generation');
+    assert.deepEqual(restoreGenerationNodes(h.project, 'svg', jobs[0])?.[0].data.motionArtwork, motionArtwork);
+  });
+
   it("charges $0.02 for scro:tts synchronously and outputs audio kind", async () => {
     const harness = createHarness({
       initialCreditUsd: 1,

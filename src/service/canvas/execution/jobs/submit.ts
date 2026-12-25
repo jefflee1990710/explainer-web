@@ -77,6 +77,7 @@ async function hydrateMissingModelOutputs(
       nodeId: item.id,
       patch: {
         outputUrl: item.data.outputUrl,
+        motionArtwork: item.data.motionArtwork,
         ...(item.data.outputMeta?.derivedFrom && item.data.outputMeta.url === item.data.outputUrl ? { outputMeta: item.data.outputMeta } : {}),
         ...(item.data.outputKind ? { outputKind: item.data.outputKind } : {}),
         status: "completed",
@@ -364,7 +365,13 @@ export async function submitCanvasNodeJob(
       return { ok: false, code: 'INVALID_INPUTS', error: '無法讀取原圖，請確認格式及圖片大小。' };
     }
   }
+  // Freeze only the scene belonging to the first connected image, never an arbitrary URL lookup.
+  const upstreamScene = ['scro:svg-animation', 'scro:svg-refine', 'scro:hyperframes'].includes(spec.id) && activeInputs.refImages[0]
+    ? projectNodes.find(n => n.data.motionArtwork && n.data.outputUrl === activeInputs.refImages[0] &&
+        project.edges.some(e => e.target === node.id && e.targetHandle === 'refImages' && e.source === n.id))?.data.motionArtwork?.scene
+    : undefined;
   const inputSnapshot: Record<string, unknown> = {
+    ...(upstreamScene ? { upstreamScene } : {}),
     ...depthSnapshot,
     ...(identity ? { generationFingerprint: identity.fingerprint } : {}),
     // Freeze provider settings: collaborators may edit the node while a paid job waits.

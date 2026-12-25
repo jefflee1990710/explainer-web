@@ -4,6 +4,7 @@ import type { CanvasNode } from "@/model/canvas";
 export function copyCanvasNode(node: CanvasNode, id: string): CanvasNode {
   const data = structuredClone(node.data);
   delete data.lastJobId;
+  delete data.motionArtwork;
   delete data.lastError;
   delete data.lastCostUsd;
   if (data.toolParams?.planStatus === "planning") {

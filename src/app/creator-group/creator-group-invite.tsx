@@ -1,4 +1,5 @@
-import { ArrowUpRight, BookOpen, Gift, Layers, MessageSquareText, Send } from 'lucide-react';
+import Image from 'next/image';
+import { ArrowUpRight, BookOpen, Gift, Layers, MessageSquareText } from 'lucide-react';
 import { TELEGRAM_COMMUNITY_URL } from '@/presentation/components/telegram-community-copy';
 
 const benefits = [
@@ -9,11 +10,12 @@ const benefits = [
 ];
 
 export function CreatorGroupInvite() {
-  return <main lang="en" className="mx-auto max-w-3xl px-5 py-16 text-center sm:px-8 sm:py-24">
-    <div className="mx-auto flex size-16 items-center justify-center rounded-2xl border border-[#c6f24b]/30 bg-[#c6f24b]/10"><Send aria-hidden className="size-7 text-[#c6f24b]" /></div>
-    <p className="mt-6 text-sm font-medium text-zinc-400">Scro Creator Community</p>
-    <h1 className="mx-auto mt-4 max-w-2xl text-balance text-4xl font-bold leading-[1.12] tracking-tight sm:text-6xl">Your next idea<br />starts here.</h1>
-    <p className="mx-auto mt-6 max-w-lg text-pretty text-base leading-7 text-zinc-300 sm:text-lg">Free tutorials, useful prompts and fresh AI resources.<br className="hidden sm:block" /> All in one Telegram community.</p>
+  return <main lang="en" className="mx-auto max-w-3xl px-5 pb-16 pt-8 text-center sm:px-8 sm:pt-10">
+    <h1 className="sr-only">Scro Creator Community — Free AI tutorials, prompts and resources</h1>
+    {/* Keep the artwork and its printed CTA inside one accessible link. */}
+    <a href={TELEGRAM_COMMUNITY_URL} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-2xl ring-1 ring-white/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#c6f24b]">
+      <Image src="/creator-group.jpg" alt="Join the Scro Creator channel on Telegram for free tutorials, prompts and creative resources" width={1600} height={900} sizes="(min-width: 768px) 704px, (min-width: 640px) calc(100vw - 64px), calc(100vw - 40px)" preload className="h-auto w-full" />
+    </a>
     <a href={TELEGRAM_COMMUNITY_URL} target="_blank" rel="noopener noreferrer" className="mx-auto mt-9 inline-flex min-h-16 w-full max-w-sm items-center justify-center gap-3 rounded-full bg-[#c6f24b] px-8 text-lg font-bold text-[#12141c] transition-colors hover:bg-[#d4ff66] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#c6f24b]">Join us on Telegram<ArrowUpRight aria-hidden className="size-5" /></a>
     <p className="mt-3 text-xs text-zinc-500">Free to join · @scro_aicg</p>
     <section aria-labelledby="creator-benefits" className="mt-14 border-t border-white/10 pt-8 text-left sm:mt-16">

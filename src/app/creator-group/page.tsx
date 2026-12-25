@@ -10,6 +10,11 @@ export const metadata: Metadata = {
     title: 'Create more with the Scro community',
     description: 'Free tutorials. Better prompts. Fresh creative resources. Join us on Telegram.',
     url: '/creator-group',
+    images: [{ url: '/creator-group.jpg', width: 1600, height: 900, alt: 'Scro Creator Community — Free tutorials, prompts and creative resources' }],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    images: ['/creator-group.jpg'],
   },
 };
 

@@ -31,6 +31,20 @@ test("output drag labels compatible paid actions without amounts, retaining dist
   }
 });
 
+test('image drops offer all seven motion tools with the same defaults as sidebar creation', () => {
+  const choices = smartChoices(from, position, [image], [], models, true);
+  for (const slug of ['hyperframes', 'svg-image', 'svg-animation', 'kinetic-text', 'animated-chart', 'ui-animation', 'svg-refine']) {
+    const choice = choices.find(c => c.node.data.modelId === `scro:${slug}`);
+    assert.ok(choice, slug);
+    assert.equal(choice.edge.targetHandle, 'refImages');
+    assert.equal(choice.node.data.aspectRatio, '16:9');
+    const video = slug !== 'svg-image' && slug !== 'svg-refine';
+    assert.equal(choice.node.data.resolution, video ? '720p' : '2k');
+    assert.equal(choice.node.data.durationSeconds, video ? 5 : undefined);
+    assert.equal(choice.price, '付費');
+  }
+});
+
 test("video and audio outputs recommend compatible next steps", () => {
   for (const mediaKind of ["video", "audio"] as const) {
     const choices = smartChoices(from, position, [{ ...image, data: { mediaKind } }], [], models, true);

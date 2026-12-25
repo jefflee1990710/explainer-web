@@ -1,5 +1,15 @@
 # Scro Pipeline 與全導演模型對照表
 
+### Canvas Motion Graphics（2026-12-25）
+
+`scro:svg-image`、`scro:svg-refine` 輸出 PNG，`scro:svg-animation`、`scro:ui-animation`、`scro:kinetic-text`、`scro:animated-chart` 輸出無聲 H.264 MP4（透明背景為 VP9 WebM）。皆需文字，最多兩張參考圖，UI Animation 和 Refine 至少一張。UI 以第一張截圖等比置中作底圖，SVG 是上層。Refine / SVG Animation 會凍結第一張相連的 Scro SVG 作品場景。支援 16:9、9:16、1:1、4:5、4:3、3:4；靜態長邊 1024 / 2048（預設）/ 4096，影片短邊 720（預設）/ 1080 / 2160，另一邊取最近偶數；1–30 整秒（預設 5）、24 / 30（預設）/ 60 fps。
+
+自由創作或 AI 修改使用 ArgoLink `gpt-6.3-astra` Chat Completions，`ARGOLINK_API_KEY`，無備援。縮圖 ≤512 px，文字依 UTF-8 位元組保守估算，上限 16,000 輸入（每張預留 2,048）、8,192 輸出 tokens。每百萬 tokens 供應商 $2 / $10。固定報價以 $0.11392 加內部 CPU 預算後 ×1.8、四位小數；靜圖 CPU $0.001 / $0.004 / $0.016 每張，使用者 $0.2069 / $0.2123 / $0.2339。影片 CPU $0.002 / $0.004 / $0.016 每秒，5 秒售價 $0.2231 / $0.2411 / $0.3491。不是按實際用量結算。手動編輯後的場景、無參考圖的支援格式 CSV/JSON 圖表與文字預設可省略模型，但 Run 仍按同一固定價；預覽及儲存草稿免費。文字可用音訊的 FFmpeg 音量包絡估時，解碼失敗時均分，非逐字辨識，不混入原音。
+
+`scro:hyperframes`（HyperFrames）沿用上述影片比例、時長、解析度、fps、固定價格、Astra、必填提示詞及最多兩張參考圖，亦可沿用第一張上游 SVG 場景。提供 Standard（預設）及 Motion Reel 模式；`motionMode: reel` 指導 Astra 編排開場、展開、強調及結尾，`motionBpm` 為 40–240 整數、預設 120。全新 AI 場景以四分之一拍對齊實際輸出影格，同影格關鍵幀合併；有既有場景的 AI 修改及手動場景不重排時間。保留使用者秒數、fps、固定報價，無配樂、GSAP 或 CSS 3D。設計方向參考 [HyperFrames Motion Reel Skill](https://github.com/Sunwood-ai-labs/hyperframes-motion-reel-skill)，此版未匯入其原始碼或全文。以固定 HTML 模板和 [官方 Frame Source](https://hyperframes.heygen.com/guides/frame-sources) 驅動可編輯圖層；`hyperframes@0.10.71` CLI 使用單一 Chrome worker、CPU 渲染無聲 MP4 或透明 VP9 WebM，不接受自訂 HTML/JS、不回退到 Sharp。從成片擷取首尾 PNG。CPU worker（本地執行時亦同）需要 Node ≥22.19、系統 ffmpeg/ffprobe、Chrome 系統函式庫和字型。以執行帳號先執行 `npx --no-install hyperframes browser ensure` 或設定 `PRODUCER_HEADLESS_SHELL_PATH`。
+
+僅接受結構化場景（最多 128 個元素、2,048 個關鍵幀），其餘動態圖形工具以受限 SVG 編譯、Sharp 逐幀及 CPU FFmpeg 輸出，禁止執行模型程式碼。影片上限 128 MiB、渲染逾時 15 分鐘。Blob 儲存成品、首尾 PNG、首幀 SVG；場景 JSON 隨作業與歷史保存，可在編輯器下載。Web、CPU worker 需同步更新。
+
 ### Canvas GPT Image（2026-12-25）
 
 ArgoLink 按張計費的 `argolink:gpt-image-2`、`argolink:gpt-image-2.5-flare`、`argolink:gpt-image-2.5-sunburst`、`argolink:gpt-image-2.6-flare`、`argolink:gpt-image-2.6-sunburst`。不含 `-token`。必填提示詞，無參考圖用 `/v1/images/generations`，有圖用 `/v1/images/edits`（最多 16 張有序 HTTPS `images[].image_url`）。單次 1 張、`quality: auto`、`response_format: url`，同步等待上限 660 秒，沿用 Canvas Blob 持久化與失敗退款。Web 與 CPU worker 需 `ARGOLINK_API_KEY`。不切換供應商。

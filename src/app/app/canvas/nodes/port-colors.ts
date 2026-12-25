@@ -19,14 +19,16 @@ export const PORT_COLOR_MAP: Record<CanvasPortType, string> = {
   text: "#c6f24b",
 };
 
+export type SidebarCategory = CanvasModelCategory | 'motion-graphics';
 export const CATEGORY_LABELS: Record<
-  CanvasModelCategory,
+  SidebarCategory,
   { "zh-Hant": string; en: string }
 > = {
   image: { "zh-Hant": "生圖", en: "Image" },
   video: { "zh-Hant": "影片", en: "Video" },
   audio: { "zh-Hant": "音訊", en: "Audio" },
   text: { "zh-Hant": "文字", en: "Text" },
+  'motion-graphics': { 'zh-Hant': '動態圖像', en: 'Motion Graphics' },
   "scro-tool": { "zh-Hant": "Scro 工具", en: "Scro Tool" },
   ffmpeg: { "zh-Hant": "影音處理（FFmpeg）", en: "Media processing (FFmpeg)" },
   editing: { "zh-Hant": "圖片編輯", en: "Image editing" },

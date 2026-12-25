@@ -27,6 +27,7 @@ export type RememberedJobOutput = {
   lastRefundJobId?: string;
   lastRefundedUsd?: number;
   klingDraft?: CanvasNodeData['klingDraft'];
+  motionArtwork?: CanvasNodeData['motionArtwork'];
   outputUrl?: string;
   outputKind?: CanvasOutputKind;
   lastError?: string;

@@ -189,6 +189,7 @@ export async function healFinishedCanvasRuns(
       nodeId: job.nodeId,
       outputUrl: job.outputUrl,
       outputKind: job.outputKind,
+      motionArtwork: job.motionArtwork,
       chargedUsd: job.chargedUsd,
     })),
   );
@@ -210,6 +211,7 @@ export async function healFinishedCanvasRuns(
             $or: [
               { "data.status": { $in: ["queued", "running"] } },
               { "data.outputUrl": { $ne: node.data.outputUrl } },
+              ...(node.data.motionArtwork ? [{ "data.motionArtwork": { $exists: false } }] : []),
             ],
           },
         },
@@ -218,12 +220,14 @@ export async function healFinishedCanvasRuns(
         $set: {
           "nodes.$.data.status": "completed",
           "nodes.$.data.outputUrl": node.data.outputUrl,
+          ...(node.data.motionArtwork ? { "nodes.$.data.motionArtwork": node.data.motionArtwork } : {}),
           ...(node.data.outputKind ? { "nodes.$.data.outputKind": node.data.outputKind } : {}),
           ...(node.data.lastCostUsd !== undefined ? { "nodes.$.data.lastCostUsd": node.data.lastCostUsd } : {}),
           updatedAt: now,
         },
         $unset: {
           "nodes.$.data.lastError": "",
+          ...(node.data.motionArtwork ? {} : { "nodes.$.data.motionArtwork": "" }),
           ...(node.data.staleOutputUrl ? {} : { "nodes.$.data.staleOutputUrl": "" }),
         },
       },

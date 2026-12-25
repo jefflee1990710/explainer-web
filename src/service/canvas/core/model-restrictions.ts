@@ -2,6 +2,8 @@
 import type { CanvasEdge, CanvasNode, CanvasResolution } from '@/model/canvas';
 import type { CanvasModelSpec } from '@/model/canvas-model';
 import { openRouterMediaPricingIssue } from '@/service/openrouter/media-price';
+import { motionOutputType, motionResolutions } from '../catalog/motion-models';
+import { motionRestrictionIssues } from './motion-restrictions';
 import { layoutIssue } from '../catalog/ffmpeg-layout-model';
 import { isImageEstimation } from './image-estimation';
 import { DEPTH_REFRAME_MODEL_ID } from './depth-reframe';
@@ -20,7 +22,8 @@ export function modelRestrictions(spec: Pick<CanvasModelSpec, 'id' | 'providerMo
   const higgsfieldKling45 = id === 'kling-video/v4.5-preview';
   const kling45 = id === 'kling-4.5-preview' || higgsfieldKling45;
   const gptImage = spec.category === 'image' && GPT_IMAGES.some(model => model.id === id);
-  const resolutions = gptImage ? [...GPT_IMAGE_RESOLUTIONS] : higgsfieldKling45 ? ['1080p', '480p'] : kling45 ? ['1080p'] : seed?.resolutions ?? account?.resolutions.map(r => r.toLowerCase());
+  const motion = motionOutputType(spec.id);
+  const resolutions = motion ? motionResolutions(motion) : gptImage ? [...GPT_IMAGE_RESOLUTIONS] : higgsfieldKling45 ? ['1080p', '480p'] : kling45 ? ['1080p'] : seed?.resolutions ?? account?.resolutions.map(r => r.toLowerCase());
   const defaultResolution = resolutions?.find(r => r === '720p') ?? resolutions?.find(r => r === '2k') ?? resolutions?.find(r => ['1k', '2k', '4k', '480p', '720p', '1080p'].includes(r));
   const durations = spec.category === 'video' && account && 'durations' in account ? account.durations : undefined;
   const exclusiveFrames = Boolean(seed || minimax);
@@ -90,6 +93,7 @@ export function nodeRestrictionIssues(node: CanvasNode, edges: readonly CanvasEd
     : connectionRestrictionIssue(node, edges);
   if (conflict) issues.push(conflict);
   const handles = edges.filter(e => e.target === node.id).map(e => e.targetHandle);
+  if (motionOutputType(spec.id)) issues.push(...motionRestrictionIssues(node, spec, handles, complete));
   if (spec.providerModelId === 'muse-video-2' && handles.includes('refAudio') && !handles.includes('refImages')) issues.push('Muse Video 2 audio requires an image reference.');
   if (rules.kling45 && handles.includes('endImage') && !handles.includes('startImage')) issues.push('Kling 4.5 endImage requires startImage.');
   if (rules.kling45 && handles.some(h => ['refImages', 'video', 'refVideo', 'refAudio'].includes(h))) issues.push('Kling 4.5 does not support reference assets. Use startImage/endImage.');

@@ -2,6 +2,7 @@
 
 // Model node card: director cards return early; the generic card composes the sections below.
 
+import { sidebarCategory } from '../motion/motion-options';
 import { useMemo, useState, type ReactNode } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import type { CanvasNodeData } from "@/model/canvas";
@@ -325,8 +326,8 @@ export function ModelNodeCard({
     !isBusy && !isFlowRunning && data.lastError !== 'SUBMISSION_UNKNOWN' &&
     missingRequiredLabels.length === 0 && pendingOutfits.length === 0;
   const categoryLabel = isZh
-    ? CATEGORY_LABELS[spec.category]["zh-Hant"]
-    : CATEGORY_LABELS[spec.category].en;
+    ? CATEGORY_LABELS[sidebarCategory(spec)]["zh-Hant"]
+    : CATEGORY_LABELS[sidebarCategory(spec)].en;
 
   // Old preview after an upstream change; hidden while a new run is in progress.
   const outdated = isBusy || waits?.has(id) || recovering || status === 'failed' ? undefined : outdatedNodes.get(id);

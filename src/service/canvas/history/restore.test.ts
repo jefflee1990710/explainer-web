@@ -49,6 +49,24 @@ test('assistant reads only a prior revision, rejects stale versions and rechecks
   assert.equal(writes.length,0);
 });
 
+test('revision restore retrieves private artwork only from matching canvas jobs', async () => {
+  const data = { modelId: 'scro:svg-image', outputUrl: 'https://blob.example/old.png', outputKind: 'image' as const };
+  const prior = { ...base, nodes: [{ ...base.nodes[0], type: 'model' as const, data }] };
+  const { deps, session } = harness(base, [{ version: 2, changes: historyDiff(prior, base) }]);
+  const motionArtwork = { scene: { title: 'old' } };
+  deps.artworkJobs = async (id, urls, transaction) => {
+    assert.ok(id.equals(base._id));
+    assert.deepEqual(urls, [data.outputUrl]);
+    assert.equal(transaction, session);
+    return [{ ...data, modelId: 'other', motionArtwork: { scene: 'wrong' } }, { ...data, motionArtwork }];
+  };
+  deps.write = async (_, update) => {
+    assert.deepEqual(update.$set?.nodes?.[0].data.motionArtwork, motionArtwork);
+    return base;
+  };
+  assert.ok((await restoreCanvasRevision('owner', String(base._id), 1, deps)).ok);
+});
+
 test('a running parallel group blocks revision restore even between waves', async () => {
   const flowRunId = 'parallel-12345678-1234-4123-8123-123456789abc';
   const { deps, writes } = harness({ ...base, parallelFlowRuns: { [flowRunId]: { flowRunId, status: 'running',
