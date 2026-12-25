@@ -7,6 +7,7 @@ import { BrandMark } from "@/presentation/components/brand-mark";
 import { useI18n } from "@/presentation/components/i18n-provider";
 import { LanguageSwitcher } from "@/presentation/components/language-switcher";
 import { canvasLaunchHref } from "@/presentation/components/canvas-launch-href";
+import { TelegramCommunityBanner } from '@/presentation/components/telegram-community-banner';
 import { SiteAccountMenu, type SiteAccount } from "@/presentation/components/site-account-menu";
 
 // Sticky translucent bar with desktop navigation and a responsive mobile drawer menu.
@@ -34,6 +35,7 @@ export function SiteHeader({
 
   return (
     <div className="sticky top-0 z-50">
+      <TelegramCommunityBanner />
       <header className="border-b border-white/10 bg-[#0a0c10]/90 text-white backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <BrandMark wordClassName="text-lg font-bold tracking-tight text-white sm:text-xl" />

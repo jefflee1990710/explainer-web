@@ -7,6 +7,7 @@ import {
   getPublishedBlogPostBySlug,
   listRecommendedBlogPosts,
 } from "@/service/blog-post/blog-posts";
+import { TelegramCommunityCta } from '@/presentation/components/telegram-community-cta';
 import { BlogPostContent } from "@/app/posts/[slug]/blog-post-content";
 import { BlogPostRegisterCta } from "@/app/posts/[slug]/blog-post-register-cta";
 import { BlogPostSidebar } from "@/app/posts/[slug]/blog-post-sidebar";
@@ -217,6 +218,7 @@ export default async function PostDetailPage({ params }: PostDetailPageProps) {
               inlineCta={<BlogPostRegisterCta variant="inline" signedIn={signedIn} />}
               bottomCta={<BlogPostRegisterCta variant="bottom" signedIn={signedIn} />}
             />
+            <TelegramCommunityCta />
           </article>
 
           {/* Right Column: Recommended Reading + Register Scro CTA underneath */}

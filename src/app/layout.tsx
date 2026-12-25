@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist_Mono, Noto_Sans_TC } from "next/font/google";
 import { GoogleAnalytics } from "@/presentation/components/analytics/google-analytics";
+import { XPixel } from "@/presentation/components/analytics/x-pixel";
 import { AdhocBonusProvider } from "@/presentation/components/adhoc-bonus";
 import { I18nProvider } from "@/presentation/components/i18n-provider";
 import { adhocBonusPercent } from "@/service/billing/promo";
@@ -101,6 +102,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         className="flex min-h-dvh flex-col bg-background font-sans text-foreground"
       >
         <GoogleAnalytics />
+        <XPixel />
         <I18nProvider initialLocale={initialLocale}>
           <AdhocBonusProvider percent={adhocBonusPercent()}>{children}</AdhocBonusProvider>
         </I18nProvider>
