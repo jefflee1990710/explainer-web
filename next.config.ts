@@ -22,6 +22,13 @@ const PUBLIC_TRACE_EXCLUDES = [
 ];
 
 const nextConfig: NextConfig = {
+  async redirects() {
+    return [{
+      source: "/posts/scro-ai-telegram-community-free-tutorials-prompts-resources",
+      destination: "/creator-group",
+      permanent: true,
+    }];
+  },
   // Dynamic SDK requires and authoring prompts must be present in nested route functions.
   outputFileTracingIncludes: {
     "/*": [

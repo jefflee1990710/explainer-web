@@ -280,3 +280,13 @@ and omits the current Firebase settings.
 | `NEXT_PUBLIC_GA_MEASUREMENT_ID` | Google Analytics |
 | `DIRECTOR_MODEL` / `END_SCENE_MODEL` | AI model overrides (default: `gemini-3.8-flash`) |
 | `VIDEO_GENERATION_RESOLUTION` | Clip resolution — `720p` / `1080p` / `2K` (default `720p`) |
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+# This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
