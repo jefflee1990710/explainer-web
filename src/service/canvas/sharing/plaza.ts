@@ -104,6 +104,15 @@ export async function readPlazaPreview(id: string) {
   ]).next();
 }
 
+// Batch lookup for related guides and sitemap; never link removed or private canvases.
+export async function publishedPlazaIds(ids: string[]) {
+  const rows = await (await plazaCollection()).aggregate<Pick<CanvasPublication, '_id'>>([
+    { $match: { _id: { $in: ids.map(id => objectId.parse(id)) } } },
+    { $project: { _id: 1 } }, ...liveSource,
+  ]).toArray();
+  return new Set(rows.map(row => row._id.toHexString()));
+}
+
 export async function readPublication(id: string) {
   return (await plazaCollection()).aggregate<CanvasPublication>([{ $match: { _id: objectId.parse(id) } }, ...liveSource]).next();
 }

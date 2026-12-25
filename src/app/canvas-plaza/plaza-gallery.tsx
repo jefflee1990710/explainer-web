@@ -1,6 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
+import Link from 'next/link';
+import { commerceTemplates, commerceLocale, guidePath } from '@/service/canvas/commerce/catalog';
 import { useSearchParams } from "next/navigation";
 import { listPlazaAction } from "@/presentation/actions/canvas-plaza";
 import { useI18n } from "@/presentation/components/i18n-provider";
@@ -60,6 +62,11 @@ export function PlazaGallery({ initial, signedIn }: { initial: Page | null; sign
               </span>
               <span className="mt-3 line-clamp-2 text-base font-semibold wrap-anywhere group-hover:text-[#A3FF47]">{item.title}</span>
             </button>
+            {commerceTemplates.filter(t => t.id === item.id).map(t => (
+              <Link key={t.slug} className="mt-2 inline-block text-sm font-medium text-[#A3FF47] hover:underline" href={guidePath(t.slug, commerceLocale(locale))}>
+                {locale === 'zh-Hans' ? '快速使用与教程' : zh ? '快速使用與教學' : 'Quick Run & guide'} →
+              </Link>
+            ))}
           </li>
         ))}
       </ul>

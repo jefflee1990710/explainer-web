@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
+import { commerceTemplates, commerceLocale, guidePath } from '@/service/canvas/commerce/catalog';
 import { canvasPageHref } from "@/app/app/canvas/canvas-href";
 import { copyPlazaAction, readPlazaAction } from "@/presentation/actions/canvas-plaza";
 import { useI18n } from "@/presentation/components/i18n-provider";
@@ -47,7 +48,12 @@ export function PlazaDialog({ id, signedIn, onDismiss }: { id: string; signedIn:
     setAttempt(n => n + 1);
   }
 
-  async function start(item: NonNullable<Detail>) {
+  const template = commerceTemplates.find(t => t.id === id);
+  async function start(item: NonNullable<Detail>, quick = false) {
+    if (quick && !signedIn && template) {
+      router.push(`/sign-in?next=${encodeURIComponent(guidePath(template.slug, commerceLocale(locale)))}`);
+      return;
+    }
     if (!signedIn) {
       const next = `/canvas-plaza?${new URLSearchParams({ id: item.id, hl: locale })}`;
       router.push(`/sign-in?next=${encodeURIComponent(next)}`);
@@ -56,7 +62,7 @@ export function PlazaDialog({ id, signedIn, onDismiss }: { id: string; signedIn:
     setCopy("busy");
     try {
       const projectId = await copyPlazaAction(item.id, item.version);
-      if (dialog.current?.open) router.push(canvasPageHref(projectId, { hl: locale }));
+      if (dialog.current?.open) router.push(canvasPageHref(projectId, { hl: locale, quick: quick ? '1' : undefined }));
     } catch {
       setCopy("failed");
     }
@@ -91,9 +97,13 @@ export function PlazaDialog({ id, signedIn, onDismiss }: { id: string; signedIn:
                 {zh ? "無法建立副本，作品可能已更新或下架。" : "Couldn’t copy this canvas. It may have changed or been removed."}{" "}
                 <button type="button" className="cursor-pointer underline" onClick={reload}>{zh ? "重新載入" : "Reload preview"}</button>
               </p>}
+              {template && <button type="button" disabled={copy === 'busy'} onClick={() => start(item, true)}
+                className="w-full cursor-pointer rounded-full border border-[#A3FF47] py-3 font-bold text-[#A3FF47] hover:bg-white/10 disabled:opacity-60">
+                {zh ? '快速使用' : 'Quick Run'}
+              </button>}
               <button type="button" disabled={copy === "busy"} onClick={() => start(item)}
                 className="w-full cursor-pointer rounded-full bg-[#A3FF47] py-3 font-bold text-[#12141c] hover:brightness-95 focus-visible:outline-offset-4 disabled:opacity-60">
-                {copy === "busy" ? (zh ? "正在建立副本…" : "Creating copy…") : (zh ? "立即開始" : "Start now")}
+                {copy === "busy" ? (zh ? "正在建立副本…" : "Creating copy…") : template ? (zh ? '完整 Canvas' : 'Open full canvas') : (zh ? "立即開始" : "Start now")}
               </button>
             </div>
           </section>

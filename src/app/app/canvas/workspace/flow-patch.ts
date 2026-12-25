@@ -22,6 +22,11 @@ export function flowPatch(snapshot: readonly Pick<CanvasNode, 'id' | 'data' | 't
         if (!server) return node;
         const data = mergeFlowPollNodeData(node.data, server.data);
         if (data === node.data) return node;
+        // A fresh text file carries new copy. Later polls must preserve local edits.
+        if (server.data.status === 'completed' && server.data.outputKind === 'text' &&
+            server.data.outputUrl && server.data.outputUrl !== node.data.outputUrl && server.data.text !== undefined) {
+          return { ...node, data: { ...data, text: server.data.text } };
+        }
         // Metadata is deserialized on every poll, even when its values are identical.
         const changed = (Object.keys(data) as (keyof CanvasNodeData)[]).some(key =>
           data[key] !== node.data[key] && (key !== 'outputMeta' || JSON.stringify(data[key]) !== JSON.stringify(node.data[key])));

@@ -12,7 +12,8 @@ import { upstreamRerunIds } from '@/service/canvas/core/upstream';
 import { CanvasRunPreview } from './canvas-run-preview';
 import { sameInputs } from './workspace/save-pair';
 import { useRouter, useSearchParams } from "next/navigation";
-import { canvasDashboardHref } from "./canvas-href";
+import { canvasDashboardHref, canvasPageHref } from "./canvas-href";
+import { QuickRunPanel } from './quick-run-panel';
 import {
   Background,
   BackgroundVariant,
@@ -181,7 +182,10 @@ function CanvasWorkspaceInner({
 }) {
   const { locale } = useI18n();
   const router = useRouter();
-  const dashboardHref = canvasDashboardHref(useSearchParams().toString());
+  const search = new URLSearchParams(useSearchParams().toString());
+  const quick = search.get('quick') === '1';
+  search.delete('quick');
+  const dashboardHref = canvasDashboardHref(search);
   const isZh = locale === "zh-Hant" || locale === "zh-Hans";
   const reactFlow = useReactFlow<DisplayNode, Edge>();
 
@@ -952,6 +956,16 @@ function CanvasWorkspaceInner({
     }
     navigate();
   }
+
+  // Keep the document, autosave, wallet and multi-wave polling hooks mounted in both views.
+  if (quick) return <QuickRunPanel isZh={isZh}
+    title={activeTitle} nodes={domainNodes} edges={domainEdges} models={models} outdated={outdatedNodes}
+    uploading={isUploading} setUploading={setIsUploading} saveStatus={saveStatus} running={isFlowRunning}
+    busy={isSwitchingProject || isLayoutAnimating || !!planLocks.nodeIds.size || !!busyIds.size || !!activeFlowRuns.length}
+    onChange={onUpdateNodeData} onRun={startFlowRun} onStop={handleStopFlow}
+    onFull={() => window.history.replaceState(null, '', canvasPageHref(activeProjectId, search))}
+    onBack={() => void leaveCanvas(() => router.push(dashboardHref))}
+  />;
 
   return (
     <div onPlayCapture={handleCanvasMediaPlay} className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-[#0b0e13] text-white">

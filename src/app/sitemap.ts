@@ -98,5 +98,19 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     console.warn("sitemap: failed to load blog posts", error);
   }
 
-  return buildSitemapEntries(siteUrl, posts);
+  const entries = buildSitemapEntries(siteUrl, posts);
+  try {
+    const { publishedPlazaIds } = await import('@/service/canvas/sharing/plaza');
+    const { commerceTemplates, commerceLocales, guideAlternates } = await import('@/service/canvas/commerce/catalog');
+    const live = await publishedPlazaIds(commerceTemplates.map(t => t.id));
+    for (const template of commerceTemplates.filter(t => live.has(t.id))) {
+      const languages = guideAlternates(siteUrl, template.slug);
+      for (const locale of commerceLocales) {
+        entries.push({ url: languages[locale], alternates: { languages }, changeFrequency: 'weekly', priority: 0.8 });
+      }
+    }
+  } catch {
+    console.warn('sitemap: could not load public commerce templates');
+  }
+  return entries;
 }

@@ -7,20 +7,22 @@ import type { CanvasModelSpec } from '@/model/canvas-model';
 import { runPreview, type RunMode } from './workspace/run-preview';
 
 // An explicit list keeps the run scoped to the nodes shown in the preview.
-export function CanvasRunPreview({nodes, edges, models, locked, isZh, onClose, onRun, variations, upstreamIds}: {
+export function CanvasRunPreview({nodes, edges, models, locked, isZh, onClose, onRun, variations, upstreamIds, quickMode}: {
+  quickMode?: 'reuse' | 'all';
   upstreamIds?: readonly string[];
   variations?: boolean;
   nodes: CanvasNode[]; edges: CanvasEdge[]; models: CanvasModelSpec[]; locked: ReadonlySet<string>;
   isZh: boolean; onClose: () => void; onRun: (ids: string[], all: boolean) => void;
 }) {
-  const [mode,setMode] = useState<RunMode>('reuse');
+  const [selected,setMode] = useState<RunMode>('reuse');
+  const mode = quickMode ?? selected;
   const t = (zh:string,en:string) => isZh ? zh : en;
   let plan;
   try { plan = runPreview(nodes,edges,models,upstreamIds ? 'all' : mode,locked,upstreamIds); } catch { plan = null; }
   const labels = new Map(nodes.map(n => [n.id,displayModelText(n.data.label || n.data.modelId || n.id)]));
   return <dialog ref={el=>{if(el && !el.open) el.showModal();}} onCancel={onClose} aria-label={t('執行預覽','Run preview')} className="m-auto w-[min(92vw,420px)] rounded-2xl border border-white/15 bg-[#10141c] p-5 text-sm text-white backdrop:bg-black/70">
     <h2 className="mb-3 font-semibold">{variations ? t('生成影片變體','Generate variations') : t('執行工作流','Run workflow')}</h2>
-    {upstreamIds ? <p className="text-xs text-white/70">{t('只重跑下列過期上游、必要中間節點及目前節點。','Run only the listed outdated inputs, required intermediate steps and this node.')}</p> : variations ? <p className="text-xs text-white/70">{t('只執行新節點，沿用輸入並取消固定 seed。原影片和下游連線不變。','Run only new nodes with the same inputs and no fixed seed. The original video and downstream wires stay unchanged.')}</p> : <select className="w-full rounded-lg bg-slate-800 p-2" aria-label={t('執行模式','Run mode')} value={mode} onChange={e=>setMode(e.target.value as RunMode)}>
+    {quickMode ? <p className="text-xs text-white/70">{quickMode === 'all' ? t('全部重新生成，包含已有的成品。','Regenerate all outputs, including completed ones.') : t('沿用有效成品，依序生成所需的前置步驟與成品。','Reuse current results and run the remaining steps in order.')}</p> : upstreamIds ? <p className="text-xs text-white/70">{t('只重跑下列過期上游、必要中間節點及目前節點。','Run only the listed outdated inputs, required intermediate steps and this node.')}</p> : variations ? <p className="text-xs text-white/70">{t('只執行新節點，沿用輸入並取消固定 seed。原影片和下游連線不變。','Run only new nodes with the same inputs and no fixed seed. The original video and downstream wires stay unchanged.')}</p> : <select className="w-full rounded-lg bg-slate-800 p-2" aria-label={t('執行模式','Run mode')} value={mode} onChange={e=>setMode(e.target.value as RunMode)}>
       <option value="reuse">{t('沿用有效結果','Reuse current outputs')}</option>
       <option value="draft">{t('草稿 · 只跑文字及圖片','Draft · text and images only')}</option>
       <option value="failed">{t('只重試失敗節點','Retry failed only')}</option>
