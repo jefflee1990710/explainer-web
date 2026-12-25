@@ -1,8 +1,14 @@
 # Scro Pipeline 與全導演模型對照表
 
-### Canvas 圖片參考用途（2026-12-23）
+### Canvas GPT Image（2026-12-25）
 
-Google、OpenRouter、MiniMax 的 `refImages` 圖片模型節點可用 `toolParams.imageReferenceRoles` 按來源節點指定背景、角色、物件或風格。依實際輸入順序在送出前加入編號指令，沿用角色服裝限制，不修改原提示詞。最多一張背景，背景鎖定以提示詞要求保留場景，不是像素合成。未設定時維持原行為。共用圖片提交保留 `4:3`，不再回退 `16:9`。計費不變。
+ArgoLink 按張計費的 `argolink:gpt-image-2`、`argolink:gpt-image-2.5-flare`、`argolink:gpt-image-2.5-sunburst`、`argolink:gpt-image-2.6-flare`、`argolink:gpt-image-2.6-sunburst`。不含 `-token`。必填提示詞，無參考圖用 `/v1/images/generations`，有圖用 `/v1/images/edits`（最多 16 張有序 HTTPS `images[].image_url`）。單次 1 張、`quality: auto`、`response_format: url`，同步等待上限 660 秒，沿用 Canvas Blob 持久化與失敗退款。Web 與 CPU worker 需 `ARGOLINK_API_KEY`。不切換供應商。
+
+1K／2K（預設）／4K，預設 16:9。`src/service/argolink/image-models.ts` 使用官方尺寸：16:9 為 1024×576、2048×1152、3840×2160，4:3 為 1024×768、1920×1440、2880×2160；9:16、3:4 對調長寬。1:1 邊長 1024、1440、2160，2:3 為 682×1024、1152×1728、2160×3240。供應商按回傳最長邊分級（≤1024、≤2048、>2048），Scro 按所選級別報價。2、2.5 的 4K 每張成本 $0.020／售價 $0.036，其他所有組合 $0.015／$0.027（×1.8），無參考圖附加費。來源：[價格](https://argolink.io/en/pricing)、[API](https://argolink.io/en/models/gpt-image-2.6-sunburst)、[型號](https://argolink.io/v1/models)。
+
+### Canvas 圖片參考用途（2026-12-25）
+
+Google、ArgoLink、OpenRouter、MiniMax 的 `refImages` 圖片模型節點可用 `toolParams.imageReferenceRoles` 按來源節點指定背景、角色、物件或風格。依實際輸入順序在送出前加入編號指令，沿用角色服裝限制，不修改原提示詞。最多一張背景，背景鎖定以提示詞要求保留場景，不是像素合成。未設定時維持原行為。共用圖片提交保留 `4:3`，不再回退 `16:9`。計費不變。
 
 ### Canvas 2.5D Reconstruction（2026-12-22，本機編輯與互動生成）
 

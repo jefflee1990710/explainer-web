@@ -489,6 +489,7 @@ function createHarness(options: {
       status: "completed",
       video: { url: "https://cdn.minimax.io/mm-vid-1.mp4" },
     }),
+    submitArgolinkImage: async () => { throw new Error('Unexpected ArgoLink image request'); },
     submitArgolinkCanvasVideo: async (): Promise<GenerationSubmitResult> => ({
       request_id: "al-vid-1",
       status_url: "https://argolink.io/v1/videos/al-vid-1",

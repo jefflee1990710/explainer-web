@@ -4,7 +4,7 @@ export const imageRoles = ['background', 'character', 'object', 'style'] as cons
 type Role = typeof imageRoles[number];
 
 export function supportsImageRoles(spec?: CanvasModelSpec) {
-  return spec?.category === 'image' && ['google', 'openrouter', 'minimax'].includes(spec.provider)
+  return spec?.category === 'image' && ['google', 'openrouter', 'minimax', 'argolink'].includes(spec.provider)
     && spec.inputs.some(port => port.id === 'refImages');
 }
 

@@ -6,6 +6,7 @@ import { layoutIssue } from '../catalog/ffmpeg-layout-model';
 import { isImageEstimation } from './image-estimation';
 import { DEPTH_REFRAME_MODEL_ID } from './depth-reframe';
 import { toolConstraintIssues } from './tool-constraints';
+import { GPT_IMAGES, GPT_IMAGE_RESOLUTIONS } from '@/service/argolink/image-models';
 import { seedVideoCapabilities } from '@/service/argolink/seed-capabilities';
 import { OPENROUTER_ACCOUNT_IMAGE_MODELS, OPENROUTER_ACCOUNT_VIDEO_MODELS } from '@/service/openrouter/account-media-models';
 
@@ -18,7 +19,8 @@ export function modelRestrictions(spec: Pick<CanvasModelSpec, 'id' | 'providerMo
   const account = spec.category === 'video' ? OPENROUTER_ACCOUNT_VIDEO_MODELS.find(m => m.id === id) : OPENROUTER_ACCOUNT_IMAGE_MODELS.find(m => m.id === id);
   const higgsfieldKling45 = id === 'kling-video/v4.5-preview';
   const kling45 = id === 'kling-4.5-preview' || higgsfieldKling45;
-  const resolutions = higgsfieldKling45 ? ['1080p', '480p'] : kling45 ? ['1080p'] : seed?.resolutions ?? account?.resolutions.map(r => r.toLowerCase());
+  const gptImage = spec.category === 'image' && GPT_IMAGES.some(model => model.id === id);
+  const resolutions = gptImage ? [...GPT_IMAGE_RESOLUTIONS] : higgsfieldKling45 ? ['1080p', '480p'] : kling45 ? ['1080p'] : seed?.resolutions ?? account?.resolutions.map(r => r.toLowerCase());
   const defaultResolution = resolutions?.find(r => r === '720p') ?? resolutions?.find(r => r === '2k') ?? resolutions?.find(r => ['1k', '2k', '4k', '480p', '720p', '1080p'].includes(r));
   const durations = spec.category === 'video' && account && 'durations' in account ? account.durations : undefined;
   const exclusiveFrames = Boolean(seed || minimax);

@@ -43,6 +43,7 @@ import {
   submitOpenRouterImage,
 } from "@/service/openrouter/generate";
 import { generateCanvasText, type CanvasTextResult, type CanvasTextRequest } from "@/service/canvas/execution/canvas-text";
+import { submitArgolinkImage } from '@/service/argolink/image';
 import { hasGoogleStudioKey, submitGoogleStudioImage } from "@/service/google/studio-image";
 import {
   type MinimaxCanvasImageInput,
@@ -170,6 +171,7 @@ export type CanvasExecutorDeps = {
   submitMinimaxCanvasImage: (input: MinimaxCanvasImageInput) => Promise<GenerationSubmitResult>;
   submitMinimaxCanvasVideo: (input: MinimaxCanvasVideoInput) => Promise<GenerationSubmitResult>;
   fetchMinimaxCanvasVideo: (statusUrl: string) => Promise<GenerationSubmitResult>;
+  submitArgolinkImage: typeof submitArgolinkImage;
   submitArgolinkCanvasVideo: (input: ArgolinkCanvasVideoInput) => Promise<GenerationSubmitResult>;
   fetchArgolinkCanvasVideo: (statusUrl: string) => Promise<GenerationSubmitResult>;
   createMentalokJob: (payload: MentalokCreateJobPayload) => Promise<MentalokJobRecord>;
@@ -340,6 +342,7 @@ function createDefaultDeps(): CanvasExecutorDeps {
     submitMinimaxCanvasImage: (input) => submitMinimaxCanvasImage(input),
     submitMinimaxCanvasVideo: (input) => submitMinimaxCanvasVideo(input),
     fetchMinimaxCanvasVideo: (statusUrl) => fetchMinimaxCanvasVideo(statusUrl),
+    submitArgolinkImage,
     submitArgolinkCanvasVideo: (input) => submitArgolinkCanvasVideo(input),
     fetchArgolinkCanvasVideo: (statusUrl) => fetchArgolinkCanvasVideo(statusUrl),
     createMentalokJob: (payload) => createMentalokJob(payload),

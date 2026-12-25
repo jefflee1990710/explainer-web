@@ -2,7 +2,8 @@
 // image-to-video works by wiring stills into refImages, and a voice or beat into refAudio.
 
 import type { CanvasModelSpec } from "@/model/canvas-model";
-import { endImagePort, startImagePort, promptPort, refAudioPort, refImagesPort, videoOutput, videoPort } from "@/service/canvas/catalog/ports";
+import { GPT_IMAGES, GPT_IMAGE_LIMIT, GPT_IMAGE_SIZES, gptImageUserUsd } from '@/service/argolink/image-models';
+import { imageOutput, endImagePort, startImagePort, promptPort, refAudioPort, refImagesPort, videoOutput, videoPort } from "@/service/canvas/catalog/ports";
 import { ARGOLINK_KLING_4_5, KLING_4_5_LIMITS, KLING_4_5_RATIOS, ARGOLINK_MAGI_2, MAGI_2_LIMITS, MAGI_2_RATIOS } from "@/service/argolink/client";
 import { argolinkVideoUserUsd } from "@/service/argolink/price";
 
@@ -30,6 +31,14 @@ export const LEGACY_ARGOLINK_KLING_JOB_SPEC: CanvasModelSpec = {
 };
 
 export const ARGOLINK_STATIC_MODELS: CanvasModelSpec[] = [
+  ...GPT_IMAGES.map(({ id, name }): CanvasModelSpec => ({
+    id: `argolink:${id}`, provider: 'argolink', providerModelId: id, name, category: 'image',
+    inputs: [promptPort(true), refImagesPort(GPT_IMAGE_LIMIT)], output: imageOutput(),
+    presets: Object.keys(GPT_IMAGE_SIZES), defaultPresetId: '16:9',
+    supportsResolution: true, supportsAspectRatio: true, available: true,
+    basePriceUsd: gptImageUserUsd(id),
+    agentHint: `${name} via ArgoLink: text-to-image or edit up to 16 ordered reference images. One output, 1K/2K/4K, auto quality.`,
+  })),
   {
     id: MAGI_2_CANVAS_MODEL_ID,
     provider: "argolink",

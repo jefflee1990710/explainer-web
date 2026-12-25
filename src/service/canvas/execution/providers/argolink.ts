@@ -3,6 +3,7 @@
 
 import { argolinkCallbackUrl, argolinkStatusUrl } from "@/service/argolink/client";
 import {
+  dispatchSyncImage,
   pollGenerationStatus,
   settleVideoSubmitResponse,
 } from "@/service/canvas/execution/providers/shared";
@@ -25,6 +26,7 @@ export const argolinkProvider: CanvasProviderAdapter = {
     : { ok: true },
   dispatch: async (ctx) => {
     const { spec, node, inputs } = ctx;
+    if (spec.category === 'image') return dispatchSyncImage(ctx, LABEL, ctx.resolved.submitArgolinkImage);
     if (spec.category === 'audio') return dispatchSyncAudio(ctx);
     if (spec.category === "text") {
       const prompt = inputs.prompt?.trim();

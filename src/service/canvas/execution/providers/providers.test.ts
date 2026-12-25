@@ -62,6 +62,7 @@ describe("service/canvas/execution/providers", () => {
 
   it("adds the wardrobe lock to every sync image model that gets a character reference", async () => {
     const cases = [
+      { modelId: 'argolink:gpt-image-2.6-sunburst', submitKey: 'submitArgolinkImage' },
       { modelId: "google:gemini-nano-banana-3", submitKey: "submitGoogleStudioImage" },
       { modelId: "google:gemini-nano-banana-2.1", submitKey: "submitGoogleStudioImage" },
       { modelId: "openrouter:bytedance-seed/seedream-5-0-pro", submitKey: "submitOpenRouterImage" },

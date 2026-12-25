@@ -230,6 +230,7 @@ describe("video style transfer", () => {
       submitMinimaxCanvasImage: unused,
       submitMinimaxCanvasVideo: unused,
       fetchMinimaxCanvasVideo: unused,
+      submitArgolinkImage: unused,
       submitArgolinkCanvasVideo: unused,
       fetchArgolinkCanvasVideo: unused,
       createMentalokJob: unused,

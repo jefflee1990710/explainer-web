@@ -3,6 +3,7 @@
 
 import { HIGGSFIELD_KLING_4_5_USER_USD_PER_SECOND, KLING_DRAFT_USER_USD_PER_SECOND } from './higgsfield-models';
 import { MODEL_MARKUP } from "@/service/billing/pricing-policy";
+import { gptImageUserUsd } from '@/service/argolink/image-models';
 import { formatUsd, mulUsd, roundUsd4, addUsd } from "@/service/billing/usd";
 import {
   CANVAS_HEYGEN_MAX_VIDEO_SECONDS,
@@ -171,6 +172,10 @@ export function estimateCanvasModelCostUsd(
   }
 
   // ArgoLink bills whole output seconds; reference stills and audio are free.
+  if (spec.provider === 'argolink' && spec.category === 'image') {
+    return gptImageUserUsd(spec.providerModelId, params?.resolution);
+  }
+
   if (spec.provider === "argolink" && spec.category === "video") {
     return argolinkVideoUserUsd(spec.providerModelId, {
       durationSeconds: canvasVideoSeconds(spec, params?.durationSeconds),

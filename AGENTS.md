@@ -75,7 +75,9 @@ Gemini `gemini-3.8-flash` (`DIRECTOR_MODEL`).
 
 **Canvas video review** supports 2–4 separately billed variations after total-cost confirmation, synchronized two-video comparison, and read-only Assistant Ask shortcuts for prompt review and sampled style continuity analysis.
 
-**Canvas image references:** Google, OpenRouter and MiniMax image nodes with `refImages` accept optional source-keyed `toolParams.imageReferenceRoles` (one background, character, object, style). Execution numbers the prompt instructions in resolved wire order. Background lock is prompt guidance, not compositing. Shared image dispatch preserves 4:3. Pricing unchanged.
+**Canvas GPT Image (2026-12-25):** ArgoLink per-image GPT Image 2 and 2.5/2.6 Flare and Sunburst via synchronous generations or edits with up to 16 ordered references. One auto-quality image, 1K/2K/4K, six ratios. Supplier $0.015/user $0.027 except 4K on 2 and 2.5 ($0.020/$0.036). No token SKUs. Web and CPU worker require `ARGOLINK_API_KEY`. See `pipeline-models.md`.
+
+**Canvas image references:** Google, ArgoLink, OpenRouter and MiniMax image nodes with `refImages` accept optional source-keyed `toolParams.imageReferenceRoles` (one background, character, object, style). Execution numbers the prompt instructions in resolved wire order. Background lock is prompt guidance, not compositing. Shared image dispatch preserves 4:3. Pricing unchanged.
 
 **Canvas Nano Banana 3:** `google:gemini-nano-banana-3` uses Google AI Studio `v1beta/models/gemini-nano-banana-3:generateContent` with `GOOGLE_GENERATIVE_AI_API_KEY`. Image nodes and image-model tools accept a required prompt and up to 14 reference images, with 1K/2K/4K output. Supplier prices are $0.0336/$0.0504/$0.1134 per still; user prices are $0.0605/$0.0907/$0.2041 (×1.8). Provider 8K, video input, transparency, masks, layers, SVG, upscaling, thinking and grounding controls are not exposed. Director defaults stay on Nano Banana 2.1. Sources: https://ai.google.dev/gemini-api/docs/models/gemini-nano-banana-3 and https://ai.google.dev/gemini-api/docs/image-generation (2026-12-17).
 

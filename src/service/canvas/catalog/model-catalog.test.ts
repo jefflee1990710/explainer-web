@@ -80,7 +80,7 @@ describe("canvas model catalog", () => {
     // Include separately registered Higgsfield models alongside the provider totals.
     const higgsfieldCount = STATIC_CANVAS_MODELS.filter((model) => model.provider === "higgsfield").length;
     const googleCount = 20;
-    const argoLinkCount = 21;
+    const argoLinkCount = 26;
     const scroCount = 21;
     assert.equal(STATIC_CANVAS_MODELS.length, 16 + openRouterCount + googleCount + argoLinkCount + higgsfieldCount + scroCount + 33);
     assert.deepEqual(
@@ -123,7 +123,9 @@ describe("canvas model catalog", () => {
     const ffmpeg = STATIC_CANVAS_MODELS.filter((m) => m.provider === "ffmpeg");
     assert.equal(mentalok.length, 16);
     assert.equal(minimax.length, minimaxAccountCount);
-    assert.equal(openrouter.length, openRouterCount - minimaxAccountCount);
+    // Muse retains its OpenRouter catalog ID but now executes on ArgoLink.
+    assert.equal(findCanvasModel('openrouter:meta/muse-video-2')?.provider, 'argolink');
+    assert.equal(openrouter.length, openRouterCount - minimaxAccountCount - 1);
     assert.equal(openrouter.some((model) => model.providerModelId.startsWith("minimax/")), false);
     assert.equal(scro.length, scroCount);
     assert.deepEqual(
