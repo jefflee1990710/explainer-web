@@ -9,10 +9,11 @@ import * as usd from "@/service/billing/usd";
 import * as rates from "./rates";
 import * as enabled from "./enabled";
 import * as fifo from "./lots";
+import { BASIC_AFFILIATE_PLAN } from '@/model/affiliate-plan';
 
 // Run the real engine against in-memory collections, never a live payment or database service.
-test("purchase retries credit each tier once, and free and paid FIFO spends refund without commissions", async () => {
-  const uplines = [1, 2, 3].map(tier => ({ _id: new ObjectId(), clerkUserId: `u${tier}`, affiliateEnabled: true }));
+for (const customPlans of [false, true]) test(`purchase retries preserve ${customPlans ? 'mixed plan original tiers and snapshots' : 'Basic rates'} and FIFO refunds`, async () => {
+  const uplines = [1, 2, 3].map(tier => ({ _id: new ObjectId(), clerkUserId: `u${tier}`, affiliateEnabled: !customPlans || tier !== 2, affiliatePlanId: customPlans ? `plan-${tier}` : undefined }));
   const buyer = { clerkUserId: "buyer", uplineUserIds: uplines.map(u => u._id) };
   const lots: CreditLot[] = [];
   const entries = new Map<string, AffiliateLedgerEntry>();
@@ -22,6 +23,7 @@ test("purchase retries credit each tier once, and free and paid FIFO spends refu
   const createIndex = async () => {};
   const dependencies = {
     mongodb: { ObjectId },
+    './plans': { resolveAffiliatePlan: async (id?: string) => id ? { id, version: 7, ratesBps: id === 'plan-1' ? [1000, 0, 0] : [0, 0, 100] } : BASIC_AFFILIATE_PLAN },
     "@/service/affiliate/enabled": enabled,
     "@/service/affiliate/rates": rates,
     "@/service/affiliate/lots": fifo,
@@ -81,7 +83,7 @@ test("purchase retries credit each tier once, and free and paid FIFO spends refu
     });
     if (!amountPaidCents) assert.equal(entries.size, 0);
   }
-  assert.deepEqual([...balances.values()], [400, 75, 25]);
+  assert.deepEqual([...balances.values()], customPlans ? [1000, 100] : [400, 75, 25]);
   assert.deepEqual(lots.map(l => l.cashCentsPerUsd), [0, 100]);
   for (let i = 0; i < 2; i++) await engine.recordConsumeCommission("buyer", 100, "free");
   assert.deepEqual(lots.map(l => l.creditUsdRemaining), [0, 100]);
@@ -91,6 +93,7 @@ test("purchase retries credit each tier once, and free and paid FIFO spends refu
   await engine.reverseConsumeCommission("buyer", 60, "paid");
   assert.deepEqual(lots.map(l => l.creditUsdRemaining), [0, 40, 100, 15, 45]);
   assert.deepEqual(lots.map(l => l.amountPaidCents), [0, 10000, 0, 1500, 4500]);
-  assert.deepEqual([...entries.values()].map(e => e.kind), ["buy", "buy", "buy"]);
-  assert.deepEqual([...balances.values()], [400, 75, 25]);
+  assert.deepEqual([...entries.values()].map(e => e.kind), customPlans ? ['buy', 'buy'] : ['buy', 'buy', 'buy']);
+  assert.deepEqual([...entries.values()].map(e => [e.tier, e.planId, e.planVersion, e.rateBps]), customPlans ? [[1, 'plan-1', 7, 1000], [3, 'plan-3', 7, 100]] : [[1, 'basic', 1, 400], [2, 'basic', 1, 75], [3, 'basic', 1, 25]]);
+  assert.deepEqual([...balances.values()], customPlans ? [1000, 100] : [400, 75, 25]);
 });

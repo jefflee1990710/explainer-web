@@ -12,12 +12,13 @@ export type AffiliateProfile = {
   // Wallet balances in USD cents.
   pendingCents: number;
   paidCents: number;
+  activePayoutId?: ObjectId;
   lifetimeEarnedCents: number;
   createdAt: Date;
   updatedAt: Date;
 };
 
-export type AffiliateLedgerKind = "buy" | "consume" | "consume_reverse" | "payout";
+export type AffiliateLedgerKind = "buy" | "consume" | "consume_reverse" | "payout" | "payout_release";
 
 export type AffiliateLedgerEntry = {
   _id: ObjectId;
@@ -30,6 +31,9 @@ export type AffiliateLedgerEntry = {
   // Positive for earn; negative for reverse / payout.
   amountCents: number;
   rate: number;
+  planId?: string;
+  planVersion?: number;
+  rateBps?: number;
   // Buy: Stripe amount; consume: creditUsd * cashCentsPerUsd (or legacy credits * usdPerCredit).
   baseAmountCents: number;
   // Canonical USD credit amount for this ledger event.
@@ -77,6 +81,13 @@ export type PayoutRequest = {
   createdAt: Date;
   updatedAt: Date;
   paidAt?: Date;
+  holdVersion?: 1;
+  holdLedgerId?: ObjectId;
+  holdEventKey?: string;
+  paymentReference?: string;
+  resolutionReason?: string;
+  resolvedBy?: string;
+  resolvedAt?: Date;
 };
 
 export const affiliateProfileSchema: z.ZodType<AffiliateProfile> = z.object({
@@ -86,6 +97,7 @@ export const affiliateProfileSchema: z.ZodType<AffiliateProfile> = z.object({
   code: z.string(),
   pendingCents: z.number(),
   paidCents: z.number(),
+  activePayoutId: objectIdSchema.optional(),
   lifetimeEarnedCents: z.number(),
   createdAt: z.date(),
   updatedAt: z.date(),
@@ -96,9 +108,12 @@ export const affiliateLedgerEntrySchema: z.ZodType<AffiliateLedgerEntry> = z.obj
   affiliateClerkUserId: z.string(),
   sourceClerkUserId: z.string(),
   tier: z.union([z.literal(1), z.literal(2), z.literal(3)]),
-  kind: z.enum(["buy", "consume", "consume_reverse", "payout"]),
+  kind: z.enum(["buy", "consume", "consume_reverse", "payout", "payout_release"]),
   amountCents: z.number(),
   rate: z.number(),
+  planId: z.string().optional(),
+  planVersion: z.number().int().positive().optional(),
+  rateBps: z.number().int().nonnegative().optional(),
   baseAmountCents: z.number(),
   creditUsd: z.number().optional(),
   cashCentsPerUsd: z.number().optional(),
@@ -132,4 +147,11 @@ export const payoutRequestSchema: z.ZodType<PayoutRequest> = z.object({
   createdAt: z.date(),
   updatedAt: z.date(),
   paidAt: z.date().optional(),
+  holdVersion: z.literal(1).optional(),
+  holdLedgerId: objectIdSchema.optional(),
+  holdEventKey: z.string().optional(),
+  paymentReference: z.string().optional(),
+  resolutionReason: z.string().optional(),
+  resolvedBy: z.string().optional(),
+  resolvedAt: z.date().optional(),
 });

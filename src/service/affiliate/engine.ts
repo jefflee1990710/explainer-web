@@ -35,6 +35,7 @@ import type {
   CreditLot,
 } from "@/model/affiliate";
 import type { AppUser } from "@/model/user";
+import { resolveAffiliatePlan } from './plans';
 
 const MAX_FIFO_LOT_RETRIES = 5;
 
@@ -190,7 +191,7 @@ async function fifoReceipts() {
 }
 
 async function uplineClerkIds(source: AppUser): Promise<
-  { tier: AffiliateTier; clerkUserId: string }[]
+  { tier: AffiliateTier; clerkUserId: string; planId?: string }[]
 > {
   const uplineIds = source.uplineUserIds || [];
   if (uplineIds.length === 0) return [];
@@ -199,13 +200,13 @@ async function uplineClerkIds(source: AppUser): Promise<
     .find({ _id: { $in: uplineIds } })
     .toArray();
   const byId = new Map(uplineUsers.map((u) => [u._id.toHexString(), u]));
-  const result: { tier: AffiliateTier; clerkUserId: string }[] = [];
+  const result: { tier: AffiliateTier; clerkUserId: string; planId?: string }[] = [];
   for (let i = 0; i < Math.min(uplineIds.length, 3); i++) {
     const id = uplineIds[i]!;
     const user = byId.get(id.toHexString());
     if (!user || !isAffiliateAccount(user)) continue;
     if (user.clerkUserId === source.clerkUserId) continue;
-    result.push({ tier: (i + 1) as AffiliateTier, clerkUserId: user.clerkUserId });
+    result.push({ tier: (i + 1) as AffiliateTier, clerkUserId: user.clerkUserId, planId: user.affiliatePlanId });
   }
   return result;
 }
@@ -244,14 +245,18 @@ export async function recordPurchaseCommission(input: {
       } }, { session, upsert: true });
       if (!result.upsertedCount) return;
     }
-    for (const { tier, clerkUserId } of uplines) {
-      const rate = BUY_RATES[tier];
+    for (const { tier, clerkUserId, planId } of uplines) {
+      // Use each recipient's plan at their original tier, never compact disabled uplines.
+      const plan = await resolveAffiliatePlan(planId, session);
+      const rateBps = plan.ratesBps[tier - 1]!;
+      const rate = rateBps / 10000;
       const amountCents = commissionCents(input.amountPaidCents, rate);
       if (amountCents <= 0) continue;
       const eventKey = `${input.eventKey}:buy:L${tier}`;
       const result = await ledger.updateOne({ eventKey }, { $setOnInsert: {
         affiliateClerkUserId: clerkUserId, sourceClerkUserId: input.buyerClerkUserId,
-        tier, kind: "buy", amountCents, rate, baseAmountCents: input.amountPaidCents,
+        tier, kind: "buy", amountCents, rate, rateBps, planId: plan.id, planVersion: plan.version,
+        baseAmountCents: input.amountPaidCents,
         creditUsd, cashCentsPerUsd: ratePerUsd, eventKey, createdAt,
       } }, { session, upsert: true });
       if (!result.upsertedCount) continue;

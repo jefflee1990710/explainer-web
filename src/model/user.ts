@@ -30,6 +30,7 @@ export type AppUser = {
   processedInvoiceIds?: string[];
   // Operator switch. Only true accounts see and use Affiliate.
   affiliateEnabled?: boolean;
+  affiliatePlanId?: string;
   // Affiliate: direct referrer and upline chain [L1, L2, L3].
   referredByUserId?: ObjectId;
   uplineUserIds?: ObjectId[];
@@ -78,6 +79,7 @@ export const appUserSchema: z.ZodType<AppUser> = z.object({
   processedCheckoutIds: z.array(z.string()).optional(),
   processedInvoiceIds: z.array(z.string()).optional(),
   affiliateEnabled: z.boolean().optional(),
+  affiliatePlanId: z.string().optional(),
   referredByUserId: objectIdSchema.optional(),
   uplineUserIds: z.array(objectIdSchema).optional(),
   legalAcceptance: z

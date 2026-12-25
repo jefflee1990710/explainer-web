@@ -1,5 +1,6 @@
 import { revalidatePath } from "next/cache";
-import { type OptionalId } from "mongodb";
+import { createAffiliatePayout } from './payouts';
+import { resolveAffiliatePlan } from './plans';
 import { requireAppUser } from "@/service/auth";
 import { isAffiliateAccount } from "@/service/affiliate/enabled";
 import { ensureAffiliateProfile } from "@/service/affiliate/engine";
@@ -7,12 +8,10 @@ import { affiliateRegistrationUrl } from "@/service/affiliate/link";
 import { PAYOUT_MIN_CENTS } from "@/service/affiliate/rates";
 import {
   affiliateLedgerCollection,
-  affiliatesCollection,
   payoutRequestsCollection,
   usersCollection,
 } from "@/dao";
 import { getAppUrl } from "@/util/app-url";
-import type { PayoutRequest } from "@/model/affiliate";
 import type { AppUser } from "@/model/user";
 
 function formatUsd(cents: number) {
@@ -32,56 +31,8 @@ export async function requestPayoutAction() {
     if (!isAffiliateAccount(user)) {
       return { ok: false as const, error: "Affiliate 尚未開放" };
     }
-    const profile = await ensureAffiliateProfile(user);
-    if (profile.pendingCents < PAYOUT_MIN_CENTS) {
-      return {
-        ok: false as const,
-        error: `最低提領 $${PAYOUT_MIN_CENTS / 100}（目前 ${formatUsd(profile.pendingCents)}）`,
-      };
-    }
-
-    const payouts = await payoutRequestsCollection();
-    const existing = await payouts.findOne({
-      clerkUserId: user.clerkUserId,
-      status: "pending",
-    });
-    if (existing) {
-      return { ok: false as const, error: "已有進行中的提領申請" };
-    }
-
-    const amountCents = profile.pendingCents;
-    const now = new Date();
-    const doc: OptionalId<PayoutRequest> = {
-      clerkUserId: user.clerkUserId,
-      amountCents,
-      status: "pending",
-      createdAt: now,
-      updatedAt: now,
-    };
-    await payouts.insertOne(doc);
-
-    const affiliates = await affiliatesCollection();
-    await affiliates.updateOne(
-      { clerkUserId: user.clerkUserId, pendingCents: { $gte: amountCents } },
-      {
-        // Hold funds until manually marked paid — do not credit paidCents yet.
-        $inc: { pendingCents: -amountCents },
-        $set: { updatedAt: now },
-      },
-    );
-
-    const ledger = await affiliateLedgerCollection();
-    await ledger.insertOne({
-      affiliateClerkUserId: user.clerkUserId,
-      sourceClerkUserId: user.clerkUserId,
-      tier: 1,
-      kind: "payout",
-      amountCents: -amountCents,
-      rate: 0,
-      baseAmountCents: amountCents,
-      eventKey: `payout:${user.clerkUserId}:${now.getTime()}`,
-      createdAt: now,
-    });
+    await ensureAffiliateProfile(user);
+    await createAffiliatePayout(user.clerkUserId);
 
     revalidatePath("/app/affiliate");
     return { ok: true as const };
@@ -100,6 +51,7 @@ export async function getAffiliateDashboardData() {
   }
   const profile = await ensureAffiliateProfile(user);
   const appUrl = getAppUrl();
+  const plan = await resolveAffiliatePlan(user.affiliatePlanId);
 
   const users = await usersCollection();
   const downline = await users
@@ -172,6 +124,9 @@ export async function getAffiliateDashboardData() {
   });
 
   return {
+    planId: plan.id,
+    planVersion: plan.version,
+    ratesBps: plan.ratesBps,
     code: profile.code,
     // Registration entry. /r/[code] still redirects here for links already shared.
     link: affiliateRegistrationUrl(appUrl, profile.code),
