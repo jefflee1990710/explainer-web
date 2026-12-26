@@ -48,6 +48,7 @@ const MODEL_LOGOS: ReadonlyArray<{
   { match: /^teleport$/, asset: { src: "/canvas/model-logos/teleport.png", alt: "Scene teleport" } },
   { match: /^teleport-render$/, asset: { src: "/canvas/model-logos/teleport.png", alt: "Scene teleport" } },
   { match: /^life$/, asset: { src: "/canvas/model-logos/life.png", alt: "Life photos" } },
+  { match: /^scene-cutaway$/, asset: { src: "/canvas/model-logos/scene-cutaway.svg", alt: "45° Scene Cutaway" } },
   { match: /^poster$/, asset: { src: "/canvas/model-logos/poster.png", alt: "Poster" } },
   { match: /^style-transfer$/, asset: { src: "/canvas/model-logos/style-transfer.svg", alt: "Style transfer" } },
   { match: /^sketch-to-image$/, asset: { src: "/canvas/model-logos/style-transfer.svg", alt: "Sketch to image" } },

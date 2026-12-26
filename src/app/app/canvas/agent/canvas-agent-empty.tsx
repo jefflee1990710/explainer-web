@@ -34,7 +34,11 @@ export function CanvasAgentEmpty({
   const references = targets.map((node) => `[node:${node.id}]`).join(" ");
   return (
     <div className="mx-auto flex max-w-lg flex-col gap-4 py-4">
-      <p className="text-[13px] leading-5 text-slate-300">{copy.subtitle}</p>
+      <div className="space-y-1">
+        <p className="text-sm font-semibold text-[#c6f24b]">{copy.freeChat}</p>
+        <p className="text-[13px] leading-5 text-slate-300">{copy.subtitle}</p>
+      </div>
+      {!nodes.length && <p className="text-xs text-slate-400">{copy.start}</p>}
       <div className="grid gap-2">
         {suggestions.map((suggestion) => (
           <button

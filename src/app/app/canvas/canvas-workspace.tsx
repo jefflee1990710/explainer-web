@@ -199,6 +199,20 @@ function CanvasWorkspaceInner({
   const [assets, setAssets] = useDeferredCanvasAssets(initialAssets);
   const [creditUsd, setCreditUsd] = useState(initialCreditUsd);
   const [drawer,setDrawer]=useState<CanvasDrawer|null>(null);
+  useEffect(() => {
+    // Welcome the owner once on their first blank canvas, never in Quick Run.
+    if (quick || initialProject.role !== 'owner' || initialProject.nodes.length || initialAgentMessages.length ||
+        initialProjects.some(project => project.role === 'owner' && project.id !== activeProjectId)) return;
+    const key = `scro.canvasAgent.welcomed:${activeProjectId}`;
+    const frame = requestAnimationFrame(() => {
+      try {
+        if (localStorage.getItem(key)) return;
+        localStorage.setItem(key, '1');
+      } catch { return; } // Don't repeatedly open the drawer when storage is blocked.
+      setDrawer(current => current ?? 'assistant');
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [quick, initialProject, initialProjects, initialAgentMessages, activeProjectId]);
   const [unread,setUnread]=useState(0);
   const [contextRefs, setContextRefs] = useState<CanvasAgentContextRef[]>([]);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);

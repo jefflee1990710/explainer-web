@@ -9,7 +9,9 @@ export function canvasAgentCopy(isZh: boolean) {
   return isZh
     ? {
         title: "Scro 畫布助手",
-        subtitle: "說出你想做的作品，我幫你接好節點並解釋。不會自動執行或扣款。",
+        freeChat: "免費與 Scro AI 對話",
+        subtitle: "告訴我想做什麼，我會幫你搭好工作流程。付費生成前會先請你確認。",
+        start: "點選即可送出，開始建立工作流程",
         language: "對話語言",
         clear: "清除對話",
         clearConfirm: "確定要清除這個畫布的對話紀錄嗎？",
@@ -62,14 +64,16 @@ export function canvasAgentCopy(isZh: boolean) {
             .filter(Boolean)
             .join("\n"),
         suggestions: [
-          "幫我做一個文字 → 圖片 → 影片的 9:16 流程",
-          "用 Seedream 生 4 張不同角度的產品照",
-          "規劃一支 15 秒產品廣告的分鏡",
+          "幫我做一支 15 秒的 Instagram Reel，主題是早晨沖咖啡",
+          "把產品照變成影片廣告，預留一個節點讓我上傳照片",
+          "做一支有旁白的解說影片，介紹太陽能板如何發電",
         ],
       }
     : {
         title: "Scro Canvas Assistant",
-        subtitle: "Describe what you want. I'll wire the nodes and explain them. Nothing runs or charges automatically.",
+        freeChat: "Chat with Scro AI for free",
+        subtitle: "Tell me what you want to make. I’ll build the workflow and ask before running anything that costs credits.",
+        start: "Click to send a prompt and build a workflow",
         language: "Chat language",
         clear: "Clear chat",
         clearConfirm: "Clear this canvas's chat history?",
@@ -122,9 +126,9 @@ export function canvasAgentCopy(isZh: boolean) {
             .filter(Boolean)
             .join("\n"),
         suggestions: [
-          "Build a text → image → video flow in 9:16",
-          "Make 4 product shots from different angles with Seedream",
-          "Storyboard a 15-second product ad",
+          "Build a 15-second Instagram Reel about a morning coffee ritual",
+          "Turn a product photo into a video ad. Add an upload node for my photo.",
+          "Build a narrated explainer about how solar panels work",
         ],
       };
 }

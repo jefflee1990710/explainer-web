@@ -560,7 +560,11 @@ export function CanvasAgentDock({
             )}
             {messages.length === 0 && !pending ? (
               <CanvasAgentEmpty copy={copy} nodes={contextNodes} selectedIds={selectedIds} disabled={locked}
-                onPick={text => setDraft({ text, seq: ++draftSeq.current })} />
+                onPick={text => {
+                  // Keep contextual suggestions editable on populated canvases.
+                  if (contextNodes.length) setDraft({ text, seq: ++draftSeq.current });
+                  else send(text);
+                }} />
             ) : null}
 
             {messages.map((message, index) => (

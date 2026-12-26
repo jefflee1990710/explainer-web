@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>45° Scene Cutaway</title>
+  <!-- Open room with a sunlit window and a coral sofa. -->
+  <path fill="#378da9" d="M2 40h60v6L32 62 2 46z"/>
+  <path fill="#65cbd5" d="M2 40l30 16v6L2 46z"/>
+  <path fill="#fff0bc" d="M2 40l30-16 30 16-30 16z"/>
+  <path fill="#b8f5ee" d="M2 18L32 2l30 16-4 2-26-14L6 20z"/>
+  <path fill="#61d6cc" d="M6 20L32 6v22L6 42z"/>
+  <path fill="#29a5b4" d="M32 6l26 14v22L32 28z"/>
+  <path fill="#e1fffa" d="M2 18l4 2v22l-4-2zm60 0-4 2v22l4-2z"/>
+  <g transform="matrix(1 -.54 0 1 11 21)">
+    <path fill="#60bff6" stroke="white" stroke-width="2.5" d="M0 0h15v12H0z"/>
+    <path stroke="white" stroke-width="2" d="M7.5 0v12"/>
+  </g>
+  <g transform="matrix(1 .54 0 1 34 18)">
+    <rect width="21" height="14" rx="3" fill="#ff8166"/>
+    <path fill="#ffd096" d="M0 8h21l-10 11h-21z"/>
+    <path fill="#cb4054" d="M11 18l10-11v7L11 25z"/>
+    <rect x="-10" y="18" width="21" height="7" rx="2" fill="#fa5c57"/>
+    <path stroke="#ff9873" stroke-width="5" stroke-linecap="round" d="M-9 16l8-9m11 9 8-9"/>
+  </g>
+</svg>
