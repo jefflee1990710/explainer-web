@@ -12,6 +12,7 @@ export default async function TrialReviewPage() {
     <h1 className="text-3xl font-bold">US$1 免費試用 · 30 日成效</h1>
     <p>{window ? `${date.format(window.start)} 至 ${date.format(window.end)}（香港時間）` : '尚未設定有效的 TRIAL_START_AT，目標已保存。'}</p>
     {counts && <p>新帳戶 {counts.total} · 領取 {counts.grants} 人（面值 US${counts.grants}） · {counts.total < 100 ? '未滿 100 人，暫不調整額度' : '已達 100 人，可檢視額度'}</p>}
+    {counts && <p>點選 Assistant 建議提示詞：{counts.starters} 人 · 點擊 Run（含受阻）：{counts.runs} 人</p>}
     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
       {trialGoals.map(([key, label, baseline, goal]) => {
         const rate = counts?.total ? counts[key] * 100 / counts.total : null;

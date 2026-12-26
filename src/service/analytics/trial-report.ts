@@ -24,7 +24,8 @@ export async function trialReport() {
     unique('creditLots', { amountPaidCents: { $gt: 0 } }), unique('trial_grants'),
     unique('ux_events', { event: 'canvas_created' }), unique('ux_events', { event: 'node_added' }),
   ]);
-  return { window, counts: { total: ids.length, grants: grants.length,
+  const [starters, runs] = await Promise.all(['assistant_starter_clicked', 'run_clicked'].map(event => unique('ux_events', { event })));
+  return { window, counts: { starters: starters.length, runs: runs.length, total: ids.length, grants: grants.length,
     canvas: new Set([...projects, ...canvasEvents]).size, node: new Set([...nodes, ...nodeEvents]).size,
     assistant: assistant.length, generation: generation.length, checkout: checkout.length, paid: paid.length } };
 }

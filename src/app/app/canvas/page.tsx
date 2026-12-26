@@ -43,7 +43,7 @@ export default async function CanvasPage({ searchParams }: {
     listCanvasProjects(clerkUserId), listCanvasFolders(clerkUserId), listRecentCanvasOpens(clerkUserId),
   ]);
   return <CanvasDashboard locale={requestedLocale} folders={folders.map(serializeCanvasFolder)}
-    cards={dashboardStarters()} empty={resolveUserUsdBalance(user).creditUsd <= 0}
+    cards={dashboardStarters()} empty={!user.trialExpiresAt && resolveUserUsdBalance(user).creditUsd <= 0}
     projects={projects.map(project => serializeCanvasProjectSummary(project, clerkUserId))}
     opened={Object.fromEntries(projects.flatMap(({ _id }) => {
       const key = _id.toHexString();

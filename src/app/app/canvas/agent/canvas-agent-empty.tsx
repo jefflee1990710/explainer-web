@@ -40,12 +40,17 @@ export function CanvasAgentEmpty({
       </div>
       {!nodes.length && <p className="text-xs text-slate-400">{copy.start}</p>}
       <div className="grid gap-2">
-        {suggestions.map((suggestion) => (
+        {suggestions.map((suggestion, index) => (
           <button
             key={suggestion}
             type="button"
             disabled={disabled}
-            onClick={() => onPick(references ? `${references} ${suggestion}` : suggestion)}
+            onClick={() => {
+              void import('@/presentation/components/analytics/track').then(({ track }) => {
+                track('assistant_starter_clicked', { index, blank: !nodes.length });
+              }).catch(() => undefined);
+              onPick(references ? `${references} ${suggestion}` : suggestion);
+            }}
             className="group flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#161d29] px-3 py-2.5 text-left text-xs leading-5 text-slate-200 hover:border-[#c6f24b]/50 hover:bg-[#1b2432] focus-visible:ring-2 focus-visible:ring-[#c6f24b] disabled:cursor-not-allowed disabled:opacity-50 motion-safe:transition-colors"
           >
             {suggestion}

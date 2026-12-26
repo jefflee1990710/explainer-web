@@ -47,6 +47,7 @@ export type AppUser = {
   };
   // Top-level flag for querying users who opted in to receive marketing emails.
   marketingEmailsAllowed?: boolean;
+  canvasReminderClaimedAt?: Date;
   // Timestamped audit record of the user's marketing email consent preference.
   marketingConsent?: {
     consented: boolean;
@@ -96,6 +97,7 @@ export const appUserSchema: z.ZodType<AppUser> = z.object({
     })
     .optional(),
   marketingEmailsAllowed: z.boolean().optional(),
+  canvasReminderClaimedAt: z.date().optional(),
   marketingConsent: z
     .object({
       consented: z.boolean(),

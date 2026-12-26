@@ -1,6 +1,7 @@
 {
   "regions": ["sin1"],
   "crons": [
+    { "path": "/api/cron/canvas-reminders", "schedule": "*/15 * * * *" },
     { "path": "/api/cron/submit-jobs", "schedule": "* * * * *" },
     { "path": "/api/cron/refresh-jobs", "schedule": "* * * * *" }
   ]
