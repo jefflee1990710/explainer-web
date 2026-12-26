@@ -268,6 +268,38 @@ describe("scro canvas dispatch — sync execution", () => {
     assert.equal(lifeOut.outputUrl, "https://blob.example/canvas/user-1/job456.png");
   });
 
+  it('plans a 45° cutaway from text, a reference, or both and renders one 4:3 still', async () => {
+    const modelId = 'scro:scene-cutaway';
+    const node = makeNode('cut', modelId, {});
+    const refImages = ['https://test.public.blob.vercel-storage.com/plan.png'];
+    assert.equal(validateScroToolInputs(modelId, node, emptyInputs({ refImages: ['https://invalid.example/plan.png'] })).ok, false);
+    assert.equal(validateScroToolInputs(modelId, node, emptyInputs({ refImages: [...refImages, ...refImages] })).ok, false);
+    assert.equal(findCanvasModel(modelId)?.defaultPresetId, '4:3');
+    assert.equal(validateScroToolInputs(modelId, node, emptyInputs({ prompt: '  ' })).ok, false);
+    for (const input of [{ prompt: 'Cafe' }, { refImages }, { prompt: 'Cafe', refImages }]) {
+      const inputs = emptyInputs(input);
+      assert.equal(validateScroToolInputs(modelId, node, inputs).ok, true);
+      const result = await executeScroSyncNode({ modelId, node, inputs, clerkUserId: 'u', jobIdHex: 'j' }, {
+        planCutaway: async (brief, images) => {
+          assert.match(brief, /45°/);
+          if (input.prompt) assert.match(brief, /Cafe/);
+          assert.deepEqual(images, inputs.refImages);
+          return { prompt: 'Counter on left' };
+        },
+        submitImage: async request => {
+          assert.equal(request.model, OPENROUTER_SEEDREAM_5_PRO_IMAGE_MODEL);
+          assert.equal(request.aspectRatio, '4:3');
+          assert.equal(request.resolution, '2k');
+          assert.deepEqual(request.referenceImageUrls, inputs.refImages);
+          assert.match(request.prompt, /Counter on left/);
+          return { request_id: 'id', status: 'completed', images: [{ url: 'raw' }] };
+        },
+        persistImageUrl: async () => 'saved',
+      });
+      assert.deepEqual(result, { outputKind: 'image', outputUrl: 'saved' });
+    }
+  });
+
   it("runs scro:character through Seedream 5.0 Pro", async () => {
     assert.equal(
       findCanvasModel("scro:character")?.providerModelId,

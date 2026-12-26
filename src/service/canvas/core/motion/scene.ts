@@ -40,6 +40,45 @@ const schema = z.strictObject({
   elements: bounded(element, 128).default([]),
 });
 
+// Keep Google's decoding grammar small. The compiler below checks bounds and geometry.
+export const motionGenerationSchema = z.strictObject({
+  width: z.number(), height: z.number(), background: z.string(),
+  elements: z.array(z.strictObject({
+    id: z.string(), type: element.shape.type, x: z.number(), y: z.number(),
+    ...Object.fromEntries(['width','height','r','rx','ry','x2','y2','opacity','rotation','strokeWidth','fontSize','fontWeight'].map(k => [k, z.number().optional()])),
+    ...Object.fromEntries(['d','points','text','fill','stroke'].map(k => [k, z.string().optional()])),
+    fontFamily: z.string().transform(value => element.shape.fontFamily.safeParse(value.replace(/["']/g, '').trim()).data ?? 'sans-serif').optional(),
+    textAnchor: element.shape.textAnchor,
+    keyframes: z.array(z.strictObject({
+      time: z.number(), x: z.number().optional(), y: z.number().optional(), rotation: z.number().optional(),
+      opacity: z.number().optional(), scale: z.number().optional(), progress: z.number().optional(), easing: keyframe.shape.easing,
+    })).optional(),
+  })),
+});
+
+// AI may emit separate tracks. Validate every key before merging simultaneous properties.
+export function parseGeneratedMotionScene(raw: unknown) {
+  const scene = schema.parse(raw);
+  for (const element of scene.elements) {
+    if (!element.keyframes) continue;
+    // Closed shapes and text cannot reveal strokes; use a fade if no opacity track exists.
+    if (!['path', 'line', 'polygon'].includes(element.type)) {
+      const hasOpacity = element.keyframes.some(k => k.opacity !== undefined);
+      for (const key of element.keyframes) {
+        if (key.progress === undefined) continue;
+        if (!hasOpacity) key.opacity = key.progress * (element.opacity ?? 1);
+        delete key.progress;
+      }
+    }
+    const frames = new Map<number, MotionKeyframe>();
+    for (const frame of element.keyframes) {
+      frames.set(frame.time, { ...frames.get(frame.time), ...frame });
+    }
+    element.keyframes = [...frames.values()].sort((a, b) => a.time - b.time);
+  }
+  return parseMotionScene(scene);
+}
+
 function compile(raw: unknown) {
   const scene = schema.parse(raw);
   const ids = new Set<string>();

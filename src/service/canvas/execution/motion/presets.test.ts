@@ -19,7 +19,7 @@ test('linked audio decodes locally and moves cue starts across pauses', async t 
 
 const chart = (motionStyle: string, motionData: string) => presetMotionScene({ ...base, params: { motionStyle, motionData } });
 
-test('leaves freeform work and other tools to Astra', async () => {
+test('leaves freeform work and other tools to Gemini', async () => {
   assert.equal(await presetMotionScene(base), undefined);
   for (const modelId of ['scro:kinetic-text', 'scro:svg-animation']) {
     assert.equal(await presetMotionScene({ ...base, modelId, prompt: 'Design a cinematic intro' }), undefined);

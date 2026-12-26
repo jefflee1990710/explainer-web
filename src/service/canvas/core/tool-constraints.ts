@@ -35,6 +35,9 @@ export function toolConstraintIssues(node: CanvasNode, edges: readonly CanvasEdg
   }
   if (id === 'ffmpeg:scene-detect') errors.push(...sceneIssues(p));
   if (id === 'scro:tts') errors.push(...ttsParameterIssues(p));
+  if (complete && id === 'scro:scene-cutaway' && !node.data.prompt?.trim() && !handles.some(h => h === 'prompt' || h === 'refImages')) {
+    errors.push('45° Scene Cutaway needs a scene description or a reference image.');
+  }
   if (complete && id === 'scro:character' && !node.data.prompt?.trim() && !handles.some(h => ['prompt', 'refImages', ...CHARACTER_OUTFIT_PORTS.map(p => p.id)].includes(h))) errors.push('Character needs a description or a reference/outfit image.');
   if (complete && id === 'ffmpeg:overlay' && !handles.some(h => h === 'image' || h === 'overlayVideo')) errors.push('Overlay requires image or overlayVideo in addition to its base video.');
   if (complete && id === 'ffmpeg:crop' && (p.ffmpegCropMode ?? node.data.presetId ?? 'custom') !== 'letterbox' && !(typeof p.ffmpegCropW === 'number' && p.ffmpegCropW >= 2 && typeof p.ffmpegCropH === 'number' && p.ffmpegCropH >= 2)) errors.push('Custom crop requires ffmpegCropW and ffmpegCropH of at least 2.');

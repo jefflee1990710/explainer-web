@@ -1,4 +1,4 @@
-import { argolinkChatCompletion } from '@/service/argolink/chat';
+import { assistantJson } from '../execution/motion/assistant-json';
 import {
   explainerBeats, explainerPlanSchema, explainerStyles, explainerVideoSchema,
   type ExplainerVideoPlan, type ExplainerVideoSettings,
@@ -21,14 +21,6 @@ Illustrate the spoken line, not slides. Keep one stage filling 80% width, one ty
 Direction: ${explainerStyles[style]}
 Topic JSON: ${JSON.stringify(topic)}`;
   if (Buffer.byteLength(prompt) + 256 > inputLimit) throw new Error('Explainer input exceeds planning budget');
-  const { text, usage } = await argolinkChatCompletion({ model: 'gpt-6.3-astra', prompt }, {
-    // The shared chat client has no first-class GPT output cap.
-    fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(120_000),
-      body: JSON.stringify({ ...JSON.parse(String(init?.body)), max_completion_tokens: outputLimit }) }),
-  });
-  if (![usage.inputTokens, usage.outputTokens].every(n => Number.isSafeInteger(n) && n > 0) ||
-      usage.inputTokens > inputLimit || usage.outputTokens > outputLimit || Buffer.byteLength(text) > 32_768) {
-    throw new Error('Invalid or excessive explainer planning usage');
-  }
-  return explainerPlanSchema(config).parse(JSON.parse(text));
+  const plan = await assistantJson(prompt, [], inputLimit, outputLimit);
+  return explainerPlanSchema(config).parse(plan);
 }

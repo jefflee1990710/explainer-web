@@ -7,24 +7,24 @@ const config = explainerVideoSchema.parse({ topic: 'Clouds', language: 'zh-TW', 
 const plan = { stage: 'One drop', background: '#FFFFFF', accent: '#125988',
   scenes: ['水從哪裡來？', '水蒸氣遇冷凝結。', '抬頭看看雲。'].map(narration => ({ narration, visual: 'Draw a droplet.' })) };
 
-// Keep real request serialization and provider response decoding, but never contact ArgoLink.
+// Keep real request serialization and provider response decoding, but never contact Google.
 function mockChat(t: TestContext, content: unknown, tokens = 650) {
-  const previous = process.env.ARGOLINK_API_KEY;
-  process.env.ARGOLINK_API_KEY = 'test';
-  t.after(() => { if (previous === undefined) delete process.env.ARGOLINK_API_KEY; else process.env.ARGOLINK_API_KEY = previous; });
+  const previous = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+  process.env.GOOGLE_GENERATIVE_AI_API_KEY = 'test';
+  t.after(() => { if (previous === undefined) delete process.env.GOOGLE_GENERATIVE_AI_API_KEY; else process.env.GOOGLE_GENERATIVE_AI_API_KEY = previous; });
   return t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
-    assert.equal(url, 'https://argolink.io/v1/chat/completions');
+    assert.match(String(url), /gemini-3\.8-flash:generateContent/);
     assert.ok(init.signal);
     const body = JSON.parse(String(init.body));
-    assert.equal(body.model, 'gpt-6.3-astra');
-    assert.equal(body.max_completion_tokens, 4096);
-    assert.match(body.messages[0].content, /zh-TW/);
-    assert.match(body.messages[0].content, /Black ink/);
-    return Response.json({ choices: [{ message: { content: JSON.stringify(content) } }], usage: { prompt_tokens: 500, completion_tokens: tokens } });
+    assert.equal(body.generationConfig.maxOutputTokens, 4096);
+    assert.match(body.contents[0].parts[0].text, /zh-TW/);
+    assert.match(body.contents[0].parts[0].text, /Black ink/);
+    return Response.json({ candidates: [{ finishReason: 'STOP', content: { role: 'model', parts: [{ text: JSON.stringify(content) }] } }],
+      usageMetadata: { promptTokenCount: 500, candidatesTokenCount: tokens, totalTokenCount: tokens + 500 } });
   });
 }
 
-test('single bounded Astra planning request returns validated prose', async t => {
+test('single bounded Assistant planning request returns validated prose', async t => {
   const request = mockChat(t, plan);
   assert.deepEqual(await generateExplainerPlan(config), plan);
   assert.equal(request.mock.callCount(), 1);

@@ -210,6 +210,12 @@ export const CANVAS_MODEL_LOCAL_NAMES: Record<string, LocalizedName> = {
     ja: "Life ライフ写真",
     ko: "Life 라이프 사진",
   },
+  'scro:scene-cutaway': {
+    'zh-Hant': '45° 場景剖面圖',
+    'zh-Hans': '45° 场景剖面图',
+    ja: '45° シーン断面図',
+    ko: '45° 장면 단면도',
+  },
   "scro:poster": {
     "zh-Hant": "Poster 海報貼文",
     "zh-Hans": "Poster 海报贴文",

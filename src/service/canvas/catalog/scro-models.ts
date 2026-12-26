@@ -264,6 +264,13 @@ export const SCRO_STATIC_MODELS: CanvasModelSpec[] = [
     available: true,
   },
   {
+    id: 'scro:scene-cutaway', provider: 'scro', providerModelId: 'scene-cutaway',
+    name: '45° Scene Cutaway', category: 'scro-tool',
+    inputs: [promptPort(false), refImagesPort(1)], output: imageOutput(),
+    presets: ['4:3'], defaultPresetId: '4:3', supportsAspectRatio: false,
+    basePriceUsd: IMAGE_COST_USD, available: true,
+  },
+  {
     id: "scro:poster",
     provider: "scro",
     providerModelId: "poster",

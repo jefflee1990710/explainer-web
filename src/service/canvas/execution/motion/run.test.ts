@@ -9,7 +9,7 @@ const scene = parseMotionScene({width:1024,height:576,elements:[{type:'circle',r
 const request = {modelId:'scro:svg-image',clerkUserId:'user',jobIdHex:'id',inputs:{prompt:'Circle',refImages:[],videos:[]},
   node:{type:'model' as const,id:'m',position:{x:0,y:0},data:{resolution:'1k' as const,toolParams:{motionScene:scene,motionLocal:true}}}};
 
-test('local edit renders from a validated frozen scene, never calling Astra',async()=>{
+test('local edit renders from a validated frozen scene, never calling Gemini',async()=>{
  const out=await runMotion(request,persist);
  assert.equal(out.outputUrl,'canvas/user/id.png');
  assert.equal(out.motionArtwork.svgUrl,'canvas/user/id.svg');
@@ -33,7 +33,7 @@ test('HyperFrames publishes portrait video, artwork and previews without SVG ren
  assert.equal(saved.get(out.motionArtwork.svgUrl!),'image/svg+xml');
 });
 
-test('portrait video follows the quote and passes original vector layers to Astra',async()=>{
+test('portrait video follows the quote and passes original vector layers to Gemini',async()=>{
  const out=await runMotion({...request,modelId:'scro:svg-animation',upstreamScene:scene,
   inputs:{...request.inputs,refImages:['https://example.org/a.png']},
   node:{...request.node,data:{resolution:'720p',durationSeconds:1,aspectRatio:'9:16',toolParams:{motionFps:24}}}},persist,{

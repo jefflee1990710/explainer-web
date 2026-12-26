@@ -34,7 +34,7 @@ export function explainerBeats({ duration, speed, language }: ExplainerVideoSett
   return slots[duration].map(seconds => ({ seconds, maxUnits: Math.floor((seconds - 0.4) * speed * (language === 'en' ? 2.3 : 4)) }));
 }
 
-// Astra supplies prose, never model settings, graph identifiers, markup or render code.
+// Gemini supplies prose, never model settings, graph identifiers, markup or render code.
 const prose = (limit: number) => z.string().trim().min(1).max(limit)
   .regex(/^[^<>`{}\p{Cc}]+$/u).refine(s => !/(?:https?:\/\/|javascript:|=>|\b(?:eval|alert|function|import|require)\s*\()/i.test(s))
   .transform(s => s.replace(/\s+/gu, ' '));

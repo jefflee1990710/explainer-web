@@ -3,7 +3,7 @@ import type { ResolvedCanvasInputs } from '../../core/graph';
 import { motionOutputType, motionResolutions } from '../../catalog/motion-models';
 import { motionSvg, parseMotionScene } from '../../core/motion/scene';
 import { readCanvasImageBytes } from '../depth-estimation';
-import { generateMotionScene } from './astra';
+import { generateMotionScene } from './generate-scene';
 import { presetMotionScene } from './presets';
 import { renderMotion } from './render';
 import { alignReelScene, reelSettings } from '../../core/motion/reel';

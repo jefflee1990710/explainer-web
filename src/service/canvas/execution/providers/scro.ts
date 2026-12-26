@@ -19,13 +19,17 @@ import { smartReframeVideo } from "@/service/canvas/execution/smart-reframe";
 import { DEFAULT_SPEECH_CUT_OPTIONS } from "@/service/canvas/core/speech-cuts";
 import { REFRAME_ASPECTS, type ReframeAspect } from "@/service/canvas/core/smart-reframe";
 
-const SYNC_TOOL_IDS = new Set(["scro:tts", "scro:life", "scro:poster", "scro:character"]);
+const SYNC_TOOL_IDS = new Set(["scro:tts", "scro:life", "scro:poster", "scro:scene-cutaway", "scro:character"]);
 
 export const scroProvider: CanvasProviderAdapter = {
   provider: "scro",
   presetFromCatalog: false,
-  credentialError: (spec, { depth, hasArgolinkKey }) => {
-    if (motionOutputType(spec.id) && !hasArgolinkKey()) return 'Motion Graphics 需要設定 ARGOLINK_API_KEY。';
+  credentialError: (spec, { depth }) => {
+    const cutaway = spec.id === 'scro:scene-cutaway';
+    if (cutaway && !process.env.OPENROUTER_API_KEY?.trim()) return '45° 場景剖面圖需要設定 OPENROUTER_API_KEY。';
+    if ((cutaway || motionOutputType(spec.id)) && !process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim() && !process.env.GOOGLE_API_KEY?.trim()) {
+      return `${cutaway ? '45° 場景剖面圖' : 'Motion Graphics'} 需要設定 GOOGLE_GENERATIVE_AI_API_KEY 或 GOOGLE_API_KEY。`;
+    }
     if (isImageEstimation(spec.id) && (!depth?.key || typeof depth.nearWhite !== 'boolean')) {
       return spec.id === NORMAL_ESTIMATION_MODEL_ID ? '法線圖估算服務尚未啟用。' : '深度估算服務尚未啟用。';
     }

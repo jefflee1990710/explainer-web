@@ -15,8 +15,9 @@ const tools = [
 ] as const;
 
 export const MOTION_INPUT_TOKEN_LIMIT = 16_000;
-export const MOTION_OUTPUT_TOKEN_LIMIT = 8_192;
-const astraUsd = (2 * MOTION_INPUT_TOKEN_LIMIT + 10 * MOTION_OUTPUT_TOKEN_LIMIT) / 1_000_000;
+export const MOTION_OUTPUT_TOKEN_LIMIT = 16_384;
+// Preserve the existing fixed retail allowance independently of inference token limits.
+const sceneAllowanceUsd = 0.11392;
 // Internal CPU budget per PNG or per video second (up to 60 fps), scaled by pixel area.
 const renderUsd = {
   image: { '1k': 0.001, '2k': 0.004, '4k': 0.016 },
@@ -33,7 +34,7 @@ export function motionResolutions(type: 'image' | 'video') {
   return Object.keys(renderUsd[type]);
 }
 
-// Charge one bounded Astra call plus the requested render; round only the final retail price.
+// Charge the fixed scene allowance plus the requested render; round only the final retail price.
 export function motionCostUsd(type: 'image' | 'video', resolution: string = defaultResolution[type], seconds?: number) {
   const rates: Record<string, number> = renderUsd[type];
   if (!Object.hasOwn(rates, resolution)) throw new Error('Unsupported motion resolution');
@@ -41,7 +42,7 @@ export function motionCostUsd(type: 'image' | 'video', resolution: string = defa
   if (!Number.isInteger(units) || units < videoDuration.minDurationSeconds || units > videoDuration.maxDurationSeconds) {
     throw new Error('Unsupported motion duration');
   }
-  return mulUsd(astraUsd + rates[resolution] * units, MODEL_MARKUP);
+  return mulUsd(sceneAllowanceUsd + rates[resolution] * units, MODEL_MARKUP);
 }
 
 export const MOTION_STATIC_MODELS: CanvasModelSpec[] = tools.map(([slug, name, type]) => ({
