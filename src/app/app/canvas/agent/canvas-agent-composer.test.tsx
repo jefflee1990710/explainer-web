@@ -51,6 +51,8 @@ test("starters target current IDs, draft replacement is guarded and @ selects be
       );
       host.querySelector("button")!.click();
       assert.equal(picked, references + label);
+      assert.ok(host.textContent?.includes(copy.freeChat));
+      assert.equal(host.textContent?.includes(copy.start), !selectedIds.length);
     }
     const sent: unknown[] = [];
     let stopped = false;
