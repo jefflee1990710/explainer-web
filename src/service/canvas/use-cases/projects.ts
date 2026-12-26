@@ -75,7 +75,14 @@ export async function createCanvasProject(
     projects: typeof canvasProjectsCollection;
     owns: typeof ownsCanvasResource;
     notifyCreated?: typeof scheduleOperatorCanvasEmail;
-  } = { projects: canvasProjectsCollection, owns: ownsCanvasResource, notifyCreated: scheduleOperatorCanvasEmail },
+    recordCreation?: () => Promise<void>;
+  } = {
+    projects: canvasProjectsCollection, owns: ownsCanvasResource, notifyCreated: scheduleOperatorCanvasEmail,
+    recordCreation: async () => {
+      const { persistUxEvent } = await import('@/service/analytics/ux-tracker');
+      await persistUxEvent({ event: 'canvas_created', category: 'editor', clerkUserId, path: '/app/canvas' });
+    },
+  },
 ): Promise<CanvasProject> {
   const projects = await deps.projects();
   const now = new Date();
@@ -114,6 +121,7 @@ export async function createCanvasProject(
   await projects.insertOne(doc);
   // Notify only after persistence; reopening an existing canvas stays quiet.
   deps.notifyCreated?.(doc);
+  await deps.recordCreation?.().catch(() => undefined);
   return doc;
 }
 

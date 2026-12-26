@@ -754,7 +754,7 @@ function previewFromVideo(video: PreviewMediaSource | Pick<PublicVideoCard, "pre
 export { previewFromVideo as videoPreviewUrl };
 
 export function publicUser(user: AppUser) {
-  const { creditUsd, creditLimitUsd, bonusCreditUsd } = resolveUserUsdBalance(user);
+  const { creditUsd, creditLimitUsd, bonusCreditUsd, trialCreditUsd } = resolveUserUsdBalance(user);
   return {
     id: user._id.toHexString(),
     email: user.email,
@@ -762,6 +762,9 @@ export function publicUser(user: AppUser) {
     creditUsd,
     creditLimitUsd,
     bonusCreditUsd,
+    trialCreditUsd,
+    trialExpiresAt: user.trialExpiresAt,
+    free_credits_exhausted: Boolean(user.trialExpiresAt) && (trialCreditUsd ?? 0) <= 0,
   };
 }
 

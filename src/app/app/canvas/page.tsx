@@ -1,5 +1,7 @@
 import { redirect } from 'next/navigation';
 import { getAuthSession, requireAppUser } from '@/service/auth';
+import { resolveUserUsdBalance } from '@/service/billing/credit-balance';
+import { dashboardStarters, trialTemplate } from '@/service/canvas/core/starter-cards';
 import { serializeCanvasProjectSummary } from '@/presentation/serialize/canvas';
 import { listCanvasFolders, serializeCanvasFolder } from '@/service/canvas/use-cases/folders';
 import { listCanvasProjects } from '@/service/canvas/use-cases/projects';
@@ -27,17 +29,21 @@ export default async function CanvasPage({ searchParams }: {
     const destination = `/app/canvas${next.size ? `?${next}` : ''}`;
     redirect(`/sign-in?next=${encodeURIComponent(destination)}`);
   }
-  const { clerkUserId } = await requireAppUser();
+  const user = await requireAppUser();
+  const { clerkUserId } = user;
   const requestedLocale = await getRequestLocale();
-  const template = Array.isArray(params.template) ? params.template[0] : params.template;
+  // Retain launch intent through sign-in, but never forward it to the editor.
+  const { trial, template: raw, ...editorParams } = params;
+  const template = (Array.isArray(raw) ? raw[0] : raw) ?? trialTemplate(trial);
   if (template) {
     const created = await createCanvasFromStarterTemplate(clerkUserId, template, requestedLocale);
-    if (created) redirect(canvasPageHref(created, params));
+    if (created) redirect(canvasPageHref(created, editorParams));
   }
   const [projects, folders, opened] = await Promise.all([
     listCanvasProjects(clerkUserId), listCanvasFolders(clerkUserId), listRecentCanvasOpens(clerkUserId),
   ]);
   return <CanvasDashboard locale={requestedLocale} folders={folders.map(serializeCanvasFolder)}
+    cards={dashboardStarters()} empty={resolveUserUsdBalance(user).creditUsd <= 0}
     projects={projects.map(project => serializeCanvasProjectSummary(project, clerkUserId))}
     opened={Object.fromEntries(projects.flatMap(({ _id }) => {
       const key = _id.toHexString();

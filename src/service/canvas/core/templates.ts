@@ -13,7 +13,13 @@ export type CanvasStarterTemplateId =
   | "scro-swap"
   | "teleport"
   | "merge-reel"
-  | "text-image-video";
+  | "text-image-video"
+  | "first-video"
+  | "seedance"
+  | "instagram-reel"
+  | "product-ad"
+  | "heygen-avatar"
+  | "ai-images";
 
 export type CanvasStarterTemplate = {
   id: CanvasStarterTemplateId;
@@ -94,6 +100,12 @@ export const CANVAS_STARTER_TEMPLATES: readonly CanvasStarterTemplate[] = [
       en: "Generate a keyframe with Seedream 5.0 Pro and animate it with Wan 3.0",
     },
   },
+  { id: "first-video", name: { en: "My first video", "zh-Hant": "我的第一支影片" }, description: { en: "Seedream 5.5 → Muse Video 2 · 5s · 16:9", "zh-Hant": "Seedream 5.5 → Muse Video 2 · 5 秒 · 16:9" } },
+  { id: "seedance", name: { en: "Seedance 2.5", "zh-Hant": "Seedance 2.5" }, description: { en: "Text to video · 4s · 480p", "zh-Hant": "文字生成影片 · 4 秒 · 480p" } },
+  { id: "instagram-reel", name: { en: "Instagram Reel", "zh-Hant": "Instagram 短片" }, description: { en: "Text → Muse Video 2 · 5s · 9:16", "zh-Hant": "文字 → Muse Video 2 · 5 秒 · 9:16" } },
+  { id: "product-ad", name: { en: "Product ad", "zh-Hant": "商品廣告" }, description: { en: "Upload a product photo → Muse · 5s · 9:16", "zh-Hant": "上傳商品照 → Muse · 5 秒 · 9:16" } },
+  { id: "heygen-avatar", name: { en: "HeyGen avatar", "zh-Hant": "HeyGen 虛擬人" }, description: { en: "AI portrait + voice → Avatar IV · ~5s", "zh-Hant": "AI 人像與配音 → Avatar IV · 約 5 秒" } },
+  { id: "ai-images", name: { en: "AI images", "zh-Hant": "AI 圖片" }, description: { en: "Text → Seedream 5.5 · 1K · 1:1", "zh-Hant": "文字 → Seedream 5.5 · 1K · 1:1" } },
 ];
 
 export function isCanvasStarterTemplateId(raw?: string): raw is CanvasStarterTemplateId {
@@ -388,6 +400,62 @@ export function instantiateCanvasTemplate(
         },
       ],
     };
+  }
+
+  if (templateId !== "text-image-video") {
+    const ratio = templateId === "ai-images" ? "1:1" : templateId === "first-video" || templateId === "seedance" ? "16:9" : "9:16";
+    const nodes: CanvasNode[] = [];
+    const edges: CanvasEdge[] = [];
+    const wire = (from: string, to: string, targetHandle: CanvasEdge['targetHandle']) => {
+      edges.push({ id: id(`e-${from}-${to}`), source: id(from), sourceHandle: "output", target: id(to), targetHandle });
+    };
+    const brief = (text: string, y = 100) => nodes.push({
+      id: id("brief"), type: "prompt", position: { x: 40, y }, data: { label: "Brief", text },
+    });
+    const model = (key: string, x: number, y: number, data: CanvasNode['data']) => nodes.push({
+      id: id(key), type: "model", position: { x, y }, data: { status: "idle", prompt: "", ...data },
+    });
+    const visual = { aspectRatio: ratio, presetId: ratio } as const;
+    const still = { ...visual, modelId: "openrouter:bytedance-seed/seedream-5-5", resolution: "1k" } as const;
+    const muse = { ...visual, modelId: "openrouter:meta/muse-video-2", durationSeconds: 5, resolution: "720p" } as const;
+    switch (templateId) {
+      case "first-video":
+      case "ai-images":
+        brief("A tiny orange sailboat on an alpine lake at sunrise, mist above the water, editorial travel photography.");
+        model("still", 440, 100, still);
+        wire("brief", "still", "prompt");
+        if (templateId === "first-video") {
+          // Muse accepts image references, not fixed starting frames.
+          model("video", 930, 100, { ...muse, prompt: "Track the boat as it glides across the lake. Soft ripples spread through the mist." });
+          wire("still", "video", "refImages");
+        }
+        break;
+      case "heygen-avatar":
+        brief("Hi! Welcome to my studio. Let's make something together.", 700);
+        model("portrait", 440, 40, { ...still, prompt: "Front-facing head and shoulders portrait of an adult presenter, relaxed smile, clear unobstructed lips, bright studio background." });
+        model("voice", 440, 700, { modelId: "scro:tts", presetId: "natural", toolParams: { language: "en", ttsSpeed: 1 } });
+        model("avatar", 930, 340, { ...visual, modelId: "openrouter:heygen/avatar-iv" });
+        wire("brief", "voice", "prompt");
+        wire("portrait", "avatar", "startImage");
+        wire("voice", "avatar", "refAudio");
+        break;
+      case "product-ad":
+        nodes.push({ id: id("product"), type: "media", position: { x: 40, y: 40 }, data: { label: "Upload product photo", mediaKind: "image" } });
+        model("video", 480, 40, { ...muse, prompt: "Keep the exact product and label from the photo. Orbit slowly as a soft highlight sweeps across it, ending on a centered hero shot." });
+        wire("product", "video", "refImages");
+        break;
+      case "instagram-reel":
+        brief("Vertical macro shot of espresso pouring over ice. Follow the cream swirling through the glass and pull back to reveal a sunny café.");
+        model("video", 440, 100, muse);
+        wire("brief", "video", "prompt");
+        break;
+      case "seedance":
+        brief("A paper airplane launches from a rooftop and glides over a city at sunset. Follow it in a single sweeping shot.");
+        model("video", 440, 100, { ...visual, modelId: "openrouter:bytedance/seedance-2.5", durationSeconds: 4, resolution: "480p" });
+        wire("brief", "video", "prompt");
+        break;
+    }
+    return { nodes, edges };
   }
 
   // "text-image-video"

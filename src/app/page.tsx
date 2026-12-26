@@ -113,7 +113,7 @@ export default async function HomePage() {
       <section className="bg-[#c6f24b] px-4 py-14 text-[#12141c] md:px-8">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-6">
           <h2 className="font-display text-3xl font-bold tracking-tight sm:text-5xl">{copy.end}</h2>
-          <Link href={canvasLaunchHref(signedIn)} className="inline-flex min-h-12 items-center rounded-full bg-[#12141c] px-7 font-bold text-white hover:text-[#c6f24b]">{copy.open}</Link>
+          <div className="flex flex-wrap gap-3"><Link href={canvasLaunchHref(signedIn)} className="inline-flex min-h-12 items-center rounded-full bg-[#12141c] px-7 font-bold text-white hover:text-[#c6f24b]">{copy.open}</Link><Link href="/free-trial" className="inline-flex min-h-12 items-center rounded-full border border-[#12141c]/30 px-7 font-bold text-[#12141c] hover:bg-white">Free trial / 免費試用</Link></div>
         </div>
       </section>
     </PolicyLayout>

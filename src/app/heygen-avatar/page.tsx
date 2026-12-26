@@ -1,0 +1,3 @@
+import { ModelLandingPage } from "@/presentation/components/model-landing-page";
+export const metadata = { title: "HeyGen Avatar Videos | Scro", description: "Create presenter-led avatar videos in Scro Canvas." };
+export default function Page() { return <ModelLandingPage model="HeyGen Avatar" eyebrow="AVATAR VIDEO / HEYGEN" title="Give your message a face and a voice." description="Turn a script, image, and voice direction into a polished avatar workflow, with clear pricing and a review step before execution." href="/app/canvas?trial=avatar" price="Pricing shown before execution" steps={["Prepare your script", "Choose an avatar setup", "Confirm and generate"]} />; }

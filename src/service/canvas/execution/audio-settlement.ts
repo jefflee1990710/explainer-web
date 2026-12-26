@@ -1,3 +1,4 @@
+import { refundCanvasSpend } from '@/service/billing/canvas-receipt';
 import { canvasJobsCollection, usersCollection } from '@/dao';
 import { getClientPromise } from '@/dao/mongo';
 import type { CanvasJob } from '@/model/canvas';
@@ -9,6 +10,7 @@ import { hasUnlimitedCredits } from '@/service/billing/unlimited-credits';
 import { addUsd, roundUsd4, toUsdUnits } from '@/service/billing/usd';
 
 export type AudioSettlementTransaction = {
+  refundReceipt?(delta: number, key: string): Promise<number | null>;
   findJob(): Promise<CanvasJob | null>;
   findUser(): Promise<AppUser | null>;
   settle(current: CanvasJob, cost: number, spendEventKey: string, now: Date): Promise<boolean>;
@@ -45,6 +47,8 @@ export async function commitCanvasAudioSettlement(job: CanvasJob, cost: number, 
     if (!await tx.settle(current, actualCost, spendEventKey, now)) {
       throw new Error('音訊任務已結算或取消');
     }
+    const credited = await tx.refundReceipt?.(delta, `audio:${toUsdUnits(actualCost)}`);
+    if (credited != null) return { spendEventKey, refundedUsd: credited };
     if (hasUnlimitedCredits(user.email)) return { spendEventKey, refundedUsd: 0 };
 
     const balance = resolveUserUsdBalance(user);
@@ -71,6 +75,7 @@ export async function settleCanvasAudioCharge(job: CanvasJob, cost: number): Pro
   ]);
   const result = await commitCanvasAudioSettlement(job, cost, work => client.withSession(session =>
     session.withTransaction(() => work({
+      refundReceipt: (delta, key) => refundCanvasSpend(session, job.clerkUserId, `canvas:${job._id.toHexString()}`, delta, key),
       findJob: () => jobs.findOne({ _id: job._id, canvasId: job.canvasId, clerkUserId: job.clerkUserId }, { session }),
       findUser: () => users.findOne({ clerkUserId: job.clerkUserId }, { session }),
       settle: async (current, actualCost, spendEventKey, now) => {

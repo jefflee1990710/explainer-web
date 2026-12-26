@@ -12,6 +12,7 @@ import type { CanvasViewport } from "@/model/canvas";
 import { pollCanvasJobsAction, runCanvasNodeAction } from "@/presentation/actions/canvas";
 import type { CanvasJobDto } from "@/model/canvas-dto";
 import { formatUsd } from "@/service/billing/usd";
+import { track } from "@/presentation/components/analytics/track";
 import { directorPlanningLocks } from "@/service/canvas/directors/director-plan-lock";
 import { JOB_POLL_INTERVAL_MS } from "@/app/app/canvas/workspace/canvas-timing";
 import {
@@ -178,6 +179,7 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
   const onRunNode = useCallback(
     async (nodeId: string, finalizeDraft?: {jobId: string; confirmedUsd: number}, outdatedInputs?: import('@/service/canvas/core/upstream').OutdatedInputs) => {
       const canvasId = activeProjectIdRef.current;
+      track("run_clicked", { canvas_id: canvasId, node_id: nodeId, finalize_draft: Boolean(finalizeDraft) });
       const runKey = `${canvasId}:${nodeId}`;
       const current = nodesRef.current.find(node => node.id === nodeId)?.data;
       if (current?.status === 'failed' && current.lastError === 'SUBMISSION_UNKNOWN') {
@@ -235,12 +237,20 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
             ),
           );
           if (res.error !== 'SUBMISSION_UNKNOWN') scheduleAutosave();
-          if (res.code === "INSUFFICIENT_CREDIT") {
-            toast.error(
-              isZh
-                ? `USD Credit 餘額不足（剩餘 ${formatUsd(res.availableUsd ?? 0)}），請先前往加值`
-                : `Insufficient USD Credit (${formatUsd(res.availableUsd ?? 0)} remaining). Please top up.`,
-            );
+          if (res.missingRequiredFields?.length || res.missingUpstreamNodeIds?.length) {
+            track('run_blocked_missing_input');
+          }
+          if (res.code === 'INSUFFICIENT_CREDIT') {
+            track('run_blocked_insufficient_credits');
+            const available = res.availableUsd ?? res.creditUsd;
+            const balance = available == null ? '—' : formatUsd(available);
+            const cost = res.requiredUsd == null ? '—' : formatUsd(res.requiredUsd);
+            // Reuse the active card controls; don't change settings or retry a paid run automatically.
+            const card = document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(nodeId)}"]`);
+            const model = card?.querySelector<HTMLElement>('button[title="Change model"], button[title="更換模型"], select[aria-label="Text model"], select[aria-label="文字模型"]');
+            const duration = card?.querySelector<HTMLInputElement>('input[aria-label="Video duration"], input[aria-label="影片秒數"]');
+            const { showCreditOptions } = await import('./canvas-credit-options');
+            showCreditOptions({ isZh, cost, balance, model, duration });
           } else {
             toast.error(formatCanvasJobError(res.job?.modelId, res.error, isZh, res.job?.id, res.job?.chargedUsd));
           }

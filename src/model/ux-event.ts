@@ -117,7 +117,8 @@ export function inferUxEventCategory(event: string): UxEventCategory {
     normalized.startsWith("add_credits_") ||
     normalized === "begin_checkout" ||
     normalized === "purchase" ||
-    normalized === "view_pricing"
+    normalized === "view_pricing" ||
+    normalized === "checkout_started"
   ) {
     return "billing";
   }

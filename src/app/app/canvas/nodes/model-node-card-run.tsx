@@ -72,8 +72,18 @@ export function ModelNodeCardRun(view: ModelNodeCardView) {
       <ModelNodeRunMenu id={id} isZh={isZh} disabled={!eligible} singleDisabled={!runnable} onRun={run}>
       <button
         type="button"
-        disabled={!runnable}
-        onClick={run}
+        disabled={!runnable && (isBusy || !missingRequiredLabels.length)}
+        aria-disabled={!runnable}
+        onClick={() => {
+          if (runnable) return run();
+          if (!missingRequiredLabels.length || isBusy) return;
+          // An accessible blocked click explains the missing inputs without submitting.
+          void import('sonner').then(({ toast }) => toast.info(missingTitle));
+          void import('@/presentation/components/analytics/track').then(({ track }) => {
+            track('run_clicked');
+            track('run_blocked_missing_input');
+          }).catch(() => undefined);
+        }}
         title={missingTitle}
         className={`nodrag flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-[10px] px-3 py-2 text-center text-[12px] font-bold leading-tight transition ${
           !runnable

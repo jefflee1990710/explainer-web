@@ -20,6 +20,7 @@ export default async function ScroAdminAnalyticsPage() {
           承接 `/scroadmin/website` 的註冊/登入轉換，結合 MongoDB 即時事件流 (`ux_events`) 與全量用戶創作狀態，追蹤登入後的同意條款、建立角色、分鏡與成片產出率。
         </p>
       </div>
+      <a className="inline-block font-semibold underline" href="/scroadmin/analytics/trial">US$1 免費試用 · 30 日目標與進度</a>
       <UxAnalyticsDashboard report={report} />
     </main>
   );

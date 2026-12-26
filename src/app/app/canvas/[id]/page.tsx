@@ -5,6 +5,8 @@ import { safeCanvasAgentMessage, serializeCanvasProject, serializeCanvasProjectS
 import { loadCanvasWorkspaceData, openCanvasProject } from '@/service/canvas/use-cases/workspace';
 import { canvasPageHref } from '../canvas-href';
 import { CanvasWorkspace } from '../canvas-workspace';
+import { ChallengeProvider } from '../challenge-context';
+import { campaign } from '@/service/challenge/entries';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 800;
@@ -25,6 +27,7 @@ export default async function CanvasEditorPage({ params, searchParams }: {
   const { catalog, assets, projects, agentPage } = await loadCanvasWorkspaceData(user.clerkUserId, activeProject);
   const balance = resolveUserUsdBalance(user);
   return (
+    <ChallengeProvider open={campaign()?.open ?? false}>
     <CanvasWorkspace
       key={activeProject._id.toHexString()}
       initialProject={serializeCanvasProject(activeProject, user.clerkUserId)}
@@ -36,5 +39,6 @@ export default async function CanvasEditorPage({ params, searchParams }: {
       initialAgentMessages={agentPage.messages.map(safeCanvasAgentMessage)}
       initialAgentHasMore={agentPage.hasMore}
     />
+    </ChallengeProvider>
   );
 }

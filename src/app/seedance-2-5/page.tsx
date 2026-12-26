@@ -1,0 +1,3 @@
+import { ModelLandingPage } from "@/presentation/components/model-landing-page";
+export const metadata = { title: "Seedance 2.5 Video Generation | Scro", description: "Create cinematic AI videos with Seedance 2.5 in Scro Canvas." };
+export default function Page() { return <ModelLandingPage model="Seedance 2.5" eyebrow="AI VIDEO / SEEDANCE 2.5" title="From one idea to a moving scene." description="Build prompt-led videos with frames, references, and editable Canvas workflows. Learn the practical settings before you render." href="/app/canvas?trial=seedance" price="From $0.72 / 5s" steps={["Write a focused shot prompt", "Add frames and references", "Review, then render"]} />; }

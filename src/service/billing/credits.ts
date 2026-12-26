@@ -145,7 +145,7 @@ function isMigratedUser(user: Pick<AppUser, "creditUsd">): boolean {
 
 // Optimistic filter matching the exact wallet snapshot read before mutation (prevents ABA races & supports lazy migration).
 export function walletConcurrencyFilter(
-  user: Pick<AppUser, "clerkUserId" | "creditUsd" | "bonusCreditUsd" | "credits">,
+  user: Pick<AppUser, "clerkUserId" | "creditUsd" | "bonusCreditUsd" | "trialCreditUsd" | "trialExpiresAt" | "credits">,
 ) {
   if (isMigratedUser(user)) {
     return {
@@ -193,6 +193,7 @@ export async function consumeCreditUsd(
       return newSpendEventKey(clerkUserId);
     }
 
+    // Legacy spends have no receipt to restore trial funds.
     const next = applySpendUsd(balance, cost);
     const now = new Date();
     const result = await users.updateOne(walletConcurrencyFilter(user), {
@@ -229,9 +230,7 @@ export async function refundCreditUsd(
   const cost = Math.max(0, roundUsd4(costUsd));
   if (toUsdUnits(cost) <= 0) return;
 
-  if (await refundWalletUsd(clerkUserId, cost)) {
-    await recordCommittedRefund(clerkUserId, cost, spendEventKey);
-  }
+  if (await refundWalletUsd(clerkUserId, cost)) await recordCommittedRefund(clerkUserId, cost, spendEventKey);
 }
 
 // In a transaction, a missing payer must abort the caller's refund receipt too.

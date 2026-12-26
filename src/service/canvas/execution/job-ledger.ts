@@ -19,6 +19,7 @@ import type {
   CanvasOutputKind,
 } from "@/model/canvas";
 import { resolveUserUsdBalance } from "@/service/billing/credit-balance";
+import { refundCanvasSpend } from '@/service/billing/canvas-receipt';
 import { recordCommittedRefund, refundCreditUsd, refundWalletUsd } from '@/service/billing/credits';
 import { roundUsd4 } from '@/service/billing/usd';
 import { getDb } from '@/dao/mongo';
@@ -307,7 +308,11 @@ export async function refundCanvasJobOnce(
         }
         return { refunded: false, alreadyRefunded: true, refundedUsd: 0 };
       }
-      if (refundedUsd > 0 && !await refundWalletUsd(clerkUserId, refundedUsd, session)) refundedUsd = 0;
+      if (refundedUsd > 0) {
+        const credited = await refundCanvasSpend(session, clerkUserId, `canvas:${objectId.toHexString()}`, refundedUsd, 'full');
+        if (credited !== null) refundedUsd = credited;
+        else if (!await refundWalletUsd(clerkUserId, refundedUsd, session)) refundedUsd = 0;
+      }
       await (await ledgerStorage.jobs()).updateOne({ _id: objectId, clerkUserId }, { $set: { refundedUsd } }, { session });
       await events.insertOne({ _id: objectId, clerkUserId, chargedUsd, refundedAt, refundedUsd,
         ...(spendEventKey !== undefined ? { spendEventKey } : {}),

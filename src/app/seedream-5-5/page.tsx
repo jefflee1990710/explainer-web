@@ -1,0 +1,3 @@
+import { ModelLandingPage } from "@/presentation/components/model-landing-page";
+export const metadata = { title: "Seedream 5.5 Image Generation | Scro", description: "Create reference-guided images with Seedream 5.5 in Scro Canvas." };
+export default function Page() { return <ModelLandingPage model="Seedream 5.5" eyebrow="AI IMAGE / SEEDREAM" title="Make the reference feel intentional." description="Create polished stills with prompt structure, ordered references, and selectable output sizes. Start from a real Canvas workflow." href="/app/canvas?trial=seedream" price="From $0.036 / 1K" steps={["Describe the visual goal", "Order your references", "Choose size and create"]} />; }

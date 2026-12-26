@@ -1,0 +1,3 @@
+import { ModelLandingPage } from "@/presentation/components/model-landing-page";
+export const metadata = { title: "Muse Video 2 | Scro", description: "Explore Muse Video 2 generation with references and native sound." };
+export default function Page() { return <ModelLandingPage model="Muse Video 2" eyebrow="AI VIDEO / MUSE" title="Make the mood move." description="Use prompt, image references, and native sound to develop short-form video ideas in an editable Scro Canvas." href="/app/canvas?trial=muse" price="From $0.72 / 5s" steps={["Set the visual direction", "Add image references", "Preview with sound"]} />; }

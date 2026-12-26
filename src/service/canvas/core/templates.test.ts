@@ -10,7 +10,7 @@ import {
 
 describe("canvas starter templates", () => {
   it("exposes 6 curated starter templates with valid models, edges, and execution waves", () => {
-    assert.equal(CANVAS_STARTER_TEMPLATES.length, 6);
+    assert.equal(CANVAS_STARTER_TEMPLATES.length, 12);
     assert.deepEqual(
       CANVAS_STARTER_TEMPLATES.map((t) => t.id),
       [
@@ -20,6 +20,12 @@ describe("canvas starter templates", () => {
         "teleport",
         "merge-reel",
         "text-image-video",
+        "first-video",
+        "seedance",
+        "instagram-reel",
+        "product-ad",
+        "heygen-avatar",
+        "ai-images",
       ],
     );
     assert.equal(isCanvasStarterTemplateId("talking-head"), true);
@@ -35,7 +41,7 @@ describe("canvas starter templates", () => {
           const spec = findCanvasModel(node.data.modelId || "", STATIC_CANVAS_MODELS);
           assert.ok(spec, `template ${template.id} references unknown model ${node.data.modelId}`);
           assert.ok(
-            spec.provider === "openrouter" || spec.provider === "scro" || spec.provider === "ffmpeg",
+            spec.provider === "openrouter" || spec.provider === "argolink" || spec.provider === "scro" || spec.provider === "ffmpeg",
             `unexpected provider ${spec.provider}`,
           );
           if (node.data.presetId) {

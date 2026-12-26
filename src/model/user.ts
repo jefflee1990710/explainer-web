@@ -17,6 +17,9 @@ export type AppUser = {
   bonusCreditUsd?: number;
   // Current period bar denominator in USD (monthly allowance + packs).
   creditLimitUsd?: number;
+  // Seven-day $1 free-trial wallet, kept separate from paid and legacy balances.
+  trialCreditUsd?: number;
+  trialExpiresAt?: Date;
   // Timestamp set once the account is migrated from legacy integer credits.
   creditMigratedAt?: Date;
   // Legacy integer credit fields kept optional for lazy read fallback and migration.

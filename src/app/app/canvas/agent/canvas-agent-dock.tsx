@@ -4,6 +4,7 @@
 // edge. Graph edits come back as ops that the workspace replays onto the live canvas.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { recordCanvasMilestone } from '@/presentation/actions/canvas-milestone';
 import { loadOlderAgentMessagesAction } from '@/presentation/actions/canvas-workspace';
 import type { CanvasEdge, CanvasGroup, CanvasNode } from "@/model/canvas";
 import { CanvasAgentRunAffected } from './canvas-agent-run-affected';
@@ -368,6 +369,7 @@ export function CanvasAgentDock({
         formatCanvasAgentContext(contextRefs, contextNodes, contextGroups),
       );
       if (!message.trim() && imageUrls.length === 0 && documents.length === 0) return false;
+      if (!editingFailed) void recordCanvasMilestone('assistant_first_message').catch(() => undefined);
       // Only dedicated review shortcuts submit read-only requests.
       const input = { canvasId, threadId, text: message, language,
         planFirst: false, askOnly: false,

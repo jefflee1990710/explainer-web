@@ -13,7 +13,8 @@ import type { CameraV1 } from '../../core/depth-reframe';
 import type { ReframeQuote } from '../../use-cases/reframe-quote';
 import type { CanvasJob, CanvasProject } from '@/model/canvas';
 import { canvasMemberFilter } from '@/service/canvas/sharing/access';
-import { applySpendUsd, resolveUserUsdBalance } from '@/service/billing/credit-balance';
+import type { CanvasSpend } from '@/service/billing/canvas-receipt';
+import { applyTrialSpend, resolveUserUsdBalance } from '@/service/billing/credit-balance';
 import { walletConcurrencyFilter } from '@/service/billing/credits';
 import { hasUnlimitedCredits } from '@/service/billing/unlimited-credits';
 import { toUsdUnits } from '@/service/billing/usd';
@@ -140,7 +141,7 @@ export async function persistCanvasSubmission(job: CanvasJob, approvedGraph?: Ap
       if (upstream) assertCurrentUpstream(upstream, project, job.nodeId, job.flowRunId);
       await checkCanvasBudget(project.executionBudget,job,jobs,session);
     },
-    debit: async () => { billed = await debitWallet(users,session,job.clerkUserId,job.chargedUsd,job.createdAt); },
+    debit: async () => { billed = await debitWallet(users,session,job.clerkUserId,job.chargedUsd,new Date(),`canvas:${job._id.toHexString()}`); },
     insert: async (value) => { await jobs.insertOne(value,{session}); },
   });
   // Standalone Mongo fails closed; no debit or claim is written outside this transaction.
@@ -154,17 +155,24 @@ export async function persistCanvasSubmission(job: CanvasJob, approvedGraph?: Ap
   return accepted;
 }
 
-async function debitWallet(users: Awaited<ReturnType<typeof usersCollection>>, session: ClientSession, clerkUserId:string, cost:number, now:Date) {
+async function debitWallet(users: Awaited<ReturnType<typeof usersCollection>>, session: ClientSession, clerkUserId:string, cost:number, now:Date, spendEventKey:string) {
   if (cost <= 0) return false;
   const user = await users.findOne({clerkUserId}, {session});
   if (!user) throw new Error('USD Credit 餘額不足，無法扣款');
   if (hasUnlimitedCredits(user.email)) return false;
   const balance = resolveUserUsdBalance(user);
-  if (toUsdUnits(balance.creditUsd) < toUsdUnits(cost)) throw new Error('USD Credit 餘額不足，無法扣款');
+  const next = applyTrialSpend(balance, cost, user.trialExpiresAt, now);
+  if (toUsdUnits(balance.creditUsd) < toUsdUnits(next.paidSpentUsd)) throw new Error('USD Credit 餘額不足，無法扣款');
+  const { trialSpentUsd, paidSpentUsd, ...wallet } = next;
   const result = await users.updateOne(walletConcurrencyFilter(user), {$set:{
-    ...applySpendUsd(balance,cost),creditMigratedAt:user.creditMigratedAt ?? now,updatedAt:now,
+    ...wallet,creditMigratedAt:user.creditMigratedAt ?? now,updatedAt:now,
   }}, {session});
   if (result.modifiedCount !== 1) throw new Error('Wallet changed during submission');
+  await (await getDb()).collection<CanvasSpend>('canvas_spend_receipts').insertOne({
+    _id: spendEventKey,
+    clerkUserId, chargedUsd: cost, trialSpentUsd, paidSpentUsd,
+    trialExpiresAt: user.trialExpiresAt, createdAt: now, refundedUsd: 0,
+  }, { session });
   return true;
 }
 
@@ -183,7 +191,7 @@ export async function settleCanvasTextCharge(job:CanvasJob, cost:number) {
     const result = await jobs.updateOne({_id:job._id,canvasId:job.canvasId,clerkUserId:job.clerkUserId,
       status:{$in:['queued','running']},refundedAt:{$exists:false},chargedUsd:0},{$set:{chargedUsd:cost,spendEventKey}}, {session});
     if (result.modifiedCount !== 1) throw new Error('文字任務已結算或取消');
-    return debitWallet(users,session,job.clerkUserId,cost,new Date());
+    return debitWallet(users,session,job.clerkUserId,cost,new Date(),spendEventKey);
   },{readConcern:{level:'snapshot'},writeConcern:{w:'majority'}}));
   if (billed) {
     try { await recordConsumeCommission(job.clerkUserId,cost,spendEventKey); }

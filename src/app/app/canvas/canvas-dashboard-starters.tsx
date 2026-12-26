@@ -1,0 +1,26 @@
+import Link from 'next/link';
+import { ArrowUpRight } from 'lucide-react';
+import { canvasLaunchHref } from '@/presentation/components/canvas-launch-href';
+import type { CanvasStarterTemplate } from '@/service/canvas/core/templates';
+
+export type DashboardStarter = CanvasStarterTemplate & { usd: number };
+
+export function CanvasDashboardStarters({ cards, isZh, empty }: { cards: DashboardStarter[]; isZh: boolean; empty: boolean }) {
+  const lang = isZh ? 'zh-Hant' : 'en';
+  return <section className="mb-7 border-b border-white/10 pb-6">
+    <div className="mb-3 flex flex-wrap items-center gap-3">
+      <h2 className="font-semibold">{isZh ? '從範本開始' : 'Start with a template'}</h2>
+      {empty && <Link href="/free-trial" className="text-sm font-semibold text-[#c6f24b] hover:underline">{isZh ? '查看免費試用' : 'Explore free trial'} →</Link>}
+    </div>
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
+      {cards.map(card => <Link key={card.id} prefetch={false} href={canvasLaunchHref(true, card.id)} className="flex flex-col gap-2 rounded-2xl border border-white/10 bg-[#141925] p-4 hover:border-[#c6f24b]/60">
+        <span className="flex items-center justify-between gap-2 text-sm font-semibold">{card.name[lang]}<ArrowUpRight aria-hidden className="size-4 shrink-0" /></span>
+        <span className="grow text-xs leading-5 text-white/70">{card.description[lang]}</span>
+        <span className="flex flex-wrap items-center gap-2 text-xs tabular-nums">{isZh ? '預估' : 'Est.'} ${card.usd.toFixed(3)}
+          {card.usd <= 1 && <span className="rounded-full bg-[#c6f24b]/10 px-2 py-1 text-[#c6f24b]">{isZh ? '$1 以內' : 'Fits $1'}</span>}
+        </span>
+      </Link>)}
+    </div>
+    <p className="mt-3 text-xs text-white/60">{isZh ? '開啟範本不收費。估價以預設設定執行一次計算，虛擬人按實際音訊長度計費。' : 'Free to open. Estimates cover one run at default settings. Avatar cost depends on actual audio length.'}</p>
+  </section>;
+}

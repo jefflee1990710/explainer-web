@@ -6,25 +6,26 @@ export type UsdCreditBalance = {
   creditUsd: number;
   bonusCreditUsd: number;
   creditLimitUsd: number;
+  trialCreditUsd?: number;
 };
 
 // Resolves canonical USD credit balances, lazily converting unmigrated legacy integer credit fields.
 export function resolveUserUsdBalance(
   user: Pick<
     AppUser,
-    "creditUsd" | "bonusCreditUsd" | "creditLimitUsd" | "credits" | "bonusCredits" | "creditLimit"
+    "creditUsd" | "bonusCreditUsd" |     "creditLimitUsd" | "trialCreditUsd" | "credits" | "bonusCredits" | "creditLimit"
   >,
 ): UsdCreditBalance {
   if (typeof user.creditUsd === "number" && Number.isFinite(user.creditUsd)) {
     const creditUsd = roundUsd4(user.creditUsd);
     const bonusCreditUsd = roundUsd4(user.bonusCreditUsd ?? 0);
     const creditLimitUsd = roundUsd4(user.creditLimitUsd ?? creditUsd);
-    return { creditUsd, bonusCreditUsd, creditLimitUsd };
+    return { creditUsd, bonusCreditUsd, creditLimitUsd, ...(user.trialCreditUsd === undefined ? {} : { trialCreditUsd: roundUsd4(user.trialCreditUsd) }) };
   }
   const creditUsd = legacyCreditsToUsd(user.credits ?? 0);
   const bonusCreditUsd = legacyCreditsToUsd(user.bonusCredits ?? 0);
   const creditLimitUsd = legacyCreditsToUsd(user.creditLimit ?? user.credits ?? 0);
-  return { creditUsd, bonusCreditUsd, creditLimitUsd };
+  return { creditUsd, bonusCreditUsd, creditLimitUsd, ...(user.trialCreditUsd === undefined ? {} : { trialCreditUsd: roundUsd4(user.trialCreditUsd) }) };
 }
 
 // Resets monthly USD credit allowance on billing renewal while preserving leftover bonus pack USD.
@@ -47,6 +48,20 @@ export function applySpendUsd(state: UsdCreditBalance, costUsd: number): UsdCred
     creditUsd,
     bonusCreditUsd: Math.max(0, Math.min(currentBonus, creditUsd)),
     creditLimitUsd: roundUsd4(state.creditLimitUsd),
+  };
+}
+
+// Spends the expiring trial wallet before paid/legacy USD.
+export function applyTrialSpend(state: UsdCreditBalance, costUsd: number, trialExpiresAt?: Date, now = new Date()) {
+  const cost = Math.max(0, roundUsd4(costUsd || 0));
+  const activeTrial = trialExpiresAt instanceof Date && trialExpiresAt.getTime() > now.getTime();
+  const available = Math.max(0, state.trialCreditUsd ?? 0);
+  const trial = activeTrial ? Math.min(available, cost) : 0;
+  return {
+    ...applySpendUsd(state, cost - trial),
+    ...(trial > 0 ? { trialCreditUsd: subUsd(available, trial) } : {}),
+    trialSpentUsd: trial,
+    paidSpentUsd: roundUsd4(cost - trial),
   };
 }
 

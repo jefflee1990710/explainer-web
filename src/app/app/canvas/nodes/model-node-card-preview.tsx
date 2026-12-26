@@ -1,3 +1,7 @@
+'use client';
+
+import { useContext } from 'react';
+import { ChallengeOpen } from '../challenge-context';
 import { NodeImagePreview } from './node-image-preview';
 import { NodeVideoPreview } from './node-video-preview';
 import { Download, Film, ImageIcon, Maximize2, Music } from "lucide-react";
@@ -15,6 +19,7 @@ type PreviewProps = Pick<ModelNodeCardView,
 
 export function ModelNodeCardPreview(view: PreviewProps) {
   const { data, projectTitle, onOpenLightbox, isZh, spec, displayName, isBusy, outdated } = view;
+  const challengeOpen = useContext(ChallengeOpen);
   const url = data.outputUrl?.trim();
   const kind = data.outputKind ?? spec.output.type;
   if (kind === "text") return null;
@@ -63,6 +68,13 @@ export function ModelNodeCardPreview(view: PreviewProps) {
         >
           <Maximize2 className="h-3 w-3" />
         </button>
+        {challengeOpen && kind === 'video' && !isBusy && !outdated && data.status === 'completed' && data.lastJobId && (
+          <a className="nodrag rounded-md bg-[#c6f24b] px-2 py-1 text-xs font-semibold text-black"
+            href={`/challenge?job=${encodeURIComponent(data.lastJobId)}#entry`} target="_blank" rel="noopener noreferrer"
+            onClick={event => event.stopPropagation()}>
+            {isZh ? '參加 $100 挑戰' : 'Enter $100 Challenge'}
+          </a>
+        )}
         <CanvasDownloadButton
           url={url}
           project={projectTitle}

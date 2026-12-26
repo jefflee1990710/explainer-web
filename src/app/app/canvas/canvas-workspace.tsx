@@ -29,6 +29,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { toast } from "sonner";
+import { track } from "@/presentation/components/analytics/track";
 import type { CanvasViewport } from "@/model/canvas";
 import { recordCanvasOpenAction, refreshCanvasModelsAction } from "@/presentation/actions/canvas";
 import { notifyCreditsChanged } from "@/presentation/components/app/billing/credits-changed";
@@ -200,6 +201,9 @@ function CanvasWorkspaceInner({
   const [creditUsd, setCreditUsd] = useState(initialCreditUsd);
   const [drawer,setDrawer]=useState<CanvasDrawer|null>(null);
   useEffect(() => {
+    if (drawer === 'assistant') track('assistant_opened');
+  }, [drawer]);
+  useEffect(() => {
     // Welcome the owner once on their first blank canvas, never in Quick Run.
     if (quick || initialProject.role !== 'owner' || initialProject.nodes.length || initialAgentMessages.length ||
         initialProjects.some(project => project.role === 'owner' && project.id !== activeProjectId)) return;
@@ -251,6 +255,28 @@ function CanvasWorkspaceInner({
   );
   // Refs hold latest graph state so async Run Flow waves and autosave never read stale closures.
   const nodesRef = useRef<FlowNode[]>(nodes);
+  // Ignore hydration and restored previews. Observe both single jobs and flow polling.
+  const previousNodes = useRef(nodes);
+  useEffect(() => {
+    const previous = new Map(previousNodes.current.map(node => [node.id, node.data]));
+    previousNodes.current = nodes;
+    const added = nodes.filter(node => !previous.has(node.id));
+    if (added.length) track('node_added', { count: added.length });
+    for (const { id, data } of nodes) {
+      const before = previous.get(id);
+      if (!before || !data.lastJobId || data.status !== 'completed' ||
+          (before.status !== 'running' && before.status !== 'queued' && before.lastJobId === data.lastJobId)) continue;
+      void import('@/presentation/actions/canvas-milestone').then(({ recordCanvasMilestone }) =>
+        recordCanvasMilestone('first_generation_completed', data.lastJobId)
+      ).then(first => {
+        if (!first || initialCreditLimitUsd > 0) return;
+        toast.success(isZh ? '生成完成！想再試一個版本嗎？' : 'Generation complete. Want to try another version?', {
+          duration: 6500, closeButton: true,
+          action: { label: isZh ? '加值' : 'Add credits', onClick: () => { window.open('/app/usage', '_blank', 'noopener,noreferrer'); } },
+        });
+      }).catch(() => undefined);
+    }
+  }, [nodes, initialCreditLimitUsd, isZh]);
   const edgesRef = useRef<Edge[]>(edges);
   const jobOutputRef = useRef(new Map<string, RememberedJobOutput>());
   const viewportRef = useRef<CanvasViewport>(initialProject.viewport);
