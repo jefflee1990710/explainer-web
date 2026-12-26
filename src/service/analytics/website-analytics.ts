@@ -116,6 +116,7 @@ export type WebsiteAnalyticsReport = {
   step3DropOffReasons: StepDropOffReasonItem[];
   landingPages: LandingPagePerformanceItem[];
   referrers: ReferrerChannelItem[];
+  signupSources7d?: Array<{ source: string; count: number }>;
   locales: Array<{ locale: string; visitors: number; sharePercent: number }>;
   authBreakdown: AuthConversionBreakdown;
   recentVisitors: VisitorJourneyRow[];
@@ -1051,7 +1052,7 @@ export async function getWebsiteAnalyticsReport(): Promise<WebsiteAnalyticsRepor
   const sevenDaysAgo = new Date(now - 7 * 24 * 60 * 60 * 1000);
   const thirtyDaysAgo = new Date(now - 30 * 24 * 60 * 60 * 1000);
 
-  const [eventsRaw, users, newSignUps7d, newSignUps30d] = await Promise.all([
+  const [eventsRaw, users, newSignUps7d, newSignUps30d, signupSources7d] = await Promise.all([
     eventsCol
       .find(
         {
@@ -1083,6 +1084,12 @@ export async function getWebsiteAnalyticsReport(): Promise<WebsiteAnalyticsRepor
       .toArray(),
     usersCol.countDocuments({ createdAt: { $gte: sevenDaysAgo } }),
     usersCol.countDocuments({ createdAt: { $gte: thirtyDaysAgo } }),
+    usersCol.aggregate<{ source: string; count: number }>([
+      { $match: { createdAt: { $gte: sevenDaysAgo } } },
+      { $group: { _id: { $ifNull: ["$acquisition.source", "unknown"] }, count: { $sum: 1 } } },
+      { $project: { _id: 0, source: "$_id", count: 1 } },
+      { $sort: { count: -1 } },
+    ]).toArray(),
   ]);
 
   const userEmailsById = new Map<string, string>();
@@ -1092,9 +1099,8 @@ export async function getWebsiteAnalyticsReport(): Promise<WebsiteAnalyticsRepor
     }
   }
 
-  return buildWebsiteAnalyticsFromEvents(eventsRaw, {
-    userEmailsById,
-    newSignUps7d,
-    newSignUps30d,
-  });
+  return {
+    ...buildWebsiteAnalyticsFromEvents(eventsRaw, { userEmailsById, newSignUps7d, newSignUps30d }),
+    signupSources7d,
+  };
 }

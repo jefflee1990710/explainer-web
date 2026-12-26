@@ -1,4 +1,9 @@
 import { analyticsPath, analyticsReferrer } from "./analytics-route";
+
+function acquisitionReferrer(value: string): { channel: string; host: string } {
+  try { const host = new URL(value).hostname.replace(/^www\./, ""); return { host, channel: /google|bing|yahoo/.test(host) ? "search" : /x\.com|twitter\.com|facebook|instagram|tiktok/.test(host) ? "social" : "referral" }; }
+  catch { return { host: "(direct)", channel: "direct" }; }
+}
 import { recordClientUxEventAction } from "@/presentation/actions/analytics";
 
 type Gtag = (...args: unknown[]) => void;
@@ -81,6 +86,9 @@ function sendClientEvent(event: string, params?: Record<string, unknown>): Promi
       w.dataLayer?.push(args);
     };
   }
+  const query = new URLSearchParams(window.location.search);
+  const attribution = { source: query.get("utm_source") || acquisitionReferrer(document.referrer).channel, medium: query.get("utm_medium") || undefined, campaign: query.get("utm_campaign") || undefined, referrerHost: acquisitionReferrer(document.referrer).host };
+  if (query.has("utm_source") || document.referrer) document.cookie = `scro_acquisition=${encodeURIComponent(JSON.stringify(attribution))}; Max-Age=2592000; Path=/; SameSite=Lax`;
   const safePath = analyticsPath(window.location.pathname);
   const privateRoute = /^\/(app|sign-in|sign-up|legal)(\/|$)/.test(window.location.pathname);
   // Keep auth/Canvas GA payloads to classifications; full auth next targets stay in first-party diagnostics.

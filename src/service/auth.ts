@@ -18,6 +18,13 @@ import { SESSION_COOKIE } from "@/service/firebase/session";
 import { mcpUserStore } from "@/service/mcp/api-keys";
 import type { AppUser } from "@/model/user";
 
+async function readAcquisitionCookie(): Promise<AppUser["acquisition"]> {
+  try {
+    const raw = (await cookies()).get("scro_acquisition")?.value;
+    return raw ? { ...JSON.parse(decodeURIComponent(raw)), capturedAt: new Date() } : undefined;
+  } catch { return undefined; }
+}
+
 // Firebase session cookie, or null when the visitor is signed out.
 export const getAuthSession = cache(async () => {
   try {
@@ -61,6 +68,7 @@ export async function upsertAppUserFromIdentity(
     throw new Error(existing.blockedReason || "該帳號因違反服務條款已被停權，無法使用本服務。");
   }
   const now = new Date();
+  const acquisition = await readAcquisitionCookie();
 
   if (existing) {
     // Skip a write on every navigation when the profile is unchanged.
@@ -104,6 +112,7 @@ export async function upsertAppUserFromIdentity(
         bonusCreditUsd: 0,
         creditLimitUsd: WELCOME_CREDIT_USD,
         creditMigratedAt: now,
+        ...(acquisition ? { acquisition } : {}),
         createdAt: now,
       },
     },

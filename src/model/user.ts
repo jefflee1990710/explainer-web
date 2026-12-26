@@ -27,6 +27,8 @@ export type AppUser = {
   bonusCredits?: number;
   // Historical records only; new checkout never reads this field.
   signupDiscountPercent?: number;
+  // First-touch acquisition captured at registration for source attribution.
+  acquisition?: { source: string; medium?: string; campaign?: string; referrerHost?: string; capturedAt: Date };
   creditLimit?: number;
   processedCheckoutIds?: string[];
   // Invoice retries must not count as permanent top-up eligibility.
@@ -78,6 +80,7 @@ export const appUserSchema: z.ZodType<AppUser> = z.object({
   credits: z.number().optional(),
   bonusCredits: z.number().optional(),
   signupDiscountPercent: z.number().optional(),
+  acquisition: z.object({ source: z.string(), medium: z.string().optional(), campaign: z.string().optional(), referrerHost: z.string().optional(), capturedAt: z.date() }).optional(),
   creditLimit: z.number().optional(),
   processedCheckoutIds: z.array(z.string()).optional(),
   processedInvoiceIds: z.array(z.string()).optional(),
