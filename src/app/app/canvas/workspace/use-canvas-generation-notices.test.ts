@@ -58,7 +58,7 @@ test("notifies once per completed job, including running jobs on load and fast f
   assert.equal(notices.length, 2);
   assert.equal(notices[0].title, "片頭 · 生圖 完成");
   assert.deepEqual(notices[0].options, {
-    body: "Nano Banana 3 · 2K · 16:9 · Demo", tag: "gen:canvas:c:a", icon: image, image,
+    body: "Nano Banana 3 · 2K · 16:9 · Demo", tag: "gen:canvas:c:a", icon: "/logo-mark.png", image,
     data: { href: "/app/canvas/c?hl=zh-Hant" },
   });
   assert.match(notices[1].title, /預告 · 影片/);

@@ -3,7 +3,8 @@
 import { Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 
-export function CanvasDeleteButton({ title, isZh, onConfirm }: {
+export function CanvasDeleteButton({ title, isZh, onConfirm, showLabel }: {
+  showLabel?: boolean;
   title: string;
   isZh: boolean;
   onConfirm: () => void | Promise<void>;
@@ -14,8 +15,9 @@ export function CanvasDeleteButton({ title, isZh, onConfirm }: {
   return <>
     <button type="button" title={label} aria-label={label} aria-haspopup="dialog" disabled={busy}
       onClick={() => dialog.current?.showModal()}
-      className="ml-auto grid h-6 w-6 cursor-pointer place-items-center rounded-md text-white/40 hover:bg-white/10 hover:text-rose-300">
-      <Trash2 className="h-3 w-3" aria-hidden />
+      className={showLabel ? 'flex h-10 w-full cursor-pointer items-center gap-2 rounded-lg px-3 text-rose-300 hover:bg-rose-400/10' : 'ml-auto grid h-6 w-6 cursor-pointer place-items-center rounded-md text-white/40 hover:bg-white/10 hover:text-rose-300'}>
+      <Trash2 className={showLabel ? 'size-4' : 'size-3'} aria-hidden />
+      {showLabel && label}
     </button>
     <dialog ref={dialog} aria-label={label} onKeyDown={event => event.stopPropagation()}
       onCancel={event => { if (busy) event.preventDefault(); }}

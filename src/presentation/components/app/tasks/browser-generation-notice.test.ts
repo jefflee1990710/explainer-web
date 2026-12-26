@@ -18,7 +18,7 @@ test("permission gates the service worker preview and simultaneous updates share
   Object.assign(Notification, { permission: "granted" });
   await Promise.all([showBrowserGenerationNotice(input), showBrowserGenerationNotice(input)]);
   assert.deepEqual(shown, [{
-    tag: input.tag, body: input.body, data: { href: input.href }, image: input.image, icon: input.image,
+    tag: input.tag, body: input.body, data: { href: input.href }, image: input.image, icon: "/logo-mark.png",
   }]);
 });
 

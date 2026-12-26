@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { Ellipsis, Pencil, Workflow } from 'lucide-react';
+import { Ellipsis, FolderInput, Pencil, Workflow } from 'lucide-react';
+import { Popover } from 'radix-ui';
 import type { CanvasFolderDto, CanvasProjectSummaryDto } from '@/model/canvas-dto';
 import { deleteCanvasProjectAction, moveCanvasToFolderAction, renameCanvasProjectAction } from '@/presentation/actions/canvas';
 import type { DashboardMutation } from './canvas-dashboard-folders';
@@ -37,32 +38,50 @@ export function CanvasDashboardCard({ project, folders, isZh, opened, run }: {
         </time>
       </div>
     </Link>
-    <button aria-label={`${isZh ? '更多操作' : 'More actions'}: ${project.title}`} aria-expanded={more} onClick={() => { setMore(!more); setEditing(false); }}
-      className="absolute right-2 bottom-7 grid size-9 cursor-pointer place-items-center rounded-lg text-white/70 hover:bg-white/10"><Ellipsis className="size-5" /></button>
-    </div>
-    {more && <div className="flex flex-wrap items-center gap-2 border-t border-white/10 px-3 py-2 text-xs" onKeyDown={e => { if (e.key === 'Escape') { setMore(false); setEditing(false); } }}>
+    <Popover.Root open={more} onOpenChange={open => { setMore(open); setEditing(false); }}>
+      <Popover.Trigger aria-label={`${isZh ? '更多操作' : 'More actions'}: ${project.title}`}
+        className="absolute right-2 bottom-7 grid size-9 cursor-pointer place-items-center rounded-lg text-white/70 hover:bg-white/10 data-[state=open]:bg-white/10"><Ellipsis className="size-5" /></Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content align="end" sideOffset={6} collisionPadding={12} aria-label={isZh ? '畫布操作' : 'Canvas actions'}
+          onEscapeKeyDown={event => {
+            // Radix listens before the native confirmation dialog handles Escape.
+            if (event.target instanceof Element && event.target.closest('dialog[open]')) {
+              event.preventDefault();
+              event.target.closest('dialog')?.requestClose();
+            }
+          }}
+          className="z-50 grid w-56 max-w-[calc(100vw-24px)] gap-1 rounded-xl border border-white/15 bg-[#191e29] p-1.5 text-sm text-white shadow-2xl">
       {editing ? <form className="flex w-full gap-2" onSubmit={event => {
         event.preventDefault();
         const title = String(new FormData(event.currentTarget).get('title')).trim();
         if (title) run(async () => {
           const result = await renameCanvasProjectAction(project.id, title);
-          if (result.ok) setEditing(false);
+          if (result.ok) setMore(false);
           return result;
         });
       }}>
         <input autoFocus required name="title" aria-label={rename} defaultValue={project.title} className="h-9 min-w-0 flex-1 rounded-lg bg-black/30 px-2" />
         <button className="text-[#c6f24b]">{isZh ? '儲存' : 'Save'}</button>
-      </form> : <button className="flex h-9 cursor-pointer items-center gap-2" onClick={() => setEditing(true)}><Pencil className="size-3.5" />{rename}</button>}
+      </form> : <button className="flex h-10 cursor-pointer items-center gap-2 rounded-lg px-3 hover:bg-white/10" onClick={() => setEditing(true)}><Pencil className="size-4" />{rename}</button>}
       {project.role !== 'editor' && <>
-        <select aria-label={isZh ? '移動到資料夾' : 'Move to folder'} value={project.folderId ?? ''} className="h-9 min-w-0 flex-1 rounded-lg bg-[#10141c] px-2" onChange={e => {
-          const folder = e.target.value;
-          run(() => moveCanvasToFolderAction(project.id, folder || null));
-        }}>
-          <option value="">{unfiled}</option>
-          {folders.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
-        </select>
-        <CanvasDeleteButton isZh={isZh} title={project.title} onConfirm={() => run(async () => ({ ok: (await deleteCanvasProjectAction(project.id)).deleted }))} />
+        <label className="flex items-center gap-2 rounded-lg px-3 hover:bg-white/10">
+          <FolderInput className="size-4 shrink-0" />
+          <select aria-label={isZh ? '移動到資料夾' : 'Move to folder'} value={project.folderId ?? ''} className="h-10 min-w-0 flex-1 cursor-pointer bg-transparent scheme-dark" onChange={e => {
+            const folder = e.target.value;
+            setMore(false);
+            run(() => moveCanvasToFolderAction(project.id, folder || null));
+          }}>
+            <option value="">{unfiled}</option>
+            {folders.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+          </select>
+        </label>
+        <div className="border-t border-white/10 pt-1">
+          <CanvasDeleteButton showLabel isZh={isZh} title={project.title} onConfirm={() => run(async () => ({ ok: (await deleteCanvasProjectAction(project.id)).deleted }))} />
+        </div>
       </>}
-    </div>}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+    </div>
   </article>;
 }

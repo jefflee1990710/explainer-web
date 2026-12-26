@@ -24,7 +24,7 @@ export function useChatNotifications(canvasId:string, reading:boolean, isZh:bool
         if(initial || visible) read.current=result.latest??'000000000000000000000000';
         setCount(initial||visible?0:result.count);
         if(!initial && !visible && result.count && result.latest!==seen.current && 'Notification' in window && Notification.permission==='granted'){
-          try {const notification=new Notification(isZh?'協作對話有新訊息':'New canvas chat message',{body:isZh?'點選以開啟這張畫布的協作對話。':'Click to open this canvas conversation.',tag:`scro-chat-${canvasId}`});
+          try {const notification=new Notification(isZh?'協作對話有新訊息':'New canvas chat message',{icon:'/logo-mark.png',body:isZh?'點選以開啟這張畫布的協作對話。':'Click to open this canvas conversation.',tag:`scro-chat-${canvasId}`});
           latestNotifications.add(notification);notification.onclose=()=>latestNotifications.delete(notification);notification.onclick=()=>{window.focus();openRoom.current();notification.close();};}catch{/* Badge works when desktop delivery is unavailable. */}
         }
         seen.current=result.latest;

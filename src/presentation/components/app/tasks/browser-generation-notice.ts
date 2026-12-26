@@ -34,8 +34,8 @@ export async function showBrowserGenerationNotice(input: {
   const image = input.image && isPublicHttpUrl(input.image) ? input.image : undefined;
   const options = {
     body: input.body,
-    // Some platforms only display the small icon, not the large preview.
-    icon: image ?? SCRO_ICON,
+    // Keep the brand visible even when a result preview is available.
+    icon: SCRO_ICON,
     ...(image ? { image } : {}),
     tag: input.tag,
     data: { href: input.href || "" },

@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import { canvasLaunchHref } from '@/presentation/components/canvas-launch-href';
@@ -13,8 +14,11 @@ export function CanvasDashboardStarters({ cards, isZh, empty }: { cards: Dashboa
       {empty && <Link href="/free-trial" className="rounded-full bg-[#c6f24b] px-4 py-2 text-sm font-semibold text-[#12141c] hover:brightness-105">{isZh ? '領取 US$1 免費試用 · 7 天有效' : 'Claim $1 free credit · valid for 7 days'} →</Link>}
     </div>
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
-      {cards.map(card => <Link key={card.id} prefetch={false} href={canvasLaunchHref(true, card.id)} className="flex flex-col gap-2 rounded-2xl border border-white/10 bg-[#141925] p-4 hover:border-[#c6f24b]/60">
-        {card.id === 'first-video' && <span className="text-xs font-semibold text-[#c6f24b]">{isZh ? '新手推薦 · 先試這個' : 'New here? Start with this one'}</span>}
+      {cards.map(card => <Link key={card.id} prefetch={false} href={canvasLaunchHref(true, card.id)} className="flex flex-col gap-2 overflow-hidden rounded-2xl border border-white/10 bg-[#141925] px-4 pb-4 hover:border-[#c6f24b]/60">
+        <span className="relative -mx-4 mb-2 aspect-video">
+          <Image src={`/canvas-starter-${card.id}.webp`} alt="" width={768} height={432} unoptimized className="h-full w-full object-cover" />
+          {card.id === 'first-video' && <span className="absolute left-3 top-3 rounded-full bg-[#12141c]/90 px-2.5 py-1 text-xs font-semibold text-[#c6f24b]">{isZh ? '新手推薦 · 先試這個' : 'New here? Start with this one'}</span>}
+        </span>
         <span className="flex items-center justify-between gap-2 text-sm font-semibold">{card.name[lang]}<ArrowUpRight aria-hidden className="size-4 shrink-0" /></span>
         <span className="grow text-xs leading-5 text-white/70">{card.description[lang]}</span>
         <span className="flex flex-wrap items-center gap-2 text-xs tabular-nums">{isZh ? '預估' : 'Est.'} ${card.usd.toFixed(3)}
