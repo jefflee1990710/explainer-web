@@ -7,6 +7,7 @@ import { usersCollection } from "@/dao/users";
 import { adminAuth } from "@/service/firebase/admin";
 import { SESSION_COOKIE } from "@/service/firebase/session";
 import type { OptionalId } from "mongodb";
+import { verifyTurnstile } from '@/service/billing/trial-turnstile';
 import { trialClaimFilter, trialDay } from '@/service/billing/trial-eligibility';
 
 const DAY = 86_400_000;
@@ -15,7 +16,6 @@ type TrialGrant = { clerkUserId: string; emailHash: string; ipHash: string; devi
 type TrialGuard = { _id: "daily-hk20"; hkDay: string; count: number; updatedAt: Date };
 export type TrialClaimResult = { ok: true; canvasUrl: string } | { ok: false; code: string };
 const hash = (value: string) => createHash("sha256").update(`${process.env.TRIAL_HASH_SALT ?? ""}:${value}`).digest("hex");
-async function verifyTurnstile(token: string, ip: string | null) { const secret = process.env.TURNSTILE_SECRET_KEY; if (!secret || !token || token.length > 4096) return false; const body = new URLSearchParams({ secret, response: token }); if (ip) body.set("remoteip", ip); try { const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body, cache: "no-store" }); return res.ok && Boolean((await res.json() as { success?: boolean }).success); } catch { return false; } }
 
 // Atomically grants the isolated seven-day trial wallet under an HK-midnight guard.
 export async function claimTrialAction(token: string, deviceId: string): Promise<TrialClaimResult> {

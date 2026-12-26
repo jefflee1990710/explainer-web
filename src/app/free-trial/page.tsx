@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { PolicyLayout } from "@/presentation/components/legal/policy-layout";
 import { TrialClaim } from "./trial-claim";
+import { trialHostnames } from '@/service/billing/trial-turnstile';
 import { getRequestLocale } from "@/util/i18n/request-locale";
 
 export const metadata: Metadata = { title: "Free Trial | Scro", description: "Claim a verified seven-day Scro Canvas trial." };
@@ -10,7 +11,7 @@ export default async function FreeTrialPage() {
   const isZh = locale === "zh-Hant";
   // Only show the claim widget when the server can accept requests.
   const configured = Boolean(process.env.TRIAL_START_AT && Date.parse(process.env.TRIAL_START_AT) <= +new Date()
-    && process.env.TRIAL_HASH_SALT && process.env.TURNSTILE_SECRET_KEY && process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
+    && trialHostnames().length && process.env.TRIAL_HASH_SALT && process.env.TURNSTILE_SECRET_KEY && process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
   const copy = isZh ? {
     eyebrow: "SCRO / 免費試用", title: "免費領取 US$1 創作額度", intro: "符合資格的新帳戶完成電郵驗證後可免費領取一次，領取後 7 天內有效。毋須信用卡。按香港時間每日限 20 名，總額上限 US$20。", example: "範例流程：在 Canvas 建立一張 Seedream 5.5 視覺 → 以 Muse Video 2 動畫化 → 預覽並確認付費執行。", facts: ["領取後 7 天有效", "每日 20 次／US$20 上限", "風險檢查與不可轉讓"], unavailable: "試用尚未開放，請稍後再回來。"
   } : {
