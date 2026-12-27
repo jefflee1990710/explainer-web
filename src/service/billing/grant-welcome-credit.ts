@@ -2,6 +2,7 @@ import { isEmailOrUidBlocked, normalizeEmail } from '@/dao/blocked-users';
 import { getClientPromise, getDb } from '@/dao/mongo';
 import { usersCollection } from '@/dao/users';
 import type { AppUser } from '@/model/user';
+import { persistUxEvent } from '@/service/analytics/ux-tracker';
 import { adminAuth } from '@/service/firebase/admin';
 import { applyPackPurchaseUsd, resolveUserUsdBalance } from './credit-balance';
 import { trialDay } from './trial-eligibility';
@@ -31,12 +32,12 @@ export async function grantWelcomeCredit(user: AppUser, freshRecord?: VerifiedRe
   const users = await usersCollection();
   const session = (await getClientPromise()).startSession();
   try {
-    return await session.withTransaction(async () => {
+    const result = await session.withTransaction(async () => {
       const now = new Date();
       const { grants } = await lockTrialGrants(db, session, now);
       const current = await users.findOne({ _id: user._id, clerkUserId: uid }, { session });
       if (!current || current.isBlocked) throw new Error('Account unavailable');
-      if (!current.welcomeCreditPending || current.welcomeCreditGrantedAt) return current;
+      if (!current.welcomeCreditPending || current.welcomeCreditGrantedAt) return { user: current, transitioned: false, granted: false };
       const duplicate = await grants.findOne({ $or: [{ clerkUserId: uid }, { emailHash }] }, { session });
       // A duplicate ends eligibility permanently, without reporting a grant on this account.
       const fields = {
@@ -51,8 +52,16 @@ export async function grantWelcomeCredit(user: AppUser, freshRecord?: VerifiedRe
       if (!duplicate) {
         await grants.insertOne({ clerkUserId: uid, emailHash, source: 'welcome', createdAt: now, hkDay: trialDay(now) }, { session });
       }
-      return { ...current, ...fields };
+      return { user: { ...current, ...fields }, transitioned: true, granted: !duplicate };
     });
+    // Only the committed pending → resolved transition owns these events, even on retries.
+    if (result.transitioned) {
+      await persistUxEvent({ event: 'email_verified', category: 'auth', source: 'server', clerkUserId: uid });
+      if (result.granted) {
+        await persistUxEvent({ event: 'trial_credit_granted', category: 'billing', source: 'server', clerkUserId: uid, params: { grantType: 'welcome' } });
+      }
+    }
+    return result.user;
   } finally {
     await session.endSession();
   }

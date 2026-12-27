@@ -28,6 +28,6 @@ export function TrialTimeline({ zh, signedIn }: { zh: boolean; signedIn: boolean
         <h3 className="font-semibold">{title}</h3><p className="mt-1 text-sm leading-6 text-white/70">{detail}</p>
       </li>)}
     </ol>
-    <Link className="font-semibold text-[#c6f24b] underline underline-offset-4" href="/challenge">{zh ? '查看正式條款及投稿' : 'See rules and entry details'} →</Link>
+    <Link className="font-semibold text-[#c6f24b] underline underline-offset-4" href="/challenge" data-landing-cta="rules">{zh ? '查看正式條款及投稿' : 'See rules and entry details'} →</Link>
   </section>;
 }

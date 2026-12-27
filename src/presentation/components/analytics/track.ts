@@ -54,6 +54,7 @@ export function detectInAppBrowser(userAgent?: string | null): string | null {
     userAgent ?? (typeof navigator !== "undefined" ? navigator.userAgent : "")
   ).toLowerCase();
   if (!ua) return null;
+  if (/twitter(?:android| for|\/)|twitterkit/.test(ua)) return "x";
   if (ua.includes("instagram")) return "instagram";
   if (ua.includes("Barcelona".toLowerCase()) || ua.includes("threads")) return "threads";
   if (ua.includes("fban") || ua.includes("fbav") || ua.includes("fb_iab")) return "facebook";

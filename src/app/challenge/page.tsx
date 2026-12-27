@@ -1,3 +1,4 @@
+import { LandingTracker } from '@/presentation/components/analytics/landing-tracker';
 import Link from 'next/link';
 import { PolicyLayout } from '@/presentation/components/legal/policy-layout';
 import { getRequestLocale } from '@/util/i18n/request-locale';
@@ -24,11 +25,12 @@ export default async function ChallengePage({ searchParams }: { searchParams: Pr
   const posts = event && now >= event.from ? await gallery() : [];
   const criteria = zh ? ['原創性', '視覺表現', '故事表達', '預算運用'] : ['Originality', 'Visual craft', 'Storytelling', 'Budget use'];
   return <PolicyLayout><main className="mx-auto w-full max-w-5xl px-6 py-20">
+    <LandingTracker page="/challenge" />
     <p className="font-mono text-sm tracking-widest text-[#c6f24b]">SCRO / AI VIDEO CHALLENGE</p>
     <h1 className="mt-6 text-5xl font-bold tracking-tight md:text-8xl">{zh ? '用 US$1 創作。' : '$1 to create.'}<br/><span className="text-[#c6f24b]">{zh ? '贏 US$100 額度。' : '$100 in credits to win.'}</span></h1>
     <p className="my-6 max-w-2xl text-lg text-white/75">{zh ? '一位優勝者可獲 US$100 Scro 額度，有效期 12 個月，不可兌現或轉讓。毋須購買。' : 'One winner gets US$100 in Scro credits, valid for 12 months. No cash value, no transfers, no purchase necessary.'}</p>
     <div className="mb-8 flex flex-wrap gap-3">
-      <Link href={trialHref} className="inline-block rounded-full bg-[#c6f24b] px-6 py-3 font-bold text-black">{zh ? '新帳戶領取 US$1' : 'New accounts: claim US$1'}</Link>
+      <Link href={trialHref} data-landing-cta="signup" className="inline-block rounded-full bg-[#c6f24b] px-6 py-3 font-bold text-black">{zh ? '新帳戶領取 US$1' : 'New accounts: claim US$1'}</Link>
       <Link href={trialHref} className="inline-block rounded-full border border-white/30 px-6 py-3 font-bold text-white">{zh ? '現有帳戶：查看領取資格' : 'Existing accounts: check eligibility'}</Link>
     </div>
     <p className="mb-8 text-sm">{!event ? (zh ? '活動預覽 · 日期及條款待公布，尚未接受投稿。' : 'Preview · Dates and rules to come. Entries are not open.') : closed ? (zh ? '已截止' : 'Entries closed') : <>{event.open ? (zh ? '截止' : 'Closes') : (zh ? '開始' : 'Starts')} · {new Date(event.open ? event.end : event.from).toISOString()} · {Math.ceil(((event.open ? event.end : event.from) - now) / 3600000)} {zh ? '小時內' : 'hours or less'}</>}</p>

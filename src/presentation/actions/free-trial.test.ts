@@ -65,7 +65,9 @@ function fixture(options: { blocked?: boolean; user?: Partial<AppUser>; count?: 
     },
   };
   const fixtureOptions = options;
+  const events: Row[] = [];
   const dependencies: Record<string, unknown> = {
+    '@/service/analytics/ux-tracker': { persistUxEvent: async (event: Row) => { events.push(structuredClone(event)); } },
     '@/dao/blocked-users': { normalizeEmail: (value: string) => value.trim().toLowerCase(), isEmailOrUidBlocked: async () => ({ blocked: options.blocked }) },
     '@/service/billing/welcome-credits': welcome,
     './welcome-credits': welcome,
@@ -89,8 +91,31 @@ function fixture(options: { blocked?: boolean; user?: Partial<AppUser>; count?: 
   const claim = () => exports.claimTrialAction!('token', 'device_1234567890');
   const stale = structuredClone(user);
   const grant = () => exports.grantWelcomeCredit!(stale);
-  return { claim, grant, user: () => user, grants: () => grants, guard: () => guard, ended: () => ended };
+  return { claim, grant, events, user: () => user, grants: () => grants, guard: () => guard, ended: () => ended };
 }
+
+test('server milestones belong to the committed transition, not stale retries or failed grants', async () => {
+  const user = { welcomeCreditPending: true };
+  const verified = { event: 'email_verified', category: 'auth', source: 'server', clerkUserId: 'uid' };
+  const granted = { event: 'trial_credit_granted', category: 'billing', source: 'server', clerkUserId: 'uid' };
+  const automatic = fixture({ user });
+  await automatic.grant();
+  await automatic.grant();
+  assert.deepEqual(automatic.events, [verified, { ...granted, params: { grantType: 'welcome' } }]);
+  const duplicate = fixture({ user, grants: [{ clerkUserId: 'uid' }] });
+  await duplicate.grant();
+  assert.deepEqual(duplicate.events, [verified]);
+  const legacy = fixture();
+  await legacy.claim();
+  await legacy.claim();
+  assert.deepEqual(legacy.events, [{ ...granted, params: { grantType: 'manual' } }]);
+  const unverified = fixture({ user, emailVerified: false });
+  await unverified.grant();
+  assert.deepEqual(unverified.events, []);
+  const failed = fixture({ user, failInsert: true });
+  await assert.rejects(failed.grant(), /insert failed/);
+  assert.deepEqual(failed.events, []);
+});
 
 test('verified pending account receives one permanent pack even after daily quota; stale retry is safe', async () => {
   const f = fixture({ count: 20, user: { welcomeCreditPending: true, creditUsd: 2, creditLimitUsd: 3, trialCreditUsd: .5 } });

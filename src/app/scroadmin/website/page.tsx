@@ -1,13 +1,14 @@
 import { WebsiteAnalyticsDashboard } from "@/app/scroadmin/website/website-analytics-dashboard";
 import { requireScroAdmin } from "@/service/academy/admin";
-import { getWebsiteAnalyticsReport } from "@/service/analytics/website-analytics";
+import { AdFunnel } from './ad-funnel';
+import { getAdFunnel, getWebsiteAnalyticsReport } from "@/service/analytics/website-analytics";
 
 export const dynamic = "force-dynamic";
 
 // Admin Website Entry & Registration/Login Funnel page (`/scroadmin/website`).
 export default async function ScroAdminWebsiteAnalyticsPage() {
   await requireScroAdmin();
-  const report = await getWebsiteAnalyticsReport();
+  const [report, clicks] = await Promise.all([getWebsiteAnalyticsReport(), getAdFunnel()]);
 
   return (
     <main className="space-y-6">
@@ -29,6 +30,7 @@ export default async function ScroAdminWebsiteAnalyticsPage() {
           {report.signupSources7d?.map((item) => <div key={item.source} className="rounded-xl bg-zinc-50 px-4 py-3"><div className="text-xs text-zinc-500">{item.source}</div><strong className="text-lg">{item.count}</strong></div>)}
         </div>
       </section>
+      <AdFunnel clicks={clicks} />
       <WebsiteAnalyticsDashboard report={report} />
     </main>
   );

@@ -110,6 +110,7 @@ export function AuthForm({
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const engagedRef = useRef(false);
+  const startedRef = useRef({ email: false, password: false });
   const register = mode === "sign-up";
   const resolvedNext = safeNext(nextPath);
 
@@ -131,6 +132,30 @@ export function AuthForm({
       field,
       nextPath: resolvedNext,
     });
+  }
+
+  // Focus is engagement, but only a non-empty edit starts a field.
+  function markInputStarted(field: "email" | "password", hasValue: boolean) {
+    markFormEngaged(field);
+    if (!hasValue || startedRef.current[field]) return;
+    startedRef.current[field] = true;
+    track(`${field}_input_started`, { mode, method: "email", field });
+  }
+
+  function markInvalid(field: "email" | "password", validity: ValidityState) {
+    if (!register) return;
+    // Never forward entered text or the browser's validation message.
+    const reason = validity.valueMissing ? "required" : validity.typeMismatch ? "invalid_format"
+      : validity.tooShort ? "too_short" : "invalid";
+    track("signup_validation_failed", { mode, method: "email", field, reason });
+  }
+
+  function missingTerms(method: "email" | "google") {
+    if (!register || acceptedLegal) return false;
+    track("legal_accept_error", { mode, method });
+    track("signup_validation_failed", { mode, method, field: "terms", reason: "required" });
+    setError(t("legal.mustAccept"));
+    return true;
   }
 
   async function finish(idToken: string, event: "login" | "sign_up", method: "email" | "google") {
@@ -185,11 +210,7 @@ export function AuthForm({
 
   async function onEmail(event: React.FormEvent) {
     event.preventDefault();
-    if (register && !acceptedLegal) {
-      track("legal_accept_error", { mode, method: "email" });
-      setError(t("legal.mustAccept"));
-      return;
-    }
+    if (missingTerms("email")) return;
     setPending(true);
     setError("");
     track("auth_submit_attempt", {
@@ -229,11 +250,8 @@ export function AuthForm({
   }
 
   async function onGoogle() {
-    if (register && !acceptedLegal) {
-      track("legal_accept_error", { mode, method: "google" });
-      setError(t("legal.mustAccept"));
-      return;
-    }
+    track("google_button_click", { mode, method: "google" });
+    if (missingTerms("google")) return;
     setPending(true);
     setError("");
     const inAppBrowser = detectInAppBrowser();
@@ -306,8 +324,9 @@ export function AuthForm({
             placeholder={t("auth.emailPlaceholder")}
             value={email}
             onFocus={() => markFormEngaged("email")}
+            onInvalid={(event) => markInvalid("email", event.currentTarget.validity)}
             onChange={(event) => {
-              markFormEngaged("email");
+              markInputStarted("email", Boolean(event.currentTarget.value));
               setEmail(event.target.value);
             }}
             className="rounded-2xl border border-zinc-200 bg-white px-4 py-3 font-normal text-zinc-900 outline-none placeholder:text-zinc-400 focus:border-[#12141c]"
@@ -323,8 +342,9 @@ export function AuthForm({
             placeholder={t("auth.passwordPlaceholder")}
             value={password}
             onFocus={() => markFormEngaged("password")}
+            onInvalid={(event) => markInvalid("password", event.currentTarget.validity)}
             onChange={(event) => {
-              markFormEngaged("password");
+              markInputStarted("password", Boolean(event.currentTarget.value));
               setPassword(event.target.value);
             }}
             className="rounded-2xl border border-zinc-200 bg-white px-4 py-3 font-normal text-zinc-900 outline-none placeholder:text-zinc-400 focus:border-[#12141c]"
@@ -343,6 +363,7 @@ export function AuthForm({
                 type="checkbox"
                 checked={acceptedLegal}
                 onChange={(event) => {
+                  if (event.currentTarget.checked) track("terms_checked", { mode });
                   setAcceptedLegal(event.target.checked);
                   if (error) setError("");
                 }}

@@ -4,6 +4,7 @@ import { isEmailOrUidBlocked, normalizeEmail } from '@/dao/blocked-users';
 import { cookies, headers } from "next/headers";
 import { getClientPromise, getDb } from "@/dao/mongo";
 import { usersCollection } from "@/dao/users";
+import { persistUxEvent } from '@/service/analytics/ux-tracker';
 import { adminAuth } from "@/service/firebase/admin";
 import { SESSION_COOKIE } from "@/service/firebase/session";
 import { lockTrialGrants, trialHash } from '@/service/billing/welcome-credits';
@@ -53,5 +54,11 @@ export async function claimTrialAction(token: string, deviceId: string): Promise
     await grants.insertOne({ clerkUserId: identity.uid, emailHash: hash(email), ipHash: hash(ip), deviceHash: hash(deviceId), createdAt: now, hkDay: day }, { session: tx });
     await guards.updateOne({ _id: "daily-hk20" }, { $set: { hkDay: day, count: count + 1, updatedAt: now } }, { session: tx });
     return { ok: true, canvasUrl: '/app/canvas' };
-  }); return result ?? { ok: false, code: 'unavailable' }; } finally { await tx.endSession(); }
+  });
+    // Only the successful legacy claim owns this receipt, never a transaction retry.
+    if (result?.ok) {
+      await persistUxEvent({ event: 'trial_credit_granted', category: 'billing', source: 'server', clerkUserId: identity.uid, params: { grantType: 'manual' } });
+    }
+    return result ?? { ok: false, code: 'unavailable' };
+  } finally { await tx.endSession(); }
 }

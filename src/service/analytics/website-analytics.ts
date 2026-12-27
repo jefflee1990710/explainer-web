@@ -1,3 +1,4 @@
+import { buildAdFunnel, funnelEvents } from './ad-funnel';
 import { usersCollection, uxEventsCollection } from "@/dao";
 
 export type WebsiteFunnelStep = {
@@ -1039,6 +1040,17 @@ export function buildWebsiteAnalyticsFromEvents(
     authBreakdown,
     recentVisitors,
   };
+}
+
+export async function getAdFunnel() {
+  const col = await uxEventsCollection();
+  const now = Date.now();
+  // Stream the entire window rather than slicing off the earliest steps at 5,000 events.
+  const rows = col.find({ createdAt: { $gte: new Date(now - 7 * 86400000) }, event: { $in: funnelEvents },
+    userAgent: { $not: BOT_USER_AGENT_REGEX } }, { projection: { event: 1, sessionId: 1, path: 1,
+      userAgent: 1, createdAt: 1, source: 1, clerkUserId: 1, 'params.mode': 1, 'params.accountKind': 1,
+      'params.percent': 1, 'params.ms': 1 } }).sort({ createdAt: 1 });
+  return buildAdFunnel(rows, now);
 }
 
 // Load `ux_events` and `users` from MongoDB to build the Website Traffic & Registration Funnel report.
