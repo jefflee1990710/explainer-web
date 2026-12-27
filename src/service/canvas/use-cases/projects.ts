@@ -120,7 +120,7 @@ export async function createCanvasProject(
 
   await projects.insertOne(doc);
   // Notify only after persistence; reopening an existing canvas stays quiet.
-  deps.notifyCreated?.(doc);
+  await deps.notifyCreated?.(doc);
   await deps.recordCreation?.().catch(() => undefined);
   return doc;
 }

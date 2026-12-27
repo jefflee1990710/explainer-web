@@ -8,6 +8,7 @@ import {
   buildMarketingConsentUpdate,
   currentLegalAcceptance,
 } from "@/service/legal/versions";
+import { unsubscribeMarketingUser } from "@/service/notify/unsubscribe";
 
 // Logged-in user accepts the versions currently published (plus optional marketing email opt-in).
 // The dialog reloads /app itself; a redirect to the same URL leaves the popup mounted.
@@ -54,15 +55,19 @@ export async function updateMarketingConsentAction(consented: boolean) {
   const users = await usersCollection();
   const now = new Date();
   const allowed = Boolean(consented);
-  await users.updateOne(
-    { _id: user._id },
-    {
-      $set: {
-        ...buildMarketingConsentUpdate(allowed, now),
-        updatedAt: now,
+  if (!allowed) {
+    await unsubscribeMarketingUser(user, "settings");
+  } else {
+    await users.updateOne(
+      { _id: user._id },
+      {
+        $set: {
+          ...buildMarketingConsentUpdate(allowed, now),
+          updatedAt: now,
+        },
       },
-    },
-  );
+    );
+  }
   logServerUxEvent(
     "marketing_consent_updated",
     { marketingOptIn: allowed },

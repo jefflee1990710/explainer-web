@@ -1,4 +1,3 @@
-import { after } from "next/server";
 import { usersCollection } from "@/dao";
 import type { CanvasJob, CanvasProject } from "@/model/canvas";
 import { isSmtpConfigured, sendMail } from "@/service/notify/smtp";
@@ -14,26 +13,34 @@ import {
   operatorSubscriptionHtml,
   operatorSubscriptionSubject,
   operatorSubscriptionText,
+  operatorUnsubscribeHtml,
+  operatorUnsubscribeSubject,
+  operatorUnsubscribeText,
   type OperatorAccountCopy,
   type OperatorSubscriptionCopy,
+  type OperatorUnsubscribeCopy,
 } from "@/service/notify/operator-notice";
 
-// Keep SMTP off the sign-in and Stripe webhook response.
-function schedule(run: () => Promise<void>, label: string) {
-  const safe = () =>
-    run().catch((error) => {
-      console.error(`[notify] operator ${label} email failed`, error);
-    });
+// Await SMTP in the current request. after() can be dropped on Vercel without a log.
+async function deliver(run: () => Promise<void>, label: string) {
   try {
-    after(safe);
-  } catch {
-    void safe();
+    await run();
+  } catch (error) {
+    console.error(`[notify] operator ${label} email failed`, error);
   }
 }
 
-export function scheduleOperatorVideoEmail(job: CanvasJob) {
-  schedule(async () => {
-    if (!isSmtpConfigured()) return;
+async function sendOperatorMail(label: string, mail: { subject: string; text: string; html: string }) {
+  if (!isSmtpConfigured()) {
+    console.error(`[notify] operator ${label} email skipped: SMTP is not configured`);
+    return;
+  }
+  await sendMail({ to: OPERATOR_NOTIFY_EMAIL, ...mail });
+  console.info(`[notify] operator ${label} email sent`);
+}
+
+export async function scheduleOperatorVideoEmail(job: CanvasJob) {
+  await deliver(async () => {
     const user = await (await usersCollection()).findOne({ clerkUserId: job.clerkUserId });
     if (!user?.email) return;
     await sendOperatorActivityEmail({
@@ -43,9 +50,8 @@ export function scheduleOperatorVideoEmail(job: CanvasJob) {
   }, "video_generated");
 }
 
-export function scheduleOperatorCanvasEmail(project: CanvasProject) {
-  schedule(async () => {
-    if (!isSmtpConfigured()) return;
+export async function scheduleOperatorCanvasEmail(project: CanvasProject) {
+  await deliver(async () => {
     const user = await (await usersCollection()).findOne({ clerkUserId: project.clerkUserId });
     if (!user?.email) return;
     const copy: OperatorActivityCopy = {
@@ -57,41 +63,41 @@ export function scheduleOperatorCanvasEmail(project: CanvasProject) {
 }
 
 export async function sendOperatorActivityEmail(copy: OperatorActivityCopy) {
-  await sendMail({
-    to: OPERATOR_NOTIFY_EMAIL,
+  await sendOperatorMail(copy.kind, {
     subject: operatorActivitySubject(copy),
     text: operatorActivityText(copy),
     html: operatorActivityHtml(copy),
   });
 }
 
-export function scheduleOperatorActivityEmail(copy: OperatorActivityCopy) {
+export async function scheduleOperatorActivityEmail(copy: OperatorActivityCopy) {
   if (!copy.email) return;
-  schedule(() => sendOperatorActivityEmail(copy), copy.kind);
+  await deliver(() => sendOperatorActivityEmail(copy), copy.kind);
 }
 
-export function scheduleOperatorAccountEmail(copy: OperatorAccountCopy) {
+export async function scheduleOperatorAccountEmail(copy: OperatorAccountCopy) {
   if (!copy.email) return;
-  schedule(async () => {
-    if (!isSmtpConfigured()) return;
-    await sendMail({
-      to: OPERATOR_NOTIFY_EMAIL,
-      subject: operatorAccountSubject(copy),
-      text: operatorAccountText(copy),
-      html: operatorAccountHtml(copy),
-    });
-  }, "account");
+  await deliver(() => sendOperatorMail("account", {
+    subject: operatorAccountSubject(copy),
+    text: operatorAccountText(copy),
+    html: operatorAccountHtml(copy),
+  }), "account");
 }
 
-export function scheduleOperatorSubscriptionEmail(copy: OperatorSubscriptionCopy) {
+export async function scheduleOperatorSubscriptionEmail(copy: OperatorSubscriptionCopy) {
   if (!copy.email) return;
-  schedule(async () => {
-    if (!isSmtpConfigured()) return;
-    await sendMail({
-      to: OPERATOR_NOTIFY_EMAIL,
-      subject: operatorSubscriptionSubject(copy),
-      text: operatorSubscriptionText(copy),
-      html: operatorSubscriptionHtml(copy),
-    });
-  }, "subscription");
+  await deliver(() => sendOperatorMail("subscription", {
+    subject: operatorSubscriptionSubject(copy),
+    text: operatorSubscriptionText(copy),
+    html: operatorSubscriptionHtml(copy),
+  }), "subscription");
+}
+
+export async function sendOperatorUnsubscribeEmail(copy: OperatorUnsubscribeCopy) {
+  if (!copy.email) return;
+  await sendOperatorMail("unsubscribe", {
+    subject: operatorUnsubscribeSubject(copy),
+    text: operatorUnsubscribeText(copy),
+    html: operatorUnsubscribeHtml(copy),
+  });
 }

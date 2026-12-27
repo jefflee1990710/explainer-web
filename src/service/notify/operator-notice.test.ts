@@ -8,6 +8,8 @@ import {
   accountEventKind,
   operatorAccountHtml,
   operatorAccountSubject,
+  operatorUnsubscribeHtml,
+  operatorUnsubscribeSubject,
   operatorSubscriptionHtml,
   operatorSubscriptionSubject,
   operatorSubscriptionText,
@@ -104,4 +106,11 @@ test("operator mail names the person and escapes html", () => {
     operatorSubscriptionSubject(subCopy),
     "訂閱付費方案 · Pro · ada@example.com",
   );
+});
+
+test("unsubscribe notice names the inbox and escapes html", () => {
+  const copy = { name: "A<da>", email: "ada@example.com", at: new Date("2026-10-02T06:30:00.000Z"), source: "email" as const };
+  assert.equal(operatorUnsubscribeSubject(copy), "退訂 · ada@example.com");
+  assert.match(operatorUnsubscribeHtml(copy), /A&lt;da&gt;/);
+  assert.doesNotMatch(operatorUnsubscribeHtml(copy), /A<da>/);
 });

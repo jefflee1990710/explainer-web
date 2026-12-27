@@ -192,6 +192,16 @@ export function SettingsView({
           />
           <span>{t("legal.acceptMarketing")}</span>
         </label>
+        {marketingOptIn ? (
+          <button
+            type="button"
+            disabled={savingMarketing}
+            onClick={() => void onToggleMarketing(false)}
+            className="mt-4 inline-flex cursor-pointer rounded-full border border-[var(--studio-line)] px-4 py-2 text-sm font-semibold text-[var(--studio-ink)] hover:opacity-90 disabled:opacity-60"
+          >
+            {locale === "zh-Hant" ? "退訂" : locale === "zh-Hans" ? "退订" : "Unsubscribe"}
+          </button>
+        ) : null}
         <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-[var(--studio-line)] pt-4 text-xs text-[var(--studio-muted)]">
           <Link href="/terms" target="_blank" className="font-semibold underline">
             {t("legal.terms")}

@@ -115,7 +115,7 @@ export async function syncStripeSubscription(
       { $set: { operatorNotifiedPlanId: plan.id } },
     );
     if (claimed) {
-      scheduleOperatorSubscriptionEmail({
+      await scheduleOperatorSubscriptionEmail({
         name: user.name,
         email: user.email,
         planName: plan.name,
@@ -232,7 +232,7 @@ export async function grantPackFromCheckout(session: Stripe.Checkout.Session) {
   );
   if (!claimed) return;
 
-  scheduleOperatorActivityEmail({
+  await scheduleOperatorActivityEmail({
     kind: "topup",
     name: user.name,
     email: user.email,

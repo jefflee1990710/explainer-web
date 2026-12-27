@@ -66,6 +66,13 @@ export type OperatorActivityCopy = {
   | { kind: "video_generated"; source: string; referenceId: string; canvasId?: string }
 );
 
+export type OperatorUnsubscribeCopy = {
+  name: string;
+  email: string;
+  at: Date;
+  source: "email" | "settings";
+};
+
 const activityLabels = { canvas_created: "新建畫布", topup: "成功儲值", video_generated: "影片生成完成" };
 
 export function operatorActivitySubject(copy: OperatorActivityCopy) {
@@ -143,6 +150,29 @@ export function operatorSubscriptionText(copy: OperatorSubscriptionCopy) {
     `狀態：${copy.status}`,
     `時間：${formatWhen(copy.at)}（香港）`,
   ].join("\n");
+}
+
+export function operatorUnsubscribeSubject(copy: OperatorUnsubscribeCopy) {
+  return `退訂 · ${copy.email}`;
+}
+
+export function operatorUnsubscribeText(copy: OperatorUnsubscribeCopy) {
+  return [
+    "有人退訂了行銷電郵",
+    `姓名：${copy.name}`,
+    `電郵：${copy.email}`,
+    `來源：${copy.source === "email" ? "電郵退訂連結" : "Settings"}`,
+    `時間：${formatWhen(copy.at)}（香港）`,
+  ].join("\n");
+}
+
+export function operatorUnsubscribeHtml(copy: OperatorUnsubscribeCopy) {
+  return noticeHtml("退訂行銷電郵", [
+    ["姓名", copy.name],
+    ["電郵", copy.email],
+    ["來源", copy.source === "email" ? "電郵退訂連結" : "Settings"],
+    ["時間", `${formatWhen(copy.at)}（香港）`],
+  ]);
 }
 
 export function operatorAccountHtml(copy: OperatorAccountCopy) {

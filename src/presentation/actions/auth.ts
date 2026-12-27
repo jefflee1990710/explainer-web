@@ -122,11 +122,11 @@ export async function establishSessionAction(
       });
     }
 
-    if (!email) return;
-    scheduleOperatorAccountEmail({
+    if (!userEmail) return;
+    await scheduleOperatorAccountEmail({
       kind,
-      name: record.displayName || email.split("@")[0] || "User",
-      email,
+      name: record.displayName || userEmail.split("@")[0] || "User",
+      email: userEmail,
       provider: record.providerData[0]?.providerId || "password",
       at: new Date(),
     });

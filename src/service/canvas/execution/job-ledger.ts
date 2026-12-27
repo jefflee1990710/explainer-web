@@ -75,7 +75,7 @@ export type CanvasJobLedgerDeps = {
     costUsd: number,
     spendEventKey?: string,
   ) => Promise<void>;
-  notifyVideo?: (job: CanvasJob) => void;
+  notifyVideo?: (job: CanvasJob) => void | Promise<void>;
   now: () => Date;
 };
 
@@ -235,7 +235,7 @@ async function transitionJob(
   const settled = result.job;
   if (result.won && settled.status === 'completed' && settled.outputKind === 'video' &&
       settled.provider !== 'scro' && settled.provider !== 'ffmpeg') {
-    (deps.notifyVideo ?? scheduleOperatorVideoEmail)(settled);
+    await (deps.notifyVideo ?? scheduleOperatorVideoEmail)(settled);
   }
   await notify?.();
   return settled;

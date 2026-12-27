@@ -1,5 +1,6 @@
 import { canvasJobsCollection, usersCollection } from '@/dao';
 import { isSmtpConfigured, sendMail } from './smtp';
+import { unsubscribeUrl } from './unsubscribe-token';
 
 export function reminderFilter(now: Date) {
   const day = 86_400_000;
@@ -28,12 +29,12 @@ export async function sendCanvasReminders() {
     const user = await users.findOneAndUpdate({ ...filter, clerkUserId }, { $set: { canvasReminderClaimedAt: now } });
     if (!user || await jobs.findOne({ clerkUserId, status: 'completed' }, { projection: { _id: 1 } })) continue;
     const canvas = 'https://www.scro.io/app/canvas';
-    const settings = 'https://www.scro.io/app/settings';
+    const unsubscribe = unsubscribeUrl(user.clerkUserId, user.email);
     const tip = 'Choose the first video template in Canvas and edit the prompt. Opening a template is free. Review the price before running it.';
     try {
       if (await sendMail({ to: user.email, subject: 'Ready to make your first video in Scro?',
-        text: `${tip}\n${canvas}\n\nUnsubscribe in Settings: ${settings}`,
-        html: `<p>${tip}</p><p><a href="${canvas}">Open Canvas</a></p><a href="${settings}">Unsubscribe in Settings</a>` })) sent++;
+        text: `${tip}\n${canvas}\n\nUnsubscribe: ${unsubscribe}`,
+        html: `<p>${tip}</p><p><a href="${canvas}">Open Canvas</a></p><a href="${unsubscribe}">Unsubscribe</a>` })) sent++;
     } catch { console.error('[notify] Canvas reminder delivery failed'); }
   }
   return sent;

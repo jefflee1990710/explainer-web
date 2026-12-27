@@ -1,0 +1,51 @@
+/* Shared shimmer bones for studio route loading. */
+.studio-skel,
+.studio-skel-dark {
+  position: relative;
+  overflow: hidden;
+}
+
+.studio-skel {
+  background: color-mix(in srgb, var(--studio-ink, #f4f4f6) 7%, transparent);
+}
+
+.studio-skel-dark {
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.studio-skel::after,
+.studio-skel-dark::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.045) 50%,
+    transparent 100%
+  );
+  transform: translateX(-100%);
+  animation: studio-skel-shimmer 1.6s ease-in-out infinite;
+}
+
+.studio-app[data-studio-theme="light"] .studio-skel::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(18, 20, 28, 0.05) 50%,
+    transparent 100%
+  );
+}
+
+@keyframes studio-skel-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-skel::after,
+  .studio-skel-dark::after {
+    animation: none;
+  }
+}
