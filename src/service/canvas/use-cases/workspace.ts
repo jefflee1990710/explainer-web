@@ -15,6 +15,7 @@ import {
   isCanvasStarterTemplateId,
 } from "@/service/canvas/core/templates";
 import { ensureSettingsNodes } from "@/service/canvas/legacy/explainer-settings-migrate";
+import { isGpuCanvasTemplateId } from "@/service/comfy/gpu-features";
 import {
   createCanvasProject,
   getCanvasProject,
@@ -28,7 +29,7 @@ export async function createCanvasFromStarterTemplate(
   templateId: string | undefined,
   locale: string,
 ): Promise<string | undefined> {
-  if (!isCanvasStarterTemplateId(templateId)) return undefined;
+  if (!isCanvasStarterTemplateId(templateId) || isGpuCanvasTemplateId(templateId)) return undefined;
   const tpl = CANVAS_STARTER_TEMPLATES.find((t) => t.id === templateId);
   const { nodes, edges } = instantiateCanvasTemplate(templateId);
   const templateTitle = tpl && (locale === "zh-Hant" ? tpl.name["zh-Hant"] : tpl.name.en);

@@ -11,6 +11,7 @@ import { toolConstraintIssues } from './tool-constraints';
 import { GPT_IMAGES, GPT_IMAGE_RESOLUTIONS } from '@/service/argolink/image-models';
 import { seedVideoCapabilities } from '@/service/argolink/seed-capabilities';
 import { OPENROUTER_ACCOUNT_IMAGE_MODELS, OPENROUTER_ACCOUNT_VIDEO_MODELS } from '@/service/openrouter/account-media-models';
+import { GPU_FEATURES_CLOSED_ERROR, isGpuCanvasModelId } from '@/service/comfy/gpu-features';
 
 export function modelRestrictions(spec: Pick<CanvasModelSpec, 'id' | 'providerModelId' | 'category'>) {
   // Muse retains its original catalog entry for ratios and duration options.
@@ -83,6 +84,9 @@ export function nodeRestrictionIssues(node: CanvasNode, edges: readonly CanvasEd
   if (complete && isImageEstimation(spec.id) && (spec.available !== true || spec.runtimeStatus === 'unavailable')) issues.push(spec.id === 'scro:normal-estimation'
     ? 'Normal Estimation is paused because the provider is unavailable.'
     : `${spec.name} is unavailable pending price approval.`);
+  if (complete && isGpuCanvasModelId(spec.id) && (spec.available !== true || spec.runtimeStatus === 'unavailable')) {
+    issues.push(GPU_FEATURES_CLOSED_ERROR);
+  }
   if (complete && spec.id === DEPTH_REFRAME_MODEL_ID) issues.push('Reconstruction requires a user-confirmed editor snapshot.');
   if (spec.provider === 'openrouter' && (spec.category === 'image' || spec.category === 'video')) {
     const issue = openRouterMediaPricingIssue(spec.providerModelId, spec.category);

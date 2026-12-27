@@ -27,6 +27,7 @@ import { mediaSrc } from "@/util/media-src";
 import { appendDirectorClipAction } from "@/presentation/actions/clip-timeline";
 import { notifyTasksChanged } from "@/presentation/components/app/tasks/task-signal";
 import { translateAppError } from "@/util/i18n/translate-app-error";
+import { gpuFeaturesClosed } from "@/service/comfy/gpu-features";
 import type {
   PublicCharacter,
   PublicProduct,
@@ -224,7 +225,7 @@ export function OpenCutScroToolbar({
           />
         </div>
         <div className="flex items-center gap-2">
-          {selectedClipNumber != null && selectedClipReadyForJutsu ? (
+          {selectedClipNumber != null && selectedClipReadyForJutsu && !gpuFeaturesClosed() ? (
             <>
               <button
                 type="button"

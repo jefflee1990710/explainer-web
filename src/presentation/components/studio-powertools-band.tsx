@@ -27,7 +27,7 @@ export function StudioPowertoolsBand({
 
   const zhHantCopy = {
         eyebrow: "SCRO CANVAS · 一站式 AI 媒體工作台",
-        title: "從靈感、配音、生片、換角換場到自動合併混音，全部喺同一塊畫布輕鬆完成。",
+        title: "從靈感、配音、生片到自動合併混音，全部喺同一塊畫布輕鬆完成。",
         subtitle:
           "唔使面對複雜參數同零散工具。無論係單段口播定多段串接工作流，拖放或問 AI 助理一句就可以自動在雲端完成。",
         cards: [
@@ -38,10 +38,10 @@ export function StudioPowertoolsBand({
             chips: ["120 秒 1080p 對嘴", "廣東話等 21 國配音", "語速自由微調"],
           },
           {
-            badge: "02 · 影片換角 & 實景換場",
-            title: "Scro Swap 換角換裝 ＋ Teleport 一鍵換場",
-            body: "直接將現有影片主角替換成你嘅專屬 AI 角色或自訂穿搭，並套用 17 款電影打光；或者保留原片人物與嘴型動作，一鍵搬入全新場景。",
-            chips: ["保留動作同光影", "17 款電影打光", "鎖住人物一鍵換場"],
+            badge: "02 · 文字生圖再變短片",
+            title: "一句話先畫 2K 首幀，再做成電影運鏡短片",
+            body: "輸入畫面描述，先生成高清首幀，再自動加入運鏡動效變成短片，適合產品展示同概念預覽。",
+            chips: ["2K 首幀", "電影運鏡", "一句話出片"],
           },
           {
             badge: "03 · AI 解說動畫短片",
@@ -72,7 +72,7 @@ export function StudioPowertoolsBand({
 
   const enCopy = {
         eyebrow: "SCRO CANVAS · ALL-IN-ONE CREATIVE WORKSPACE",
-        title: "Voice, video, character swap, scene teleport, and auto-assembly on one simple canvas.",
+        title: "Voice, video, image-to-video, and auto-assembly on one simple canvas.",
         subtitle:
           "No technical hurdles or scattered tools. Start from a template or ask the free AI Assistant, then let our cloud pipeline render and merge everything automatically.",
         cards: [
@@ -83,10 +83,10 @@ export function StudioPowertoolsBand({
             chips: ["120s 1080p Lip-Sync", "21-Language AI Voice", "Adjustable Speech Pace"],
           },
           {
-            badge: "02 · Character Swap & Teleport",
-            title: "Swap performers or relocate anyone into a new scene",
-            body: "Drop a reference clip to swap the person or outfit into your AI character with 17 cinematic lighting looks, or keep the speaker and move them into any new location.",
-            chips: ["Motion & Light Lock", "17 Cinematic Looks", "1-Click Scene Teleport"],
+            badge: "02 · Text → Image → Video",
+            title: "Turn one sentence into a 2K still, then a moving shot",
+            body: "Describe the frame, generate a sharp keyframe, then add cinematic camera motion. Useful for product shots and concept previews.",
+            chips: ["2K Keyframe", "Cinematic Motion", "One-prompt clip"],
           },
           {
             badge: "03 · Automated AI Explainers",
@@ -118,7 +118,7 @@ export function StudioPowertoolsBand({
   // Simplified Chinese mirror of the Cantonese copy (public site supports zh-Hant / zh-Hans / en).
   const zhHansCopy = {
     eyebrow: "SCRO CANVAS · 一站式 AI 媒体工作台",
-    title: "从灵感、配音、出片、换角换场到自动合并混音，全部在同一块画布轻松完成。",
+    title: "从灵感、配音、出片到自动合并混音，全部在同一块画布轻松完成。",
     subtitle:
       "不必面对复杂参数和零散工具。无论是单段口播还是多段串联工作流，拖放或对 AI 助理说一句，就能在云端自动完成。",
     cards: [
@@ -129,10 +129,10 @@ export function StudioPowertoolsBand({
         chips: ["120 秒 1080p 对口型", "粤语等 21 国配音", "语速自由微调"],
       },
       {
-        badge: "02 · 视频换角 & 实景换场",
-        title: "Scro Swap 换角换装 ＋ Teleport 一键换场",
-        body: "直接把现有视频主角替换成你的专属 AI 角色或自订穿搭，并套用 17 款电影打光；或保留原片人物与嘴型动作，一键搬进全新场景。",
-        chips: ["保留动作与光影", "17 款电影打光", "锁住人物一键换场"],
+        badge: "02 · 文字生图再变短视频",
+        title: "一句话先画 2K 首帧，再做成电影运镜短视频",
+        body: "输入画面描述，先生成高清首帧，再自动加入运镜动效变成短视频，适合产品展示与概念预览。",
+        chips: ["2K 首帧", "电影运镜", "一句话出片"],
       },
       {
         badge: "03 · AI 解说动画短视频",

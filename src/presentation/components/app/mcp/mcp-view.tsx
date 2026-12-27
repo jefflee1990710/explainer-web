@@ -156,9 +156,9 @@ export function McpView({
       </h1>
       <p className="mt-2 text-sm text-muted">
         {tr(
-          "建立並管理你的 Bearer API 金鑰（exp_live_*），透過 REST API v1 或 MCP 驅動 Simple、Explainer、Talking、Story、Swap、Teleport、Poster 與 Life 八大生成引擎。",
-          "创建并管理你的 Bearer API 密钥（exp_live_*），通过 REST API v1 或 MCP 驱动 Simple、Explainer、Talking、Story、Swap、Teleport、Poster 与 Life 八大生成引擎。",
-          "Create and manage Bearer API keys (exp_live_*) to call all 8 video & image generation engines (Simple, Explainer, Talking, Story, Swap, Teleport, Poster, Life) via REST API v1 or MCP.",
+          "建立並管理你的 Bearer API 金鑰（exp_live_*），透過 REST API v1 或 MCP 驅動 Explainer、Talking、Poster 與 Life 生成引擎。",
+          "创建并管理你的 Bearer API 密钥（exp_live_*），通过 REST API v1 或 MCP 驱动 Explainer、Talking、Poster 与 Life 生成引擎。",
+          "Create and manage Bearer API keys (exp_live_*) to call Explainer, Talking, Poster, and Life generation engines via REST API v1 or MCP.",
         )}
       </p>
 

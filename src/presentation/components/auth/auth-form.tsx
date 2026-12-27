@@ -21,6 +21,7 @@ import {
   track,
   trackAsync,
 } from "@/presentation/components/analytics/track";
+import { trackXSignUp } from "@/presentation/components/analytics/x-pixel";
 
 // Studio home is the canvas, not the old /app landing page.
 const STUDIO_HOME = "/app/canvas";
@@ -168,6 +169,13 @@ export function AuthForm({
     }
 
     await trackAsync(event, { method, nextPath: resolvedNext });
+    if (event === "sign_up") {
+      const user = firebaseAuth().currentUser;
+      trackXSignUp({
+        conversionId: user?.uid || crypto.randomUUID(),
+        email: user?.email,
+      });
+    }
     if (onAuthSuccess) {
       await onAuthSuccess();
       return;

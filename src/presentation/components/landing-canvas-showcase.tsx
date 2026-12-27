@@ -18,9 +18,8 @@ import type { CanvasStarterTemplateId } from "@/service/canvas/core/templates";
 const SHOWCASE_IDS = [
   "talking-head",
   "explainer",
-  "scro-swap",
-  "teleport",
   "merge-reel",
+  "text-image-video",
 ] as const;
 
 const STEP_MS = 3600;

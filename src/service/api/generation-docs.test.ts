@@ -9,22 +9,18 @@ import {
 } from "./generation-docs";
 import { buildLlmsFullTxt, buildLlmsTxt } from "@/presentation/api/llms/route";
 
-test("GENERATION_API_FEATURES covers all 8 creation tools in order", () => {
+test("GENERATION_API_FEATURES covers the open creation tools in order", () => {
   assert.deepEqual(GENERATION_API_FEATURES, [
-    "simple",
     "explainer",
     "talking",
-    "story",
-    "swap",
-    "teleport",
     "poster",
     "life",
   ]);
 });
 
-test("getGenerationApiDocs returns complete endpoint specs and cURL examples for all 8 features", () => {
+test("getGenerationApiDocs returns complete endpoint specs and cURL examples for open features", () => {
   const docs = getGenerationApiDocs("zh-Hant");
-  assert.equal(docs.length, 8);
+  assert.equal(docs.length, 4);
 
   for (const doc of docs) {
     assert.ok(doc.id);
@@ -100,28 +96,16 @@ test("getGenerationApiDocs uses USD Credit pricing across locales without legacy
       assert.match(doc.creditCost, /\$\d+\.\d{2}/);
     }
 
-    assert.match(byId.get("simple")!.creditCost, /\$0\.162/);
-    assert.match(byId.get("simple")!.creditCost, /\$0\.234\/s/);
     assert.match(byId.get("explainer")!.creditCost, /\$0\.0605/);
     assert.match(byId.get("explainer")!.creditCost, /\$0\.234\/s/);
     assert.match(byId.get("talking")!.creditCost, /\$0\.162/);
     assert.match(byId.get("talking")!.creditCost, /\$0\.09\/s/);
-    assert.match(byId.get("story")!.creditCost, /\$0\.162/);
-    assert.match(byId.get("story")!.creditCost, /\$0\.234\/s/);
-    assert.match(byId.get("swap")!.creditCost, /\$0\.162/);
-    assert.match(byId.get("swap")!.creditCost, /\$0\.234\/s/);
-    assert.match(byId.get("teleport")!.creditCost, /\$0\.162/);
-    assert.match(byId.get("teleport")!.creditCost, /\$0\.234\/s/);
     assert.match(byId.get("poster")!.creditCost, /\$0\.162/);
     assert.match(byId.get("life")!.creditCost, /\$0\.162/);
-
-    const swapJob = byId.get("swap")!.sampleResponse.job as Record<string, unknown>;
-    assert.equal(swapJob.costUsd, 1.566);
-    assert.equal("creditCost" in swapJob, false);
-
-    const teleportJob = byId.get("teleport")!.sampleResponse.job as Record<string, unknown>;
-    assert.equal(teleportJob.costUsd, 1.566);
-    assert.equal("creditCost" in teleportJob, false);
+    assert.equal(byId.has("simple"), false);
+    assert.equal(byId.has("story"), false);
+    assert.equal(byId.has("swap"), false);
+    assert.equal(byId.has("teleport"), false);
   }
 });
 

@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   LIFE_POSES,
@@ -234,7 +233,6 @@ export function LifeDesk({
   initialCharacterId?: string;
   subscribed: boolean;
 }) {
-  const router = useRouter();
   const { t, locale } = useI18n();
   const first =
     characters.find((item) => item.id === initialCharacterId) || characters[0];
@@ -1114,30 +1112,9 @@ export function LifeDesk({
                 </svg>
               ),
             },
-            {
-              id: "swap",
-              label: locale === "en" ? "Swap" : "換角",
-              icon: (
-                <svg
-                  className="h-4 w-4"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                >
-                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                  <circle cx="9" cy="7" r="4" />
-                  <path d="m17 8 5 5m0-5-5 5" />
-                </svg>
-              ),
-            },
           ]}
           activeModeId={createMode}
           onSelectMode={(next) => {
-            if (next === "swap") {
-              router.push("/app/scroswap");
-              return;
-            }
             setCreateMode(next as LifeCreateMode);
             setError("");
           }}

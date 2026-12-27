@@ -16,6 +16,7 @@ import { PORT_COLOR_MAP } from "@/app/app/canvas/nodes/port-colors";
 import { SettingsInputRow } from "@/app/app/canvas/nodes/canvas-text-dialog-field";
 import { ScroDirectorPort } from "@/app/app/canvas/nodes/scro-director-port";
 import { TeleportDirectorFields } from "@/app/app/canvas/nodes/teleport-director-fields";
+import { gpuFeaturesClosed } from "@/service/comfy/gpu-features";
 
 type Props = {
   data: CanvasNodeData;
@@ -47,7 +48,9 @@ export function TeleportDirectorCard({
   const live = directorNodeWithWiredPrompt({ type: "model" as const, data }, wiredPrompt);
   const sceneText = typeof data.toolParams?.sceneText === "string" ? data.toolParams.sceneText.trim() : "";
   const built = readExpandedNodeIds(data).length > 0;
-  const block: ScroDirectorBuildError | undefined = !videoWired ? "video" : !sceneWired && !sceneText ? "scene" : undefined;
+  const block: ScroDirectorBuildError | undefined = gpuFeaturesClosed()
+    ? "closed"
+    : !videoWired ? "video" : !sceneWired && !sceneText ? "scene" : undefined;
 
   return (
     <div

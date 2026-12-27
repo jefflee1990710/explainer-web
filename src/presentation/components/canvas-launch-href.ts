@@ -22,7 +22,7 @@ export type CanvasPublicTemplateCard = {
   aiPromptExample: { en: string; "zh-Hant": string; "zh-Hans": string };
 };
 
-// Public-facing metadata for all 6 Canvas templates in plain, non-technical creator copy.
+// Public-facing metadata for Canvas templates in plain, non-technical creator copy.
 export const CANVAS_PUBLIC_TEMPLATES: readonly CanvasPublicTemplateCard[] = [
   {
     id: "talking-head",
@@ -74,58 +74,6 @@ export const CANVAS_PUBLIC_TEMPLATES: readonly CanvasPublicTemplateCard[] = [
       en: "Explain compound interest in 3 visual scenes for Instagram Reels.",
       "zh-Hant": "用 3 個簡單比喻整一條 IG Reels 解說乜嘢係復利效應。",
       "zh-Hans": "用 3 个简单比喻做一条短视频解说什么是复利效应。",
-    },
-  },
-  {
-    id: "scro-swap",
-    badge: { en: "Character Remix", "zh-Hant": "換角換裝", "zh-Hans": "换角换装" },
-    videoUrl: "/hero/tools/scroswap/center.mp4",
-    posterUrl: "/hero/tools/scroswap/center.webp",
-    title: {
-      en: "Character & Outfit Swap",
-      "zh-Hant": "影片換角換裝",
-      "zh-Hans": "视频换角换装",
-    },
-    description: {
-      en: "Drop any clip and replace the person or outfit with your AI character—keeping every move and light.",
-      "zh-Hant": "拖入任何實拍或參考影片，一鍵替換主角或穿搭，100% 保留原本動作同光影。",
-      "zh-Hans": "拖入任何实拍或参考视频，一键替换主角或穿搭，100% 保留原本动作与光影。",
-    },
-    steps: {
-      en: ["Drop Video", "Pick Character", "Swapped Video"],
-      "zh-Hant": ["放入原片", "揀選角色", "保留動作出片"],
-      "zh-Hans": ["放入原片", "选择角色", "保留动作出片"],
-    },
-    aiPromptExample: {
-      en: "Swap the dancer in my clip to Mia wearing the summer linen outfit.",
-      "zh-Hant": "將條片入面個主角換成 Mia，著夏日亞麻套裝。",
-      "zh-Hans": "把视频里的主角换成 Mia，穿夏日亚麻套装。",
-    },
-  },
-  {
-    id: "teleport",
-    badge: { en: "Scene Relocate", "zh-Hant": "實景換場", "zh-Hans": "实景换场" },
-    videoUrl: "/hero/tools/teleport/center.mp4",
-    posterUrl: "/hero/tools/teleport/center.webp",
-    title: {
-      en: "Scene Teleport",
-      "zh-Hant": "人物實景換場",
-      "zh-Hans": "人物实景换场",
-    },
-    description: {
-      en: "Keep the same person, face, and performance while instantly moving them into any new location.",
-      "zh-Hant": "留住原片人物五官同動作，一鍵傳送去東京咖啡店、巴黎街頭或攝影棚。",
-      "zh-Hans": "留住原片人物五官与动作，一键传送去咖啡馆、街头或摄影棚。",
-    },
-    steps: {
-      en: ["Source Clip", "Describe Scene", "New Location"],
-      "zh-Hant": ["放入影片", "描述新場景", "秒速換場成片"],
-      "zh-Hans": ["放入视频", "描述新场景", "秒速换场成片"],
-    },
-    aiPromptExample: {
-      en: "Place this presenter inside a warm sunlit Kyoto cafe.",
-      "zh-Hant": "將片入面嘅主持搬入溫暖陽光嘅京都咖啡店。",
-      "zh-Hans": "把视频里的主持人搬进温暖阳光的京都咖啡店。",
     },
   },
   {

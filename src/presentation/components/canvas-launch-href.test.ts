@@ -23,8 +23,9 @@ describe("canvasLaunchHref & public template metadata", () => {
     );
   });
 
-  it("covers all 6 starter templates without exposing ComfyUI, OpenCut, or FFmpeg jargon", () => {
-    assert.equal(CANVAS_PUBLIC_TEMPLATES.length, 6);
+  it("covers public starter templates without exposing ComfyUI, OpenCut, or FFmpeg jargon", () => {
+    assert.equal(CANVAS_PUBLIC_TEMPLATES.length, 4);
+    assert.equal(CANVAS_PUBLIC_TEMPLATES.some((tpl) => tpl.id === "scro-swap" || tpl.id === "teleport"), false);
     for (const tpl of CANVAS_PUBLIC_TEMPLATES) {
       assert.equal(isCanvasStarterTemplateId(tpl.id), true);
       const visibleCopy = JSON.stringify({

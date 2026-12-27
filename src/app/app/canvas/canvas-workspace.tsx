@@ -207,9 +207,8 @@ function CanvasWorkspaceInner({
     if (drawer === 'assistant') track('assistant_opened');
   }, [drawer]);
   useEffect(() => {
-    // Welcome the owner once on their first blank canvas, never in Quick Run.
-    if (quick || initialProject.role !== 'owner' || initialProject.nodes.length || initialAgentMessages.length ||
-        initialProjects.some(project => project.role === 'owner' && project.id !== activeProjectId)) return;
+    // Open the right assistant on each new blank canvas, never in Quick Run.
+    if (quick || initialProject.role !== 'owner' || initialProject.nodes.length || initialAgentMessages.length) return;
     const key = `scro.canvasAgent.welcomed:${activeProjectId}`;
     const frame = requestAnimationFrame(() => {
       try {
@@ -220,7 +219,7 @@ function CanvasWorkspaceInner({
       setShowAgentGuide(true);
     });
     return () => cancelAnimationFrame(frame);
-  }, [quick, initialProject, initialProjects, initialAgentMessages, activeProjectId]);
+  }, [quick, initialProject, initialAgentMessages, activeProjectId]);
   const [unread,setUnread]=useState(0);
   const [contextRefs, setContextRefs] = useState<CanvasAgentContextRef[]>([]);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);

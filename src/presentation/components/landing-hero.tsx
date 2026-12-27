@@ -36,8 +36,7 @@ export function LandingHero({ signedIn = false }: { signedIn?: boolean }) {
   const quickPills = [
     { tpl: "talking-head" as const, label: isZhHant ? "🎙️ 真人口播" : isZhHans ? "🎙️ 真人口播" : "🎙️ Talking Head" },
     { tpl: "explainer" as const, label: isZhHant ? "📊 AI 解說" : isZhHans ? "📊 AI 解说" : "📊 AI Explainer" },
-    { tpl: "scro-swap" as const, label: isZhHant ? "🎭 影片換角" : isZhHans ? "🎭 视频换角" : "🎭 Character Swap" },
-    { tpl: "teleport" as const, label: isZhHant ? "🌍 實景換場" : isZhHans ? "🌍 实景换场" : "🌍 Scene Teleport" },
+    { tpl: "merge-reel" as const, label: isZhHant ? "🎞️ 合併混音" : isZhHans ? "🎞️ 合并混音" : "🎞️ Merge Reel" },
   ];
 
   // Height follows the content (no forced full viewport); copy sits beside the canvas from xl, stacked above it below.

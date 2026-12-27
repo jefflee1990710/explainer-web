@@ -1293,7 +1293,7 @@ describe("canvas executor", () => {
     );
   });
 
-  it("prices and submits a swap render with its own length", async () => {
+  it("rejects a closed GPU swap render before charging", async () => {
     const harness = createHarness({
       initialCreditUsd: 100,
       overrides: { enqueueCanvasNodeWorkerTask: async () => {} },
@@ -1320,12 +1320,12 @@ describe("canvas executor", () => {
       { clerkUserId: "user_1", canvasId: harness.project._id.toHexString(), nodeId: "r", queueToWorker: true },
       harness.deps,
     );
-    assert.equal(result.ok, true, JSON.stringify(result));
-    const job = [...harness.jobs.values()][0]!;
-    assert.equal(job.inputSnapshot?.durationSeconds, 10);
+    assert.equal(result.ok, false, JSON.stringify(result));
+    assert.match(String("error" in result ? result.error : ""), /暫時關閉/);
     const spec = findCanvasModel("scro:swap-render")!;
+    assert.equal(spec.available, false);
     assert.notEqual(estimateCanvasModelCostUsd(spec, { durationSeconds: 4 }), estimateCanvasModelCostUsd(spec, { durationSeconds: 10 }));
-    assert.deepEqual(harness.consumeCalls.map((c) => c.costUsd), [estimateCanvasModelCostUsd(spec, { durationSeconds: 10 })]);
+    assert.deepEqual(harness.consumeCalls, []);
   });
 
   it("skips consumeCreditUsd for $0 ffmpeg:concat, enqueues canvas_ffmpeg worker task, and polls completion", async () => {

@@ -46,6 +46,7 @@ import {
   type ScroDialogTool,
 } from "@/app/app/canvas/scro-group-dialogs";
 import { replanBeforeRun } from "@/service/canvas/directors/director-replan-run";
+import { GPU_FEATURES_CLOSED_ERROR, gpuFeaturesClosed } from "@/service/comfy/gpu-features";
 import type { CanvasMediaItem } from "@/app/app/canvas/scro-group-options";
 import {
   getCanvasExplainerPlanAction,
@@ -616,6 +617,10 @@ export function useCanvasDirectors(deps: CanvasDirectorsHookDeps) {
     (nodeId: string) => {
       const stored = nodesRef.current.find((n) => n.id === nodeId);
       if (!stored || !isScroDirectorNode(stored)) return;
+      if (gpuFeaturesClosed()) {
+        toast.error(GPU_FEATURES_CLOSED_ERROR);
+        return;
+      }
       // Build uses the wired text when the card has not been edited away from it.
       const domainNodes = toDomainNodes(nodesRef.current);
       const domainEdges = toDomainEdges(edgesRef.current);

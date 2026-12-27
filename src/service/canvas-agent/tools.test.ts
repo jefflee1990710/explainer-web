@@ -108,7 +108,7 @@ describe("canvas agent tools", () => {
     for (const [modelId, tool] of [["scro:swap", "swap"], ["scro:teleport", "teleport"]] as const) {
       const spec = STATIC_CANVAS_MODELS.find((item) => item.id === modelId)!;
       assert.equal(spec.hiddenInSidebar, true);
-      assert.equal(spec.available, true);
+      assert.equal(spec.available, false);
       assert.ok(!listed.models.some((line) => line.startsWith(`${modelId} |`)));
       assert.equal(schema.safeParse({ tool }).success, false);
       assert.match(String(T.add_model_node(g, { modelId }).error), /not available/i);

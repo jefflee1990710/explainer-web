@@ -9,6 +9,7 @@ import { characterOutfitPendingMessage } from "@/service/canvas/core/character-w
 import { ModelNodeRunMenu } from './model-node-run-menu';
 import { ModelNodeWaitActions } from './model-node-wait-actions';
 import { isOutputStale } from '@/service/canvas/core/stale-outputs';
+import { GPU_FEATURES_CLOSED_ERROR, isGpuCanvasModelId } from '@/service/comfy/gpu-features';
 
 export function ModelNodeCardRun(view: ModelNodeCardView) {
   // A missing or running sibling can hide usable previews from upstreamState.
@@ -27,6 +28,11 @@ export function ModelNodeCardRun(view: ModelNodeCardView) {
     return <p role="status" className="text-xs text-amber-300">{view.isZh
       ? '供應商服務中斷，法線圖估算已暫停。既有結果仍可使用。'
       : 'Normal Estimation is paused because the provider is unavailable. Existing results are still usable.'}</p>;
+  }
+  if (isGpuCanvasModelId(view.spec?.id) && view.spec?.available === false) {
+    return <p role="status" className="text-xs text-amber-300">{view.isZh
+      ? `${GPU_FEATURES_CLOSED_ERROR}既有結果仍可使用。`
+      : 'This GPU feature is closed. Existing results are still usable.'}</p>;
   }
   const { id, onRunNode, isZh, isBusy, missingRequiredLabels, pendingOutfits, canRun, isRerun } = view;
   const restrictions = nodeRestrictionIssues({ id, type: 'model', position: { x: 0, y: 0 }, data: view.data }, view.edges, view.spec, view.catalog);

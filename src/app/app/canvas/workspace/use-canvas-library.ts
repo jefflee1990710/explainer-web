@@ -30,6 +30,7 @@ import {
 } from "@/app/app/canvas/workspace/canvas-director-nodes";
 import { starterGraph, type StarterTask } from './smart-connection';
 import { toDomainNodes, toFlowEdges, toFlowNodes, type FlowNode } from "@/app/app/canvas/workspace/canvas-graph-state";
+import { GPU_FEATURES_CLOSED_ERROR, isGpuCanvasTemplateId } from "@/service/comfy/gpu-features";
 
 export type CanvasLibraryHookDeps = {
   isZh: boolean;
@@ -199,6 +200,10 @@ export function useCanvasLibrary(deps: CanvasLibraryHookDeps) {
 
   const handleApplyTemplate = useCallback(
     (templateId: CanvasStarterTemplateId) => {
+      if (isGpuCanvasTemplateId(templateId)) {
+        toast.error(GPU_FEATURES_CLOSED_ERROR);
+        return;
+      }
       const { nodes: tplNodes, edges: tplEdges } = instantiateCanvasTemplate(templateId);
       // The Explainer template drops a Director with the sample topic already filled in.
       if (templateId === "explainer") {

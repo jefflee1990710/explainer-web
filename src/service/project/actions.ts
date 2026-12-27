@@ -27,7 +27,8 @@ import {
 } from "@/dao";
 import { runPhaseAJob, runStillJob } from "@/service/director/jobs";
 import { formatCameraFirstVideoPrompt } from "@/service/director/camera-first-prompt";
-import { SIMPLE_VIDEO_ENGINE, SIMPLE_VIDEO_HOOK } from "@/service/comfy/simple-ref2va";
+import { SIMPLE_VIDEO_ENGINE, SIMPLE_VIDEO_HOOK, STORY_REF2VA_SKILL_SLUG } from "@/service/comfy/simple-ref2va";
+import { gpuFeaturesClosed, gpuFeaturesClosedResult } from "@/service/comfy/gpu-features";
 import {
   scheduleClipAppendWorkerTask,
   schedulePhaseAWorkerTask,
@@ -742,12 +743,15 @@ export async function createVideoAction(
   try {
     const user = await requireAppUser();
     const projectId = String(formData.get("projectId") || "").trim();
+    const requestedSlug = String(formData.get("skillSlug") || "");
+    if (gpuFeaturesClosed() && requestedSlug === STORY_REF2VA_SKILL_SLUG) return gpuFeaturesClosedResult();
     const skill = await findSelectableSkill(
       user.clerkUserId,
-      String(formData.get("skillSlug") || ""),
+      requestedSlug,
     );
     if (!skill) return { ok: false, error: "找不到風格" };
     const ruleSlug = behaviorSlug(skill);
+    if (gpuFeaturesClosed() && ruleSlug === STORY_REF2VA_SKILL_SLUG) return gpuFeaturesClosedResult();
     const parsed = await readVideoBrief(formData, user.clerkUserId, ruleSlug);
     if (!parsed.ok) return parsed;
     const { brief } = parsed;
@@ -935,6 +939,7 @@ async function rewriteVideoBrief(
     const skill = await findBriefSkill(user.clerkUserId, requestedSlug, video.skillSlug);
     if (!skill) return { ok: false, error: "找不到風格" };
     const ruleSlug = behaviorSlug(skill);
+    if (gpuFeaturesClosed() && ruleSlug === STORY_REF2VA_SKILL_SLUG) return gpuFeaturesClosedResult();
     const parsed = await readVideoBrief(formData, user.clerkUserId, ruleSlug);
     if (!parsed.ok) return parsed;
     const { brief } = parsed;
@@ -1459,6 +1464,7 @@ export async function createSimpleVideoAction(input: {
   refVideoUrl?: string;
   refAudioUrl?: string;
 }): Promise<VideoResult> {
+  if (gpuFeaturesClosed()) return gpuFeaturesClosedResult();
   try {
     const user = await requireAppUser();
     const cleanPrompt = String(input.prompt || "").trim();

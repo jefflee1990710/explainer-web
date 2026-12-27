@@ -62,6 +62,7 @@ import {
   type TeleportStartInput,
 } from "@/service/teleport/start-input";
 import { blobStoreHost } from "@/service/video-edit/edit-state";
+import { gpuFeaturesClosed, gpuFeaturesClosedResult, GPU_FEATURES_CLOSED_ERROR } from "@/service/comfy/gpu-features";
 
 type TeleportJobDoc = TeleportJob & { _id: ObjectId };
 
@@ -122,6 +123,7 @@ export async function startTeleportJobForUser(
   input: TeleportStartInput,
   options?: { skipBilling?: boolean },
 ): Promise<{ ok: true; job: PublicTeleportJob } | { ok: false; error: string }> {
+  if (gpuFeaturesClosed()) return gpuFeaturesClosedResult();
   try {
     const users = await usersCollection();
     const user = await users.findOne({ clerkUserId });
@@ -251,6 +253,10 @@ export async function runTeleportJobInBackground(jobId: ObjectId): Promise<void>
   if (!job || job.status !== "rendering") return;
   // Already submitted: `advanceTeleportJobs` owns it from here.
   if (job.openRouterStatusUrl) return;
+  if (gpuFeaturesClosed()) {
+    await failTeleportJobAndRefund(job, GPU_FEATURES_CLOSED_ERROR);
+    return;
+  }
 
   try {
     const videoRes = await fetch(job.sourceVideoUrl);

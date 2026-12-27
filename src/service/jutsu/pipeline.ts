@@ -76,6 +76,7 @@ import {
 } from "@/service/openrouter/generate";
 import { ffmpegStderr, runFfmpeg } from "@/service/reel/concat";
 import { blobStoreHost, isBrandAssetUrl } from "@/service/video-edit/edit-state";
+import { gpuFeaturesClosed, gpuFeaturesClosedResult, GPU_FEATURES_CLOSED_ERROR } from "@/service/comfy/gpu-features";
 import { deleteExplainerBlobUrls } from "@/util/blob/delete-urls";
 import {
   collectJutsuJobAllBlobUrls,
@@ -536,6 +537,7 @@ export type PrepareJutsuJobInput = {
 export async function prepareJutsuJob(
   input: PrepareJutsuJobInput,
 ): Promise<{ ok: true; job: PublicJutsuJob } | { ok: false; error: string }> {
+  if (gpuFeaturesClosed()) return gpuFeaturesClosedResult();
   try {
     const user = await requireAppUser();
     const storeHost = blobStoreHost(process.env.BLOB_READ_WRITE_TOKEN);
@@ -897,6 +899,7 @@ export async function renderJutsuVideo(input: {
   applyColorFix?: boolean;
   keepSourceAudio?: boolean;
 }): Promise<{ ok: true; job: PublicJutsuJob } | { ok: false; error: string }> {
+  if (gpuFeaturesClosed()) return gpuFeaturesClosedResult();
   try {
     const user = await requireAppUser();
     if (!ObjectId.isValid(input.jobId)) {
@@ -1202,6 +1205,7 @@ export async function startScroSwapJobForUser(
   input: StartScroSwapInput,
   options?: { skipBilling?: boolean },
 ): Promise<{ ok: true; job: PublicJutsuJob } | { ok: false; error: string }> {
+  if (gpuFeaturesClosed()) return gpuFeaturesClosedResult();
   try {
     const users = await usersCollection();
     const user = await users.findOne({ clerkUserId });
@@ -1486,6 +1490,11 @@ export async function runScroSwapJobInBackground(jobId: ObjectId): Promise<void>
   const job = (await col.findOne({ _id: jobId })) as (JutsuJob & { _id: ObjectId }) | null;
   if (!job || job.status !== "rendering") return;
   if (job.openRouterStatusUrl) return;
+  // Closed GPU path: fail leftover rendering jobs instead of calling Comfy or Hailuo.
+  if (gpuFeaturesClosed()) {
+    await failJutsuJobAndRefund(job, GPU_FEATURES_CLOSED_ERROR);
+    return;
+  }
 
   try {
     let current = job;

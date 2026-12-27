@@ -32,6 +32,7 @@ import {
   VIDEO_COST_PER_SECOND_USD,
 } from "@/service/production-plan";
 import { getVideoAction, createSimpleVideoAction } from "@/service/project/actions";
+import { GPU_FEATURES_CLOSED_ERROR, gpuFeaturesClosed } from "@/service/comfy/gpu-features";
 import { videoPreview } from "@/service/mcp/video-preview";
 import { unwrap, wrapTool } from "@/service/mcp/wrap-tool";
 
@@ -327,6 +328,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
       apiKey,
       "create_simple_video",
       async (args) => {
+        if (gpuFeaturesClosed()) throw new Error(GPU_FEATURES_CLOSED_ERROR);
         const durationSeconds = args.durationSeconds ?? 6;
         const estimatedUsd = estimateSimpleVideoUsd(args);
         await requireVideoApproval(
@@ -397,6 +399,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
       annotations: { destructiveHint: true },
     },
     wrapTool(user, apiKey, "apply_clip_scro_swap", async (args) => {
+      if (gpuFeaturesClosed()) throw new Error(GPU_FEATURES_CLOSED_ERROR);
       await requireVideoApproval(
         server,
         `要對 Clip ${args.clipNumber} 執行 Scro Swap 換角嗎？這會扣除 USD Credit（${formatUsd(FRAME_COST_USD)} + ${formatUsdRate(VIDEO_COST_PER_SECOND_USD)}）。`,
@@ -420,6 +423,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
       annotations: { destructiveHint: true },
     },
     wrapTool(user, apiKey, "apply_clip_teleport", async (args) => {
+      if (gpuFeaturesClosed()) throw new Error(GPU_FEATURES_CLOSED_ERROR);
       await requireVideoApproval(
         server,
         `要對 Clip ${args.clipNumber} 執行 Teleport 換場嗎？這會扣除 USD Credit（${formatUsd(FRAME_COST_USD)} + ${formatUsdRate(VIDEO_COST_PER_SECOND_USD)}）。`,

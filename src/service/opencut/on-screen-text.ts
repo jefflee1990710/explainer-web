@@ -42,6 +42,7 @@ import { submitComfyMaskedTextInpaintVideo } from "@/service/comfy/submit-clip-v
 import { detectCenteredFaceSafeTextZone, type SafeTextBox } from "@/service/opencut/safe-text-zone";
 import { extractVideoFrameJpeg, spliceVideoSection } from "@/service/opencut/splice-video-section";
 import { resolveTextStyleLookLine } from "@/service/text-style/look-line";
+import { gpuFeaturesClosed, gpuFeaturesClosedResult, GPU_FEATURES_CLOSED_ERROR } from "@/service/comfy/gpu-features";
 
 const MAX_ON_SCREEN_TEXT_CHARS = 240;
 
@@ -554,6 +555,7 @@ export async function enqueueProjectOnScreenText(input: {
   sectionLength?: number;
   baseVideoUrl?: string;
 }): Promise<EnqueueOpencutOnScreenTextResult> {
+  if (gpuFeaturesClosed()) return gpuFeaturesClosedResult();
   let spendKey: string | undefined;
   let queuedJobId: ObjectId | undefined;
   const project = input.project;
@@ -664,6 +666,7 @@ export async function requeueOnScreenTextDraw(
   item: OnscreenTextItem,
   timing?: { sectionStart?: number; sectionLength?: number; baseVideoUrl?: string },
 ): Promise<boolean> {
+  if (gpuFeaturesClosed()) return false;
   const projects = await videosCollection();
   const claimed = await projects.updateOne(
     {
@@ -792,6 +795,9 @@ export async function sendOnscreenText(
   }
   if (!clipVideoUrl.startsWith("https://")) {
     throw new Error("分鏡影片尚未完成，稍後再把文字畫進影片");
+  }
+  if (gpuFeaturesClosed()) {
+    throw new PermanentJobError(GPU_FEATURES_CLOSED_ERROR);
   }
   if (!hasComfyEndpoint()) {
     throw new PermanentJobError("未設定 ComfyUI，無法把畫面文字畫進影片");

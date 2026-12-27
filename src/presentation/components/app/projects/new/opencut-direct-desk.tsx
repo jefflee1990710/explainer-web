@@ -36,6 +36,7 @@ import {
   type ScroVideoSeedClip,
 } from "@/service/opencut/messages";
 import { allFramesReady, planRemaining } from "@/service/production-plan";
+import { gpuFeaturesClosed } from "@/service/comfy/gpu-features";
 import {
   buildSeedClips,
   diffScroSeedClips,
@@ -367,11 +368,11 @@ export function OpenCutDirectDesk({
             return;
           }
           if (payload.kind === "scro-swap") {
-            aiRef.current.setClipSwapClip(payload.clipNumber);
+            if (!gpuFeaturesClosed()) aiRef.current.setClipSwapClip(payload.clipNumber);
             return;
           }
           if (payload.kind === "teleport") {
-            aiRef.current.setClipTeleportClip(payload.clipNumber);
+            if (!gpuFeaturesClosed()) aiRef.current.setClipTeleportClip(payload.clipNumber);
             return;
           }
           if (payload.kind === "extend-video") {

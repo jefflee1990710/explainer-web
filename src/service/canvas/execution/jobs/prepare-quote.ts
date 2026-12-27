@@ -9,6 +9,7 @@ import { isOpenRouterHeyGenAvatarModel } from '@/service/openrouter/generate';
 import { probeRemoteDurationSec } from '../caption-transcribe';
 import { canvasProviderAdapter } from '../providers';
 import type { CanvasExecutorDeps, SubmitCanvasNodeJobResult } from './deps';
+import { GPU_FEATURES_CLOSED_ERROR, isGpuCanvasModelId } from '@/service/comfy/gpu-features';
 
 type QuoteRequest = {
   node: CanvasNode;
@@ -84,6 +85,9 @@ export async function prepareCanvasQuote(request: QuoteRequest, resolved: Canvas
   if (chargeSpec.basePriceUsd === null || (isImageEstimation(chargeSpec.id) &&
       (chargeSpec.available !== true || chargeSpec.runtimeStatus === 'unavailable' || !(chargeSpec.basePriceUsd > 0)))) {
     return { ok: false, code: 'PROVIDER_UNAVAILABLE', error: '模型尚未核價。' };
+  }
+  if (isGpuCanvasModelId(chargeSpec.id) && (chargeSpec.available !== true || chargeSpec.runtimeStatus === 'unavailable')) {
+    return { ok: false, code: 'PROVIDER_UNAVAILABLE', error: GPU_FEATURES_CLOSED_ERROR };
   }
   const costUsd = frameCostUsd ?? estimateCanvasModelCostUsd(chargeSpec, {
     durationSeconds: resolvedDurationSeconds, resolution: node.data.resolution, referenceImages: activeInputs.refImages.length,

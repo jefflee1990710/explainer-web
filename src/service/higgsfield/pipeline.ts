@@ -110,6 +110,7 @@ import {
 } from "@/service/higgsfield/scene-character-lock";
 import { resolveClipExtendReferences } from "@/service/opencut/clip-extend-refs";
 import { storyboardClipVideoEngine } from "@/service/comfy/clip-video-route";
+import { gpuFeaturesClosed, GPU_FEATURES_CLOSED_ERROR } from "@/service/comfy/gpu-features";
 import { submitComfyStoryboardClipVideo } from "@/service/comfy/submit-clip-video";
 import {
   COMFY_H3_REF2VA_VIDEO_MODEL,
@@ -775,6 +776,9 @@ export async function sendClipVideo(
 ): Promise<Sent> {
   // Resolve per-clip director, style, cast, and voice overrides before submitting the video.
   project = resolveClipProject(project, clipNumber);
+  if (gpuFeaturesClosed() && (usesStoryRef2Va(project.skillSlug) || usesSimpleRef2Va(project))) {
+    throw new PermanentJobError(GPU_FEATURES_CLOSED_ERROR);
+  }
   // Swap and Teleport already have an OpenJutsu job. This sender must not turn that clip into Hailuo.
   if (
     storyboardClipVideoEngine({

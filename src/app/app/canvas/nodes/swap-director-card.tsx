@@ -18,6 +18,7 @@ import { SettingsInputRow } from "@/app/app/canvas/nodes/canvas-text-dialog-fiel
 import { ScroDirectorPort } from "@/app/app/canvas/nodes/scro-director-port";
 import { SwapDirectorFields } from "@/app/app/canvas/nodes/swap-director-fields";
 import { SwapDirectorOutput } from "@/app/app/canvas/nodes/swap-director-output";
+import { gpuFeaturesClosed } from "@/service/comfy/gpu-features";
 
 type Props = {
   data: CanvasNodeData;
@@ -53,7 +54,9 @@ export function SwapDirectorCard({
   const live = directorNodeWithWiredPrompt({ type: "model" as const, data }, wiredPrompt);
   const characterId = typeof data.toolParams?.characterId === "string" ? data.toolParams.characterId.trim() : "";
   const built = readExpandedNodeIds(data).length > 0;
-  const block: ScroDirectorBuildError | undefined = !videoWired
+  const block: ScroDirectorBuildError | undefined = gpuFeaturesClosed()
+    ? "closed"
+    : !videoWired
     ? "video"
     : !referenceWired && !characterId
       ? "reference"

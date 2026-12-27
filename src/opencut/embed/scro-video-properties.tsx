@@ -18,6 +18,7 @@ import {
 } from "@/opencut/i18n/use-opencut-i18n";
 import type { ScroVideoSeedClip } from "@/opencut/embed/scro-video-types";
 import { canChangeClipStyle } from "@/service/opencut/clip-inspector-kind";
+import { gpuFeaturesClosed } from "@/service/comfy/gpu-features";
 import { setClipVideoQualityTierAction } from "@/presentation/actions/opencut-clip-style";
 import { writeDefaultVideoQualityTier } from "@/presentation/components/app/projects/new/brief-defaults";
 import { localizedStyleName } from "@/util/style-i18n";
@@ -138,13 +139,21 @@ export function ScroVideoProperties({
 					{isStandaloneEngine ? (
 						<div className="space-y-3 px-3.5 py-3">
 							<p className="text-muted-foreground text-xs leading-relaxed">
-								{isStandaloneSwap ? oc.inspector.reSwapDesc : oc.inspector.reTeleportDesc}
+								{gpuFeaturesClosed()
+									? locale === "en"
+										? "This feature is closed. Existing results are still usable."
+										: "此功能暫時關閉。既有結果仍可使用。"
+									: isStandaloneSwap
+										? oc.inspector.reSwapDesc
+										: oc.inspector.reTeleportDesc}
 							</p>
 							{clip.error ? (
 								<p role="alert" className="text-destructive text-xs">
 									{clip.error}
 								</p>
 							) : null}
+							{gpuFeaturesClosed() ? null : (
+								<>
 							<Button
 								type="button"
 								size="sm"
@@ -184,6 +193,8 @@ export function ScroVideoProperties({
 							>
 								{isStandaloneSwap ? oc.inspector.teleport : oc.inspector.scroSwap}
 							</Button>
+								</>
+							)}
 							<Button
 								type="button"
 								variant="secondary"

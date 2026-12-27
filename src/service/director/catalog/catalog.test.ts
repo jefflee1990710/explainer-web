@@ -64,6 +64,7 @@ test("IDirector.behavior encodes keyframeMode, continuity, cast count, speechMod
   assert.equal(DIRECTORS_BY_SLUG["papercraft-diorama-director"].presetBackgrounds?.length, 6);
   assert.equal(DIRECTORS_BY_SLUG["papercraft-diorama-director"].inputSchema.optionalCharacterImage, true);
   assert.equal(DIRECTORS_BY_SLUG["story-short-director"].behavior.requiredCastCount, 2);
+  assert.equal(DIRECTORS_BY_SLUG["story-short-director"].behavior.hiddenInPicker, true);
   assert.equal(DIRECTORS_BY_SLUG["one-take-director"].behavior.keyframeMode, "start-only");
   assert.equal(DIRECTORS_BY_SLUG["one-take-director"].behavior.speechMode, "silent");
   assert.equal(DIRECTORS_BY_SLUG["one-take-director"].behavior.bansNarration, true);
@@ -80,6 +81,7 @@ test("listSelectableSkills excludes surprise-interview-director and full-body-ta
   assert.equal(slugs.includes("talking-head-director"), true);
   assert.equal(slugs.includes("full-body-talking-head-director"), false);
   assert.equal(slugs.includes("surprise-interview-director"), false);
+  assert.equal(slugs.includes("story-short-director"), false);
 });
 
 test("resolveDirector falls back unknown or legacy custom IDs to cartoon-explainer-video-director", () => {

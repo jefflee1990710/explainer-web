@@ -192,7 +192,8 @@ export const SCRO_STATIC_MODELS: CanvasModelSpec[] = [
     minDurationSeconds: 2,
     maxDurationSeconds: 15,
     supportsAspectRatio: true,
-    available: true,
+    available: false,
+    runtimeStatus: "unavailable",
   },
   {
     id: "scro:teleport",
@@ -210,7 +211,8 @@ export const SCRO_STATIC_MODELS: CanvasModelSpec[] = [
     minDurationSeconds: 2,
     maxDurationSeconds: 15,
     supportsAspectRatio: true,
-    available: true,
+    available: false,
+    runtimeStatus: "unavailable",
   },
   {
     // Group step: the OpenJutsu render only; trim and colour grade are separate FFmpeg nodes.
@@ -229,7 +231,8 @@ export const SCRO_STATIC_MODELS: CanvasModelSpec[] = [
     maxDurationSeconds: 15,
     supportsAspectRatio: false,
     hiddenInSidebar: true,
-    available: true,
+    available: false,
+    runtimeStatus: "unavailable",
   },
   {
     id: "scro:teleport-render",
@@ -247,7 +250,8 @@ export const SCRO_STATIC_MODELS: CanvasModelSpec[] = [
     maxDurationSeconds: 15,
     supportsAspectRatio: true,
     hiddenInSidebar: true,
-    available: true,
+    available: false,
+    runtimeStatus: "unavailable",
   },
   {
     id: "scro:life",

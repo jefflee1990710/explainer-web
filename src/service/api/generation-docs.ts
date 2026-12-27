@@ -20,12 +20,8 @@ export type GenerationApiFeatureId =
   | "life";
 
 export const GENERATION_API_FEATURES: readonly GenerationApiFeatureId[] = [
-  "simple",
   "explainer",
   "talking",
-  "story",
-  "swap",
-  "teleport",
   "poster",
   "life",
 ] as const;
@@ -85,7 +81,7 @@ export function getGenerationApiDocs(locale: string): GenerationApiEndpointDoc[]
   const tr = (zhHant: string, zhHans: string, en: string) =>
     isEn ? en : isHans ? zhHans : zhHant;
 
-  return [
+  const docs: GenerationApiEndpointDoc[] = [
     {
       id: "simple",
       title: tr("Simple 極簡單鏡短片", "Simple 极简单镜短片", "Simple Single-Shot Video"),
@@ -753,4 +749,5 @@ export function getGenerationApiDocs(locale: string): GenerationApiEndpointDoc[]
       },
     },
   ];
+  return docs.filter((doc) => GENERATION_API_FEATURES.includes(doc.id));
 }

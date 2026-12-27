@@ -14,7 +14,7 @@ const SWAP_MODES = ["character", "object", "relight", "colorfix"] as const;
 const OBJECT_EDITS = ["change", "add", "remove"] as const;
 
 export type SwapDirectorMode = (typeof SWAP_MODES)[number];
-export type ScroDirectorBuildError = "video" | "reference" | "object" | "scene";
+export type ScroDirectorBuildError = "video" | "reference" | "object" | "scene" | "closed";
 
 type DirectorLike = { type: string; data: CanvasNodeData };
 
@@ -74,6 +74,7 @@ export function scroDirectorBuildMessage(error: ScroDirectorBuildError, isZh: bo
     reference: ["角色替換需要一張參考圖。", "Character swap needs a reference image."],
     object: ["請寫下要換成什麼。", "Write what the object should become."],
     scene: ["連接場景圖，或寫下場景。", "Connect a scene image, or describe the scene."],
+    closed: ["此功能暫時關閉。", "This feature is closed."],
   };
   return isZh ? copy[error][0] : copy[error][1];
 }

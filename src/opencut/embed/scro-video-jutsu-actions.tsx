@@ -4,6 +4,7 @@ import { Button } from "@/opencut/components/ui/button";
 import { requestScroOpenAi } from "@/opencut/embed/scro-video-actions";
 import type { ScroVideoSeedClip } from "@/opencut/embed/scro-video-types";
 import { useOpencutI18n } from "@/opencut/i18n/use-opencut-i18n";
+import { gpuFeaturesClosed } from "@/service/comfy/gpu-features";
 
 /** True only when the storyboard clip has a finished video URL ready to transform. */
 export function canApplyClipJutsu(
@@ -23,44 +24,49 @@ export function ScroVideoJutsuActions({
 }) {
 	const { oc } = useOpencutI18n();
 	if (!canApplyClipJutsu(clip)) return null;
+	const gpuClosed = gpuFeaturesClosed();
 
 	return (
 		<div className="space-y-1.5">
-			<div className="text-muted-foreground text-[0.7rem] font-medium tracking-wide uppercase">
-				{oc.inspector.relocateOrSwap}
-			</div>
-			<div className="grid grid-cols-2 gap-2">
-				<Button
-					type="button"
-					variant="secondary"
-					size="sm"
-					className="w-full text-xs"
-					onClick={() =>
-						requestScroOpenAi({
-							videoId,
-							clipNumber: clip.clipNumber,
-							kind: "scro-swap",
-						})
-					}
-				>
-					{oc.inspector.scroSwap}
-				</Button>
-				<Button
-					type="button"
-					variant="secondary"
-					size="sm"
-					className="w-full text-xs"
-					onClick={() =>
-						requestScroOpenAi({
-							videoId,
-							clipNumber: clip.clipNumber,
-							kind: "teleport",
-						})
-					}
-				>
-					{oc.inspector.teleport}
-				</Button>
-			</div>
+			{gpuClosed ? null : (
+				<>
+					<div className="text-muted-foreground text-[0.7rem] font-medium tracking-wide uppercase">
+						{oc.inspector.relocateOrSwap}
+					</div>
+					<div className="grid grid-cols-2 gap-2">
+						<Button
+							type="button"
+							variant="secondary"
+							size="sm"
+							className="w-full text-xs"
+							onClick={() =>
+								requestScroOpenAi({
+									videoId,
+									clipNumber: clip.clipNumber,
+									kind: "scro-swap",
+								})
+							}
+						>
+							{oc.inspector.scroSwap}
+						</Button>
+						<Button
+							type="button"
+							variant="secondary"
+							size="sm"
+							className="w-full text-xs"
+							onClick={() =>
+								requestScroOpenAi({
+									videoId,
+									clipNumber: clip.clipNumber,
+									kind: "teleport",
+								})
+							}
+						>
+							{oc.inspector.teleport}
+						</Button>
+					</div>
+				</>
+			)}
 			<Button
 				type="button"
 				variant="secondary"
