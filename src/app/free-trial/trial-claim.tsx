@@ -8,7 +8,7 @@ import { firebaseAuth } from "@/presentation/components/auth/firebase-client";
 import { claimTrialAction } from "@/presentation/actions/free-trial";
 import { trialClaimMessage } from './trial-claim-message';
 
-declare global { interface Window { turnstile?: { render: (el: HTMLElement, opts: { sitekey: string; action: string; callback: (token: string) => void; "expired-callback": () => void; "error-callback": () => void }) => string; remove: (id: string) => void; reset: (id: string) => void } } }
+declare global { interface Window { turnstile?: { render: (el: HTMLElement, opts: { sitekey: string; size: 'flexible'; action: string; callback: (token: string) => void; "expired-callback": () => void; "error-callback": () => void }) => string; remove: (id: string) => void; reset: (id: string) => void } } }
 export function TrialClaim({ isZh }: { isZh: boolean }) {
   const router = useRouter();
   const box = useRef<HTMLDivElement>(null); const widget = useRef<string | undefined>(undefined); const token = useRef(""); const [ready, setReady] = useState(false); const [busy, setBusy] = useState(false); const [message, setMessage] = useState("");
@@ -26,7 +26,7 @@ export function TrialClaim({ isZh }: { isZh: boolean }) {
   function mount() {
     if (!box.current || !window.turnstile || widget.current) return;
     widget.current = window.turnstile.render(box.current, {
-      sitekey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY!, action: 'claim_trial',
+      sitekey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY!, size: 'flexible', action: 'claim_trial',
       callback: value => {
         token.current = value;
         setVerificationFailed(false);
@@ -66,5 +66,5 @@ export function TrialClaim({ isZh }: { isZh: boolean }) {
   }
   return <><Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" strategy="afterInteractive" onReady={mount} onError={failVerification} /><div ref={box} />
     {verificationFailed && <p role="alert">{isZh ? '驗證失敗，請重新載入頁面。' : 'Verification failed. Please reload the page.'}</p>}
-    <button type="button" disabled={busy || !ready} onClick={() => void claim()}>{isZh ? "領取 $1 試用金" : "Claim $1 trial"}</button>{message && <p role="status">{message}</p>}</>;
+    <button className="mt-5 w-full cursor-pointer rounded-full bg-[#c6f24b] px-4 py-3 font-bold text-black hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50" type="button" disabled={busy || !ready} onClick={() => void claim()}>{busy ? (isZh ? '處理中…' : 'Processing…') : (isZh ? '領取 US$1 並開始創作' : 'Claim $1 and start creating')}</button>{message && <p className="mt-4 text-sm leading-6 text-amber-200" role="status">{message}</p>}</>;
 }

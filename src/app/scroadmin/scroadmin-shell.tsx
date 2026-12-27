@@ -17,6 +17,7 @@ export function ScroAdminShell({ email, children }: { email: string; children: R
       { href: "/scroadmin", label: t("scroAdmin.dashboard"), icon: LayoutDashboard },
       { href: "/scroadmin/users", label: t("scroAdmin.users"), icon: Users },
       { href: "/scroadmin/affiliates", label: "Affiliates", icon: Users },
+      { href: "/scroadmin/challenge", label: "Challenge", icon: Clapperboard },
       { href: "/scroadmin/workers", label: "Workers", icon: Server },
     ] },
     { label: t("scroAdmin.insights"), links: [

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from 'next/navigation';
 import { useEffect, useState } from "react";
 import { track } from "@/presentation/components/analytics/track";
 import { BrandMark } from "@/presentation/components/brand-mark";
@@ -21,6 +22,7 @@ export function SiteHeader({
   account?: SiteAccount;
 }) {
   const { t, locale } = useI18n();
+  const signInHref = usePathname() === '/free-trial' ? '#claim' : '/sign-in';
   const plazaLabel = locale === "zh-Hant" ? "Canvas 廣場" : locale === "zh-Hans" ? "Canvas 广场" : "Canvas Plaza";
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -83,11 +85,11 @@ export function SiteHeader({
               <SiteAccountMenu account={account ?? { email: "", name: "" }} />
             ) : (
               <Link
-                href="/sign-in"
+                href={signInHref}
                 onClick={() =>
                   track("auth_cta_click", {
                     placement: "site_header",
-                    target: "/sign-in",
+                    target: signInHref,
                   })
                 }
                 className="cursor-pointer whitespace-nowrap rounded-full bg-[#A3FF47] px-3.5 py-1.5 text-xs font-bold text-[#12141c] transition-colors hover:brightness-95 sm:px-4 sm:py-2 sm:text-sm"

@@ -27,12 +27,15 @@ export async function selectedVideo(uid: string, id: unknown) {
     generatedAt: job.updatedAt.toISOString(), chargedUsd: job.chargedUsd, runUsd: units / 10000 };
 }
 
-type Entry = NonNullable<Awaited<ReturnType<typeof selectedVideo>>> & { _id: string; postId: string; url: string; createdAt: Date; approved?: boolean; winner?: boolean };
+export type Entry = NonNullable<Awaited<ReturnType<typeof selectedVideo>>> & {
+  _id: string; postId: string; url: string; createdAt: Date; approved?: boolean; winner?: boolean;
+  approvedBy?: string; approvedAt?: Date; participationBonusAt?: Date;
+};
 export function campaign() {
   return challengeWindow(process.env.CHALLENGE_START_AT, process.env.CHALLENGE_RULES);
 }
 
-async function entries() {
+export async function entries() {
   return (await getDb()).collection<Entry>('scro_challenge_entries');
 }
 

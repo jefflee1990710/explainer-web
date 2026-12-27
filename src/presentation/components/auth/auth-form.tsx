@@ -6,6 +6,7 @@ import {
   GoogleAuthProvider,
   createUserWithEmailAndPassword,
   getAdditionalUserInfo,
+  sendEmailVerification,
   signInWithEmailAndPassword,
   signInWithPopup,
 } from "firebase/auth";
@@ -192,6 +193,12 @@ export function AuthForm({
       const cred = register
         ? await createUserWithEmailAndPassword(firebaseAuth(), email.trim(), password)
         : await signInWithEmailAndPassword(firebaseAuth(), email.trim(), password);
+      if (register && !cred.user.emailVerified) {
+        // A delivery failure must not strand a created account; the trial page offers resend.
+        await sendEmailVerification(cred.user, { url: `${window.location.origin}/free-trial#claim` }).catch(() => {
+          track('auth_verification_send_failed', { mode, method: 'email' });
+        });
+      }
       const idToken = await cred.user.getIdToken();
       await finish(idToken, register ? "sign_up" : "login", "email");
     } catch (caught) {

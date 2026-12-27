@@ -57,6 +57,19 @@ export async function establishSessionAction(
   const jar = await cookies();
   // Read before set. A later cookies().get in this action can miss the inbound cookie.
   const referralCookie = jar.get(REFERRAL_COOKIE)?.value;
+  // Google sign-in may have neither consent telemetry nor a referral. Always mirror the identity.
+  const record = await auth.getUser(decoded.uid);
+  if (record.disabled) throw new Error('Account unavailable');
+  const userEmail = record.email || email;
+  await upsertAppUserFromIdentity(
+    {
+      uid: decoded.uid,
+      email: userEmail,
+      name: record.displayName || decoded.name,
+      emailVerified: record.emailVerified,
+    },
+    { referralCode: pickReferralCode(telemetry?.referralCode, referralCookie), freshRecord: record },
+  );
   jar.set(SESSION_COOKIE, session, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
@@ -67,39 +80,24 @@ export async function establishSessionAction(
 
   // Tell the operator about this sign-in and record a server-side UX event so hard page navigation never drops it.
   try {
-    const record = await auth.getUser(decoded.uid);
-    const userEmail = record.email || email || "";
     const kind = accountEventKind(Date.parse(record.metadata.creationTime), Date.now());
     const hdrs = await headers();
     const userAgent = hdrs.get("user-agent");
 
-    // Bind the upline on this request. The registration ?ref= still counts if the cookie was dropped.
-    const signupReferral = pickReferralCode(telemetry?.referralCode, referralCookie);
-    if (telemetry?.acceptedLegal || signupReferral) {
-      await upsertAppUserFromIdentity(
+    if (telemetry?.acceptedLegal) {
+      const now = new Date();
+      const marketingOptIn = Boolean(telemetry.marketingOptIn);
+      const users = await usersCollection();
+      await users.updateOne(
+        { clerkUserId: decoded.uid },
         {
-          uid: decoded.uid,
-          email: userEmail,
-          name: record.displayName || decoded.name,
-          emailVerified: record.emailVerified,
-        },
-        { referralCode: signupReferral },
-      );
-      if (telemetry?.acceptedLegal) {
-        const now = new Date();
-        const marketingOptIn = Boolean(telemetry.marketingOptIn);
-        const users = await usersCollection();
-        await users.updateOne(
-          { clerkUserId: decoded.uid },
-          {
-            $set: {
-              legalAcceptance: currentLegalAcceptance(now),
-              ...buildMarketingConsentUpdate(marketingOptIn, now),
-              updatedAt: now,
-            },
+          $set: {
+            legalAcceptance: currentLegalAcceptance(now),
+            ...buildMarketingConsentUpdate(marketingOptIn, now),
+            updatedAt: now,
           },
-        );
-      }
+        },
+      );
     }
 
     if (telemetry?.event) {

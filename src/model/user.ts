@@ -17,6 +17,9 @@ export type AppUser = {
   bonusCreditUsd?: number;
   // Current period bar denominator in USD (monthly allowance + packs).
   creditLimitUsd?: number;
+  // Absent on legacy accounts. Only a new Mongo insert opts into the verified welcome pack.
+  welcomeCreditPending?: boolean;
+  welcomeCreditGrantedAt?: Date;
   // Seven-day $1 free-trial wallet, kept separate from paid and legacy balances.
   trialCreditUsd?: number;
   trialExpiresAt?: Date;
@@ -77,6 +80,8 @@ export const appUserSchema: z.ZodType<AppUser> = z.object({
   creditUsd: z.number().optional(),
   bonusCreditUsd: z.number().optional(),
   creditLimitUsd: z.number().optional(),
+  welcomeCreditPending: z.boolean().optional(),
+  welcomeCreditGrantedAt: z.date().optional(),
   creditMigratedAt: z.date().optional(),
   credits: z.number().optional(),
   bonusCredits: z.number().optional(),

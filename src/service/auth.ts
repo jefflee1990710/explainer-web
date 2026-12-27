@@ -9,7 +9,8 @@ import { AFFILIATE_ENABLED, isAffiliateAccount } from "@/service/affiliate/enabl
 import { pickReferralCode } from "@/service/affiliate/referral-code";
 import { REFERRAL_COOKIE } from "@/service/affiliate/rates";
 import { withUnlimitedCredits } from "@/service/billing/unlimited-credits";
-import { WELCOME_CREDIT_USD } from "@/service/billing/welcome-credits";
+import type { UserRecord } from "firebase-admin/auth";
+import { grantWelcomeCredit } from "@/service/billing/grant-welcome-credit";
 import { seedStarterCharacters } from "@/service/character/starter-cast";
 import { usersCollection } from "@/dao";
 import { isEmailOrUidBlocked } from "@/dao/blocked-users";
@@ -51,7 +52,7 @@ export type FirebaseIdentity = {
 // Used by the web session (below) and by the mobile REST API (src/service/api/auth.ts).
 export async function upsertAppUserFromIdentity(
   identity: FirebaseIdentity,
-  options: { readReferralCookie?: boolean; referralCode?: string } = {},
+  options: { readReferralCookie?: boolean; referralCode?: string; freshRecord?: UserRecord } = {},
 ): Promise<AppUser> {
   const email = identity.email || "";
   const name = identity.name || email.split("@")[0] || "User";
@@ -72,15 +73,15 @@ export async function upsertAppUserFromIdentity(
 
   if (existing) {
     // Skip a write on every navigation when the profile is unchanged.
-    if (existing.email === email && existing.name === name) {
-      if (isAffiliateAccount(existing)) await ensureAffiliateProfile(existing);
-      return withUnlimitedCredits(existing);
+    let updated = existing;
+    if (existing.email !== email || existing.name !== name) {
+      await users.updateOne(
+        { clerkUserId: uid },
+        { $set: { email, name, updatedAt: now } },
+      );
+      updated = { ...existing, email, name, updatedAt: now };
     }
-    await users.updateOne(
-      { clerkUserId: uid },
-      { $set: { email, name, updatedAt: now } },
-    );
-    const updated = { ...existing, email, name, updatedAt: now };
+    updated = await grantWelcomeCredit(updated, options.freshRecord);
     if (isAffiliateAccount(updated)) await ensureAffiliateProfile(updated);
     return withUnlimitedCredits(updated);
   }
@@ -108,9 +109,10 @@ export async function upsertAppUserFromIdentity(
       $set: { email, name, updatedAt: now },
       $setOnInsert: {
         clerkUserId: uid,
-        creditUsd: WELCOME_CREDIT_USD,
+        welcomeCreditPending: true,
+        creditUsd: 0,
         bonusCreditUsd: 0,
-        creditLimitUsd: WELCOME_CREDIT_USD,
+        creditLimitUsd: 0,
         creditMigratedAt: now,
         ...(acquisition ? { acquisition } : {}),
         createdAt: now,
@@ -124,6 +126,7 @@ export async function upsertAppUserFromIdentity(
     throw new Error("無法建立使用者");
   }
 
+  user = await grantWelcomeCredit(user, options.freshRecord);
   if (inserted.upsertedCount > 0) {
     try {
       await seedStarterCharacters(user);

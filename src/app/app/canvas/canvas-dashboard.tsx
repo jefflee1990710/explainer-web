@@ -23,7 +23,7 @@ type Props = {
 
 import { CanvasDashboardStarters, type DashboardStarter } from './canvas-dashboard-starters';
 
-export function CanvasDashboard({ locale, projects, folders, opened, cards, empty }: Props & { cards: DashboardStarter[]; empty: boolean }) {
+export function CanvasDashboard({ locale, projects, folders, opened, cards, empty, verifyWelcome }: Props & { cards: DashboardStarter[]; empty: boolean; verifyWelcome: boolean }) {
   const isZh = locale.startsWith('zh');
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -113,7 +113,7 @@ export function CanvasDashboard({ locale, projects, folders, opened, cards, empt
           <Plus className="size-4" />{isZh ? '新增畫布' : 'New canvas'}
         </button>
       </header>
-      {selection === 'recent' && !query.trim() && <CanvasDashboardStarters cards={cards} empty={empty} isZh={isZh} />}
+      {selection === 'recent' && !query.trim() && <CanvasDashboardStarters cards={cards} empty={empty} verifyWelcome={verifyWelcome} isZh={isZh} />}
       {resource ? <CanvasResourceGallery kind={resource.kind} query={query} isZh={isZh} /> : <>
         {firstVisit && <p className="mb-5 text-sm text-white/65">{isZh ? '開啟畫布後，這裡會顯示最近使用的專案。' : 'Open a canvas to start your recent list.'}</p>}
         {firstVisit && <h2 className="mb-3 font-semibold">{views[1].label}</h2>}

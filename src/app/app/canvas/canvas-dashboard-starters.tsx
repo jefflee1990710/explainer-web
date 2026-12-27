@@ -6,12 +6,14 @@ import type { CanvasStarterTemplate } from '@/service/canvas/core/templates';
 
 export type DashboardStarter = CanvasStarterTemplate & { usd: number };
 
-export function CanvasDashboardStarters({ cards, isZh, empty }: { cards: DashboardStarter[]; isZh: boolean; empty: boolean }) {
+export function CanvasDashboardStarters({ cards, isZh, empty, verifyWelcome }: { cards: DashboardStarter[]; isZh: boolean; empty: boolean; verifyWelcome: boolean }) {
   const lang = isZh ? 'zh-Hant' : 'en';
   return <section className="mb-7 border-b border-white/10 pb-6">
     <div className="mb-3 flex flex-wrap items-center gap-3">
       <h2 className="font-semibold">{isZh ? '從範本開始' : 'Start with a template'}</h2>
-      {empty && <Link href="/free-trial" className="rounded-full bg-[#c6f24b] px-4 py-2 text-sm font-semibold text-[#12141c] hover:brightness-105">{isZh ? '領取 US$1 免費額度 · 無到期日' : 'Claim $1 free credit · no expiry'} →</Link>}
+      {(empty || verifyWelcome) && <Link href="/free-trial#claim" className="rounded-full bg-[#c6f24b] px-4 py-2 text-sm font-semibold text-[#12141c] hover:brightness-105">
+        {verifyWelcome ? (isZh ? '驗證電郵即送 US$1' : 'Verify your email for $1') : (isZh ? '領取 US$1 免費額度 · 無到期日' : 'Claim $1 free credit · no expiry')} →
+      </Link>}
     </div>
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
       {cards.map(card => <Link key={card.id} prefetch={false} href={canvasLaunchHref(true, card.id)} className="flex flex-col gap-2 overflow-hidden rounded-2xl border border-white/10 bg-[#141925] px-4 pb-4 hover:border-[#c6f24b]/60">

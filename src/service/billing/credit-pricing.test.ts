@@ -132,8 +132,8 @@ test("chargedClipUsd reads chargedUsd first, falls back to legacy creditsCharged
   assert.equal(chargedClipUsd(undefined), 1.17);
 });
 
-test("new accounts start without welcome credit", () => {
-  assert.equal(WELCOME_CREDIT_USD, 0);
+test("verified welcome pack is one permanent dollar", () => {
+  assert.equal(WELCOME_CREDIT_USD, 1);
 });
 
 test("upgrade is offered only when remaining USD credit cannot pay for the video", () => {

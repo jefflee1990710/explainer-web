@@ -1,21 +1,57 @@
-import type { Metadata } from "next";
-import { PolicyLayout } from "@/presentation/components/legal/policy-layout";
-import { TrialClaim } from "./trial-claim";
+import type { Metadata } from 'next';
+import { PolicyLayout } from '@/presentation/components/legal/policy-layout';
+import Link from 'next/link';
+import { getAuthSession, requireAppUser } from '@/service/auth';
+import { WelcomeVerification } from './welcome-verification';
 import { trialHostnames } from '@/service/billing/trial-turnstile';
-import { getRequestLocale } from "@/util/i18n/request-locale";
+import { getRequestLocale } from '@/util/i18n/request-locale';
+import { TrialClaim } from './trial-claim';
+import { TrialAuth } from './trial-auth';
+import { TrialTimeline } from './trial-timeline';
 
-export const metadata: Metadata = { title: "Free Trial | Scro", description: "Claim US$1 in free Scro credits with no expiry or contest requirement." };
+export const metadata: Metadata = { title: 'Free Trial | Scro', description: 'Claim US$1 in free Scro credits with no expiry or contest requirement.' };
 
 export default async function FreeTrialPage() {
-  const locale = await getRequestLocale();
-  const isZh = locale === "zh-Hant";
+  const zh = (await getRequestLocale()).startsWith('zh');
+  const session = await getAuthSession();
+  const user = session ? await requireAppUser() : null;
+  const signedIn = Boolean(user);
   // Only show the claim widget when the server can accept requests.
   const configured = Boolean(process.env.TRIAL_START_AT && Date.parse(process.env.TRIAL_START_AT) <= +new Date()
     && trialHostnames().length && process.env.TRIAL_HASH_SALT && process.env.TURNSTILE_SECRET_KEY && process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
-  const copy = isZh ? {
-    eyebrow: "SCRO / 免費試用", title: "免費領取 US$1 創作額度", intro: "符合資格的新舊帳戶完成電郵驗證後均可免費領取一次，額度併入一般餘額且無到期日，不參賽也可使用。毋須信用卡。按香港時間每日限 20 名，總額上限 US$20。", example: "範例流程：在 Canvas 建立一張 Seedream 5.5 視覺 → 以 Muse Video 2 動畫化 → 預覽並確認付費執行。", facts: ["一般額度，無到期日", "每日 20 次／US$20 上限", "風險檢查與不可轉讓"], unavailable: "試用尚未開放，請稍後再回來。"
-  } : {
-    eyebrow: "SCRO / FREE TRIAL", title: "Get US$1 in free credits", intro: "Eligible accounts, new or existing, can claim free credits once after email verification. Credits are added to your regular balance with no expiry, whether or not you enter the challenge. No card required. Limited to 20 claims per Hong Kong day, with a US$20 daily cap.", example: "Example workflow: create a Seedream 5.5 visual in Canvas → animate it with Muse Video 2 → preview and confirm any paid run.", facts: ["Regular credits with no expiry", "20 claims / US$20 daily cap", "Risk checks; non-transferable"], unavailable: "The trial is not open yet. Please check back soon."
-  };
-  return <PolicyLayout><main className="bg-[#0d0e13] px-5 py-20 text-white md:px-10"><div className="mx-auto max-w-5xl"><p className="text-sm font-bold uppercase tracking-[0.24em] text-[#c6f24b]">{copy.eyebrow}</p><h1 className="mt-5 max-w-3xl font-display text-5xl font-bold md:text-7xl">{copy.title}</h1><p className="mt-7 max-w-2xl text-lg leading-8 text-white/70">{copy.intro}</p><p className="mt-5 max-w-2xl rounded-2xl border border-white/10 bg-white/[0.04] p-5 text-white/70">{copy.example}</p><div className="mt-9">{configured ? <TrialClaim isZh={isZh} /> : <p className="rounded-full border border-white/15 px-6 py-4 text-sm text-white/60">{copy.unavailable}</p>}</div><div className="mt-14 grid gap-4 text-sm text-white/60 md:grid-cols-3">{copy.facts.map((fact) => <p key={fact}>{fact}</p>)}</div></div></main></PolicyLayout>;
+  return <PolicyLayout>
+    <main className="mx-auto grid max-w-6xl items-start gap-x-16 gap-y-8 px-5 py-10 sm:px-8 lg:grid-cols-[1fr_26rem] lg:py-16">
+      <div>
+        <p className="font-mono text-sm tracking-widest text-[#c6f24b]">SCRO / $1 AI VIDEO CHALLENGE</p>
+        <h1 className="mt-5 text-4xl font-bold tracking-tight sm:text-6xl">
+          {zh ? '領取 US$1，立即創作。' : 'Create with $1.'}<br />
+          <span className="text-[#c6f24b]">{zh ? '挑戰贏取 US$100 額度。' : 'Win $100 in credits.'}</span>
+        </h1>
+        <p className="mt-5 max-w-lg leading-7 text-white/75">{zh ? '新帳戶驗證電郵即送 US$1，不參賽也可以用。投稿通過審核再送 US$1，兩筆額度均無到期日。' : 'New accounts get $1 after email verification, no contest required. Earn another $1 when your entry is approved. Neither credit expires.'}</p>
+        <a href="#claim" className="mt-6 inline-flex rounded-full bg-[#c6f24b] px-6 py-3 font-bold text-black hover:brightness-110">{zh ? '立即開始' : 'Start now'} ↓</a>
+      </div>
+      <section id="claim" aria-label={zh ? '領取免費額度' : 'Claim free credit'} className="min-w-0 scroll-mt-36 rounded-3xl border border-white/15 bg-[#13161c] p-5 sm:p-8 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+        {!user ? <>
+          <p className="mb-5 text-sm leading-6 text-white/75">{zh ? '註冊或登入後會回到這裡。舊帳戶也可以查看領取資格。' : 'Sign in or register to return here. Existing accounts can check eligibility too.'}</p>
+          <TrialAuth zh={zh} />
+        </> : user.welcomeCreditGrantedAt ? <>
+          <h2 className="text-2xl font-bold">{zh ? 'US$1 試用金已發放' : 'Your $1 has been credited'}</h2>
+          <Link className="mt-5 inline-block rounded-full bg-[#c6f24b] px-6 py-3 font-bold text-black" href="/app/canvas">{zh ? '開啟 Canvas 創作' : 'Create in Canvas'} →</Link>
+        </> : user.welcomeCreditPending ? <WelcomeVerification zh={zh} /> : user.welcomeCreditPending === false ? <p role="status">
+          {zh ? '此帳戶或電郵已使用過試用優惠，不能重複領取。' : 'This account or email has already used the welcome offer.'}
+        </p> : configured ? <>
+          <h2 className="mb-3 text-2xl font-bold">{zh ? '領取 US$1 免費額度' : 'Claim your free $1'}</h2>
+          <p className="mb-5 text-sm text-white/70">{zh ? '完成安全驗證，然後按下領取。' : 'Complete the security check, then claim your credit.'}</p>
+          <TrialClaim isZh={zh} />
+        </> : <p role="status">{zh ? '暫未開放領取，請稍後再試。' : 'Claims are currently unavailable. Please check back later.'}</p>}
+      </section>
+      <div className="min-w-0 lg:col-start-1">
+        <figure>
+          <video controls playsInline preload="none" poster="/trial-sailboat.webp" aria-label={zh ? '紙船示範短片' : 'Paper sailboat example'} className="aspect-video w-full rounded-2xl bg-black" src="https://9he1njomuxtmv8tb.public.blob.vercel-storage.com/marketing/scro-dollar-C-N4ZwQtKN3wilPc1qbY3T3jrlKiCRwS.mp4" />
+          <figcaption className="mt-3 text-sm text-white/65">Muse Video 2 · 720p · 5s · {zh ? '單次生成 US$0.72' : 'US$0.72 per generation'}</figcaption>
+        </figure>
+        <TrialTimeline zh={zh} signedIn={signedIn} />
+      </div>
+    </main>
+  </PolicyLayout>;
 }

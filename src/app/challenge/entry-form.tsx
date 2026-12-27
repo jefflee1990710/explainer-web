@@ -31,6 +31,7 @@ export async function EntryForm({ zh, result, job }: { zh: boolean; result?: str
       <input required name="post" type="url" maxLength={512} placeholder="https://x.com/username/status/…" className="mt-2 w-full rounded-lg border border-white/20 bg-black p-3" />
     </label>
     <label><input type="checkbox" required name="consent" /> {zh ? '我同意比賽條款，確認作品為本人原創、生成費不超過 US$1，貼文影片與上方原片一致，並同意公開展示原片及貼文連結。' : 'I agree to the rules, created this original entry for at most US$1 in generation costs, posted the same video and consent to public display of the original video and post link.'}</label>
+    <p className="text-sm text-white/75">{zh ? '提交時不會發放額度。作品通過人工審核後，每個帳戶可額外獲得一次 US$1 永久額度，創作預算上限仍為 US$1。' : 'Submission alone earns no credits. After manual approval, you get an extra US$1 in permanent credits once per account. The US$1 creation budget is unchanged.'}</p>
     <button className="rounded-full bg-[#c6f24b] p-3 font-bold text-black">{zh ? '提交作品' : 'Submit entry'}</button>
     {result && <p role="status">{result === 'received' ? (zh ? '已收到，待審核。' : 'Received for review.') : result === 'duplicate' ? (zh ? '帳戶或貼文已參賽。' : 'Account or post already entered.') : (zh ? '請檢查連結及參賽資格。' : 'Check your link and eligibility.')}</p>}
   </form>;

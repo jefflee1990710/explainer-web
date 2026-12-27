@@ -6,6 +6,11 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import type { AppUser } from '@/model/user';
 import * as balance from '@/service/billing/credit-balance';
+import * as welcome from '@/service/billing/welcome-credits';
+
+const automatic = ts.transpileModule(readFileSync(new URL('../../service/billing/grant-welcome-credit.ts', import.meta.url), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
 import { trialClaimFilter, trialDay } from '@/service/billing/trial-eligibility';
 
 const compiled = ts.transpileModule(readFileSync(new URL('./free-trial.ts', import.meta.url), 'utf8'), {
@@ -14,7 +19,7 @@ const compiled = ts.transpileModule(readFileSync(new URL('./free-trial.ts', impo
 type Row = Record<string, unknown>;
 
 // Keep the actual action and wallet math; isolate all auth, network and database effects.
-function fixture(options: { user?: Partial<AppUser>; count?: number; failInsert?: boolean; emailVerified?: boolean; turnstile?: boolean; launchAt?: Date; grants?: Row[] } = {}) {
+function fixture(options: { blocked?: boolean; user?: Partial<AppUser>; count?: number; failInsert?: boolean; emailVerified?: boolean; turnstile?: boolean; launchAt?: Date; grants?: Row[] } = {}) {
   const now = new Date();
   let user: Row = { clerkUserId: 'uid', createdAt: now, creditUsd: 0, bonusCreditUsd: 0, creditLimitUsd: 0, ...options.user };
   let grants: Row[] = options.grants ?? [];
@@ -61,27 +66,79 @@ function fixture(options: { user?: Partial<AppUser>; count?: number; failInsert?
   };
   const fixtureOptions = options;
   const dependencies: Record<string, unknown> = {
-    'node:crypto': { createHash },
+    '@/dao/blocked-users': { normalizeEmail: (value: string) => value.trim().toLowerCase(), isEmailOrUidBlocked: async () => ({ blocked: options.blocked }) },
+    '@/service/billing/welcome-credits': welcome,
+    './welcome-credits': welcome,
+    './credit-balance': balance,
+    './trial-eligibility': { trialDay },
     'next/headers': { cookies: async () => ({ get: () => ({ value: 'session' }) }), headers: async () => new Map([['x-real-ip', '203.0.113.1']]) },
     '@/dao/mongo': { getDb: async () => ({ collection: (name: keyof typeof collections) => collections[name] }), getClientPromise: async () => ({ startSession: () => session }) },
     '@/dao/users': { usersCollection: async () => users },
-    '@/service/firebase/admin': { adminAuth: () => ({ verifySessionCookie: async () => ({ uid: 'uid' }), getUser: async () => ({ email: 'new@example.com', emailVerified: options.emailVerified ?? true }) }) },
+    '@/service/firebase/admin': { adminAuth: () => ({ verifySessionCookie: async () => ({ uid: 'uid' }), getUser: async () => ({ uid: 'uid', email: ' New@EXAMPLE.com ', emailVerified: options.emailVerified ?? true }) }) },
     '@/service/firebase/session': { SESSION_COOKIE: 'session' },
     '@/service/billing/trial-turnstile': { verifyTurnstile: async () => options.turnstile ?? true },
     '@/service/billing/trial-eligibility': { trialClaimFilter, trialDay },
     '@/service/billing/credit-balance': balance,
   };
-  const exports: { claimTrialAction?: (token: string, device: string) => Promise<{ ok: boolean; code?: string; canvasUrl?: string }> } = {};
-  runInNewContext(compiled, {
+  const exports: { grantWelcomeCredit?: (user: Row) => Promise<Row>; claimTrialAction?: (token: string, device: string) => Promise<{ ok: boolean; code?: string; canvasUrl?: string }> } = {};
+  for (const script of [compiled, automatic]) runInNewContext(script, {
     exports, Date,
     process: { env: { TRIAL_START_AT: (options.launchAt ?? new Date(+now - 86_400_000)).toISOString(), TRIAL_HASH_SALT: 'test', TURNSTILE_SECRET_KEY: 'test', NEXT_PUBLIC_TURNSTILE_SITE_KEY: 'test' } },
     require: (id: string) => { assert.ok(Object.hasOwn(dependencies, id), `Unexpected dependency: ${id}`); return dependencies[id]; },
   });
   const claim = () => exports.claimTrialAction!('token', 'device_1234567890');
-  return { claim, user: () => user, grants: () => grants, guard: () => guard, ended: () => ended };
+  const stale = structuredClone(user);
+  const grant = () => exports.grantWelcomeCredit!(stale);
+  return { claim, grant, user: () => user, grants: () => grants, guard: () => guard, ended: () => ended };
 }
 
-test('new claim grants ordinary permanent credits without contest entry or a trial expiry', async () => {
+test('verified pending account receives one permanent pack even after daily quota; stale retry is safe', async () => {
+  const f = fixture({ count: 20, user: { welcomeCreditPending: true, creditUsd: 2, creditLimitUsd: 3, trialCreditUsd: .5 } });
+  await f.grant();
+  const result = await f.grant();
+  assert.equal(result.creditUsd, 3);
+  assert.equal(result.creditLimitUsd, 4);
+  assert.equal(result.bonusCreditUsd, 1);
+  assert.equal(result.trialCreditUsd, .5);
+  assert.equal(result.welcomeCreditPending, false);
+  assert.ok(result.welcomeCreditGrantedAt instanceof Date);
+  assert.equal(f.grants().length, 1);
+  assert.equal(f.grants()[0].emailHash, welcome.trialHash('new@example.com', 'test'));
+  assert.equal(f.guard().count, 20);
+  assert.equal((await f.claim()).code, 'already-claimed');
+});
+
+test('legacy, unverified and blocked users do not auto-grant', async () => {
+  for (const f of [fixture(), fixture({ emailVerified: false, user: { welcomeCreditPending: true } }), fixture({ user: { isBlocked: true, welcomeCreditPending: true } })]) {
+    assert.equal((await f.grant()).creditUsd, 0);
+    assert.equal(f.ended(), 0);
+  }
+  const f = fixture({ blocked: true, user: { welcomeCreditPending: true } });
+  await assert.rejects(f.grant(), /unavailable/);
+  assert.equal((await f.claim()).code, 'blocked');
+});
+
+test('prior manual UID or normalized email ends welcome eligibility without granting', async () => {
+  for (const grant of [{ clerkUserId: 'uid' }, { emailHash: welcome.trialHash('new@example.com', 'test') }]) {
+    const f = fixture({ user: { welcomeCreditPending: true }, grants: [grant] });
+    const result = await f.grant();
+    assert.equal(result.creditUsd, 0);
+    assert.equal(result.welcomeCreditPending, false);
+    assert.equal(result.welcomeCreditGrantedAt, undefined);
+    assert.equal(f.grants().length, 1);
+    assert.equal((await f.claim()).code, 'already-claimed');
+  }
+});
+
+test('welcome receipt failure rolls back wallet and preserves pending status', async () => {
+  const f = fixture({ user: { welcomeCreditPending: true }, failInsert: true });
+  await assert.rejects(f.grant(), /insert failed/);
+  assert.equal(f.user().creditUsd, 0);
+  assert.equal(f.user().welcomeCreditPending, true);
+  assert.equal(f.ended(), 1);
+});
+
+test('legacy claim grants ordinary permanent credits without contest entry or a trial expiry', async () => {
   const f = fixture();
   const result = await f.claim();
   assert.equal(result.ok, true);
@@ -129,6 +186,8 @@ test('repeat claim cannot increase the ordinary balance or daily quota twice', a
 });
 
 for (const [name, options, code] of [
+  ['pending new account', { user: { welcomeCreditPending: true } }, 'already-claimed'],
+  ['automatic grant', { user: { welcomeCreditPending: false, welcomeCreditGrantedAt: new Date() } }, 'already-claimed'],
   ['daily quota', { count: 20 }, 'daily-limit'],
   ['blocked account', { user: { isBlocked: true } }, 'blocked'],
   ['campaign not started', { launchAt: new Date('2100-01-01') }, 'unavailable'],

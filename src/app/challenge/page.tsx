@@ -23,7 +23,9 @@ export default async function ChallengePage({ searchParams }: { searchParams: Pr
     <h1 className="mt-6 text-5xl font-bold tracking-tight md:text-8xl">{zh ? '用 US$1 創作。' : '$1 to create.'}<br/><span className="text-[#c6f24b]">{zh ? '贏 US$100 額度。' : '$100 in credits to win.'}</span></h1>
     <p className="my-6 max-w-2xl text-lg text-white/75">{zh ? '一位優勝者可獲 US$100 Scro 額度，有效期 12 個月，不可兌現或轉讓。毋須購買。' : 'One winner gets US$100 in Scro credits, valid for 12 months. No cash value, no transfers, no purchase necessary.'}</p>
     <p className="mb-8 text-sm">{!event ? (zh ? '活動預覽 · 日期及條款待公布，尚未接受投稿。' : 'Preview · Dates and rules to come. Entries are not open.') : closed ? (zh ? '已截止' : 'Entries closed') : <>{event.open ? (zh ? '截止' : 'Closes') : (zh ? '開始' : 'Starts')} · {new Date(event.open ? event.end : event.from).toISOString()} · {Math.ceil(((event.open ? event.end : event.from) - now) / 3600000)} {zh ? '小時內' : 'hours or less'}</>}</p>
-    <Link href="/free-trial" className="inline-block rounded-full bg-[#c6f24b] px-6 py-3 font-bold text-black">{zh ? '查看 US$1 免費試用資格' : 'Check US$1 free trial eligibility'}</Link>
+    <p className="mb-4 max-w-2xl">{zh ? '作品通過人工審核後，每個帳戶可額外獲得一次 US$1 永久參賽額度。作品的生成費用上限仍為 US$1。' : 'Once your entry passes manual review, you get an extra US$1 in permanent credits, once per account. The generation budget stays at US$1.'}</p>
+    <p className="mb-3 text-white/75">{zh ? '新帳戶完成電郵驗證後會自動獲得 US$1 起始額度。符合資格的現有帳戶須手動領取。' : 'New accounts automatically get US$1 in starting credits after email verification. Eligible existing accounts must claim them manually.'}</p>
+    <Link href="/free-trial" className="inline-block rounded-full bg-[#c6f24b] px-6 py-3 font-bold text-black">{zh ? '現有帳戶：查看領取資格' : 'Existing accounts: check eligibility'}</Link>
     <EntryTimeline zh={zh} />
     <h2 className="text-2xl font-semibold">{zh ? '評審標準' : 'Judging criteria'}</h2>
     {criteria.map((label,i) => <p key={label} className="flex justify-between border-b border-white/15 py-3">{label}<strong>{[40,30,20,10][i]}%</strong></p>)}

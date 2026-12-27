@@ -1,16 +1,16 @@
 export function EntryTimeline({ zh }: { zh: boolean }) {
   const steps = zh ? [
-    ['領取 US$1 免費額度', '登入或註冊 Scro 並驗證電郵。符合資格的新舊帳戶均可領取 US$1 免費額度，併入一般餘額且無到期日，不參賽也可使用。'],
+    ['領取 US$1 免費額度', '新帳戶驗證電郵後自動獲得 US$1。符合資格的舊帳戶可手動領取一次。額度無到期日，不參賽也可使用。'],
     ['製作比賽影片', '在 Scro Canvas 製作原創影片。每次執行前先查看預估費用，作品的生成費用合計不可超過 US$1。'],
     ['選取原片並發佈至 X', '在生成影片上按「參加 $100 挑戰」，核對自動帶入的原片及費用。下載原片、複製參賽文案，將同一影片附加到公開 X 貼文並加入 #ScroChallenge。'],
     ['提交貼文連結', '投稿開放期間，登入 scro.io/challenge，在下方表格貼上 X 貼文連結，確認參賽條款後提交。每個帳戶限一份作品。'],
-    ['等待審核', '請保持貼文公開。通過審核後，你的作品連結會展示在本頁的「參賽作品」區。'],
+    ['等待審核', '請保持貼文公開。審核通過後，作品將公開展示，帳戶會額外獲得 US$1 額度一次。'],
   ] : [
-    ['Claim US$1 in free credits', 'Sign in or sign up for Scro and verify your email. Eligible accounts, new or existing, can claim US$1 in credits added to their regular balance with no expiry, whether or not they enter the challenge.'],
+    ['Claim US$1 in free credits', 'New accounts automatically receive US$1 after email verification. Eligible existing accounts can claim it once. The credit never expires and entry is optional.'],
     ['Create your video', 'Make an original video in Scro Canvas. Check the estimate before each run and keep total generation costs at or below US$1.'],
     ['Select your original and post on X', 'Click Enter $100 Challenge on the generated video. Check the preview and cost, download the original, copy the contest caption and attach the same video to a public X post with #ScroChallenge.'],
     ['Submit your post link', 'While entries are open, sign in at scro.io/challenge. Paste your X post link into the form below, accept the rules and submit. One entry per account.'],
-    ['Wait for review', 'Keep your post public. Once approved, your post link will appear in the entry gallery on this page.'],
+    ['Wait for review', 'Keep your post public. Once approved, your entry appears in the gallery and you receive a one-time US$1 credit bonus.'],
   ];
 
   return (
