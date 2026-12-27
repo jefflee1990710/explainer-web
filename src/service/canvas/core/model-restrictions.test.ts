@@ -97,6 +97,14 @@ test('saved graphs cannot bypass image or text model reference caps', () => {
   }
 });
 
+test('Scene Cutaway shares its two-image cap with connections, cards and assistant preflight', () => {
+  const id = 'scro:scene-cutaway';
+  assert.deepEqual(issues(id, ['refImages', 'refImages']), []);
+  assert.equal(connectionRestrictionIssue(node(id), wires('refImages', 'refImages')), undefined);
+  assert.match(issues(id, ['refImages', 'refImages', 'refImages']).join(' '), /accepts at most 2/);
+  assert.equal(STATIC_CANVAS_MODELS.find(spec => spec.id === id)?.inputs.find(port => port.id === 'refImages')?.maxConnections, 2);
+});
+
 test('agent duration defaults choose a supported discrete value', async () => {
   const { clampDuration } = await import('@/service/canvas-agent/working-graph');
   for (const spec of STATIC_CANVAS_MODELS) {

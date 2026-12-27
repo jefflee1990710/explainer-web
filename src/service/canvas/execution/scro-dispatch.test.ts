@@ -273,10 +273,12 @@ describe("scro canvas dispatch — sync execution", () => {
     const node = makeNode('cut', modelId, {});
     const refImages = ['https://test.public.blob.vercel-storage.com/plan.png'];
     assert.equal(validateScroToolInputs(modelId, node, emptyInputs({ refImages: ['https://invalid.example/plan.png'] })).ok, false);
-    assert.equal(validateScroToolInputs(modelId, node, emptyInputs({ refImages: [...refImages, ...refImages] })).ok, false);
+    const pairedRefs = [...refImages, 'https://test.public.blob.vercel-storage.com/reverse-view.png'];
+    assert.equal(validateScroToolInputs(modelId, node, emptyInputs({ refImages: [...pairedRefs, ...refImages] })).ok, false);
+    assert.equal(findCanvasModel(modelId)?.inputs.find(port => port.id === 'refImages')?.maxConnections, 2);
     assert.equal(findCanvasModel(modelId)?.defaultPresetId, '4:3');
     assert.equal(validateScroToolInputs(modelId, node, emptyInputs({ prompt: '  ' })).ok, false);
-    for (const input of [{ prompt: 'Cafe' }, { refImages }, { prompt: 'Cafe', refImages }]) {
+    for (const input of [{ prompt: 'Cafe' }, { refImages }, { prompt: 'Cafe', refImages }, { refImages: pairedRefs }, { prompt: 'Cafe', refImages: pairedRefs }]) {
       const inputs = emptyInputs(input);
       assert.equal(validateScroToolInputs(modelId, node, inputs).ok, true);
       const result = await executeScroSyncNode({ modelId, node, inputs, clerkUserId: 'u', jobIdHex: 'j' }, {
