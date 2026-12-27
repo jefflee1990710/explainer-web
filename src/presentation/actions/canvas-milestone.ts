@@ -1,27 +1,23 @@
 'use server';
 
-import { createHash } from 'node:crypto';
 import { ObjectId } from 'mongodb';
-import { canvasJobsCollection, uxEventsCollection } from '@/dao';
-import { uxEventSchema } from '@/model/ux-event';
+import { canvasJobsCollection } from '@/dao';
+import { recordFirst } from '@/service/analytics/canvas-milestones';
 import { getAuthSession } from '@/service/auth';
 
-// One atomic receipt per account, even across tabs, projects and polling loops.
-export async function recordCanvasMilestone(event: 'assistant_first_message' | 'first_generation_completed', jobId?: string) {
+// The legacy any-job milestone remains independent of server-side output types.
+export async function recordCanvasMilestone(event: 'assistant_first_message' | 'first_generation_completed' | 'first_output_downloaded', jobId?: string) {
   try {
     const session = await getAuthSession();
-    if (!session || (event !== 'assistant_first_message' && event !== 'first_generation_completed')) return false;
+    if (!session || (event !== 'assistant_first_message' && event !== 'first_generation_completed' && event !== 'first_output_downloaded')) return false;
     const clerkUserId = session.uid;
     if (event === 'first_generation_completed') {
       if (!jobId || !ObjectId.isValid(jobId)) return false;
       const completed = await (await canvasJobsCollection()).findOne({ _id: new ObjectId(jobId), clerkUserId, status: 'completed' }, { projection: { _id: 1 } });
       if (!completed) return false;
     }
-    const _id = new ObjectId(createHash('sha256').update(`${event}:${clerkUserId}`).digest('hex').slice(0, 24));
-    const receipt = uxEventSchema.parse({ _id, event, clerkUserId, source: 'server', category: 'editor', path: '/app/canvas', createdAt: new Date() });
-    const result = await (await uxEventsCollection()).updateOne({ _id }, { $setOnInsert: receipt }, { upsert: true });
-    return result.upsertedCount === 1;
+    return await recordFirst(event, clerkUserId);
   } catch {
-    return false; // Analytics must never block editing or generation.
+    return false;
   }
 }

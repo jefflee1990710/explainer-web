@@ -17,11 +17,30 @@ export function planFrontier(project: CanvasProject, run: CanvasFlowRunState,
     if (versions) approved.set(nodeId, new Set(versions.map(input => input.id)));
   }
 
+  // Propagate only this run's terminal failures. External inputs may still be
+  // supplied manually, and a job already in flight must finish independently.
+  const children = new Map<string, string[]>();
+  for (const { source, target } of project.edges) {
+    if (!pending.has(target) || watched.has(target) || active.has(target) || approved.get(target)?.has(source)) continue;
+    const targets = children.get(source) ?? [];
+    targets.push(target);
+    children.set(source, targets);
+  }
+  const skipped = new Set(run.blockedNodeIds);
+  const queue = [...failed, ...skipped];
+  for (const source of queue) {
+    for (const target of children.get(source) ?? []) {
+      if (skipped.has(target)) continue;
+      skipped.add(target);
+      queue.push(target);
+    }
+  }
+
   const needed = new Set<string>();
   const waiting = new Set<string>();
   let blocked = false;
   for (const { source, target } of project.edges) {
-    if (!pending.has(target) || watched.has(target) || active.has(target) || !byId.has(target)) continue;
+    if (!pending.has(target) || skipped.has(target) || watched.has(target) || active.has(target) || !byId.has(target)) continue;
     if (approved.get(target)?.has(source)) continue;
     needed.add(source);
     const node = byId.get(source);
@@ -35,6 +54,7 @@ export function planFrontier(project: CanvasProject, run: CanvasFlowRunState,
   const runnable: string[] = [];
   const reusable: string[] = [];
   for (const id of pending) {
+    if (skipped.has(id)) continue;
     if (watched.has(id) && !needed.has(id)) {
       reusable.push(id);
       continue;
@@ -49,7 +69,7 @@ export function planFrontier(project: CanvasProject, run: CanvasFlowRunState,
       reusable.push(id);
     } else runnable.push(id);
   }
-  return { runnable, reusable, blocked };
+  return { runnable, reusable, blocked, skipped };
 }
 
 // Active jobs still need polling. With no jobs, events are primary and the timer is a safety net.

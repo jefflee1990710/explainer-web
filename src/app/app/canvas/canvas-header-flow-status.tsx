@@ -7,6 +7,7 @@ import { ChevronDown } from "lucide-react";
 import type { CanvasFlowHeaderStatus } from "@/app/app/canvas/flow-header-status";
 
 function flowStatusLabel(status: CanvasFlowHeaderStatus, isZh: boolean): string {
+  if (status.creditBlocked) return isZh ? '流程已停止 · 預算不足' : 'Flow blocked · insufficient budget';
   const failed =
     status.failedCount > 0
       ? isZh

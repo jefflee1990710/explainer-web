@@ -30,6 +30,7 @@ function fixture(options: {
   failGrant?: boolean;
   failCommission?: boolean;
 } = {}) {
+  const milestones: unknown[][] = [];
   const processedCheckoutIds = new Set<string>();
   const notices: Notice[] = [];
   const events: string[] = [];
@@ -51,6 +52,7 @@ function fixture(options: {
     },
   };
   const dependencies: Record<string, unknown> = {
+    "@/service/analytics/canvas-milestones": { recordFirst: async (...args: unknown[]) => milestones.push(args) },
     "@/service/billing/stripe": {},
     "@/service/billing/plans": {},
     "@/service/billing/credit-balance": {},
@@ -64,7 +66,9 @@ function fixture(options: {
         assert.equal(uid, user.clerkUserId);
         assert.equal(creditUsd, 10.5);
         if (options.failGrant) throw new Error("grant failed");
-        if (!options.skipGrant && !options.missingUser) processedCheckoutIds.add(checkoutId);
+        if (options.skipGrant || options.missingUser || processedCheckoutIds.has(checkoutId)) return null;
+        processedCheckoutIds.add(checkoutId);
+        return new Date();
       },
     },
     "@/service/affiliate/engine": {
@@ -98,8 +102,22 @@ function fixture(options: {
     id: "cs_paid", mode: "payment", payment_status: "paid", amount_total: 875,
     metadata: { packId: "pack10", clerkUserId: user.clerkUserId, creditUsd: "10.5" }, ...overrides,
   }) as unknown as Stripe.Checkout.Session;
-  return { grant, session, notices, events, claims, processedCheckoutIds, options };
+  return { grant, session, notices, events, claims, processedCheckoutIds, options, milestones };
 }
+
+test('only a fresh positive paid grant checks prior insufficient credit, without checkout data', async () => {
+  for (const [skipGrant, amount_total, count] of [[false, 875, 1], [false, 0, 0], [true, 875, 0]] as const) {
+    const f = fixture({ skipGrant, email: '' });
+    await f.grant(f.session({ amount_total }));
+    await f.grant(f.session({ amount_total }));
+    assert.equal(f.milestones.length, count);
+    if (count) {
+      assert.deepEqual(f.milestones[0].slice(0, 2), ['topup_after_insufficient_credit', 'firebase-uid']);
+      assert.ok(f.milestones[0][2] instanceof Date);
+      assert.equal(f.milestones[0].length, 3);
+    }
+  }
+});
 
 test("paid topup schedules buyer identity, actual payment and bonus credits after grant and commission", async () => {
   const f = fixture();

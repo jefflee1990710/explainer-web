@@ -44,7 +44,7 @@ export function serializeCanvasFlowRun(
   viewerUserId?: string,
 ): CanvasFlowRunDto {
   const nodeIds = run.waves && flowWriteIds({ ...run, waves: run.waves });
-  const done = new Set([...(run.waves?.slice(0, run.waveIndex ?? 0).flat() ?? []), ...(run.settledNodeIds ?? []), ...run.failedNodeIds]);
+  const done = new Set([...(run.waves?.slice(0, run.waveIndex ?? 0).flat() ?? []), ...(run.settledNodeIds ?? []), ...run.failedNodeIds, ...(run.blockedNodeIds ?? [])]);
   return {
     ...(nodeIds ? { nodeIds } : {}),
     ...(nodeIds && run.status === 'running' ? {
@@ -57,6 +57,8 @@ export function serializeCanvasFlowRun(
     currentWave: run.currentWave,
     totalWaves: run.totalWaves,
     failedNodeIds: run.failedNodeIds ?? [],
+    ...(run.blockedNodeIds?.length ? { blockedNodeIds: run.blockedNodeIds } : {}),
+    ...(run.creditBlocked ? { creditBlocked: true } : {}),
     ...(run.error ? { error: canvasIssueCode({ lastError: run.error }) } : {}),
   };
 }

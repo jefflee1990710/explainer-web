@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { CAMERA_LIMITS, reframeRatio, type CameraV1 } from '@/service/canvas/core/depth-reframe';
+import { recordOutputDownload } from '../download-canvas-file';
 import { preset } from './reframe-camera';
 import { CANVAS_MAX_UPLOAD_BYTES } from '@/service/canvas/core/media-upload-rules';
 import { button, ReframeControls } from './reframe-controls';
@@ -125,6 +126,7 @@ export function ReframeEditor({ originalImage, depthMap, derivedFrom, initial, i
         link.href = URL.createObjectURL(png);
         link.download = 'reframe.png';
         link.click();
+        recordOutputDownload();
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
       }
     } catch { setActionError('unknown'); }

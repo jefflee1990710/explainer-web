@@ -15,7 +15,9 @@ function harness(provider: CanvasJob['provider'] = 'openrouter') {
   const session = { inTransaction: () => true } as ClientSession;
   const previous = { ...ledgerStorage };
   // Serialize transactions and roll back their writes, like MongoDB's conflict retry.
+  const outputs: CanvasJob[] = [];
   Object.assign(ledgerStorage, {
+    recordCommittedOutput: async (job: CanvasJob) => { outputs.push(job); },
     transaction: async (work: (session: ClientSession) => Promise<CanvasJob>) => {
       const before = tail;
       let release!: () => void;
@@ -52,7 +54,7 @@ function harness(provider: CanvasJob['provider'] = 'openrouter') {
     });
   };
   return {
-    original, deps,
+    original, deps, outputs,
     complete: () => markJobCompleted(original, { outputUrl: 'mock:image', outputKind: 'image' }, deps),
     fail: () => markJobFailed(original, 'failed', deps),
     running: () => markJobRunning(original, {}, deps),
@@ -74,6 +76,8 @@ test('only a committed provider video notifies the operator once', async () => {
       assert.equal(notices.length, 0);
       h.failRevision(false);
       await Promise.all([complete(), complete()]);
+      assert.equal(h.outputs.length, 1);
+      assert.equal(h.outputs[0].status, 'completed');
       assert.equal(notices.length, provider === 'openrouter' ? 1 : 0);
     } finally { h.restore(); }
   }

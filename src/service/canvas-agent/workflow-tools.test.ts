@@ -86,8 +86,10 @@ test('deduplicates selected jobs, prices free edits and separates unknown prices
   const before = JSON.stringify(g);
   const result = await workflowTools(g).estimate_workflow_cost.execute!({ nodeIds: ['voice', 'voice', 'edit', 'text', 'missing'] }, opts);
   assert.ok('breakdown' in result);
-  assert.equal(result.knownSubtotalUsd, 0.02);
+  const { textCeiling } = await import('@/service/canvas/catalog/text-token-price');
+  const hold = textCeiling(text.id);
+  assert.equal(result.knownSubtotalUsd, Math.round((0.02+hold)*10000)/10000);
   assert.equal(result.totalUsd, null);
-  assert.deepEqual(result.breakdown.map(row => row.costUsd), [0.02, 0, null, null]);
+  assert.deepEqual(result.breakdown.map(row => row.costUsd), [0.02, 0, hold, null]);
   assert.equal(JSON.stringify(g), before);
 });

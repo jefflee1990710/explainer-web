@@ -70,6 +70,8 @@ Canvas Worker：正式 Web 端使用 `WORKER_QUEUE_ENABLED=1` 排隊。直連 Mo
 
 最後更新日期：2026-12-17
 
+**Canvas 整體預算（2026-12-28）**　Assistant `quote_plan` 比較 Starter / Premium，沿用即時模型目錄。Run Flow 及 Assistant 確認按實際執行範圍排除可重用結果及僅觀察的輸入，於 MongoDB 交易內檢查付款者餘額（包括有效試用額）、歷史未退款費用及專案／流程／節點上限。`canvas_flow_holds` 索引活躍流程；尚未提交的付費工作及未結算文字工作保留可用額，並非預扣。文字節點以當期費率計算 `max(16384, inline prompt UTF-8 bytes + 4096)` 輸入、8192 輸出 tokens 的金額上限，並非模型 token 限制；按實際費用結算，超出上限則該文字工作失敗且不扣款。未能定價的流程不啟動。無上限的獨立文字任務仍受原有畫布限制。模型與供應商單價不變。
+
 **Canvas Assistant 智能剪輯（2026-12-16）**　沿用 Gemini 3.8 Flash 及現有執行報價流程。`read_transcript` 每頁最多讀取 12,000 個 UTF-16 碼元，限已接線的 Auto Captions。Ask 僅可讀取。Plan 和 Agent 可用 `create_highlights` 建立 1–10 條互不重疊的 9:16 Sequence，可裁切及平移字幕時間。`auto_punch` 每次插入 1–8 個 FFmpeg Motion 節點。`smart_broll` 與 `sound_design` 可使用現有素材或建立待確認的 Seedream 5.5 圖片與 Seed Audio 1.0 音效，沿用各模型費率。`beat_sync` 在伺服器用 FFmpeg 及本機節拍分析讀取最多 32 MiB 音樂的前 120 秒，將 2–30 段不同影片按節拍剪入新 Sequence，原片音軌靜音。工具本身不觸發付費生成。
 
 **Canvas FFmpeg 剪輯（2026-12-16）**　共 33 項。以下七個新節點與字幕燒錄的使用者單價均為 $0，無新增外部生成模型。除場景分析外，影音輸出沿用 `canvas_ffmpeg` worker。

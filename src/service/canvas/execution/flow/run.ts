@@ -3,6 +3,11 @@
 
 import { ObjectId, type Filter } from "mongodb";
 import { frontierPoll, planFrontier } from './frontier';
+import { getClientPromise } from '@/dao/mongo';
+import { quoteFlow } from './spending';
+import { AdmissionError, reserveFlow } from './reservations';
+import { persistUxEvent } from '@/service/analytics/ux-tracker';
+import type { CanvasBudgetIssue } from '@/model/canvas-budget';
 import { wakeCanvasFlowsForUpstreamChange } from './wake';
 import { findFlow, flowPath, flowWriteIds, runningFlows } from '@/service/canvas/core/active-flows';
 import { lockedOutputMessage } from '@/service/canvas/review';
@@ -124,6 +129,27 @@ function lookup(project: CanvasProject | null, flowRunId: string) {
   return project ? findFlow(project, flowRunId) : undefined;
 }
 
+// Both manual and Assistant starts install their exact snapshot and reserve in one commit.
+export async function admitFlow(project:CanvasProject,run:CanvasFlowRunState,
+  install:(session:import('mongodb').ClientSession)=>Promise<boolean>,clientPromise=getClientPromise()) {
+  const [client,catalog]=await Promise.all([clientPromise,getCanvasModelCatalog()]);
+  const quote=await quoteFlow(project,run,catalog);
+  const clerkUserId=run.runnerUserId!;
+  await persistUxEvent({event:'workflow_cost_estimated',source:'server',clerkUserId});
+  run.spendingCaps=quote.costs;
+  try {
+    return await client.withSession(session=>session.withTransaction(async()=>{
+      if(!await install(session))return false;
+      await reserveFlow(project,run,quote,session);
+      return true;
+    }));
+  } catch(error) {
+    if(error instanceof AdmissionError && error.issue.requiredUsd>error.issue.availableUsd)
+      await persistUxEvent({event:'workflow_insufficient_credit',source:'server',clerkUserId});
+    throw error;
+  }
+}
+
 function defaultFlowDeps(): CanvasFlowWorkerDeps {
   return {
     getCatalog: getCanvasModelCatalog,
@@ -160,12 +186,20 @@ function defaultFlowDeps(): CanvasFlowWorkerDeps {
         return res.modifiedCount === 1;
       }
       const queuedNodeId = options?.queueNodeId;
-      const res = await col.updateOne(filter, {
+      const write = async (session?: import('mongodb').ClientSession) => col.updateOne(filter, {
         $set: { [path]: activeFlowRun, updatedAt: activeFlowRun.updatedAt,
           ...(queuedNodeId ? { "nodes.$[target].data.status": "queued" } : {}) },
         ...(queuedNodeId ? { $unset: { "nodes.$[target].data.lastJobId": "" as const, "nodes.$[target].data.lastError": "" as const } } : {}),
-      }, queuedNodeId ? { arrayFilters: [{ "target.id": queuedNodeId }] } : {});
-      return res.modifiedCount === 1;
+      }, { session, ...(queuedNodeId ? { arrayFilters: [{ "target.id": queuedNodeId }] } : {}) });
+      const snapshot = options?.snapshot;
+      if (!snapshot) return (await write()).modifiedCount === 1;
+      return admitFlow(snapshot,activeFlowRun,async session=>{
+        // Compare the exact quoted graph and limits, not just the set of active runs.
+        filter.edges = snapshot.edges;
+        filter.$and = [{nodes:snapshot.nodes}];
+        Object.assign(filter,{executionBudget:'executionBudget' in snapshot ? snapshot.executionBudget : {$exists:false}});
+        return (await write(session)).modifiedCount===1;
+      });
     },
     requestFlowNode: async (canvasId, clerkUserId, flowRunId, nodeId, waitingOn, snapshot) => {
       const col = await canvasProjectsCollection();
@@ -460,7 +494,7 @@ export async function startCanvasFlowRun(
   retries = 3,
 ): Promise<
   | { ok: true; activeFlowRun: CanvasFlowRunState }
-  | { ok: false; error: string }
+  | { ok: false; error: string; budgetIssue?: CanvasBudgetIssue }
 > {
   if (!ObjectId.isValid(params.canvasId)) {
     return { ok: false, error: "找不到畫布專案" };
@@ -531,8 +565,14 @@ export async function startCanvasFlowRun(
   if (project.outputLocks?.some(lock=>planned.has(lock.nodeId) && nodeWillRun(project.nodes.find(n=>n.id===lock.nodeId),activeFlowRun))) {
     return {ok:false,error:lockedOutputMessage};
   }
-  const started = await resolved.setActiveFlowRun(canvasObjectId, params.clerkUserId, activeFlowRun,
-    { queueNodeId: params.queueNodeId, snapshot: project });
+  let started;
+  try {
+    started = await resolved.setActiveFlowRun(canvasObjectId, params.clerkUserId, activeFlowRun,
+      { queueNodeId: params.queueNodeId, snapshot: project });
+  } catch (error) {
+    if (error instanceof AdmissionError) return {ok:false,error:error.message,budgetIssue:error.issue};
+    throw error;
+  }
   if (started === false) {
     // A concurrent group may have won the primary slot. Recheck reservations before retrying.
     if (params.nodeIds && retries > 0) return startCanvasFlowRun(params, deps, retries - 1);
@@ -629,20 +669,21 @@ export async function executeCanvasFlowTask(
   };
   // A watched job belongs to another run. Its failure is a blocker, not our failure.
   const watched = new Set(ownedRun.waitForNodeIds);
+  const { canvasIssueCode } = await import('@/service/canvas/core/execution-issue');
+  const { UPSTREAM_FAILED_ERROR } = await import('@/service/canvas/core/orphan-busy');
+  const creditFailure = (lastError?: string) => canvasIssueCode({ lastError }) === 'INSUFFICIENT_CREDIT';
   const failedSet = new Set(ownedRun.failedNodeIds.filter(id => !watched.has(id)));
   const settled = new Set(ownedRun.settledNodeIds);
   const byId = new Map(owned.nodes.map(node => [node.id, node]));
   const upstreamIds = new Set(owned.edges.map(edge => edge.source));
-  // A manual retry runs outside the original flow. Only its published output unblocks children.
+  // A previous preview is not evidence of a successful retry. Failed writes
+  // and their skipped descendants require a new, explicitly requested run.
+  const skipped = new Set(ownedRun.blockedNodeIds);
   for (const id of failedSet) {
-    const node = byId.get(id);
-    if (node?.data.status === "completed" && !needsOutput(node) && !isOutputStale(node.data)) {
-      failedSet.delete(id);
-      settled.add(id);
-    }
+    if (creditFailure(byId.get(id)?.data.lastError)) ownedRun.creditBlocked = true;
   }
   const pending = new Set(ownedRun.waves.slice(ownedRun.waveIndex).flat()
-    .filter(id => !settled.has(id) && !failedSet.has(id)));
+    .filter(id => !settled.has(id) && !failedSet.has(id) && !skipped.has(id)));
   let blocked = false;
   let publishedSettlements = ownedRun.settledNodeIds?.length ?? 0;
   const active = new Map<string, string>();
@@ -665,8 +706,10 @@ export async function executeCanvasFlowTask(
     if (isBusyStatus(job.status)) active.set(job.nodeId, jobId);
     else {
       pending.delete(job.nodeId);
-      if (job.status === "failed") failedSet.add(job.nodeId);
-      else settled.add(job.nodeId);
+      if (job.status === "failed") {
+        failedSet.add(job.nodeId);
+        if (creditFailure(job.error ?? byId.get(job.nodeId)?.data.lastError)) ownedRun.creditBlocked = true;
+      } else settled.add(job.nodeId);
     }
   };
   // Poll the whole frontier, including jobs from deeper branches and fused followers.
@@ -687,6 +730,18 @@ export async function executeCanvasFlowTask(
     const before = pending.size;
     const plan = planFrontier(fresh, ownedRun, pending, failedSet, active, deferred);
     blocked = plan.blocked;
+    for (const id of plan.skipped) {
+      if (!pending.delete(id)) continue;
+      skipped.add(id);
+      deferred.delete(id);
+      // Keep existing previews and their receipts intact. Only mark unstarted cards.
+      const node = fresh.nodes.find(n => n.id === id);
+      if (node && needsOutput(node) && !node.data.outputUrl && !node.data.lastJobId &&
+          (!node.data.status || node.data.status === 'idle' || node.data.status === 'queued')) {
+        await resolved.markNodeFailed(canvasObjectId, clerkUserId, id, UPSTREAM_FAILED_ERROR);
+      }
+    }
+    if (skipped.size) ownedRun.blockedNodeIds = [...skipped];
     const runnableIds = plan.runnable;
     for (const id of plan.reusable) {
       active.delete(id);
@@ -764,6 +819,7 @@ export async function executeCanvasFlowTask(
           const nodeId = batch[index]!;
           pending.delete(nodeId);
           failedSet.add(nodeId);
+          if (('code' in res && res.code === 'INSUFFICIENT_CREDIT') || creditFailure(res.error)) ownedRun.creditBlocked = true;
           await resolved.markNodeFailed(canvasObjectId, clerkUserId, nodeId, res.error);
         }
       }
@@ -801,8 +857,9 @@ export async function executeCanvasFlowTask(
     totalWaves: ownedRun.waves.length,
     waveIndex: ownedRun.waves.length,
     activeWaveJobIds: [],
+    settledNodeIds: [...settled],
     failedNodeIds: [...failedSet],
-    ...(failedSet.size > 0 ? { error: `${failedSet.size} 個節點執行失敗` } : {}),
+    ...(failedSet.size > 0 ? { error: ownedRun.creditBlocked ? 'INSUFFICIENT_CREDIT' : `${failedSet.size} 個節點執行失敗` } : {}),
     updatedAt: resolved.now(),
   };
   const saved = await resolved.setActiveFlowRun(canvasObjectId, clerkUserId, finishedRun, {

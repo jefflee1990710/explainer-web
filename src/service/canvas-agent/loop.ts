@@ -4,6 +4,8 @@
 // call makes sure the reply matches the final canvas.
 
 import type { ModelMessage, ToolSet } from "ai";
+import type { PlanningBudget } from './planning-budget';
+import { createPlanQuoter } from './plan-quote';
 import { nameAddedNodes } from './node-label';
 import { directGenerate } from './direct-api';
 import { buildMediaReviewTools } from './media-review';
@@ -81,6 +83,7 @@ const defaultGenerate: CanvasAgentGenerate = directGenerate;
 
 type CreativeContext = Pick<CanvasAgentMessage, 'memory' | 'plan'>;
 export async function runCanvasAgentTurn(input: CreativeContext & {
+  budget?: PlanningBudget;
   planFirst?: boolean;
   askOnly?: boolean;
   language: CanvasAgentLanguage;
@@ -110,6 +113,7 @@ export async function runCanvasAgentTurn(input: CreativeContext & {
   question?: CanvasAgentQuestion;
   executionRequest?: import('@/model/canvas-agent').CanvasAgentExecutionRequest;
   fitViewNodeIds?: string[];
+  requiresReview?: boolean;
 }> {
   const generate: CanvasAgentGenerate = async options => {
     input.signal?.throwIfAborted();
@@ -132,7 +136,7 @@ export async function runCanvasAgentTurn(input: CreativeContext & {
   graph.memory = input.memory;
   graph.plan = input.plan;
   const system = buildCanvasAgentSystemPrompt({ language: input.language, graph }) +
-    (input.askOnly ? '\nAsk mode overrides editing instructions. Answer read-only questions and suggest changes in prose. Never edit, request execution, or claim to have changed the canvas.' : input.planFirst ? '\nPlan-first mode: use the same editing tools on the draft. Describe changes as proposals awaiting approval, never as saved or executed.' : '\nAgent mode: edit the canvas directly when requirements are clear. Never ask for Apply or approval of graph edits. Paid execution still requires separate human confirmation.');
+    (input.askOnly ? '\nAsk mode overrides editing instructions. Answer read-only questions and suggest changes in prose. Never edit, request execution, or claim to have changed the canvas.' : input.planFirst ? '\nPlan-first mode: use the same editing tools on the draft. Describe changes as proposals awaiting approval, never as saved or executed.' : '\nAgent mode: edit the canvas directly when requirements are clear. Except for budget alternatives or uncertain estimates, do not ask for approval of graph edits. Paid execution still requires separate human confirmation.');
   // Match image history trimming so document parts attach to the same user message.
   const recent = input.history.slice(-CANVAS_AGENT_HISTORY_LIMIT);
   while (recent[0]?.role === "assistant") recent.shift();
@@ -142,7 +146,9 @@ export async function runCanvasAgentTurn(input: CreativeContext & {
     documents: input.documents,
     userId: input.documentUserId ?? "",
     fetch: input.documentFetch,
-  }), buildCanvasAgentContext(graph) + creativeContext(graph));
+  }), buildCanvasAgentContext(graph) + creativeContext(graph) +
+    (input.budget ? `\nPlanning budget (private USD): ${JSON.stringify(input.budget)}` : ''));
+  const planning = input.budget && createPlanQuoter(graph, input.budget);
 
   // Explicit allowlist keeps future mutation tools out of Ask mode.
   const tools = buildCanvasAgentTools(graph);
@@ -150,6 +156,7 @@ export async function runCanvasAgentTurn(input: CreativeContext & {
     inspect_output, read_scdl, read_transcript, validate_workflow, estimate_workflow_cost } = tools;
   const readOnly = { get_canvas, get_node_detail, get_execution_status, list_models,
     list_assets, inspect_output, read_scdl, read_transcript, validate_workflow, estimate_workflow_cost,
+    ...(planning ? { quote_plan: planning.quote } : {}),
     ...buildWebTools(input.message), ...buildMediaReviewTools(graph), ...buildAudioReviewTools(graph), ...buildResearchTools() };
   // One tool set for every call in the turn keeps the cached prefix identical.
   const turnTools = { ...(input.askOnly ? {} : tools), ...readOnly, ...buildChangeReviewTools(graph, input) };
@@ -198,6 +205,21 @@ export async function runCanvasAgentTurn(input: CreativeContext & {
     return { reply: graph.question.question, question: graph.question, ops: [],
       nodes: input.nodes, edges: input.edges, groups: input.groups ?? [] };
   }
+  // The model works on an isolated draft. Never publish an unquoted or over-budget paid edit.
+  const review = planning?.review();
+  if (review === 'blocked') {
+    const choice = planning?.alternative(input.language.startsWith('zh') || input.language==='yue');
+    if (choice) return {reply:choice.question,question:choice,ops:[],nodes:input.nodes,edges:input.edges,groups:input.groups ?? []};
+    const reply = {
+      en: 'No edits applied. I could not verify the complete plan against your budget. Would you like a lower-cost Plan with the same duration and requirements?',
+      'zh-Hant': '未套用修改。無法確認完整方案符合預算。要保留片長與要求，改為規劃較省費用的版本嗎？',
+      'zh-Hans': '未应用修改。无法确认完整方案符合预算。要保留时长与要求，改为规划更省钱的版本吗？',
+      yue: '未有修改。未能確認成個方案符合預算。要唔要保留片長同要求，另擬平啲嘅方案？',
+      ja: '変更は未適用です。全工程が予算内か確認できません。尺と要件を維持した低コスト案を作成しますか？',
+      ko: '변경하지 않았습니다. 전체 계획이 예산에 맞는지 확인하지 못했습니다. 길이와 요구 사항을 유지한 저비용 계획을 제안할까요?',
+    }[input.language];
+    return { reply, ops: [], nodes: input.nodes, edges: input.edges, groups: input.groups ?? [] };
+  }
   nameAddedNodes(graph);
   if (needsSummary) {
     const summary = await generate({ ...shared, maxSteps: 1, messages: [...latest, {
@@ -232,6 +254,7 @@ export async function runCanvasAgentTurn(input: CreativeContext & {
     reply,
     ...(graph.memoryChanged ? {memory: graph.memory} : {}),
     ...(graph.planChanged ? {plan: graph.plan} : {}),
+    ...(review === 'proposal' ? { requiresReview: true } : {}),
     ops: graph.ops,
     nodes: graph.nodes,
     edges: graph.edges,

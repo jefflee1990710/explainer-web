@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { ObjectId, type ClientSession } from 'mongodb';
 import { nodeClaimFilter, type ApprovedGraph } from './flow-claim';
 import { checkCanvasBudget, rejectUnboundedCharge } from './budget';
+import { reservedUsd } from '../flow/reservations';
 import { confirmedInputs, pendingWrites, scheduledWriters } from '../flow/upstream';
 import { needsOutput } from '@/service/canvas/core/upstream';
 import { isGenerationInputPatch, markStaleOutputs } from '../../core/stale-outputs';
@@ -94,6 +95,7 @@ export async function persistCanvasSubmission(job: CanvasJob, approvedGraph?: Ap
   const [projects, jobs, users] = await Promise.all([canvasProjectsCollection(), canvasJobsCollection(), usersCollection()]);
   job.spendEventKey = `canvas:${job._id.toHexString()}`;
   let billed = false;
+  let heldWalletUsd = 0;
   const context = (session: ClientSession): SubmissionTransaction => ({
     findJob: () => jobs.findOne({_id:job._id}, {session}),
     claim: async () => {
@@ -139,9 +141,11 @@ export async function persistCanvasSubmission(job: CanvasJob, approvedGraph?: Ap
       });
       if (!project) throw new Error('Canvas missing during submission');
       if (upstream) assertCurrentUpstream(upstream, project, job.nodeId, job.flowRunId);
-      await checkCanvasBudget(project.executionBudget,job,jobs,session);
+      const held = job.chargedUsd || job.tokenCapUsd ? await reservedUsd(job.clerkUserId,job.canvasId,session,job) : {wallet:0,canvas:0};
+      heldWalletUsd = held.wallet;
+      await checkCanvasBudget(project.executionBudget,{...job,chargedUsd:job.tokenCapUsd ?? job.chargedUsd},jobs,session,held.canvas);
     },
-    debit: async () => { billed = await debitWallet(users,session,job.clerkUserId,job.chargedUsd,new Date(),`canvas:${job._id.toHexString()}`); },
+    debit: async () => { billed = await debitWallet(users,session,job.clerkUserId,job.chargedUsd,new Date(),`canvas:${job._id.toHexString()}`,heldWalletUsd); },
     insert: async (value) => { await jobs.insertOne(value,{session}); },
   });
   // Standalone Mongo fails closed; no debit or claim is written outside this transaction.
@@ -155,14 +159,14 @@ export async function persistCanvasSubmission(job: CanvasJob, approvedGraph?: Ap
   return accepted;
 }
 
-async function debitWallet(users: Awaited<ReturnType<typeof usersCollection>>, session: ClientSession, clerkUserId:string, cost:number, now:Date, spendEventKey:string) {
+async function debitWallet(users: Awaited<ReturnType<typeof usersCollection>>, session: ClientSession, clerkUserId:string, cost:number, now:Date, spendEventKey:string, heldUsd:number) {
   if (cost <= 0) return false;
   const user = await users.findOne({clerkUserId}, {session});
   if (!user) throw new Error('USD Credit 餘額不足，無法扣款');
   if (hasUnlimitedCredits(user.email)) return false;
   const balance = resolveUserUsdBalance(user);
   const next = applyTrialSpend(balance, cost, user.trialExpiresAt, now);
-  if (toUsdUnits(balance.creditUsd) < toUsdUnits(next.paidSpentUsd)) throw new Error('USD Credit 餘額不足，無法扣款');
+  if (toUsdUnits(balance.creditUsd) < toUsdUnits(applyTrialSpend(balance,cost+heldUsd,user.trialExpiresAt,now).paidSpentUsd)) throw new Error('USD Credit 餘額不足，無法扣款');
   const { trialSpentUsd, paidSpentUsd, ...wallet } = next;
   const result = await users.updateOne(walletConcurrencyFilter(user), {$set:{
     ...wallet,creditMigratedAt:user.creditMigratedAt ?? now,updatedAt:now,
@@ -187,11 +191,17 @@ export async function settleCanvasTextCharge(job:CanvasJob, cost:number) {
     const project = await projects.findOneAndUpdate({_id:job.canvasId},{$set:{budgetSettlementId:new ObjectId()}},
       {session,projection:{executionBudget:1},returnDocument:'after'});
     if (!project) throw new Error('找不到畫布專案');
-    rejectUnboundedCharge((project as CanvasProject & {executionBudget?:unknown}).executionBudget);
+    const budget = 'executionBudget' in project ? project.executionBudget : undefined;
+    const held = await reservedUsd(job.clerkUserId,job.canvasId,session,job);
+    if (job.tokenCapUsd === undefined) rejectUnboundedCharge(budget);
+    else {
+      if (cost > job.tokenCapUsd) throw new Error('文字收費超過預留上限');
+      await checkCanvasBudget(budget,{...job,chargedUsd:cost},jobs,session,held.canvas);
+    }
     const result = await jobs.updateOne({_id:job._id,canvasId:job.canvasId,clerkUserId:job.clerkUserId,
       status:{$in:['queued','running']},refundedAt:{$exists:false},chargedUsd:0},{$set:{chargedUsd:cost,spendEventKey}}, {session});
     if (result.modifiedCount !== 1) throw new Error('文字任務已結算或取消');
-    return debitWallet(users,session,job.clerkUserId,cost,new Date(),spendEventKey);
+    return debitWallet(users,session,job.clerkUserId,cost,new Date(),spendEventKey,held.wallet);
   },{readConcern:{level:'snapshot'},writeConcern:{w:'majority'}}));
   if (billed) {
     try { await recordConsumeCommission(job.clerkUserId,cost,spendEventKey); }

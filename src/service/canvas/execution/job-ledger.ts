@@ -5,7 +5,8 @@ import { updateCanvasWithHistory, withCanvasHistoryTransaction } from '@/dao/can
 import type { ClientSession } from 'mongodb';
 
 // Injectable storage boundary for transaction tests; production always uses MongoDB.
-export const ledgerStorage = { jobs: canvasJobsCollection, transaction: withCanvasHistoryTransaction };
+import { recordCommittedOutput } from '@/service/analytics/canvas-milestones';
+export const ledgerStorage = { jobs: canvasJobsCollection, transaction: withCanvasHistoryTransaction, recordCommittedOutput };
 const defaultJobWriters = new WeakSet<CanvasJobLedgerDeps['updateCanvasJob']>();
 import { scheduleOperatorVideoEmail } from '@/service/notify/operator-email';
 import { notifyCanvasJobChanged } from '@/service/canvas/use-cases/notify-graph-saved';
@@ -233,6 +234,7 @@ async function transitionJob(
   });
   // Scro domain jobs send their own notices; FFmpeg edits are not generations.
   const settled = result.job;
+  if (result.won && settled.status === 'completed') await ledgerStorage.recordCommittedOutput(settled);
   if (result.won && settled.status === 'completed' && settled.outputKind === 'video' &&
       settled.provider !== 'scro' && settled.provider !== 'ffmpeg') {
     await (deps.notifyVideo ?? scheduleOperatorVideoEmail)(settled);

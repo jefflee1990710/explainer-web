@@ -344,7 +344,7 @@ export async function runCanvasFlowAction(input: {
   affectedOnly?: boolean;
 }): Promise<
   | { ok: true; activeFlowRun: CanvasFlowRunDto; creditUsd: number }
-  | { ok: false; error: string }
+  | { ok: false; error: string; budgetIssue?: import('@/model/canvas-budget').CanvasBudgetIssue }
 > {
   const user = await requireAppUser();
   const started = await runCanvasFlowWithPreSave({
@@ -359,7 +359,7 @@ export async function runCanvasFlowAction(input: {
     rerunAll: input.rerunAll,
     affectedOnly: input.affectedOnly,
   });
-  if (!started.ok) return { ok: false, error: canvasIssueCode({ lastError: started.error }) };
+  if (!started.ok) return { ok: false, error: canvasIssueCode({ lastError: started.error }), budgetIssue: started.budgetIssue };
 
   return {
     ok: true,

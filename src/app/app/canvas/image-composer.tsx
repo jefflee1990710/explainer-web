@@ -1,5 +1,6 @@
 "use client";
 
+import { recordOutputDownload } from './download-canvas-file';
 import { useEffect, useRef, useState } from "react";
 import {
   addTemplate,
@@ -250,6 +251,7 @@ export function ImageComposer({ url, projectId, onClose, onUploadFiles, onExport
                     link.href = URL.createObjectURL(output);
                     link.download = output.name;
                     link.click();
+                    recordOutputDownload();
                     window.setTimeout(() => URL.revokeObjectURL(link.href), 30000);
                   })
                 }

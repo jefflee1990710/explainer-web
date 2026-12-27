@@ -54,9 +54,23 @@ export const uxEventSchema: z.ZodType<UxEvent> = z.object({
   createdAt: z.date(),
 });
 
+// Firsts and paid conversions have dedicated, idempotent server writers.
+export const CANVAS_MILESTONES = [
+  'first_image_generated', 'first_video_generated', 'first_sequence_completed',
+  'first_output_downloaded', 'topup_after_insufficient_credit', 'first_generation_completed',
+] as const;
+export type CanvasMilestone = typeof CANVAS_MILESTONES[number];
+export const WORKFLOW_EVENTS = [
+  'workflow_cost_estimated', 'workflow_insufficient_credit',
+  'workflow_budget_optimized', 'workflow_retry_after_optimization',
+] as const;
+
 // Infer the funnel category from an event name when the caller does not specify one.
 export function inferUxEventCategory(event: string): UxEventCategory {
   const normalized = event.trim().toLowerCase();
+  if (normalized === 'workflow_insufficient_credit') return 'blocker';
+  if (normalized === 'topup_after_insufficient_credit') return 'billing';
+  if (normalized === 'assistant_first_message' || [...CANVAS_MILESTONES, ...WORKFLOW_EVENTS].some(name => name === normalized)) return 'editor';
   if (
     normalized.startsWith("ux_blocker_") ||
     normalized.includes("insufficient_credits") ||

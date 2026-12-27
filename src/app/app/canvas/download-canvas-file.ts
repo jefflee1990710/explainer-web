@@ -47,6 +47,14 @@ export function canvasDownloadFilename(
   return `${base || "canvas-output"}.${ext}`;
 }
 
+// A browser can acknowledge handoff, not whether the user kept the file.
+export function recordOutputDownload() {
+  if (typeof window === 'undefined') return;
+  void import('@/presentation/actions/canvas-milestone')
+    .then(({ recordCanvasMilestone }) => recordCanvasMilestone('first_output_downloaded'))
+    .catch(() => undefined);
+}
+
 // Fetches the output and hands a same-origin blob to the browser download.
 export async function downloadCanvasFile(url: string, filename: string): Promise<void> {
   const session = canvasMetrics.current();
@@ -58,6 +66,7 @@ export async function downloadCanvasFile(url: string, filename: string): Promise
   link.download = filename;
   document.body.appendChild(link);
   link.click();
+  recordOutputDownload();
   session?.event('export');
   link.remove();
   URL.revokeObjectURL(href);

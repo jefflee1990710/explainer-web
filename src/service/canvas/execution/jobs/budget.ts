@@ -22,11 +22,11 @@ export function rejectUnboundedCharge(raw: unknown) {
 }
 
 // The project claim serializes concurrent submissions and changes to the owner's limits.
-export async function checkCanvasBudget(raw: unknown, job: CanvasJob, jobs: Collection<CanvasJob>, session: ClientSession) {
+export async function checkCanvasBudget(raw: unknown, job: CanvasJob, jobs: Collection<CanvasJob>, session: ClientSession, projectHeldUsd = 0) {
   const { projectUsd, flowUsd, nodeUsd } = parseCanvasBudget(raw);
   if (projectUsd === undefined && flowUsd === undefined && nodeUsd === undefined) return;
   // Captions and scene reports have fixed charges despite producing text.
-  if (job.approvedTokenRates || (job.outputKind === 'text' && job.modelId !== 'scro:auto-captions' && job.modelId !== 'ffmpeg:scene-detect')) rejectUnboundedCharge(raw);
+  if (job.tokenCapUsd === undefined && (job.approvedTokenRates || (job.outputKind === 'text' && job.modelId !== 'scro:auto-captions' && job.modelId !== 'ffmpeg:scene-detect'))) rejectUnboundedCharge(raw);
   if (!amount.safeParse(job.chargedUsd).success) throw new CanvasBudgetError('無法確認任務收費，已依畫布預算停止提交。');
   const cost = toUsdUnits(job.chargedUsd);
   if (!cost) return;
@@ -37,7 +37,7 @@ export async function checkCanvasBudget(raw: unknown, job: CanvasJob, jobs: Coll
   const charges = jobs.find({canvasId:job.canvasId, refundedAt:{$exists:false},
     ...(projectUsd === undefined ? {flowRunId:job.flowRunId} : {})},
     {session, projection:{chargedUsd:1,flowRunId:1,_id:0}});
-  let project = cost, flow = cost;
+  let project = cost + toUsdUnits(projectHeldUsd), flow = cost;
   for await (const row of charges) {
     if (!amount.safeParse(row.chargedUsd).success) throw new CanvasBudgetError('無法確認歷史收費，已依畫布預算停止提交。');
     project += toUsdUnits(row.chargedUsd);

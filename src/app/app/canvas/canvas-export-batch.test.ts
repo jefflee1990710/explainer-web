@@ -30,6 +30,17 @@ test('center crop keeps the largest centered source rectangle for each aspect', 
   }
 });
 
+test('only the first successful browser handoff reports a download, without arguments', async () => {
+  const jobs = batchPlan([image], 'Demo', true, imageSizes);
+  const reported: unknown[][] = [];
+  const report = (...args: unknown[]) => { reported.push(args); };
+  const source = async () => new Blob(['mock']);
+  await runBatch(jobs, () => {}, source, async () => { throw Error('blocked'); }, report);
+  assert.deepEqual(reported, []);
+  await runBatch(jobs, () => {}, source, async () => {}, report);
+  assert.deepEqual(reported, [[]]);
+});
+
 test('batch progresses after failures and reuses each source across variants', async () => {
   const jobs = batchPlan([image, { ...image, id: 'b', url: '/b' }], 'Demo', true, imageSizes.slice(0, 1));
   const progress: number[] = [];

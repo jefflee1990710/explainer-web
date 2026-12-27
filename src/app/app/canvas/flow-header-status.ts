@@ -14,6 +14,7 @@ export type CanvasFlowFailure = {
 };
 
 export type CanvasFlowHeaderStatus = {
+  creditBlocked?: boolean;
   status: "running" | "waiting" | "attention" | "completed" | "failed" | "stopped";
   counts?: { running: number; queued: number; waiting: number; attention: number };
   /** flow = Run Flow waves; nodes = individual cards still working or failed. */

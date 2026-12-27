@@ -1,5 +1,5 @@
 import { canvasMetrics } from './workspace/local-metrics';
-import { canvasDownloadFilename, type CanvasDownloadKind } from './download-canvas-file';
+import { canvasDownloadFilename, recordOutputDownload, type CanvasDownloadKind } from './download-canvas-file';
 
 export type ExportRow = { id: string; label: string; kind: CanvasDownloadKind; url: string };
 export type ImageSize = { ratio: string; width: number; height: number };
@@ -76,14 +76,19 @@ async function load(url: string) {
 }
 
 // Keep only one source in memory. A bad variant must not stop other files.
-export async function runBatch(jobs: Job[], report: (state: BatchProgress) => void, fetchSource = load, download = save) {
+export async function runBatch(jobs: Job[], report: (state: BatchProgress) => void, fetchSource = load, download = save, onDownload = recordOutputDownload) {
   const session = canvasMetrics.current();
   let current: { url: string; blob: Promise<Blob> } | undefined;
   const state: BatchProgress = { done: 0, total: jobs.length, failed: [] };
+  let reported = false;
   for (const job of jobs) {
     try {
       if (current?.url !== job.url) current = { url: job.url, blob: fetchSource(job.url) };
       await download(job, await current.blob);
+      if (!reported) {
+        onDownload();
+        reported = true;
+      }
       session?.event('export');
     } catch {
       state.failed = [...state.failed, job.name];

@@ -109,6 +109,7 @@ test('successful confirmation installs one exact flow with the editor as payer',
   messages:async()=>({findOne:async()=>({executionQuote:saved,...(consumed?{executionConfirmedAt:new Date()}: {})}),updateOne:async()=>{if(consumed)return {modifiedCount:0};consumed=true;return {modifiedCount:1};}} as unknown as Awaited<ReturnType<typeof executionConfirmDeps.messages>>),
   projects:async()=>({updateOne:async(_filter:unknown,update:{ $set:{activeFlowRun:{runnerUserId:string;waves:string[][]}}})=>{installed++;assert.equal(update.$set.activeFlowRun.runnerUserId,'editor');assert.deepEqual(update.$set.activeFlowRun.waves,[['n']]);return {modifiedCount:1};}} as unknown as Awaited<ReturnType<typeof executionConfirmDeps.projects>>),
   client:async()=>({withSession:async(work:(session:unknown)=>unknown)=>work({withTransaction:async(work:()=>unknown)=>work()})} as unknown as Awaited<ReturnType<typeof executionConfirmDeps.client>>),
+  admitFlow:async(_project,_run,install)=>install({} as import('mongodb').ClientSession),
   readProject:async()=>p,quote:async()=>({...saved,id:'fresh'}),
   startFlow:async(params,overrides)=>{assert.equal(params.clerkUserId,'editor');assert.deepEqual(params.nodeIds,['n']);const run={flowRunId:'flow',runnerUserId:params.clerkUserId,status:'running' as const,currentWave:1,totalWaves:1,waveIndex:0,waves:[['n']],activeWaveJobIds:[],failedNodeIds:[],startedAt:new Date(),updatedAt:new Date()};const ok=await overrides!.setActiveFlowRun!(p._id,params.clerkUserId,run);return ok?{ok:true,activeFlowRun:run}:{ok:false,error:'duplicate'};},
  };

@@ -14,6 +14,7 @@ import { computeExecutionWaves } from "@/service/canvas/core/graph";
 import type { CanvasModelSpec } from "@/service/canvas/catalog/model-catalog";
 import { isScroDirectorNode } from "@/service/canvas/directors/scro-director";
 import { flowPatch } from './flow-patch';
+import { useBudgetRecovery } from './use-budget-recovery';
 import { executionWaits } from '@/service/canvas/core/execution-monitor';
 import { outdatedNodeReasons } from "@/service/canvas/core/stale-outputs";
 import { directorPlanningLocks } from "@/service/canvas/directors/director-plan-lock";
@@ -32,6 +33,7 @@ export type CanvasFlowHookDeps = {
   getBeforeGraph: () => import("@/model/canvas-agent").CanvasAgentGraph;
   initialFlowRun: CanvasProjectDto["activeFlowRun"];
   initialFlowRuns?: CanvasProjectDto["activeFlowRuns"];
+  domainNodes: CanvasProjectDto['nodes'];
   cardInputs: CanvasProjectDto['nodes'];
   domainEdges: CanvasProjectDto['edges'];
   nodes: FlowNode[];
@@ -106,6 +108,8 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
   const [activeFlowRuns, setActiveFlowRuns] = useState(() => deps.initialFlowRuns ??
     (initialFlowRun?.status === 'running' ? [initialFlowRun] : []));
   const { cardInputs, domainEdges } = deps;
+  const budget = useBudgetRecovery(initialFlowRun, deps.domainNodes, domainEdges, models);
+  const { refreshBudget, terminal } = budget;
   const waits = useMemo(() => executionWaits(cardInputs, domainEdges, activeFlowRuns), [cardInputs, domainEdges, activeFlowRuns]);
   // Header status tracks the cards on screen, including retries after a flow has finished.
   const flowStatus = useMemo(
@@ -126,12 +130,14 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
   const flowRevision = useRef(0);
   const refreshRuns = useCallback((project: Pick<CanvasProjectDto, 'activeFlowRuns' | 'activeFlowRun'>) => {
     flowRevision.current++;
+    refreshBudget(project.activeFlowRun);
     setActiveFlowRuns(project.activeFlowRuns ?? (project.activeFlowRun?.status === 'running' ? [project.activeFlowRun] : []));
-  }, []);
+  }, [refreshBudget]);
   const registerRun = useCallback((run: NonNullable<CanvasProjectDto['activeFlowRun']>) => {
     flowRevision.current++;
+    refreshBudget(run);
     setActiveFlowRuns(prev => [...prev.filter(r => r.flowRunId !== run.flowRunId), run]);
-  }, []);
+  }, [refreshBudget]);
   const starting = useRef(new Set<string>());
   const [pendingIds, setPendingIds] = useState(new Set<string>());
   const busyIds = useMemo(() => new Set([...pendingIds, ...nodes.filter(n =>
@@ -187,7 +193,7 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
           }
           if (run?.status === "completed") {
             toast.success(isZh ? "整條工作流執行完成！" : "Workflow completed!");
-          } else if (run?.status === "failed") {
+          } else if (run?.status === "failed" && !run.creditBlocked) {
             toast.error(
               isZh
                 ? `工作流結束，${run.failedNodeIds.length} 個節點失敗。請查看節點與帳戶紀錄。`
@@ -273,12 +279,13 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
         ...(rerunNodeIds.length > 0 ? { rerunNodeIds } : {}),
       });
       if (!res.ok) {
-        toast.error(formatCanvasJobError(undefined, res.error, isZh));
+        if (!budget.handleFailure(res, waves.flat())) toast.error(formatCanvasJobError(undefined, res.error, isZh));
         return;
       }
       setSaveStatus("saved");
       syncWallet(res.creditUsd);
       registerRun(res.activeFlowRun);
+      budget.accepted(waves.flat());
       setIsFlowRunning(true);
       setFlowSettled(null);
       setRunFailureIds([...(res.activeFlowRun.failedNodeIds ?? [])]);
@@ -292,7 +299,7 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
       requested.forEach(id => starting.current.delete(id));
       setPendingIds(new Set(starting.current));
     }
-  }, [registerRun, syncWallet, isZh, activeProjectIdRef, deps, edgesRef, jobOutputRef, nodesRef, planLockRef, saveTimerRef, setSaveStatus, viewportRef]);
+  }, [budget, registerRun, syncWallet, isZh, activeProjectIdRef, deps, edgesRef, jobOutputRef, nodesRef, planLockRef, saveTimerRef, setSaveStatus, viewportRef]);
 
   const handleRunFlow = useCallback(() => void startFlowRun(undefined, true), [startFlowRun]);
   const handleUpdateAffected = useCallback(
@@ -377,7 +384,11 @@ export function useCanvasFlow(deps: CanvasFlowHookDeps) {
     setFlowWaveProgress,
     setFlowSettled,
     setRunFailureIds,
-    flowStatus,
+    budget,
+    flowStatus: terminal && !isFlowRunning && flowStatus && !flowStatus.counts &&
+      (budget.recovery || terminal.ids.some(id => nodes.some(node => node.id === id && node.data.status === 'failed'))) ? {
+      ...flowStatus, status: 'failed' as const, scope: 'flow' as const, creditBlocked: true,
+    } : flowStatus,
     startFlowRun,
     handleRunFlow,
     handleUpdateAffected,

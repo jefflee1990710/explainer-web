@@ -1,3 +1,4 @@
+import { CanvasFunnelPanel } from './canvas-funnel-panel';
 import { UxAnalyticsDashboard } from "@/app/scroadmin/analytics/ux-analytics-dashboard";
 import { getUxDiagnosticsReport } from "@/service/analytics/ux-diagnostics";
 
@@ -21,6 +22,7 @@ export default async function ScroAdminAnalyticsPage() {
         </p>
       </div>
       <a className="inline-block font-semibold underline" href="/scroadmin/analytics/trial">US$1 免費試用 · 30 日目標與進度</a>
+      <CanvasFunnelPanel />
       <UxAnalyticsDashboard report={report} />
     </main>
   );

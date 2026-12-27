@@ -32,7 +32,7 @@ function compatibleWriter(spec: Spec) {
     spec.inputs.every(p => !p.required || p.id === 'prompt');
 }
 
-function writerSpec(g: Graph, character?: string) {
+export function writerSpec(g: Graph, character?: string) {
   const candidates = agentModels(g).filter(compatibleWriter);
   const score = (s: Spec) => (character && s.inputs.some(p => p.type === 'image' && p.maxConnections > 0) ? 2 : 0) +
     Number(/gemini.*flash/i.test(s.id));

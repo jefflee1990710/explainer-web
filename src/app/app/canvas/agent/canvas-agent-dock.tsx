@@ -71,7 +71,7 @@ type Phase = "thinking" | "applying";
 
 export function CanvasAgentDock({
   locale,
-  shortcut, drawerTab, onDrawerChange, onUnreadChange,
+  shortcut, budgetDraft, drawerTab, onDrawerChange, onUnreadChange,
   canvasId,
   side,
   hidden = false,
@@ -102,6 +102,7 @@ export function CanvasAgentDock({
   onDrawerChange?: (tab:DockTab|null)=>void;
   onUnreadChange?: (count:number)=>void;
   shortcut?: {target:DockTab; reference:string; seq:number}|null;
+  budgetDraft?: { text: string };
   canvasId: string;
   side: CanvasAgentDockSide;
   // Editor layout keeps the dock mounted but out of the layout.
@@ -114,7 +115,7 @@ export function CanvasAgentDock({
   initialHasMore?: boolean;
   initialUndoId?: string;
   onSendTurn: (input:SendCanvasAgentMessageInput, onText?: (text: string) => void, onProgress?: (label: string) => void)=>Promise<SendCanvasAgentMessageResult>;
-  onConfirmExecution: (messageId:string,quoteId:string,threadId:string)=>ReturnType<typeof import('@/presentation/actions/canvas-agent').confirmCanvasAgentExecutionAction>;
+  onConfirmExecution: (messageId:string,quoteId:string,threadId:string,ids:string[])=>ReturnType<typeof import('@/presentation/actions/canvas-agent').confirmCanvasAgentExecutionAction>;
   onRunAffected: (nodeIds: string[]) => Promise<void>;
   onRerunNode: (nodeId: string) => Promise<void>;
   nodeActivity?: React.ReactNode;
@@ -157,6 +158,12 @@ export function CanvasAgentDock({
   const [dirty, setDirty] = useState(false);
   const [draft, setDraft] = useState<(CanvasAgentDraft & { failedId?: number }) | null>(null);
   const draftSeq = useRef(0);
+  const seenBudget = useRef<typeof budgetDraft>(undefined);
+  useEffect(() => {
+    if (!budgetDraft || seenBudget.current === budgetDraft) return;
+    seenBudget.current = budgetDraft;
+    setDraft({ ...budgetDraft, planFirst: true, seq: ++draftSeq.current });
+  }, [budgetDraft]);
   const [previousShortcut, setPreviousShortcut] = useState<number>();
   const [editingFailed, setEditingFailed] = useState(false);
   const [executing, setExecuting] = useState(false);
@@ -362,7 +369,7 @@ export function CanvasAgentDock({
   );
 
   const send = useCallback(
-    (text: string, imageUrls: string[] = [], documents: { url: string; name: string }[] = []) => {
+    (text: string, imageUrls: string[] = [], documents: { url: string; name: string }[] = [], planFirst = false) => {
       if (clearing || confirmClear) return false;
       const message = composeCanvasAgentMessage(
         text,
@@ -372,7 +379,7 @@ export function CanvasAgentDock({
       if (!editingFailed) void recordCanvasMilestone('assistant_first_message').catch(() => undefined);
       // Only dedicated review shortcuts submit read-only requests.
       const input = { canvasId, threadId, text: message, language,
-        planFirst: false, askOnly: false,
+        planFirst, askOnly: false,
         ...(imageUrls.length ? { imageUrls } : {}),
         ...(documents.length ? { documents } : {}),
       };
@@ -614,9 +621,9 @@ export function CanvasAgentDock({
               {message.executionQuote ? <CanvasAgentExecutionConfirmation nodes={contextNodes} onReview={ids => {
                 turnQueue.queue.enqueue({canvasId, threadId, language, askOnly:true, planFirst:false,
                   text: (isZh ? '自動品質檢查。請用 evaluate_generation 依照原始要求及各節點提示詞檢查以下輸出，列出證據和修正建議。' : 'Automatic quality review. Use evaluate_generation against the brief and node prompts. Report evidence and suggested corrections for these outputs. ') + JSON.stringify(ids)});
-              }} onConfirm={async (id, quote) => {
+              }} onConfirm={async (id, quote, ids) => {
                 setExecuting(true);
-                try { return await onConfirmExecution(id, quote, threadId); } finally { setExecuting(false); }
+                try { return await onConfirmExecution(id, quote, threadId, ids); } finally { setExecuting(false); }
               }} messageId={message.id} quote={message.executionQuote} confirmed={message.executionConfirmed} disabled={locked} isZh={isZh} /> : null}
               </Fragment>
             ))}

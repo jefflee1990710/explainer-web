@@ -1,4 +1,5 @@
 import { tool } from 'ai';
+import { textCeiling } from '@/service/canvas/catalog/text-token-price';
 import { z } from 'zod';
 import { canvasAspectRatioSchema } from '@/model/canvas';
 import { findCanvasModel } from '@/service/canvas/catalog/model-catalog';
@@ -32,7 +33,7 @@ export function checkWorkflow(g: CanvasAgentWorkingGraph): string[] {
   return nodeIds.length ? inspectWorkflow(g, { nodeIds }).issues : [];
 }
 
-function price(g: CanvasAgentWorkingGraph, nodeId: string) {
+export function price(g: CanvasAgentWorkingGraph, nodeId: string, plannedSourceSeconds?: number) {
   const node = g.nodes.find(n => n.id === nodeId);
   const modelId = node?.data.modelId;
   const unknown = (reason: string) => ({ nodeId, modelId, costUsd: null, reason });
@@ -48,12 +49,19 @@ function price(g: CanvasAgentWorkingGraph, nodeId: string) {
     if (!readDirectorPlan(node)) return unknown('Director planning is free; future generated clips are unknown');
     return { nodeId, modelId, costUsd: 0, reason: 'Planning only; select generated nodes separately' };
   }
-  if (spec.category === 'text') return unknown('Billed by actual token usage');
+  if (spec.basePriceUsd === null && spec.category !== 'text') return unknown('No catalog price');
+  if (spec.provider === 'ffmpeg') return { nodeId, modelId, costUsd: estimateCanvasModelCostUsd(spec) };
+  if (spec.category === 'text') {
+    try { return { nodeId, modelId, costUsd: textCeiling(spec.id,node.data.prompt), reason:'Run Flow maximum hold; only actual tokens are billed' }; }
+    catch { return unknown('No token price'); }
+  }
+  if (['scro:sketch-to-image', 'scro:depth-reframe', 'scro:video-style-transfer'].includes(modelId)) return unknown('Requires resolved model and inputs');
   const bySource = ['scro:auto-captions', 'scro:clean-speech'].includes(modelId) ||
-    (spec.supportsDuration === false && motionOutputType(modelId) !== 'image');
+    (spec.output.type === 'video' && spec.supportsDuration === false && !motionOutputType(modelId));
   const port = spec.inputs.some(p => p.required && p.id === 'refAudio') ? 'refAudio' : 'video';
-  const durationSeconds = bySource ? wiredSourceMedia(g, nodeId, port).media?.durationSec : node.data.durationSeconds;
-  if (bySource && !durationSeconds) return unknown('Source length unknown');
+  const sourceSeconds = bySource ? plannedSourceSeconds ?? wiredSourceMedia(g, nodeId, port).media?.durationSec : undefined;
+  if (bySource && !sourceSeconds) return unknown('Source length unknown');
+  const durationSeconds = port === 'refAudio' && sourceSeconds ? Math.max(5, Math.ceil(sourceSeconds)) : sourceSeconds ?? node.data.durationSeconds;
   const referenceImages = style ? 1 : g.edges.filter(e => e.target === nodeId && e.targetHandle === 'refImages').length;
   try {
     const costUsd = estimateCanvasModelCostUsd(spec, { durationSeconds, resolution: node.data.resolution, referenceImages });

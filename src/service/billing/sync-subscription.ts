@@ -1,4 +1,5 @@
 import type Stripe from "stripe";
+import { recordFirst } from '@/service/analytics/canvas-milestones';
 import {
   getOrCreateStripePrices,
   getStripe,
@@ -201,9 +202,12 @@ export async function grantPackFromCheckout(session: Stripe.Checkout.Session) {
   if (!isPackId(packId) || !clerkUserId) return;
   const pack = CREDIT_PACKS[packId];
   const grantedUsd = checkoutPackCreditUsd(pack.creditUsd, session.metadata?.creditUsd);
-  await grantPackCreditUsd(clerkUserId, grantedUsd, session.id);
+  const grantedAt = await grantPackCreditUsd(clerkUserId, grantedUsd, session.id);
 
   const amountPaidCents = session.amount_total ?? 0;
+  if (grantedAt && amountPaidCents > 0) {
+    await recordFirst('topup_after_insufficient_credit', clerkUserId, grantedAt);
+  }
   await recordPurchaseCommission({
     buyerClerkUserId: clerkUserId,
     amountPaidCents,

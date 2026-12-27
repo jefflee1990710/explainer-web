@@ -1,5 +1,6 @@
 import { uxEventsCollection } from "@/dao";
 import {
+  CANVAS_MILESTONES, WORKFLOW_EVENTS,
   inferUxEventCategory,
   sanitizeUxParams,
   type UxEventCategory,
@@ -28,7 +29,9 @@ export async function persistUxEvent(input: LogUxEventInput): Promise<void> {
   try {
     if (isBotUserAgent(input.userAgent)) return;
     const eventName = input.event?.trim().slice(0, 120);
-    if (!eventName) return;
+    if (!eventName || CANVAS_MILESTONES.some(name => name === eventName)) return;
+    const workflow = WORKFLOW_EVENTS.some(name => name === eventName);
+    if (eventName === 'workflow_insufficient_credit' && input.source === 'client') return;
 
     let clerkUserId = input.clerkUserId ?? null;
     let userEmail = input.userEmail ?? null;
@@ -42,6 +45,12 @@ export async function persistUxEvent(input: LogUxEventInput): Promise<void> {
     }
 
     const col = await uxEventsCollection();
+    if (workflow) {
+      // Never mirror arbitrary URLs, session metadata or user-authored text into this funnel.
+      if (clerkUserId) await col.insertOne({ event: eventName, clerkUserId, source: input.source ?? 'server',
+        category: inferUxEventCategory(eventName), path: '/app/canvas', createdAt: new Date() });
+      return;
+    }
     await col.insertOne({
       event: eventName,
       category: input.category ?? inferUxEventCategory(eventName),

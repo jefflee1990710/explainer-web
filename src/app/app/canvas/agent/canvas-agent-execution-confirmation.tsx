@@ -9,7 +9,7 @@ import type { CanvasAgentExecutionQuote } from '@/model/canvas-agent';
 import type { confirmCanvasAgentExecutionAction } from '@/presentation/actions/canvas-agent';
 
 // A dedicated human-only gate; no effect or chat answer can click Confirm.
-export function CanvasAgentExecutionConfirmation({nodes,onReview,onConfirm,messageId,quote:initialQuote,confirmed=false,disabled,isZh}:{nodes?:readonly CanvasNode[];onReview?:(ids:string[])=>void;onConfirm:(messageId:string,quoteId:string)=>ReturnType<typeof confirmCanvasAgentExecutionAction>;messageId:string;quote:CanvasAgentExecutionQuote;confirmed?:boolean;disabled:boolean;isZh:boolean}) {
+export function CanvasAgentExecutionConfirmation({nodes,onReview,onConfirm,messageId,quote:initialQuote,confirmed=false,disabled,isZh}:{nodes?:readonly CanvasNode[];onReview?:(ids:string[])=>void;onConfirm:(messageId:string,quoteId:string,ids:string[])=>ReturnType<typeof confirmCanvasAgentExecutionAction>;messageId:string;quote:CanvasAgentExecutionQuote;confirmed?:boolean;disabled:boolean;isZh:boolean}) {
   const [quote,setQuote]=useState(initialQuote);
   const [done,setDone]=useState(confirmed);
   const [pending,setPending]=useState(false);
@@ -29,7 +29,7 @@ export function CanvasAgentExecutionConfirmation({nodes,onReview,onConfirm,messa
     if(lock.current || done) return;
     lock.current=true; setPending(true); setError('');
     try {
-      const result=await onConfirm(messageId,quote.id);
+      const result=await onConfirm(messageId,quote.id,quote.nodes.filter(node => node.willRun).map(node => node.id));
       if(result.ok) {
         if (review && nodes && onReview) previousJobs.current = new Map(quote.nodes.filter(n => n.willRun)
           .map(n => [n.id, nodes.find(node => node.id === n.id)?.data.lastJobId]));

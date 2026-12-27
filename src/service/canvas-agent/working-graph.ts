@@ -267,10 +267,13 @@ export function canvasAgentModelLine(spec: CanvasModelSpec): string {
   }
   if (spec.id === 'scro:explainer-video') return `${spec.id} | ${spec.name} | planner | ${spec.agentHint}`;
   if (spec.basePriceUsd === null) return [`${spec.id} | ${spec.name} | ${spec.output.type} | ${ports} | unpriced`, ...modelRestrictions(spec).hints].join(' | ');
-  const cost = estimateCanvasModelCostUsd(spec);
+  // Match the resolution assigned by add_model_node rather than a provider's default.
+  const resolution = spec.supportsResolution ? modelRestrictions(spec).defaultResolution ?? '2k' : undefined;
+  const cost = estimateCanvasModelCostUsd(spec, { resolution });
   const seconds = spec.output.type === "video" ? spec.defaultDurationSeconds : undefined;
   const price = seconds ? `${cost}/${seconds}s` : String(cost);
   const hints = modelRestrictions(spec).hints;
+  if (resolution) hints.push(`quoted at ${resolution}`);
   if (motionOutputType(spec.id)) {
     hints.push(`ratios: ${spec.presets.join('/')}`);
     if (seconds) hints.push(`${spec.minDurationSeconds}–${spec.maxDurationSeconds} whole seconds`);

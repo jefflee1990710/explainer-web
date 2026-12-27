@@ -147,6 +147,7 @@ export type CanvasFlowRunState = {
   flowRunId: string;
   // Trusted initiating identity; observers must never replace the payer.
   runnerUserId?: string;
+  spendingCaps?: {nodeId:string;usd:number;metered?:boolean}[];
   assistantApproval?: { settings: string; costs: Record<string, number | null>; tokenRates?: Record<string, CanvasTextTokenRates> };
   status: CanvasFlowRunStatus;
   currentWave: number;
@@ -155,6 +156,9 @@ export type CanvasFlowRunState = {
   waves: string[][];
   activeWaveJobIds: string[];
   failedNodeIds: string[];
+  // Skipped descendants are not failed submissions and may retain prior outputs.
+  blockedNodeIds?: string[];
+  creditBlocked?: boolean;
   // Finished branches can be ahead of the earliest unfinished wave.
   settledNodeIds?: string[];
   // Completed previews this run must regenerate, including nodes downstream of one.
@@ -278,6 +282,7 @@ export type CanvasJob = {
   // Trusted completion provenance and approved metered price, never taken from graph edits.
   outputNodePatch?: Partial<CanvasNodeData>;
   approvedTokenRates?: CanvasTextTokenRates;
+  tokenCapUsd?: number;
   chargedUsd: number;
   spendEventKey?: string;
   refundedAt?: Date;
@@ -476,6 +481,7 @@ export const canvasViewportSchema: z.ZodType<CanvasViewport> = z.object({
 export const canvasFlowRunStateSchema: z.ZodType<CanvasFlowRunState> = z.object({
   flowRunId: z.string().min(1),
   runnerUserId: z.string().min(1).optional(),
+  spendingCaps: z.array(z.object({nodeId:z.string(),usd:z.number().finite().nonnegative(),metered:z.boolean().optional()})).optional(),
   assistantApproval: z.object({settings:z.string(),costs:z.record(z.string(),z.number().nullable()),tokenRates:z.record(z.string(),canvasTextTokenRatesSchema).optional()}).optional(),
   status: z.enum(["running", "completed", "failed", "stopped"]),
   currentWave: z.number().int().min(0),
@@ -484,6 +490,8 @@ export const canvasFlowRunStateSchema: z.ZodType<CanvasFlowRunState> = z.object(
   waves: z.array(z.array(z.string())),
   activeWaveJobIds: z.array(z.string()),
   failedNodeIds: z.array(z.string()),
+  blockedNodeIds: z.array(z.string()).optional(),
+  creditBlocked: z.boolean().optional(),
   settledNodeIds: z.array(z.string()).optional(),
   rerunNodeIds: z.array(z.string()).optional(),
   rerunAll: z.boolean().optional(),
@@ -560,6 +568,7 @@ export const canvasJobSchema: z.ZodType<CanvasJob> = z.object({
   externalJobId: z.string().optional(),
   statusUrl: z.string().optional(),
   inputSnapshot: z.record(z.string(), z.unknown()),
+  tokenCapUsd: z.number().finite().nonnegative().optional(),
   chargedUsd: z.number().finite().nonnegative(),
   spendEventKey: z.string().optional(),
   refundedAt: z.date().optional(),

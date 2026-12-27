@@ -565,7 +565,7 @@ describe("canvas worker runner — multi-wave flow", () => {
     assert.deepEqual(markedFailed, [{ nodeId: "img", error: "USD Credit 餘額不足" }]);
   });
 
-  it("keeps a queued dependent waiting after a previous wave failed", async () => {
+  it("releases a queued dependent after a previous wave failed", async () => {
     const project = makeProject(
       [
         { id: "vid", type: "model", position: { x: 0, y: 0 }, data: { modelId: "openrouter:minimax/hailuo-3" } },
@@ -612,9 +612,10 @@ describe("canvas worker runner — multi-wave flow", () => {
         claimFlowStep: async () => true,
       },
     );
-    assert.equal(res.outcome, "requeue");
-    assert.equal(project.activeFlowRun?.status, "running");
-    assert.deepEqual(markedFailed, []);
+    assert.equal(res.outcome, "completed");
+    assert.equal(project.activeFlowRun?.status, "failed");
+    assert.deepEqual(markedFailed, [{ nodeId: 'concat', error: '上游節點失敗，這個節點沒有執行' }]);
+    assert.deepEqual(project.activeFlowRun.blockedNodeIds, ['concat']);
     assert.deepEqual(project.activeFlowRun.failedNodeIds, ["vid"]);
   });
 
@@ -881,21 +882,19 @@ describe("waiting for a running upstream node", () => {
     await executeCanvasFlowTask(task, deps);
     assert.equal(submissions, 1);
 
-    // A failed upstream can be retried manually without another downstream click.
+    // An appended request depends on this run's writer, not an external observer.
     project.nodes[0]!.data.status = "failed";
-    project.activeFlowRun = { ...project.activeFlowRun!, status: "running", waveIndex: 1,
+    project.activeFlowRun = { ...project.activeFlowRun!, status: "running", waveIndex: 1, settledNodeIds: [],
       activeWaveJobIds: [upstreamId.toHexString()], failedNodeIds: [] };
     upstreamStatus = "failed";
     const failed: string[] = [];
     await executeCanvasFlowTask(task, { ...deps, markNodeFailed: async (_id, _uid, nodeId) => { failed.push(nodeId); } });
-    assert.deepEqual(failed, []);
-    assert.equal(submissions, 1);
-    assert.equal(project.activeFlowRun!.status, "running");
-    assert.equal(await startCanvasNodeAfterUpstream({ ...input, nodeId: "img" }, deps), null);
+    assert.deepEqual(failed, ['vid']);
+    assert.deepEqual(project.activeFlowRun!.blockedNodeIds, ['vid']);
+    assert.equal(project.activeFlowRun!.status, "failed");
     project.nodes[0]!.data.status = "completed";
     await executeCanvasFlowTask(task, deps);
-    assert.equal(submissions, 2);
-    assert.equal(project.activeFlowRun!.status, "completed");
+    assert.equal(submissions, 1);
   });
 
   it("waits without submitting an idle or failed input, even with an old preview", async () => {

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { recordCommittedOutput } from '@/service/analytics/canvas-milestones';
 import type { Collection } from 'mongodb';
 import { canvasJobsCollection, workerTasksCollection } from '@/dao';
 import type { WorkerTask } from '@/model/worker-task';
@@ -57,6 +58,8 @@ export async function claimRender(job: CanvasJob, task?: Pick<WorkerTask, '_id' 
         if (!changed.matchedCount) throw new RenderLeaseLost();
         await writers.updateCanvasNodeState({ ...node, session, afterCommit: fn => { notify = fn; } });
       });
+      // Fenced renders bypass the default ledger writer. Count only a committed publication.
+      if (update.$set?.status === 'completed') await recordCommittedOutput({ ...job, ...update.$set });
       await notify?.();
     },
   };

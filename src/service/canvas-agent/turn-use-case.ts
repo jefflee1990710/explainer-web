@@ -1,3 +1,4 @@
+import { readPlanningBudget } from './planning-budget';
 import { readAgentRevision } from '@/service/canvas/history/restore';
 import { verificationFailures, type ChangeReviewContext } from './change-review';
 import { requireAgentThread } from './threads';
@@ -131,8 +132,8 @@ async function processTurn(
   const project = await readOwnedCanvas(userId, input.canvasId);
   if (!project) return { ok: false as const, error: "Canvas not found" };
   const threadId = await requireAgentThread(userId, project._id, input.threadId);
-  const [catalog, library, history, nodes, creative] = await Promise.all([
-    getCanvasModelCatalog(),
+  const [budget, catalog, library, history, nodes, creative] = await Promise.all([
+    readPlanningBudget(userId, project), getCanvasModelCatalog(),
     listCanvasLibraryAssets(userId),
     listCanvasAgentMessages(userId, input.canvasId, CANVAS_AGENT_HISTORY_LIMIT, undefined, threadId),
     input.planFirst || input.askOnly ? project.nodes : fillMissingMediaMeta(userId, input.canvasId, project.nodes,
@@ -151,7 +152,7 @@ async function processTurn(
     read: version => readAgentRevision(userId, input.canvasId, currentVersion, version),
   };
   const turn = await runCanvasAgentTurn({
-    changeReview,
+    budget, changeReview,
     ...base,
     ...creative,
     planFirst:input.planFirst,
@@ -220,7 +221,7 @@ async function processTurn(
     ...(turn.ops.length ? { ops: turn.ops } : {}),
     ...(turn.question ? { question: turn.question } : {}),
   };
-  if (input.planFirst && turn.ops.length) {
+  if ((input.planFirst || turn.requiresReview) && turn.ops.length) {
     const proposal = makeProposal(base, turn);
     if (proposal.groups.length) {
       reply.proposal = {...proposal, userMessageId:user._id,

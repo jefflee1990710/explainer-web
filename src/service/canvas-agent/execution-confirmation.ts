@@ -9,7 +9,7 @@ import type { CanvasAgentExecutionQuote, CanvasAgentExecutionRequest } from '@/m
 import { readOwnedCanvas } from '@/service/canvas/use-cases/graph-edit';
 import { getCanvasModelCatalog } from '@/service/canvas/catalog/model-catalog';
 import { submitCanvasNodeJob } from '@/service/canvas/execution/jobs/submit';
-import { startCanvasFlowRun } from '@/service/canvas/execution/flow/run';
+import { admitFlow, startCanvasFlowRun } from '@/service/canvas/execution/flow/run';
 import { canvasMemberFilter } from '@/service/canvas/sharing/access';
 import { hasDirectorIntent, DIRECTOR_ERROR } from './director-policy';
 import { executionSettings } from './execution-approval';
@@ -67,7 +67,7 @@ export async function quoteCanvasAgentExecution(userId: string, canvasId: string
   return quote;
 }
 
-export const executionConfirmDeps = {messages:canvasAgentMessagesCollection,projects:canvasProjectsCollection,client:getClientPromise,readProject:readOwnedCanvas,quote:quoteCanvasAgentExecution,startFlow:startCanvasFlowRun};
+export const executionConfirmDeps = {admitFlow,messages:canvasAgentMessagesCollection,projects:canvasProjectsCollection,client:getClientPromise,readProject:readOwnedCanvas,quote:quoteCanvasAgentExecution,startFlow:startCanvasFlowRun};
 export async function confirmCanvasAgentExecution(userId: string, canvasId: string, messageId: string, quoteId: string, deps = executionConfirmDeps, threadId?: string) {
   if (!ObjectId.isValid(canvasId) || !ObjectId.isValid(messageId)) return {ok:false as const,error:'Invalid confirmation'};
   const messages = await deps.messages();
@@ -90,7 +90,7 @@ export async function confirmCanvasAgentExecution(userId: string, canvasId: stri
   const projects = await deps.projects();
   const result = await deps.startFlow({clerkUserId:userId,canvasId,nodeIds:ids,rerunNodeIds:ids}, {
     // Consume the quote and install the exact flow in one CAS transaction. Two tabs cannot spend twice.
-    setActiveFlowRun: async (_canvasId,_userId,run) => client.withSession(session=>session.withTransaction(async()=>{
+    setActiveFlowRun: async (_canvasId,_userId,run) => deps.admitFlow(project,run,async session=>{
       run.assistantApproval = {
         settings:executionSettings(project.nodes,project.edges,ids),
         costs:Object.fromEntries(fresh.nodes.filter(n=>n.willRun).map(n=>[n.id,n.costUsd])),
@@ -98,10 +98,10 @@ export async function confirmCanvasAgentExecution(userId: string, canvasId: stri
       };
       const claimed = await messages.updateOne({...identity,'executionQuote.id':quoteId,executionConfirmedAt:{$exists:false}},{$set:{executionConfirmedAt:new Date()}},{session});
       if (claimed.modifiedCount!==1) return false;
-      const written = await projects.updateOne({_id:project._id,...canvasMemberFilter(userId),nodes:project.nodes,edges:project.edges,groups:project.groups??{$exists:false},editorUserIds:project.editorUserIds??{$exists:false},activeFlowRun:project.activeFlowRun??{$exists:false},parallelFlowRuns:project.parallelFlowRuns??{$exists:false}},{$set:{activeFlowRun:run,updatedAt:new Date()}},{session});
+      const written = await projects.updateOne({_id:project._id,...canvasMemberFilter(userId),...{executionBudget:'executionBudget' in project ? project.executionBudget : {$exists:false}},nodes:project.nodes,edges:project.edges,groups:project.groups??{$exists:false},editorUserIds:project.editorUserIds??{$exists:false},activeFlowRun:project.activeFlowRun??{$exists:false},parallelFlowRuns:project.parallelFlowRuns??{$exists:false}},{$set:{activeFlowRun:run,updatedAt:new Date()}},{session});
       if(written.modifiedCount!==1) throw new Error('Canvas changed; request a new confirmation');
       return true;
-    })),
+    },Promise.resolve(client)),
   });
   return result.ok ? {ok:true as const,flowRunId:result.activeFlowRun.flowRunId} : result;
 }

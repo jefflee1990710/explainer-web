@@ -8,7 +8,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { canvasProjectsCollection } from '@/dao';
+import { canvasProjectsCollection, usersCollection, canvasJobsCollection } from '@/dao';
 import type { CanvasJob, CanvasProject } from '@/model/canvas';
 import type { WorkerTask } from '@/model/worker-task';
 import { wakeCanvasFlowsForUpstreamChange } from './wake';
@@ -161,18 +161,34 @@ it('serializes conflicting reservations, concurrent leases and targeted cancella
   assert.ok(address && typeof address !== 'string');
   await new Promise<void>(resolve => server.close(() => resolve()));
   const dir = await mkdtemp(join(tmpdir(), 'canvas-flow-'));
-  const db = spawn(mongod!, ['--dbpath', dir, '--port', String(address.port), '--bind_ip', '127.0.0.1', '--nounixsocket'], { stdio: 'ignore' });
-  const client = new MongoClient(`mongodb://127.0.0.1:${address.port}`, { serverSelectionTimeoutMS: 10000 });
+  const db = spawn(mongod!, ['--dbpath', dir, '--port', String(address.port), '--bind_ip', '127.0.0.1', '--replSet','flows','--nounixsocket'], { stdio: 'ignore' });
+  const host = `127.0.0.1:${address.port}`;
+  const direct = new MongoClient(`mongodb://${host}/?directConnection=true`, { serverSelectionTimeoutMS: 10000 });
+  const client = new MongoClient(`mongodb://${host}/?replicaSet=flows`, { serverSelectionTimeoutMS: 10000 });
   const state = globalThis as typeof globalThis & { _mongoClientPromise?: Promise<MongoClient>; _mongoClient?: MongoClient };
   assert.equal(state._mongoClientPromise, undefined);
-  state._mongoClientPromise = client.connect();
   try {
+    await direct.db('admin').command({replSetInitiate:{_id:'flows',members:[{_id:0,host}]}});
+    state._mongoClientPromise = client.connect();
     const projects = await canvasProjectsCollection();
+    const users = await usersCollection();
+    await users.updateOne({clerkUserId:'payer'},{$set:{creditUsd:1,email:'test@example.org'}},{upsert:true});
     const { project, params, deps, start, step } = fixture();
     delete deps.findCanvasProject;
     delete deps.setActiveFlowRun;
     delete deps.claimFlowStep;
+    for (const node of project.nodes) node.data.modelId='google:gemini-3.1-flash-lite';
+    project.nodes[2]!.data={modelId:'higgsfield:kling-video/v4.5-preview',durationSeconds:5,resolution:'1080p'};
     await projects.insertOne(project);
+    let scheduled=0;
+    deps.scheduleFlowTask=()=>{ scheduled++; };
+    const refused=await start();
+    assert.ok(!refused.ok && refused.budgetIssue && refused.budgetIssue.requiredUsd>1.773);
+    assert.equal(scheduled,0);
+    assert.equal((await projects.findOne({}))?.activeFlowRun,undefined);
+    assert.equal((await users.findOne({clerkUserId:'payer'}))?.creditUsd,1);
+    assert.equal(await (await canvasJobsCollection()).countDocuments(),0);
+    await projects.updateOne({},{$set:{'nodes.2.data.modelId':'google:gemini-3.1-flash-lite'}});
     const [a, b] = await Promise.all([start(['a']), start(['b'])]);
     assert.ok(a.ok && b.ok);
     const [primary, secondary] = [a.activeFlowRun.flowRunId, b.activeFlowRun.flowRunId].sort();
@@ -189,9 +205,21 @@ it('serializes conflicting reservations, concurrent leases and targeted cancella
     const done = await projects.findOne({});
     assert.equal(done?.activeFlowRun?.status, 'completed');
     assert.equal(done?.parallelFlowRuns?.[secondary!]?.status, 'completed');
+    // Two $0.72 flows on different projects cannot both take the same $1 wallet.
+    const pair = [new ObjectId(),new ObjectId()];
+    await projects.insertMany(pair.map(_id=>({...project,_id,edges:[],nodes:[{...project.nodes[0]!,data:{modelId:'openrouter:meta/muse-video-2',durationSeconds:5}}]})));
+    const launch = (id:ObjectId)=>startCanvasFlowRun({...params,canvasId:id.toHexString()},deps);
+    const results = await Promise.all(pair.map(launch));
+    const winner = results.findIndex(result=>result.ok);
+    assert.equal(results.filter(result=>result.ok).length,1);
+    const loser=results[1-winner]!;
+    assert.ok(!loser.ok && loser.budgetIssue?.availableUsd===0.28);
+    await stopCanvasFlowRun({...params,canvasId:pair[winner]!.toHexString()});
+    assert.ok((await launch(pair[1-winner]!)).ok);
   } finally {
     delete state._mongoClientPromise;
     delete state._mongoClient;
+    await direct.close();
     await client.close();
     if (db.exitCode === null && db.signalCode === null) {
       const exited = once(db, 'exit');

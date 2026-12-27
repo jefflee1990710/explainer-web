@@ -143,6 +143,13 @@ export function textTokenCostUsd(rates: TextTokenRates, usage: TextTokenUsage): 
   return addUsd(input, output);
 }
 
+// Per-writer Run Flow ceiling. Actual metered usage settles below it or fails without a debit.
+export function textCeiling(modelId: string, prompt = '') {
+  return textTokenCostUsd(canvasTextUserRates(modelId), {
+    inputTokens: Math.max(16384, new TextEncoder().encode(prompt).length + 4096), outputTokens: 8192,
+  });
+}
+
 // Rate label for the model picker. Keeps sub-cent precision that formatUsd would round away.
 export function formatTokenUsd(amount: number): string {
   const abs = Math.abs(roundUsd4(amount));

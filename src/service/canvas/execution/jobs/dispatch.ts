@@ -101,7 +101,7 @@ export async function dispatchQueuedCanvasJobById(
   }
 
   // Limits may have changed since submission. Avoid sending a queued metered job.
-  if (spec.category === 'text') {
+  if (spec.category === 'text' && job.tokenCapUsd === undefined) {
     try { rejectUnboundedCharge('executionBudget' in project ? project.executionBudget : undefined); }
     catch (error) { return settleFailedJob(job, toErrorMessage(error, '無法確認畫布預算'), resolved); }
   }

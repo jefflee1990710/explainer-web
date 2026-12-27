@@ -338,6 +338,11 @@ export async function submitCanvasNodeJob(
   // Preview stops before any job, claim, wallet mutation or provider dispatch.
   if (preview) preview.prepared(costUsd);
 
+  const cap = run?.spendingCaps?.find(c=>c.nodeId===node.id);
+  const unquoted = run?.spendingCaps && !cap && !run.requestedNodeIds?.includes(node.id);
+  if (unquoted || (cap && (costUsd > cap.usd || !!currentTokenRates !== !!cap.metered))) {
+    return {ok:false,code:'INVALID_INPUTS',error:'工作流報價已變更，請重新確認預算。'};
+  }
   const jobId = new ObjectId();
   // Prepare the full recoverable job before entering the atomic submission transaction.
 
@@ -446,6 +451,7 @@ export async function submitCanvasNodeJob(
     status: "queued",
     inputSnapshot,
     chargedUsd: costUsd,
+    ...(cap?.metered ? {tokenCapUsd:cap.usd} : {}),
     ...(approvedTokenRates ? { approvedTokenRates: {...approvedTokenRates} } : {}),
     spendEventKey: `canvas:${jobId.toHexString()}`,
     outputKind: activeSpec.output.type,

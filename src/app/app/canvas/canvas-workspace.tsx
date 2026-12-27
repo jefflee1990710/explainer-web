@@ -97,6 +97,8 @@ import { nodeCategoryColor } from "@/app/app/canvas/nodes/node-category-colors";
 import { CanvasPendingInvitations } from "./canvas-pending-invitations";
 import { CanvasCollaborators } from "./canvas-collaborators";
 import { CanvasTopbar, type SaveStatus } from "@/app/app/canvas/canvas-topbar";
+import { CanvasBudgetDialog } from './canvas-budget-dialog';
+import { budgetPrompt } from './workspace/budget-recovery';
 import { useCanvasFlow } from "@/app/app/canvas/workspace/use-canvas-flow";
 import { useCanvasGenerationNotices } from "./workspace/use-canvas-generation-notices";
 import { useCanvasJobs } from "@/app/app/canvas/workspace/use-canvas-jobs";
@@ -235,6 +237,7 @@ function CanvasWorkspaceInner({
   const [nodeMenu, setNodeMenu] = useState<{ x: number; y: number; nodeId: string } | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
   const [previewRun, setPreviewRun] = useState(false);
+  const [budgetDraft, setBudgetDraft] = useState<{ text: string }>();
   const [variations, setVariations] = useState<(VideoVariations & { canvasId: string }) | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [isRefreshingModels, setIsRefreshingModels] = useState(false);
@@ -473,7 +476,7 @@ function CanvasWorkspaceInner({
     setFlowWaveProgress,
     setFlowSettled,
     setRunFailureIds,
-    flowStatus,
+    flowStatus, budget,
     startFlowRun,
     handleUpdateAffected,
     handleRunGroup,
@@ -483,7 +486,7 @@ function CanvasWorkspaceInner({
     getBeforeGraph: () => runBeforeGraphRef.current(),
     initialFlowRun: initialProject.activeFlowRun,
     initialFlowRuns: initialProject.activeFlowRuns,
-    cardInputs, domainEdges,
+    cardInputs, domainEdges, domainNodes,
     nodes,
     edges,
     models,
@@ -1056,6 +1059,13 @@ function CanvasWorkspaceInner({
         upstreamIds={upstreamPreview.ids} nodes={domainNodes} edges={domainEdges} models={models}
         locked={new Set([...planLocks.nodeIds, ...flowNodeIds])} isZh={isZh}
         onClose={() => setUpstreamPreview(null)} onRun={confirmUpstream} />}
+      {budget.recovery && <CanvasBudgetDialog recovery={budget.recovery} wallet={creditUsd} isZh={isZh} onClose={budget.closeBudget}
+        onPlan={() => {
+          if (!budget.recovery) return;
+          setBudgetDraft({ text: budgetPrompt(budget.recovery, creditUsd, isZh) });
+          budget.closeBudget();
+          setDrawer('assistant');
+        }} />}
       {previewRun && !isFlowRunning && <CanvasRunPreview
         nodes={domainNodes} edges={domainEdges} models={models} locked={planLocks.nodeIds} isZh={isZh}
         onClose={() => setPreviewRun(false)}
@@ -1306,7 +1316,17 @@ function CanvasWorkspaceInner({
               drawerTab={drawer==='assistant'||drawer==='conversation'?drawer:null}
               hidden={drawer!=='assistant'&&drawer!=='conversation'} onDrawerChange={setDrawer} onUnreadChange={setUnread}
               shortcut={shortcut}
-              onConfirmExecution={confirmAgentExecution}
+              budgetDraft={budgetDraft}
+              onConfirmExecution={async (messageId, quoteId, threadId, ids) => {
+                const result = await confirmAgentExecution(messageId, quoteId, threadId);
+                if (result.ok) {
+                  budget.accepted(ids);
+                  budget.refreshBudget();
+                  setIsFlowRunning(true);
+                  setFlowSettled(null);
+                } else budget.handleFailure(result, ids);
+                return result;
+              }}
               onRunAffected={handleUpdateAffected}
               onRerunNode={requestRunNode}
               runDisabled={isFlowRunning || isLayoutAnimating || planLocks.nodeIds.size > 0}

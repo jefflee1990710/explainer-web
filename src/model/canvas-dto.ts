@@ -45,6 +45,8 @@ export type CanvasFlowRunDto = {
   currentWave: number;
   totalWaves: number;
   failedNodeIds: string[];
+  blockedNodeIds?: string[];
+  creditBlocked?: boolean;
   error?: string;
 };
 

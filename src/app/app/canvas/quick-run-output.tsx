@@ -1,6 +1,7 @@
 'use client';
 
 import type { CanvasNode } from '@/model/canvas';
+import { recordOutputDownload } from './download-canvas-file';
 import { CanvasDownloadButton } from './canvas-download-button';
 import { formatCanvasJobError } from './format-canvas-job-error';
 
@@ -21,7 +22,7 @@ export function QuickRunOutput({ node, title, stale, isZh }: { node: CanvasNode;
     <div className="flex items-center justify-between gap-2 p-4 text-sm">
       <div>{name}<p className="mt-1 text-xs text-white/60">{state}</p></div>
       {url && kind && kind !== 'text' && <CanvasDownloadButton url={url} project={title} title={name} kind={kind} className="text-[#c6f24b]">{isZh ? '下載' : 'Download'}</CanvasDownloadButton>}
-      {kind === 'text' && text && <a download={`${name}.txt`} href={`data:text/plain;charset=utf-8,${encodeURIComponent(text)}`} className="text-[#c6f24b]">{isZh ? '下載' : 'Download'}</a>}
+      {kind === 'text' && text && <a onClick={recordOutputDownload} download={`${name}.txt`} href={`data:text/plain;charset=utf-8,${encodeURIComponent(text)}`} className="text-[#c6f24b]">{isZh ? '下載' : 'Download'}</a>}
     </div>
     {status === 'failed' && <p className="px-4 pb-4 text-xs text-red-300">{formatCanvasJobError(modelId, lastError, true)}</p>}
   </article>;

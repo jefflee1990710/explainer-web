@@ -61,7 +61,7 @@ async function fixture(ids = ["fast", "slow", "child", "join"]) {
     job.outputUrl = `${id}.png`;
     project.nodes.find(n => n.id === id)!.data = { status: "completed", outputUrl: job.outputUrl, lastJobId: job._id.toHexString() };
   };
-  return { project, submissions, jobs, publish, failed, deps, step: () => executeCanvasFlowTask(task, deps) };
+  return { project, submissions, jobs, publish, failed, deps, task, step: () => executeCanvasFlowTask(task, deps) };
 }
 
 async function waitingFixture() {
@@ -265,28 +265,84 @@ it("rechecks an already settled parent while the other input of a join finishes"
   assert.deepEqual(submissions, ["fast", "slow", "child", "join"]);
 });
 
-it("waits through a failed branch and resumes both dependents after manual recovery", async () => {
+it('skips failed descendants transitively, preserves previews and drains independent jobs', async () => {
   const { step, jobs, publish, submissions, failed, project } = await fixture();
+  const preview = { status: 'completed' as const, outputUrl: 'old.png' };
+  project.nodes[0]!.data = { ...preview };
+  project.nodes[2]!.data = { ...preview };
   await step();
-  jobs.get("fast")!.status = "failed";
+  jobs.get('fast')!.status = 'failed';
+  assert.equal((await step()).outcome, 'requeue');
+  assert.deepEqual(failed, ['join']);
+  assert.deepEqual(project.nodes[2]!.data, preview);
+  assert.deepEqual(project.activeFlowRun!.blockedNodeIds, ['child', 'join']);
+  assert.deepEqual(serializeCanvasFlowRun(project.activeFlowRun!).pendingNodeIds, ['slow']);
+  publish('slow');
+  assert.deepEqual(await step(), { outcome: 'completed', stage: 'flow_failed' });
+  assert.deepEqual(project.activeFlowRun!.failedNodeIds, ['fast']);
+  assert.equal(project.activeFlowRun!.creditBlocked, undefined);
+  assert.deepEqual(submissions, ['fast', 'slow']);
+});
+
+it('terminates a parked wave-three Sequence and reuses successful writers on explicit retry', async () => {
+  const texts = ['t1', 't2', 't3'];
+  const videos = ['v1', 'v2', 'v3'];
+  const ids = [...texts, ...videos, 'cut'];
+  const { project, step, submissions, failed, deps, publish, task: original } = await fixture(ids);
+  project.edges = videos.flatMap((id, i) => [
+    { id: `prompt-${i}`, source: texts[i]!, sourceHandle: 'output', target: id, targetHandle: 'prompt' },
+    { id: `clip-${i}`, source: id, sourceHandle: 'output', target: 'cut', targetHandle: 'videos' },
+  ]);
+  texts.forEach((id, i) => { project.nodes[i]!.data = { status: 'completed', outputUrl: `${id}.txt`, outputKind: 'text' }; });
+  videos.forEach((_, i) => { project.nodes[i+3]!.data = { status: 'failed', lastError: 'USD Credit 餘額不足，無法扣款' }; });
+  project.nodes[6]!.data = { status: 'idle', modelId: SEQUENCE_MODEL_ID };
+  Object.assign(project.activeFlowRun!, { waveIndex: 2, currentWave: 3, waves: [texts, videos, ['cut']],
+    totalWaves: 3, failedNodeIds: videos, settledNodeIds: texts });
+  assert.deepEqual(await step(), { outcome: 'completed', stage: 'flow_failed' });
+  const dto = serializeCanvasFlowRun(project.activeFlowRun!);
+  assert.deepEqual(dto.failedNodeIds, videos);
+  assert.deepEqual(dto.blockedNodeIds, ['cut']);
+  assert.equal(dto.creditBlocked, true);
+  assert.equal(dto.error, 'INSUFFICIENT_CREDIT');
+  assert.deepEqual(failed, ['cut']);
+  assert.deepEqual(await step(), { outcome: 'completed', stage: 'flow_failed' });
+  assert.deepEqual(submissions, []);
+
+  const canvasId = project._id.toHexString();
+  const retry = await startCanvasFlowRun({ canvasId, clerkUserId: 'payer', nodeIds: ids }, deps);
+  assert.ok(retry.ok);
+  const task: WorkerTask = { ...original, payload: { clerkUserId: 'payer', flowRunId: retry.activeFlowRun.flowRunId } };
+  await executeCanvasFlowTask(task, deps);
+  assert.deepEqual(submissions, videos);
+  videos.forEach(publish);
+  await executeCanvasFlowTask(task, deps);
+  assert.deepEqual(submissions, [...videos, 'cut']);
+});
+
+it('keeps an unrelated manual wait but drops observers needed only by skipped nodes', async () => {
+  const { project, step, deps, submissions, publish } = await fixture(['fast', 'child', 'slow', 'external', 'obsolete']);
+  project.activeFlowRun!.waitForNodeIds = ['external', 'obsolete'];
+  project.edges.push({ ...project.edges[0]!, id: 'external', source: 'external', target: 'slow' },
+    { ...project.edges[0]!, id: 'obsolete', source: 'obsolete', target: 'child' });
+  const submit = deps.submitNodeQueued!;
+  deps.submitNodeQueued = async input => input.nodeId === 'fast' ? { ok: false, error: 'Invalid inputs' } : submit(input);
+  const parked = await step();
+  assert.ok(parked.outcome === 'requeue' && parked.stage === 'blocked');
+  assert.deepEqual(project.activeFlowRun!.blockedNodeIds, ['child']);
+  assert.deepEqual(submissions, []);
+  project.nodes[3]!.data = { status: 'completed', outputUrl: 'manual.png' };
   await step();
-  assert.deepEqual(failed, []);
-  publish("slow");
-  await step();
-  assert.deepEqual(submissions, ["fast", "slow"]);
-  assert.equal(project.activeFlowRun?.status, "running");
-  project.nodes[0]!.data = { status: "completed", outputUrl: "old.png", staleOutputUrl: "old.png" };
-  await step();
-  assert.deepEqual(submissions, ["fast", "slow"]);
-  project.nodes[0]!.data = { status: "completed", outputUrl: "fresh.png" };
-  await step();
-  assert.deepEqual(submissions, ["fast", "slow", "child"]);
-  publish("child");
-  await step();
-  assert.deepEqual(submissions, ["fast", "slow", "child", "join"]);
-  publish("join");
-  await step();
-  assert.equal(project.activeFlowRun?.status, "completed");
+  assert.deepEqual(submissions, ['slow']);
+  publish('slow');
+  assert.deepEqual(await step(), { outcome: 'completed', stage: 'flow_failed' });
+});
+
+it('recognizes a typed credit rejection without relying on its message', async () => {
+  const { project, step, deps, failed } = await fixture(['fast', 'child']);
+  deps.submitNodeQueued = async () => ({ ok: false, code: 'INSUFFICIENT_CREDIT', error: 'Payment declined' });
+  assert.deepEqual(await step(), { outcome: 'completed', stage: 'flow_failed' });
+  assert.equal(project.activeFlowRun!.creditBlocked, true);
+  assert.deepEqual(failed, ['fast', 'child']);
 });
 
 it("keeps a late upstream wait pending until the next tick without failing the child", async () => {

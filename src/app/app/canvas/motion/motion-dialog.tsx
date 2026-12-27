@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { recordOutputDownload } from '../download-canvas-file';
 import { motionSvg } from '@/service/canvas/core/motion/scene';
 import { button } from '../nodes/reframe-controls';
 import { validated, type Layer, type Scene } from './motion-draft';
@@ -17,6 +18,7 @@ function download(content: string, type: string, filename: string) {
   link.href = URL.createObjectURL(new Blob([content], { type }));
   link.download = filename;
   link.click();
+  if (type === 'image/svg+xml') recordOutputDownload();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 

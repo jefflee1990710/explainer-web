@@ -243,7 +243,7 @@ export async function runCanvasFlowWithPreSave(
   deps?: Partial<CanvasRuntimeDeps>,
 ): Promise<
   | { ok: true; activeFlowRun: CanvasFlowRunState; creditUsd: number }
-  | { ok: false; code?: SubmitCanvasNodeJobErrorCode; error: string }
+  | { ok: false; code?: SubmitCanvasNodeJobErrorCode; error: string; budgetIssue?: import('@/model/canvas-budget').CanvasBudgetIssue }
 > {
   const resolved = resolveRuntimeDeps(deps);
 

@@ -69,7 +69,7 @@ test('dock scopes drafts, preserves mode on retry and recovers from a stopped st
   const copy = canvasAgentCopy(false);
   const reruns: string[] = [];
   try {
-    await act(async () => root.render(<CanvasAgentDock locale="en" canvasId="canvas" side="right"
+    const renderDock = (budgetDraft?: { text: string }) => act(async () => root.render(<CanvasAgentDock budgetDraft={budgetDraft} locale="en" canvasId="canvas" side="right"
       initialUndoId="edit" initialMessages={['older', 'edit'].map(id => ({
         id, role: 'assistant', language: 'en', text: '', createdAt: '2026-12-01T00:00:00Z',
         activity: { labels: ['get_node_detail', 'get_node_detail'], startedAt: 1000, finishedAt: 32000 },
@@ -88,6 +88,7 @@ test('dock scopes drafts, preserves mode on retry and recovers from a stopped st
         if (calls.length === 1) await new Promise<void>(resolve => { finish = resolve; });
         return { ok: false, stopped: true, error: 'Stopped' };
       }} />));
+    await renderDock();
     const list = () => host.querySelector<HTMLDivElement>('.h-full.space-y-5.overflow-y-auto')!;
     assert.equal(list().scrollTop, 1200);
     assert.equal(host.textContent!.match(/Changes applied/g)?.length, 2);
@@ -141,6 +142,13 @@ test('dock scopes drafts, preserves mode on retry and recovers from a stopped st
     assert.match(input.text, /inspect_output.*continuity=true.*timestamps/);
     assert.doesNotMatch(input.text, /node:other|https:/);
     await click('Skip');
+    const previous = calls.length;
+    await renderDock({ text: 'Reduce clip costs' });
+    assert.equal(calls.length, previous);
+    assert.match(host.textContent!, /Plan · approval required/);
+    await submit();
+    assert.equal(calls.at(-1)?.planFirst, true);
+    assert.equal(calls.at(-1)?.text, 'Reduce clip costs');
   } finally {
     await act(async () => root.unmount());
     dom.window.close();

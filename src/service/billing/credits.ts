@@ -321,7 +321,7 @@ export async function grantPackCreditUsd(
   clerkUserId: string,
   packCreditUsd: number,
   checkoutId: string,
-): Promise<void> {
+): Promise<Date | null> {
   const users = await usersCollection();
 
   for (let attempt = 0; attempt <= MAX_WALLET_RETRIES; attempt++) {
@@ -329,7 +329,7 @@ export async function grantPackCreditUsd(
       clerkUserId,
       processedCheckoutIds: { $nin: [checkoutId] },
     });
-    if (!user) return;
+    if (!user) return null;
 
     const balance = resolveUserUsdBalance(user);
     const next = applyPackPurchaseUsd(balance, packCreditUsd);
@@ -348,7 +348,8 @@ export async function grantPackCreditUsd(
         $addToSet: { processedCheckoutIds: checkoutId },
       },
     );
-    if (result.modifiedCount === 1 || result.matchedCount === 1) return;
+    // Return only a fresh grant, never a replayed Stripe checkout.
+    if (result.modifiedCount === 1 || result.matchedCount === 1) return now;
   }
 
   throw new Error(
