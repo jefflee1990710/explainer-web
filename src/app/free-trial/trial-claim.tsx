@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { reload, sendEmailVerification } from "firebase/auth";
 import { firebaseAuth } from "@/presentation/components/auth/firebase-client";
 import { claimTrialAction } from "@/presentation/actions/free-trial";
+import { trialClaimMessage } from './trial-claim-message';
 
 declare global { interface Window { turnstile?: { render: (el: HTMLElement, opts: { sitekey: string; action: string; callback: (token: string) => void; "expired-callback": () => void; "error-callback": () => void }) => string; remove: (id: string) => void; reset: (id: string) => void } } }
 export function TrialClaim({ isZh }: { isZh: boolean }) {
@@ -35,7 +36,34 @@ export function TrialClaim({ isZh }: { isZh: boolean }) {
       'error-callback': failVerification,
     });
   }
-  async function claim() { setBusy(true); try { const auth = firebaseAuth(); await auth.authStateReady(); const user = auth.currentUser; if (!user) { router.push('/sign-up?next=%2Ffree-trial'); return; } await reload(user); if (!user.emailVerified) { await sendEmailVerification(user, { url: window.location.href }); setMessage(isZh ? "驗證信已寄出，請完成驗證後再試。" : "Verification email sent. Complete it and try again."); return; } const device = localStorage.getItem("scro-trial-device") ?? ""; const result = await claimTrialAction(token.current, device); if (!result.ok) throw new Error(result.code); window.location.assign(result.canvasUrl); } catch { setMessage(isZh ? "目前無法領取，請稍後再試。" : "Unable to claim right now. Please try again later."); } finally { setBusy(false); token.current = ''; setReady(false); if (widget.current) window.turnstile?.reset(widget.current); } }
+  async function claim() {
+    setBusy(true);
+    setMessage('');
+    try {
+      const auth = firebaseAuth();
+      await auth.authStateReady();
+      const user = auth.currentUser;
+      if (!user) { router.push('/sign-up?next=%2Ffree-trial'); return; }
+      await reload(user);
+      if (!user.emailVerified) {
+        await sendEmailVerification(user, { url: window.location.href });
+        setMessage(isZh ? '驗證信已寄出，請完成驗證後再試。' : 'Verification email sent. Complete it and try again.');
+        return;
+      }
+      const device = localStorage.getItem('scro-trial-device') ?? '';
+      const result = await claimTrialAction(token.current, device);
+      // Expected restrictions are results, not exceptions that lose their localized message.
+      if (!result.ok) { setMessage(trialClaimMessage(result.code, isZh)); return; }
+      window.location.assign(result.canvasUrl);
+    } catch {
+      setMessage(trialClaimMessage(undefined, isZh));
+    } finally {
+      setBusy(false);
+      token.current = '';
+      setReady(false);
+      if (widget.current) window.turnstile?.reset(widget.current);
+    }
+  }
   return <><Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" strategy="afterInteractive" onReady={mount} onError={failVerification} /><div ref={box} />
     {verificationFailed && <p role="alert">{isZh ? '驗證失敗，請重新載入頁面。' : 'Verification failed. Please reload the page.'}</p>}
     <button type="button" disabled={busy || !ready} onClick={() => void claim()}>{isZh ? "領取 $1 試用金" : "Claim $1 trial"}</button>{message && <p role="status">{message}</p>}</>;

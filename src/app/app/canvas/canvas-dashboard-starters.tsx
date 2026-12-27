@@ -11,7 +11,7 @@ export function CanvasDashboardStarters({ cards, isZh, empty }: { cards: Dashboa
   return <section className="mb-7 border-b border-white/10 pb-6">
     <div className="mb-3 flex flex-wrap items-center gap-3">
       <h2 className="font-semibold">{isZh ? '從範本開始' : 'Start with a template'}</h2>
-      {empty && <Link href="/free-trial" className="rounded-full bg-[#c6f24b] px-4 py-2 text-sm font-semibold text-[#12141c] hover:brightness-105">{isZh ? '領取 US$1 免費試用 · 7 天有效' : 'Claim $1 free credit · valid for 7 days'} →</Link>}
+      {empty && <Link href="/free-trial" className="rounded-full bg-[#c6f24b] px-4 py-2 text-sm font-semibold text-[#12141c] hover:brightness-105">{isZh ? '領取 US$1 免費額度 · 無到期日' : 'Claim $1 free credit · no expiry'} →</Link>}
     </div>
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
       {cards.map(card => <Link key={card.id} prefetch={false} href={canvasLaunchHref(true, card.id)} className="flex flex-col gap-2 overflow-hidden rounded-2xl border border-white/10 bg-[#141925] px-4 pb-4 hover:border-[#c6f24b]/60">

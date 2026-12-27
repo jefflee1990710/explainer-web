@@ -9,15 +9,16 @@ import { SESSION_COOKIE } from "@/service/firebase/session";
 import type { OptionalId } from "mongodb";
 import { verifyTurnstile } from '@/service/billing/trial-turnstile';
 import { trialClaimFilter, trialDay } from '@/service/billing/trial-eligibility';
+import { applyPackPurchaseUsd, resolveUserUsdBalance } from '@/service/billing/credit-balance';
 
-const DAY = 86_400_000;
 const DISPOSABLE = new Set(["mailinator.com", "10minutemail.com", "guerrillamail.com", "tempmail.com", "yopmail.com", "discard.email"]);
 type TrialGrant = { clerkUserId: string; emailHash: string; ipHash: string; deviceHash: string; createdAt: Date; hkDay: string };
 type TrialGuard = { _id: "daily-hk20"; hkDay: string; count: number; updatedAt: Date };
-export type TrialClaimResult = { ok: true; canvasUrl: string } | { ok: false; code: string };
+export type TrialClaimCode = 'unavailable' | 'invalid-device' | 'sign-in-required' | 'email-not-verified' | 'disposable-email' | 'missing-ip' | 'turnstile' | 'daily-limit' | 'already-claimed' | 'blocked' | 'account-unavailable';
+export type TrialClaimResult = { ok: true; canvasUrl: string } | { ok: false; code: TrialClaimCode };
 const hash = (value: string) => createHash("sha256").update(`${process.env.TRIAL_HASH_SALT ?? ""}:${value}`).digest("hex");
 
-// Atomically grants the isolated seven-day trial wallet under an HK-midnight guard.
+// Atomically grants permanent regular credits under the existing HK-midnight guard.
 export async function claimTrialAction(token: string, deviceId: string): Promise<TrialClaimResult> {
   const launch = process.env.TRIAL_START_AT; const launchMs = launch ? Date.parse(launch) : NaN;
   if (typeof token !== 'string' || typeof deviceId !== 'string' || !process.env.TRIAL_HASH_SALT || !Number.isFinite(launchMs) || !process.env.TURNSTILE_SECRET_KEY || !process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || Date.now() < launchMs) return { ok: false, code: "unavailable" };
@@ -28,21 +29,29 @@ export async function claimTrialAction(token: string, deviceId: string): Promise
   const email = firebaseUser.email.toLowerCase(); const domain = email.split("@")[1] ?? ""; if (DISPOSABLE.has(domain)) return { ok: false, code: "disposable-email" };
   const h = await headers(); const ip = (h.get("x-vercel-forwarded-for") ?? h.get("x-forwarded-for") ?? h.get("x-real-ip") ?? "").split(",")[0].trim(); if (!ip) return { ok: false, code: "missing-ip" }; if (!(await verifyTurnstile(token, ip))) return { ok: false, code: "turnstile" };
   const db = await getDb(); const users = await usersCollection(); const grants = db.collection<OptionalId<TrialGrant>>("trial_grants"); const guards = db.collection<TrialGuard>("trial_trial_guards"); const client = await getClientPromise();
-  const tx = client.startSession(); try { const result = await tx.withTransaction(async () => {
+  const tx = client.startSession(); try { const result = await tx.withTransaction(async (): Promise<TrialClaimResult> => {
+    // Account age is irrelevant; only the campaign launch and existing claim guards apply.
+    const user = await users.findOne({ clerkUserId: identity.uid }, { session: tx });
+    if (!user) return { ok: false, code: 'account-unavailable' };
+    if (user.isBlocked) return { ok: false, code: 'blocked' };
     // Recompute on transaction retry, including retries across HK midnight.
     const now = new Date();
     const day = trialDay(now);
     const current = await guards.findOneAndUpdate({ _id: 'daily-hk20' }, {
       $setOnInsert: { hkDay: day, count: 0 }, $set: { updatedAt: now },
     }, { upsert: true, returnDocument: 'after', session: tx });
-    if (!current || current.hkDay > day) return false;
+    if (!current || current.hkDay > day) return { ok: false, code: 'unavailable' };
     const count = current.hkDay === day ? current.count : 0;
-    if (count >= 20) return false;
+    // Do not disclose which identity or shared-network guard matched.
     const existing = await grants.findOne(trialClaimFilter(identity.uid, hash(email), hash(ip), hash(deviceId), now), { session: tx });
-    if (existing) return false;
-    const user = await users.findOne({ clerkUserId: identity.uid }, { session: tx }); if (!user || user.isBlocked || user.createdAt.getTime() < launchMs) return false;
-    const updated = await users.updateOne({ clerkUserId: identity.uid }, { $set: { trialCreditUsd: 1, trialExpiresAt: new Date(now.getTime() + 7 * DAY), updatedAt: now } }, { session: tx }); if (updated.matchedCount !== 1) return false;
+    if (existing) return { ok: false, code: 'already-claimed' };
+    if (count >= 20) return { ok: false, code: 'daily-limit' };
+    // Use the regular pack wallet semantics without recording a cash purchase or touching legacy trial funds.
+    const next = applyPackPurchaseUsd(resolveUserUsdBalance(user), 1);
+    const updated = await users.updateOne({ clerkUserId: identity.uid }, { $set: { ...next, creditMigratedAt: user.creditMigratedAt ?? now, updatedAt: now } }, { session: tx });
+    if (updated.matchedCount !== 1) return { ok: false, code: 'account-unavailable' };
     await grants.insertOne({ clerkUserId: identity.uid, emailHash: hash(email), ipHash: hash(ip), deviceHash: hash(deviceId), createdAt: now, hkDay: day }, { session: tx });
-    await guards.updateOne({ _id: "daily-hk20" }, { $set: { hkDay: day, count: count + 1, updatedAt: now } }, { session: tx }); return true;
-  }); return result ? { ok: true, canvasUrl: "/app/canvas" } : { ok: false, code: "already-claimed-or-limit" }; } finally { await tx.endSession(); }
+    await guards.updateOne({ _id: "daily-hk20" }, { $set: { hkDay: day, count: count + 1, updatedAt: now } }, { session: tx });
+    return { ok: true, canvasUrl: '/app/canvas' };
+  }); return result ?? { ok: false, code: 'unavailable' }; } finally { await tx.endSession(); }
 }
