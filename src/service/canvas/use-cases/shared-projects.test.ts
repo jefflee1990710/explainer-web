@@ -29,7 +29,7 @@ test('creation grants initial resources and rejects forged references before ins
  const inserted: CanvasProject[]=[];
  const notified: CanvasProject[]=[];
  const projects=async()=>({insertOne:async(value:CanvasProject)=>{inserted.push(value);return {insertedId:value._id};}}) as unknown as Collection<CanvasProject>;
- const notifyCreated = (project: CanvasProject) => { assert.equal(inserted.length, 1); notified.push(project); };
+ const notifyCreated = async (project: CanvasProject) => { assert.equal(inserted.length, 1); notified.push(project); };
  await createCanvasProject('owner',{nodes},{projects,owns:async()=>true,notifyCreated});
  assert.deepEqual(notified, inserted);
  assert.deepEqual(inserted[0].resourceGrants,[{kind:'voice',id:'private-voice-id',ownerUserId:'owner'}]);
