@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { AuthForm } from '@/presentation/components/auth/auth-form';
 
 export function TrialAuth({ zh }: { zh: boolean }) {
-  const [mode, setMode] = useState<'sign-in' | 'sign-up'>('sign-in');
+  // Paid traffic lands here to register. Existing accounts can switch to sign-in.
+  const [mode, setMode] = useState<'sign-in' | 'sign-up'>('sign-up');
   return <>
     <div className="mb-6 flex gap-1 rounded-full bg-black/40 p-1">
       {(['sign-in', 'sign-up'] as const).map(value => (
