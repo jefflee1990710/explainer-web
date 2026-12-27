@@ -321,7 +321,7 @@ export function CanvasAgentComposer({
         setDragging(false);
         addFiles(event.dataTransfer.files);
       }}
-      className={`mx-2.5 mb-2.5 mt-1 flex shrink-0 flex-col gap-1 rounded-2xl border border-white/15 bg-[#151b26] p-2 shadow-lg focus-within:border-[#c6f24b] ${
+      className={`${!input && !waiting && !busy ? 'agent-invite' : ''} mx-2.5 mb-2.5 mt-1 flex shrink-0 flex-col gap-1 rounded-2xl border border-white/15 bg-[#151b26] p-2 shadow-lg focus-within:border-[#c6f24b] ${
         dragging ? "ring-2 ring-inset ring-[#c6f24b]" : ""
       }`}
     >

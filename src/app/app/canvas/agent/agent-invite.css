@@ -1,0 +1,13 @@
+/* Live canvas nodes include pending uploads omitted from assistant context. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-canvas-empty="true"] .agent-invite:not(:focus-within) {
+    animation: agent-invite 2s ease-in-out 2;
+  }
+}
+
+@keyframes agent-invite {
+  50% {
+    border-color: #c6f24b;
+    box-shadow: 0 0 0 4px #c6f24b22, 0 0 18px #c6f24b18;
+  }
+}

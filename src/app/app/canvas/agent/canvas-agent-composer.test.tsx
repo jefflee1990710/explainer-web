@@ -51,6 +51,7 @@ test("starters target current IDs, draft replacement is guarded and @ selects be
       );
       host.querySelector("button")!.click();
       assert.equal(picked, references + label);
+      assert.equal(host.querySelectorAll('button img').length, selectedIds.length ? 0 : 3);
       assert.ok(host.textContent?.includes(copy.freeChat));
       assert.equal(host.textContent?.includes(copy.start), !selectedIds.length);
     }

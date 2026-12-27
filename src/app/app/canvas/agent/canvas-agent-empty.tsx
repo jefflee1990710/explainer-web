@@ -2,6 +2,7 @@
 
 // Intro text and starter prompts shown before the first message.
 
+import Image from 'next/image';
 import { ArrowUpRight } from 'lucide-react';
 import type { CanvasNode } from "@/model/canvas";
 import type { CanvasAgentCopy } from "@/app/app/canvas/agent/canvas-agent-copy";
@@ -53,7 +54,11 @@ export function CanvasAgentEmpty({
             }}
             className="group flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#161d29] px-3 py-2.5 text-left text-xs leading-5 text-slate-200 hover:border-[#c6f24b]/50 hover:bg-[#1b2432] focus-visible:ring-2 focus-visible:ring-[#c6f24b] disabled:cursor-not-allowed disabled:opacity-50 motion-safe:transition-colors"
           >
-            {suggestion}
+            {!nodes.length && (
+              <Image unoptimized src={`/agent-starter-${index}.webp`} alt="" width={96} height={72}
+                className="w-[25%] max-w-28 shrink-0 rounded-lg" />
+            )}
+            <span className="flex-1">{suggestion}</span>
             <ArrowUpRight aria-hidden="true" className="size-4 shrink-0 text-slate-400 group-hover:text-[#c6f24b]" />
           </button>
         ))}

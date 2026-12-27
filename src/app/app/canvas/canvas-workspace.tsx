@@ -28,6 +28,7 @@ import {
   type Edge,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import './agent/agent-invite.css';
 import { toast } from "sonner";
 import { track } from "@/presentation/components/analytics/track";
 import type { CanvasViewport } from "@/model/canvas";
@@ -136,6 +137,7 @@ import {
 } from "@/app/app/canvas/workspace/canvas-graph-state";
 import { CanvasConnectionPicker } from './canvas-connection-picker';
 import { smartChoices, type SmartAnchor, type SmartChoice } from './workspace/smart-connection';
+import { CanvasAgentGuide } from './agent/canvas-agent-guide';
 import { CanvasEmptyWelcome } from "@/app/app/canvas/canvas-empty-welcome";
 import { CanvasSwitchOverlay } from "@/app/app/canvas/canvas-switch-overlay";
 import { withoutModelSettingsEdges } from "@/service/canvas/core/settings/registry";
@@ -200,6 +202,7 @@ function CanvasWorkspaceInner({
   const [assets, setAssets] = useDeferredCanvasAssets(initialAssets);
   const [creditUsd, setCreditUsd] = useState(initialCreditUsd);
   const [drawer,setDrawer]=useState<CanvasDrawer|null>(null);
+  const [showAgentGuide, setShowAgentGuide] = useState(false);
   useEffect(() => {
     if (drawer === 'assistant') track('assistant_opened');
   }, [drawer]);
@@ -214,6 +217,7 @@ function CanvasWorkspaceInner({
         localStorage.setItem(key, '1');
       } catch { return; } // Don't repeatedly open the drawer when storage is blocked.
       setDrawer(current => current ?? 'assistant');
+      setShowAgentGuide(true);
     });
     return () => cancelAnimationFrame(frame);
   }, [quick, initialProject, initialProjects, initialAgentMessages, activeProjectId]);
@@ -1008,7 +1012,7 @@ function CanvasWorkspaceInner({
   />;
 
   return (
-    <div onPlayCapture={handleCanvasMediaPlay} className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-[#0b0e13] text-white">
+    <div data-canvas-empty={nodes.length === 0} onPlayCapture={handleCanvasMediaPlay} className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-[#0b0e13] text-white">
       {isSwitchingProject || isCreatingProject ? <CanvasSwitchOverlay isZh={isZh} /> : null}
       <CanvasPendingInvitations isZh={isZh} />
       {navigatorOpen && <CanvasNodeNavigator index={nodeIndex} onResolveWait={onResolveWait} isZh={isZh} onClose={closeNavigator} onFocus={focusRows}
@@ -1291,6 +1295,9 @@ function CanvasWorkspaceInner({
             ) : null}
           </div>
 
+          {showAgentGuide && drawer === 'assistant' && !nodes.length && (
+            <CanvasAgentGuide isZh={isZh} dismiss={() => setShowAgentGuide(false)} />
+          )}
           <CanvasAgentStatusContext.Provider value={nodeIndex.statuses}>
             <CanvasAgentDock
               nodeActivity={<CanvasNodeActivity index={nodeIndex} isZh={isZh} onOpen={openNavigator} onFocus={focusRows} />}
