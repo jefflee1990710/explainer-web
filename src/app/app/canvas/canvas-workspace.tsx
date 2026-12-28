@@ -139,6 +139,8 @@ import {
 } from "@/app/app/canvas/workspace/canvas-graph-state";
 import { CanvasConnectionPicker } from './canvas-connection-picker';
 import { smartChoices, type SmartAnchor, type SmartChoice } from './workspace/smart-connection';
+import { suggestInputConnections } from './nodes/missing-input-connections';
+import type { CanvasEdge } from '@/model/canvas';
 import { CanvasAgentGuide } from './agent/canvas-agent-guide';
 import { CanvasEmptyWelcome } from "@/app/app/canvas/canvas-empty-welcome";
 import { CanvasSwitchOverlay } from "@/app/app/canvas/canvas-switch-overlay";
@@ -915,6 +917,33 @@ function CanvasWorkspaceInner({
     });
   }, [isFlowRunning, models, onRunNode, nodesRef, edgesRef, planLockRef, activeProjectIdRef, setNodes, setEdges, scheduleAutosave]);
 
+  const onConnectInputs = useCallback((target: string, shown: CanvasEdge[]) => {
+    // Recheck the entire suggestion before committing either wire; never run the model here.
+    const live = toDomainNodes(nodesRef.current);
+    const wires = suggestInputConnections(live, toDomainEdges(edgesRef.current), target, models);
+    const locked = planLockRef.current.nodeIds;
+    if (isFlowRunning || isLayoutAnimating || isSwitchingProject || locked.has(target) ||
+        !wires.length || wires.length !== shown.length || wires.some((edge, i) =>
+          locked.has(edge.source) || edge.source !== shown[i].source || edge.targetHandle !== shown[i].targetHandle)) {
+      toast.info(isZh ? '畫布已變更或忙碌中，請重新檢查連線。' : 'Canvas changed or busy. Check the connections again.');
+      return;
+    }
+    const next = [...edgesRef.current, ...toFlowEdges(wires, live, models)];
+    edgesRef.current = next;
+    setEdges(next);
+    markStale([target]);
+    scheduleAutosave();
+    toast.success(isZh ? '已連接。請檢查輸入後再執行。' : 'Connected. Review the inputs before running.');
+  }, [nodesRef, edgesRef, models, isFlowRunning, isLayoutAnimating, isSwitchingProject, isZh, setEdges, markStale, scheduleAutosave]);
+
+  const onRevisePrompt = useCallback((target: string) => {
+    // Insert an editable request into the composer instead of sending or retrying.
+    const request = isZh ? '這個節點的內容未通過審核。請建議符合政策的替代提示詞，保留原本的創作目的，不要執行。'
+      : 'This node was declined by content moderation. Suggest a policy-compliant alternative prompt that preserves the creative goal. Do not run it.';
+    setDrawer('assistant');
+    setShortcut(prev => ({ target: 'assistant', reference: `[node:${target}] ${request}`, seq: (prev?.seq ?? 0) + 1 }));
+  }, [isZh]);
+
   const nodeContextValue = useMemo(
     () => ({
       catalog: models,
@@ -926,7 +955,7 @@ function CanvasWorkspaceInner({
       isFlowRunning,
       flowNodeIds,
       pendingWriterIds,
-      waits, onResolveWait, onRunUpstream,
+      waits, onResolveWait, onRunUpstream, onConnectInputs, onRevisePrompt,
       onUpdateNodeData,
       onDeleteNode,
     onCopyNode,
@@ -962,7 +991,7 @@ function CanvasWorkspaceInner({
       isFlowRunning,
       flowNodeIds,
       pendingWriterIds,
-      waits, onResolveWait, onRunUpstream,
+      waits, onResolveWait, onRunUpstream, onConnectInputs, onRevisePrompt,
       onUpdateNodeData,
       onDeleteNode,
     onCopyNode,

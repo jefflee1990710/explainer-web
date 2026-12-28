@@ -15,11 +15,11 @@ import type {
 import { currentFlow, flowWriteIds, runningFlows } from '@/service/canvas/core/active-flows';
 import { canvasGroupsForProject } from "@/service/canvas/core/groups";
 import { failOrphanBusyNodes, UPSTREAM_FAILED_ERROR } from "@/service/canvas/core/orphan-busy";
-import { canvasIssue, canvasIssueCode } from '@/service/canvas/core/execution-issue';
+import { canvasIssue, canvasIssueKey, serializeCanvasIssue } from '@/service/canvas/core/execution-issue';
 
 // Older quotes may contain provider text copied from preflight checks.
 export function serializeCanvasQuote(quote: import('@/model/canvas-agent').CanvasAgentExecutionQuote) {
-  return { ...quote, blockers: quote.blockers.map(lastError => canvasIssueCode({ lastError })) };
+  return { ...quote, blockers: quote.blockers.map(lastError => canvasIssueKey({ lastError })) };
 }
 
 export function safeCanvasAgentMessage(message: import('@/model/canvas-agent').CanvasAgentMessageDto) {
@@ -31,7 +31,7 @@ export function serializeCanvasNodes(nodes: CanvasProject['nodes']) {
   return nodes.map(node => {
     const data = node.data;
     if (!data.lastError || data.lastError === UPSTREAM_FAILED_ERROR) return node;
-    return { ...node, data: { ...data, lastError: canvasIssueCode(data) } };
+    return { ...node, data: { ...data, lastError: canvasIssueKey(data) } };
   });
 }
 
@@ -59,7 +59,7 @@ export function serializeCanvasFlowRun(
     failedNodeIds: run.failedNodeIds ?? [],
     ...(run.blockedNodeIds?.length ? { blockedNodeIds: run.blockedNodeIds } : {}),
     ...(run.creditBlocked ? { creditBlocked: true } : {}),
-    ...(run.error ? { error: canvasIssueCode({ lastError: run.error }) } : {}),
+    ...(run.error ? { error: canvasIssueKey({ lastError: run.error }) } : {}),
   };
 }
 
@@ -122,7 +122,7 @@ export function serializeCanvasJob(job: CanvasJob): CanvasJobDto & { issue?: Ret
     ...(job.outputNodePatch?.klingDraft ? { klingDraft: job.outputNodePatch.klingDraft } : {}),
     chargedUsd: job.chargedUsd,
     ...(job.status === 'failed' && job.refundedUsd !== undefined ? { refundedUsd: job.refundedUsd } : {}),
-    ...(issue ? { issue, error: issue.code } : {}),
+    ...(issue ? { issue, error: serializeCanvasIssue(issue) } : {}),
     ...(job.outputUrl ? { outputUrl: job.outputUrl } : {}),
     ...(job.outputKind ? { outputKind: job.outputKind } : {}),
     ...(job.motionArtwork ? { motionArtwork: job.motionArtwork } : {}),

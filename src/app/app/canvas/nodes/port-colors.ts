@@ -60,6 +60,8 @@ export type CanvasNodeActionsContextValue = {
   onDeleteNode: (nodeId: string) => void;
   onCopyNode: (nodeId: string) => void;
   onRunUpstream?: (target: string) => void;
+  onConnectInputs?: (target: string, suggestions: CanvasEdge[]) => void;
+  onRevisePrompt?: (target: string) => void;
   onRunNode: (nodeId: string, outdatedInputs?: import('@/service/canvas/core/upstream').OutdatedInputs) => void;
   onFinalizeDraft?: (nodeId: string, confirmation: {jobId: string; confirmedUsd: number}) => void;
   // Swaps a model node to another model of the same kind, dropping wires the new model cannot take.

@@ -1,6 +1,22 @@
-import { ORPHAN_BUSY_ERROR, UPSTREAM_FAILED_ERROR } from './orphan-busy';
 import type { WaitInfo } from './execution-monitor';
 import type { CanvasNodeStatus } from '@/model/canvas';
+import { ORPHAN_BUSY_ERROR, UPSTREAM_FAILED_ERROR } from './orphan-busy';
+import { audiosPort, endImagePort, imagePort, promptPort, refAudioPort, refImagesPort, startImagePort, videoPort, videosPort } from '../catalog/ports';
+
+// Rebuild display text from known port IDs only, never from a provider diagnostic or node ID.
+const inputLabels = new Map([
+  promptPort(), imagePort(), startImagePort(), endImagePort(), refImagesPort(1),
+  videoPort(), videosPort(), refAudioPort(), audiosPort(),
+].map(port => [port.id, port.labels]));
+inputLabels.set('audio', { en: 'Audio', 'zh-Hant': '音訊' });
+inputLabels.set('refVideo', { en: 'Reference Video', 'zh-Hant': '參考影片' });
+inputLabels.set('originalImage', { en: 'Original Image', 'zh-Hant': '原圖' });
+inputLabels.set('depthMap', { en: 'Depth Map', 'zh-Hant': '深度圖' });
+
+function missingInputs(text = '') {
+  const fields = /(?:缺少必要輸入|missing required inputs?|INVALID_INPUTS)\s*[:：]\s*([^;；\n]+)/i.exec(text.slice(0, 8192))?.[1];
+  return [...new Set(fields?.split(/[,，、]/).map(field => field.trim()).filter(id => inputLabels.has(id)))];
+}
 
 // Only these codes and copy may cross the display boundary, never provider text.
 const issues = {
@@ -30,6 +46,7 @@ export function canvasIssueCode({ lastError = '', modelId, dispatchPhase }: Issu
   if (dispatchPhase === 'uncertain' || dispatchPhase === 'dispatching') return 'SUBMISSION_UNKNOWN';
   const text = lastError.slice(0, 8192).trim();
   if (Object.hasOwn(issues, text)) return text as CanvasIssueCode;
+  if (text.startsWith('INVALID_INPUTS:')) return 'INVALID_INPUTS';
   if (text === UPSTREAM_FAILED_ERROR) return 'UPSTREAM_FAILED';
   if (text === ORPHAN_BUSY_ERROR) return 'NOT_STARTED';
   if (/confirmation|new quote|price or inputs changed/i.test(text)) return 'QUOTE_CHANGED';
@@ -42,7 +59,7 @@ export function canvasIssueCode({ lastError = '', modelId, dispatchPhase }: Issu
   if (/\b429\b|rate[_ -]?limit|too many requests/i.test(text)) return 'RATE_LIMITED';
   if (/timeout|timed out|逾時|超時/i.test(text)) return 'TIMEOUT';
   if (/\b50[0234]\b|temporarily unavailable|try later|服務暫時/i.test(text)) return 'PROVIDER_UNAVAILABLE';
-  if (/invalid (?:input|node)|missing required|not_found|invalid_node|缺少|必要輸入|不支援|循環/i.test(text)) return 'INVALID_INPUTS';
+  if (/invalid (?:input|node)|missing required|not_found|invalid_node|缺少|必要輸入|節點輸入不完整|上游節點尚未產生輸出|等待上游節點產生最新輸出|不支援|循環/i.test(text)) return 'INVALID_INPUTS';
   return 'EXECUTION_FAILED';
 }
 
@@ -57,16 +74,30 @@ export function canvasIssue(input: IssueInput, receiptUsd?: number) {
     trace && receiptUsd !== undefined && receiptUsd > 0 && receiptUsd === input.lastCostUsd ? 'refunded'
     : (input.lastCostUsd === 0 || receiptUsd === 0) && trace ? 'not_charged'
     : input.lastCostUsd !== undefined && input.lastCostUsd > 0 && trace ? 'refund_unconfirmed' : 'unknown';
-  return { code, retryable: issues[code][0], billing, ...(trace ? { trace } : {}) } as const;
+  const missing = code === 'INVALID_INPUTS' ? missingInputs(input.lastError) : [];
+  return { code, retryable: issues[code][0], billing, ...(trace ? { trace } : {}), ...(missing.length ? { missing } : {}) } as const;
 }
 export type CanvasIssue = ReturnType<typeof canvasIssue>;
+
+// Preserve safe field IDs across server actions, polling and saved snapshots without fixing a locale.
+export function canvasIssueKey(input: IssueInput) {
+  return serializeCanvasIssue(canvasIssue(input));
+}
+
+export function serializeCanvasIssue({ code, missing }: CanvasIssue) {
+  return missing?.length ? `${code}:${missing.join(',')}` : code;
+}
 
 export function describeCanvasIssue(issue: CanvasIssue, zh: boolean) {
   const billing = issue.billing === 'refunded' ? (zh ? '已退款' : 'Refunded')
     : issue.billing === 'not_charged' ? (zh ? '未扣款' : 'Not charged')
     : issue.billing === 'refund_unconfirmed' ? (zh ? '退款尚未確認，請查閱帳戶紀錄' : 'Refund unconfirmed. Check wallet history.')
     : (zh ? '扣款狀態未確認' : 'Billing unconfirmed');
-  return [issues[issue.code][zh ? 1 : 2], billing, issue.code, issue.trace && `${zh ? '追蹤碼' : 'Trace'}: ${issue.trace}`].filter(Boolean).join(' · ');
+  const labels = issue.missing?.map(id => inputLabels.get(id)?.[zh ? 'zh-Hant' : 'en']).filter(Boolean);
+  const message = labels?.length
+    ? zh ? `缺少必要輸入：${labels.join('、')}` : `Missing required inputs: ${labels.join(', ')}`
+    : issues[issue.code][zh ? 1 : 2];
+  return [message, billing, issue.code, issue.trace && `${zh ? '追蹤碼' : 'Trace'}: ${issue.trace}`].filter(Boolean).join(' · ');
 }
 
 // A reservation isn't execution. A previous preview never masks a new job or failure.

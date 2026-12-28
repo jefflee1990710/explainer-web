@@ -1,6 +1,7 @@
 'use client';
 
 import { useTransition } from 'react';
+import { formatCanvasJobError } from '../format-canvas-job-error';
 import { Loader2, Presentation, Trash2, Workflow } from 'lucide-react';
 import { ComposedTextarea } from '../nodes/composed-text-field';
 import { CopyNodeButton } from '../nodes/copy-node-button';
@@ -41,7 +42,8 @@ export function ExplainerVideoCard({ id, data, selected, isZh, isBusy, isFlowRun
   const [pending, startPlanning] = useTransition();
   const planning = pending || isBusy || params.planStatus === 'planning';
   const disabled = readOnly || planning || isFlowRunning;
-  const error = params.planStatus === 'failed' && typeof params.planError === 'string' ? params.planError : data.lastError;
+  const error = params.planStatus === 'failed' && typeof params.planError === 'string' ? params.planError
+    : data.lastError && formatCanvasJobError(data.modelId, data.lastError, isZh, data.lastJobId, data.lastCostUsd);
   const input = 'w-full rounded-lg border border-white/10 bg-[#0e121a] px-2 py-1.5 text-[11px] text-white/90 focus:border-[#c6f24b] focus:outline-none';
 
   return <div className={`w-[312px] space-y-3 rounded-[16px] border bg-[#12161f]/95 p-3.5 text-white shadow-xl ${selected ? 'border-[#c6f24b]' : 'border-white/10'}`}>

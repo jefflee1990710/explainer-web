@@ -27,6 +27,8 @@ import { SwapDirectorCard } from "@/app/app/canvas/nodes/swap-director-card";
 import { TeleportDirectorCard } from "@/app/app/canvas/nodes/teleport-director-card";
 import { isExplainerDirectorNode } from "@/service/canvas/directors/explainer-director";
 import { isSwapDirectorNode, isTeleportDirectorNode } from "@/service/canvas/directors/scro-director";
+import { resolveNodeInputs } from '@/service/canvas/core/graph';
+import { canvasIssue } from '@/service/canvas/core/execution-issue';
 import { upstreamRunState } from '@/service/canvas/core/upstream';
 import {
   OUTDATED_BADGE_CLASS,
@@ -267,7 +269,9 @@ export function ModelNodeCard({
   const isStartImageWired = (incomingByHandle.get("startImage") ?? 0) > 0;
   const isRefAudioWired = (incomingByHandle.get("refAudio") ?? 0) > 0;
   const outputColor = PORT_COLOR_MAP[spec.output.type];
-  const status = data.status ?? "idle";
+  // A repaired preflight error is no longer actionable. Keep the stored job history intact.
+  const repaired = data.status === 'failed' && canvasIssue(data).missing?.length && resolveNodeInputs(id, nodes, edges, catalog).ok;
+  const status = repaired ? 'idle' : data.status ?? 'idle';
   const isBusy = status === "queued" || status === "running";
 
   const durationPresetSec =

@@ -1,3 +1,7 @@
+'use client';
+
+import { useState } from 'react';
+import { ModelNodeRecovery } from './model-node-recovery';
 import { DEPTH_REFRAME_MODEL_ID } from '@/service/canvas/core/depth-reframe';
 import { nodeRestrictionIssues } from '@/service/canvas/core/model-restrictions';
 import { isMotionTool } from '../motion/motion-options';
@@ -12,6 +16,7 @@ import { isOutputStale } from '@/service/canvas/core/stale-outputs';
 import { GPU_FEATURES_CLOSED_ERROR, isGpuCanvasModelId } from '@/service/comfy/gpu-features';
 
 export function ModelNodeCardRun(view: ModelNodeCardView) {
+  const [blocked, setBlocked] = useState(false);
   // A missing or running sibling can hide usable previews from upstreamState.
   const incoming = view.upstreamState === null && new Set(view.edges.filter(edge => edge.target === view.id).map(edge => edge.source));
   const outdatedCount = incoming
@@ -50,7 +55,7 @@ export function ModelNodeCardRun(view: ModelNodeCardView) {
   const runnable = eligible && view.upstreamState !== null;
   const missingTitle =
     missingRequiredLabels.length > 0
-      ? `${isZh ? "缺少必要輸入：" : "Missing required: "}${missingRequiredLabels.join(", ")}`
+      ? `${isZh ? "缺少必要輸入：" : "Missing required inputs: "}${missingRequiredLabels.join(isZh ? "、" : ", ")}`
       : pendingOutfits.length > 0
         ? characterOutfitPendingMessage(pendingOutfits, isZh)
         : undefined;
@@ -75,16 +80,17 @@ export function ModelNodeCardRun(view: ModelNodeCardView) {
       {notice}
       <CharacterOutfitPendingNotice pending={pendingOutfits} isZh={isZh} />
       {messages.length > 0 && <p role="alert" className="text-xs text-rose-300">{messages.join(' ')}</p>}
+      <ModelNodeRecovery view={view} blocked={blocked} />
       <ModelNodeRunMenu id={id} isZh={isZh} disabled={!eligible} singleDisabled={!runnable} onRun={run}>
       <button
         type="button"
         disabled={!runnable && (isBusy || !missingRequiredLabels.length)}
-        aria-disabled={!runnable}
+        aria-disabled={runnable ? undefined : true}
         onClick={() => {
           if (runnable) return run();
           if (!missingRequiredLabels.length || isBusy) return;
           // An accessible blocked click explains the missing inputs without submitting.
-          void import('sonner').then(({ toast }) => toast.info(missingTitle));
+          setBlocked(true);
           void import('@/presentation/components/analytics/track').then(({ track }) => {
             track('run_clicked');
             track('run_blocked_missing_input');

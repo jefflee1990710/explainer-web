@@ -2,7 +2,7 @@
 
 import { APICallError, RetryError } from 'ai';
 import { safeCanvasAgentMessage, serializeCanvasNodes, serializeCanvasQuote } from '@/presentation/serialize/canvas';
-import { canvasIssueCode } from '@/service/canvas/core/execution-issue';
+import { canvasIssueKey } from '@/service/canvas/core/execution-issue';
 import { requireAppUser } from "@/service/auth";
 import {
   clearCanvasAgentMessages,
@@ -36,7 +36,7 @@ export async function confirmCanvasAgentExecutionAction(canvasId:string,messageI
     const result = await confirmCanvasAgentExecution(user.clerkUserId,canvasId,messageId,quoteId,undefined,threadId);
     if (result.ok) return result;
     const quote = 'quote' in result ? result.quote : undefined;
-    return { ok: false, error: canvasIssueCode({ lastError: result.error }),
+    return { ok: false, error: canvasIssueKey({ lastError: result.error }),
       ...('budgetIssue' in result ? {budgetIssue:result.budgetIssue} : {}),
       ...(quote ? { quote: serializeCanvasQuote(quote) } : {}) };
   } catch {

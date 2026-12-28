@@ -1,6 +1,6 @@
 "use server";
 
-import { canvasIssueCode } from '@/service/canvas/core/execution-issue';
+import { canvasIssueKey } from '@/service/canvas/core/execution-issue';
 
 // Thin authenticated Next.js Server Actions for the Interactive Node Canvas Editor (/app/canvas).
 // Delegates all domain rules, persistence, and worker polling to `src/service/canvas/*`.
@@ -26,6 +26,8 @@ import {
 } from "@/presentation/serialize/canvas";
 import { requireAppUser } from "@/service/auth";
 import { recordCanvasOpen } from "@/service/canvas/use-cases/recent-canvases";
+import { createCanvasFromStarterTemplate } from "@/service/canvas/use-cases/workspace";
+import { getRequestLocale } from "@/util/i18n/request-locale";
 import { generateCanvasCharacterOutfit } from "@/service/canvas/use-cases/character-outfit";
 import { saveCanvasCharacterBlueprint } from "@/service/canvas/use-cases/save-character-blueprint";
 import { toPublicCharacter, type PublicCharacter } from "@/presentation/serialize";
@@ -112,6 +114,12 @@ export type PollCanvasJobsActionResult = {
 export async function recordCanvasOpenAction(canvasId: string): Promise<void> {
   const user = await requireAppUser();
   await recordCanvasOpen(user.clerkUserId, canvasId);
+}
+
+// Dashboard clicks create explicitly, never as a side effect of loading a template URL.
+export async function createCanvasStarterAction(templateId: string) {
+  const user = await requireAppUser();
+  return createCanvasFromStarterTemplate(user.clerkUserId, templateId, await getRequestLocale());
 }
 
 // Creates a new Canvas project owned by the signed-in user.
@@ -272,11 +280,11 @@ export async function runCanvasNodeAction(
 
   if (!result.ok) {
     const job = result.job && serializeCanvasJob(result.job);
-    const reason = canvasIssueCode({ lastError: result.error });
+    const reason = canvasIssueKey({ lastError: result.error });
     return {
       ok: false,
       code: result.code,
-      error: job?.error ?? (reason === 'EXECUTION_FAILED' ? canvasIssueCode({ lastError: result.code }) : reason),
+      error: job?.error ?? (reason === 'EXECUTION_FAILED' ? canvasIssueKey({ lastError: result.code }) : reason),
       ...(result.creditUsd !== undefined ? { creditUsd: result.creditUsd } : {}),
       ...(result.requiredUsd !== undefined ? { requiredUsd: result.requiredUsd } : {}),
       ...(result.availableUsd !== undefined ? { availableUsd: result.availableUsd } : {}),
@@ -359,7 +367,7 @@ export async function runCanvasFlowAction(input: {
     rerunAll: input.rerunAll,
     affectedOnly: input.affectedOnly,
   });
-  if (!started.ok) return { ok: false, error: canvasIssueCode({ lastError: started.error }), budgetIssue: started.budgetIssue };
+  if (!started.ok) return { ok: false, error: canvasIssueKey({ lastError: started.error }), budgetIssue: started.budgetIssue };
 
   return {
     ok: true,
@@ -418,7 +426,7 @@ export async function refreshCanvasOutfitAction(characterId: string) {
   if (!result.ok) return [];
   return result.character.versions.map(({ id, status, profileUrl, portraitUrl, blueprintUrl, error }) => ({
     id, status, profileUrl, portraitUrl, blueprintUrl,
-    ...(status === 'failed' ? { error: canvasIssueCode({ lastError: error }) } : {}),
+    ...(status === 'failed' ? { error: canvasIssueKey({ lastError: error }) } : {}),
   }));
 }
 
@@ -430,5 +438,5 @@ export async function generateCanvasCharacterOutfitAction(input: {
 }) {
   await requireAppUser();
   const result = await generateCanvasCharacterOutfit(input);
-  return result.ok ? result : { ok: false as const, error: canvasIssueCode({ lastError: result.error }) };
+  return result.ok ? result : { ok: false as const, error: canvasIssueKey({ lastError: result.error }) };
 }

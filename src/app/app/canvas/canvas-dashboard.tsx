@@ -1,12 +1,13 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useLayoutEffect, useRef, useState, useTransition } from 'react';
+import { createOnce, type DashboardEntry } from './dashboard-creation';
 import { useRouter } from 'next/navigation';
-import { Clock3, Folder, FolderOpen, ImageIcon, Images, LayoutGrid, Menu, Music2, Plus, Search, Video } from 'lucide-react';
+import { Clock3, Folder, FolderOpen, ImageIcon, Images, LayoutGrid, LoaderCircle, Menu, Music2, Plus, Search, Video } from 'lucide-react';
 import { toast, Toaster } from 'sonner';
 import { CanvasPendingInvitations } from './canvas-pending-invitations';
 import type { CanvasFolderDto, CanvasProjectSummaryDto } from '@/model/canvas-dto';
-import { createCanvasProjectAction } from '@/presentation/actions/canvas';
+import { createCanvasProjectAction, createCanvasStarterAction } from '@/presentation/actions/canvas';
 import { dashboardCanvases } from '@/service/canvas/core/folder-library';
 import { canvasPageHref } from './canvas-href';
 import { CanvasImportButton } from './canvas-import-button';
@@ -63,15 +64,21 @@ export function CanvasDashboard({ locale, projects, folders, opened, cards, empt
       }
     });
   }
-  function create() {
-    startTransition(async () => {
-      try {
-        const { project } = await createCanvasProjectAction({ title: isZh ? '未命名畫布' : 'Untitled Canvas', folderId: folder?.id });
-        open(project.id);
-      } catch {
-        toast.error(isZh ? '無法新增畫布' : 'Could not create canvas');
-      }
-    });
+  const creationLock = useRef(false);
+  const [creating, setCreating] = useState<DashboardEntry | null>(null);
+  useLayoutEffect(() => {
+    // Also re-enable a dashboard restored by Back or a cancelled transition.
+    if (creating === null) creationLock.current = false;
+  }, [creating]);
+  function create(entry: DashboardEntry) {
+    void createOnce(creationLock, entry, setCreating, async () => {
+      if (entry !== 'blank') return createCanvasStarterAction(entry);
+      const { project } = await createCanvasProjectAction({ title: isZh ? '未命名畫布' : 'Untitled Canvas', folderId: folder?.id });
+      return project.id;
+    }, id => startTransition(() => {
+      open(id);
+      setCreating(null);
+    })).catch(() => toast.error(isZh ? '無法新增畫布，請再試一次。' : 'Could not create canvas. Please try again.'));
   }
   const navItem = ({ id, label, icon: Icon }: typeof views[number]) => (
     <button key={id} onClick={() => select(id)} aria-current={selection === id ? 'page' : undefined}
@@ -109,11 +116,11 @@ export function CanvasDashboard({ locale, projects, folders, opened, cards, empt
             className="min-w-0 flex-1 bg-transparent text-sm placeholder:text-white/50 focus:outline-none" />
         </label>
         {!resource && <CanvasImportButton isZh={isZh} folderId={folder?.id} onOpen={open} />}
-        <button onClick={create} disabled={pending} className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-[#c6f24b] px-4 text-sm font-semibold text-[#10141c] hover:brightness-105 disabled:opacity-60">
-          <Plus className="size-4" />{isZh ? '新增畫布' : 'New canvas'}
+        <button type="button" onClick={() => create('blank')} disabled={pending || creating !== null} aria-busy={creating === 'blank'} className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-[#c6f24b] px-4 text-sm font-semibold text-[#10141c] hover:brightness-105 disabled:opacity-60">
+          {creating === 'blank' ? <><LoaderCircle aria-hidden className="size-4 animate-spin" /><span role="status">{isZh ? '建立中…' : 'Creating…'}</span></> : <><Plus className="size-4" />{isZh ? '新增畫布' : 'New canvas'}</>}
         </button>
       </header>
-      {selection === 'recent' && !query.trim() && <CanvasDashboardStarters cards={cards} empty={empty} verifyWelcome={verifyWelcome} isZh={isZh} />}
+      {selection === 'recent' && !query.trim() && <CanvasDashboardStarters creating={creating} create={create} cards={cards} empty={empty} verifyWelcome={verifyWelcome} isZh={isZh} />}
       {resource ? <CanvasResourceGallery kind={resource.kind} query={query} isZh={isZh} /> : <>
         {firstVisit && <p className="mb-5 text-sm text-white/65">{isZh ? '開啟畫布後，這裡會顯示最近使用的專案。' : 'Open a canvas to start your recent list.'}</p>}
         {firstVisit && <h2 className="mb-3 font-semibold">{views[1].label}</h2>}

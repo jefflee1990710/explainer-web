@@ -7,7 +7,7 @@ import { formatCanvasJobError } from './format-canvas-job-error';
 
 export function QuickRunOutput({ node, title, stale, isZh }: { node: CanvasNode; title: string; stale: boolean; isZh: boolean }) {
   const { label, status, outputKind: kind, outputUrl: url, text, aspectRatio, resolution, modelId, lastError } = node.data;
-  const name = label || '成品';
+  const name = label || (isZh ? '成品' : 'Output');
   const state = !isZh ? (status === 'running' ? 'Generating…' : status === 'queued' ? 'Queued' : status === 'failed' ? 'Failed' : stale ? 'Outdated' : url || text ? 'Ready' : 'Waiting') : status === 'running' ? '生成中…' : status === 'queued' ? '排隊中…' : status === 'failed' ? '生成失敗' : stale ? '舊版本' : url || text ? '已完成' : '等待生成';
   return <article className="min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-[#10141c]">
     <div className="grid aspect-square place-items-center overflow-hidden bg-black/25">
@@ -24,6 +24,6 @@ export function QuickRunOutput({ node, title, stale, isZh }: { node: CanvasNode;
       {url && kind && kind !== 'text' && <CanvasDownloadButton url={url} project={title} title={name} kind={kind} className="text-[#c6f24b]">{isZh ? '下載' : 'Download'}</CanvasDownloadButton>}
       {kind === 'text' && text && <a onClick={recordOutputDownload} download={`${name}.txt`} href={`data:text/plain;charset=utf-8,${encodeURIComponent(text)}`} className="text-[#c6f24b]">{isZh ? '下載' : 'Download'}</a>}
     </div>
-    {status === 'failed' && <p className="px-4 pb-4 text-xs text-red-300">{formatCanvasJobError(modelId, lastError, true)}</p>}
+    {status === 'failed' && <p className="px-4 pb-4 text-xs text-red-300">{formatCanvasJobError(modelId, lastError, isZh)}</p>}
   </article>;
 }
