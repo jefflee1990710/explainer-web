@@ -286,7 +286,15 @@ describe("scro canvas dispatch — sync execution", () => {
           assert.match(brief, /45°/);
           if (input.prompt) assert.match(brief, /Cafe/);
           assert.deepEqual(images, inputs.refImages);
-          return { prompt: 'Counter on left' };
+          if (!images.length) return { prompt: 'Counter on left' };
+          assert.doesNotMatch(brief, /pale oak|amber lamplight/);
+          if (images.length === 2) assert.match(brief, /reverse view/);
+          return {
+            views: images.map((_, i) => i ? 'South-facing, same sink' : 'North-facing, sink by window'),
+            footprint: 'Long north-south room, west window',
+            placements: 'One sink below west window; continuous central aisle',
+            prompt: 'Counter on left',
+          };
         },
         submitImage: async request => {
           assert.equal(request.model, OPENROUTER_SEEDREAM_5_PRO_IMAGE_MODEL);
@@ -294,6 +302,10 @@ describe("scro canvas dispatch — sync execution", () => {
           assert.equal(request.resolution, '2k');
           assert.deepEqual(request.referenceImageUrls, inputs.refImages);
           assert.match(request.prompt, /Counter on left/);
+          if (inputs.refImages.length) {
+            assert.match(request.prompt, /Long north-south room.*\n.*One sink below west window/);
+            assert.doesNotMatch(request.prompt, /North-facing/);
+          }
           return { request_id: 'id', status: 'completed', images: [{ url: 'raw' }] };
         },
         persistImageUrl: async () => 'saved',
