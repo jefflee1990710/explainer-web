@@ -290,7 +290,10 @@ describe("scro canvas dispatch — sync execution", () => {
           assert.doesNotMatch(brief, /pale oak|amber lamplight/);
           if (images.length === 2) assert.match(brief, /reverse view/);
           return {
-            views: images.map((_, i) => i ? 'South-facing, same sink' : 'North-facing, sink by window'),
+            subject: 'tiled kitchen',
+            views: images.map((_, i) => i ? 'close view of the sink' : 'wide view of the counter'),
+            details: ['blue glazed tiles', 'brushed steel sink'],
+            lighting: 'soft window light',
             footprint: 'Long north-south room, west window',
             placements: 'One sink below west window; continuous central aisle',
             prompt: 'Counter on left',
@@ -304,7 +307,16 @@ describe("scro canvas dispatch — sync execution", () => {
           assert.match(request.prompt, /Counter on left/);
           if (inputs.refImages.length) {
             assert.match(request.prompt, /Long north-south room.*\n.*One sink below west window/);
-            assert.doesNotMatch(request.prompt, /North-facing/);
+            assert.match(request.prompt, /Reference 1: wide view of the counter/);
+            if (inputs.refImages.length === 2) {
+              assert.match(request.prompt, /SAME tiled kitchen/);
+              assert.match(request.prompt, /Reference 2: close view of the sink/);
+            } else assert.doesNotMatch(request.prompt, /Reference 2|SAME/);
+            assert.match(request.prompt, /blue glazed tiles, brushed steel sink/);
+            assert.match(request.prompt, /soft window light/);
+            assert.match(request.prompt, /No people, no text, no labels/);
+            assert.match(request.prompt, /Do not invent additional rooms/);
+            assert.doesNotMatch(request.prompt, /Villa Tugendhat|red chaise|onyx/i);
           }
           return { request_id: 'id', status: 'completed', images: [{ url: 'raw' }] };
         },
