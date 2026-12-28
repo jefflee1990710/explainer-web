@@ -259,10 +259,11 @@ export function BlogPostContent({
         if (imageMatch) {
           const [, alt, src] = imageMatch;
           return (
-            <figure key={idx} className="my-6 overflow-hidden rounded-2xl border border-white/10 bg-[#131722]">
-              <img src={src} alt={alt} className="h-auto w-full object-cover" />
+            <figure key={idx} className="mx-auto my-6 w-fit max-w-full overflow-hidden rounded-2xl border border-white/10 bg-[#131722]">
+              {/* Fit tall screenshots within the viewport without cropping or stretching. */}
+              <img src={src} alt={alt} className="mx-auto block h-auto max-h-[min(75svh,720px)] w-auto max-w-full object-contain" />
               {alt ? (
-                <figcaption className="px-4 py-2 text-center text-xs text-zinc-400">
+                <figcaption className="w-0 min-w-full px-4 py-2 text-center text-xs text-zinc-400">
                   {alt}
                 </figcaption>
               ) : null}
