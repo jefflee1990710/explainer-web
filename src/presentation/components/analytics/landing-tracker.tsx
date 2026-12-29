@@ -21,9 +21,9 @@ export function LandingTracker({ page }: { page: LandingPage }) {
       if (visible()) metrics.scroll(window.scrollY, document.documentElement.scrollHeight - window.innerHeight);
     };
 
-    // Observe actual inputs, not the claim panel, which can also contain sign-in or credit controls.
+    // Observe signup methods, not the claim panel, which can also contain sign-in or credit controls.
     const claim = root.querySelector('#claim');
-    const signup = () => claim?.querySelector('input[autocomplete="new-password"]')?.closest('form');
+    const signup = () => claim?.querySelector('[data-signup-form]');
     const fields = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(entries => {
       if (!visible()) return;
       const form = signup();
@@ -33,10 +33,10 @@ export function LandingTracker({ page }: { page: LandingPage }) {
     }, { threshold: 0.5 });
     function observeFields() {
       fields?.disconnect();
-      if (visible()) signup()?.querySelectorAll('input[type="email"],input[type="password"]').forEach(field => fields?.observe(field));
+      if (visible()) signup()?.querySelectorAll(':scope > button[type="button"],input[type="email"],input[type="password"]').forEach(field => fields?.observe(field));
     }
     const changes = new MutationObserver(observeFields);
-    if (claim) changes.observe(claim, { subtree: true, childList: true, attributeFilter: ['autocomplete'] });
+    if (claim) changes.observe(claim, { subtree: true, childList: true, attributeFilter: ['data-signup-form'] });
 
     // Only report document LCP for direct landings, not a preceding SPA route.
     const navigation = performance.getEntriesByType('navigation')[0];

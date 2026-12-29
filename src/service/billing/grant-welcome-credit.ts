@@ -10,6 +10,14 @@ import { lockTrialGrants, trialHash, WELCOME_CREDIT_USD } from './welcome-credit
 
 type VerifiedRecord = { uid: string; disabled: boolean; email?: string; emailVerified: boolean };
 
+export async function hasTrialGrant(user: AppUser) {
+  if (user.welcomeCreditGrantedAt) return true;
+  if (user.welcomeCreditPending !== undefined) return false;
+  // Legacy claims only wrote a grant receipt, without a welcome date on the user.
+  const db = await getDb();
+  return Boolean(await db.collection('trial_grants').findOne({ clerkUserId: user.clerkUserId }, { projection: { _id: 1 } }));
+}
+
 export async function grantWelcomeCredit(user: AppUser, freshRecord?: VerifiedRecord): Promise<AppUser> {
   if (!user.welcomeCreditPending || user.welcomeCreditGrantedAt || user.isBlocked) return user;
   const uid = user.clerkUserId;

@@ -1,5 +1,7 @@
 # AGENTS.md
 
+[Commands](#common-commands) · [Layout](#repository-layout) · [Architecture](#architecture-notes) · [Import rules](#code-style--conventions) · [Environment](#environment-setup)
+
 ## Project overview
 
 Scro (scro.io) is an AI-powered explainer-video and canvas studio. Users script,
@@ -11,6 +13,8 @@ strict · MongoDB (native driver, no ORM) · Tailwind CSS v4 · React Flow (`@xy
 Vercel Blob · Firebase (auth) · Stripe (billing) · FFmpeg · opencut-wasm ·
 Ably (canvas real-time) · Yjs (CRDT collaborative text) · Fabric.js (annotation canvas) ·
 mediabunny (browser media decode) · Vercel AI SDK
+
+## Billing, Canvas and provider notes
 
 **Pricing (2026-12-17)** `src/service/billing/pricing-policy.ts` sets ×1.8 by default, ×2 for Seedance 2.0/2.5 variants and ×1.8 for active OpenRouter Seedream models ($0.162 for 5.0 Pro 2K before references). Provider catalogs own raw costs. Director quotes pin the still resolution (Nano Banana 2.1 $0.0605/1K or $0.0907/2K) and submitted duration (Hailuo 3 $0.234/s, Avatar IV $0.09/s). Frame refunds use the stored `stillQuote` or, for legacy frames without one, the current project settings. Phase B and retries reuse the paid duration. Story single-shot H3 is capped at 10s. Local post-processing extends visuals for longer voiceovers. HeyGen and Story lip-sync audio that cannot fit at up to 1.45× speed stops submission and triggers the refund flow. Muse Image costs $0.018. FLUX Video Upscale needs measured megapixel-seconds. Wan 2.6/2.7 and Kling v3.0 Pro/Std and O1 lack verified endpoints. These six remain readable but unavailable for execution. GPT-6 requests over 272K input tokens and Haiku 5.5 over 100K use whole-request tiers. New accounts start at $0 and receive US$1 in regular credits once after verified email, outside the legacy daily limit. Existing accounts may manually claim once (20 per Hong Kong day). Approved challenge entries receive a separate one-time US$1 credit, not an increase in the US$1 production budget. Neither offer is a cash purchase or an automatic discount. Packs grant face value; monthly credits still include 10% extra. Use Stripe promotion codes for new offers. Existing balances, paid entitlements and pending Checkout credit quotes are preserved. Only cash purchases pay affiliates (Basic fallback: 4%, 0.75%, 0.25%). `/scroadmin/affiliates` manages access, versioned plans, balances and manual cashout settlement. Each recipient uses their own plan at the original referral tier; per-tier caps of 10%/2%/1% bound mixed-plan totals to 13%. Historical commission snapshots never reprice. New cashouts reserve funds transactionally; paid/rejected settlement verifies the hold, and legacy requests require reconciliation. This records external payments, not automatic transfers. MCP logs track wallet debits net of linked refunds.
 
@@ -120,8 +124,9 @@ The root TypeScript and ESLint configs exclude the top-level `opencut/` sub-proj
 
 Key files: `next.config.ts` · `eslint.config.mjs` · `tsconfig.json` · `.env.example`
 
-- Canvas: `src/app/app/canvas/page.tsx` loads the React Flow workspace and serializes
-  initial data. Server Actions live in `src/presentation/actions/canvas.ts`.
+- `src/app/app/canvas/page.tsx` renders the dashboard and redirects legacy `?id=` links.
+  `[id]/page.tsx` loads and serializes editor data for `canvas-workspace.tsx`.
+  Use `canvas-href.ts` for links and `src/presentation/actions/canvas.ts` for authenticated Server Actions.
 - Canvas services: `src/service/canvas/` contains shared `core/` and `catalog/`
   modules and server-side `use-cases/` and `execution/`. See `pipeline-models.md`
   for provider and model details.
@@ -130,7 +135,7 @@ Key files: `next.config.ts` · `eslint.config.mjs` · `tsconfig.json` · `.env.e
 
 ## Common commands
 
-Use Node.js 22.13+ on an LTS release. Run these commands from the repository root.
+Use Node.js 22.19+ LTS (required by HyperFrames). Run from the repository root.
 
 ```bash
 # Install from package-lock.json (npm install also works for dependency updates)
@@ -153,6 +158,9 @@ npx tsx --test 'src/**/*.test.ts' 'src/**/*.test.tsx'
 
 # Single app test file
 npx tsx --test src/util/app-url.test.ts
+
+# Single named test (regex before file path)
+npx tsx --test --test-name-pattern='^isPublicHttpUrl accepts' src/util/app-url.test.ts
 
 # Worker tests
 npm --prefix worker test
@@ -185,7 +193,7 @@ co-located with source across `src/` as `*.test.ts` and `*.test.tsx`.
 ## Architecture notes
 
 **Layered imports:** Prefer `app → presentation → service → dao → model`.
-The canvas server page calls service use cases directly; see the scoped ESLint rules below.
+Both Canvas server pages call service use cases directly; see the scoped ESLint rules below.
 
 - `src/model/` — keep data shapes independent of service, dao, and presentation
 - `src/dao/` — MongoDB reads/writes; server-only
@@ -240,7 +248,7 @@ and passes language / referral cookies.
 - Import alias: `@/` → `src/`
 - ESLint: `eslint-config-next` core-web-vitals + TypeScript rules (`eslint.config.mjs`)
 - **Layer boundary rules** enforced via `@typescript-eslint/no-restricted-imports`:
-  - Canvas UI (`src/app/app/canvas/**/*.{ts,tsx}`, excluding the server entry `src/app/app/canvas/page.tsx` and
+  - Canvas UI (`src/app/app/canvas/**/*.{ts,tsx}`, excluding server entries `page.tsx`, `[id]/page.tsx` and
     `*.test.ts`) blocks value imports from `@/dao` and its modules, `mongodb`,
     `node:*`, and `@/service/canvas/{execution,use-cases,legacy}/*`. Type-only
     imports are allowed.

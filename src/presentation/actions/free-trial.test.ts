@@ -52,7 +52,11 @@ function fixture(options: { blocked?: boolean; user?: Partial<AppUser>; count?: 
   };
   const collections = {
     trial_grants: {
-      findOne: async (filter: Row, options: { session: unknown }) => { checkSession(options); return grants.find(row => matches(row, filter)) ?? null; },
+      findOne: async (filter: Row, options: { session: unknown } | { projection: { _id: number } }) => {
+        if ('projection' in options) assert.equal(options.projection._id, 1);
+        else checkSession(options);
+        return grants.find(row => matches(row, filter)) ?? null;
+      },
       insertOne: async (row: Row, options: { session: unknown }) => {
         checkSession(options);
         if (fixtureOptions.failInsert) throw new Error('insert failed');
@@ -82,7 +86,7 @@ function fixture(options: { blocked?: boolean; user?: Partial<AppUser>; count?: 
     '@/service/billing/trial-eligibility': { trialClaimFilter, trialDay },
     '@/service/billing/credit-balance': balance,
   };
-  const exports: { grantWelcomeCredit?: (user: Row) => Promise<Row>; claimTrialAction?: (token: string, device: string) => Promise<{ ok: boolean; code?: string; canvasUrl?: string }> } = {};
+  const exports: { hasTrialGrant?: (user: Row) => Promise<boolean>; grantWelcomeCredit?: (user: Row) => Promise<Row>; claimTrialAction?: (token: string, device: string) => Promise<{ ok: boolean; code?: string; canvasUrl?: string }> } = {};
   for (const script of [compiled, automatic]) runInNewContext(script, {
     exports, Date,
     process: { env: { TRIAL_START_AT: (options.launchAt ?? new Date(+now - 86_400_000)).toISOString(), TRIAL_HASH_SALT: 'test', TURNSTILE_SECRET_KEY: 'test', NEXT_PUBLIC_TURNSTILE_SITE_KEY: 'test' } },
@@ -91,7 +95,7 @@ function fixture(options: { blocked?: boolean; user?: Partial<AppUser>; count?: 
   const claim = () => exports.claimTrialAction!('token', 'device_1234567890');
   const stale = structuredClone(user);
   const grant = () => exports.grantWelcomeCredit!(stale);
-  return { claim, grant, events, user: () => user, grants: () => grants, guard: () => guard, ended: () => ended };
+  return { received: () => exports.hasTrialGrant!(user), claim, grant, events, user: () => user, grants: () => grants, guard: () => guard, ended: () => ended };
 }
 
 test('server milestones belong to the committed transition, not stale retries or failed grants', async () => {
@@ -99,14 +103,18 @@ test('server milestones belong to the committed transition, not stale retries or
   const verified = { event: 'email_verified', category: 'auth', source: 'server', clerkUserId: 'uid' };
   const granted = { event: 'trial_credit_granted', category: 'billing', source: 'server', clerkUserId: 'uid' };
   const automatic = fixture({ user });
+  assert.equal(await automatic.received(), false);
   await automatic.grant();
+  assert.equal(await automatic.received(), true);
   await automatic.grant();
   assert.deepEqual(automatic.events, [verified, { ...granted, params: { grantType: 'welcome' } }]);
   const duplicate = fixture({ user, grants: [{ clerkUserId: 'uid' }] });
   await duplicate.grant();
   assert.deepEqual(duplicate.events, [verified]);
   const legacy = fixture();
+  assert.equal(await legacy.received(), false);
   await legacy.claim();
+  assert.equal(await legacy.received(), true);
   await legacy.claim();
   assert.deepEqual(legacy.events, [{ ...granted, params: { grantType: 'manual' } }]);
   const unverified = fixture({ user, emailVerified: false });
@@ -167,7 +175,7 @@ test('legacy claim grants ordinary permanent credits without contest entry or a 
   const f = fixture();
   const result = await f.claim();
   assert.equal(result.ok, true);
-  assert.equal(result.canvasUrl, '/app/canvas');
+  assert.equal(result.canvasUrl, '/free-trial#claim');
   assert.equal(f.user().creditUsd, 1);
   assert.equal(f.user().bonusCreditUsd, 1);
   assert.equal(f.user().creditLimitUsd, 1);

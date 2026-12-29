@@ -54,7 +54,9 @@ export function TrialClaim({ isZh }: { isZh: boolean }) {
       const result = await claimTrialAction(token.current, device);
       // Expected restrictions are results, not exceptions that lose their localized message.
       if (!result.ok) { setMessage(trialClaimMessage(result.code, isZh)); return; }
-      window.location.assign(result.canvasUrl);
+      // A hash-only navigation would leave the old claim form mounted.
+      window.history.replaceState(window.history.state, '', result.canvasUrl);
+      window.location.reload();
     } catch {
       setMessage(trialClaimMessage(undefined, isZh));
     } finally {

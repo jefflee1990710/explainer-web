@@ -47,7 +47,7 @@ export async function buildAdFunnel(rows: AsyncIterable<UxEvent> | Iterable<UxEv
     const search = new URLSearchParams(query);
     const id = search.get('twclid');
     const campaign = /^scro_dollar_(a|b|c|d4)$/.exec(search.get('utm_campaign') || '')?.[1];
-    if (sessionId && search.has('utm_source') && !id) sessions.delete(sessionId);
+    if (sessionId && (id || search.has('utm_source'))) sessions.delete(sessionId);
     let click = id ? clicks.get(id) : sessionId ? sessions.get(sessionId) : undefined;
     if (id && !click && campaign && (path === '/free-trial' || path === '/challenge')) {
       click = { campaign: campaign.toUpperCase(), ...deviceInfo(row.userAgent || ''),

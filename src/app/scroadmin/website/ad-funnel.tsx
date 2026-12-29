@@ -4,7 +4,7 @@ import { useState } from 'react';
 import type { AdClick } from '@/service/analytics/ad-funnel';
 
 const dimensions = { campaign: '廣告', device: '裝置', browser: '瀏覽器', period: '落地頁改版', landing: '入口' };
-const steps = [['landing_visible', '前景顯示'], ['signup_form_visible', '註冊欄位可見'], ['started', '開始輸入或按 Google'], ['sign_up', '完成註冊'], ['email_verified', '已驗證'], ['trial_credit_granted', '已發放試用金']];
+const steps = [['landing_visible', '前景顯示'], ['signup_form_visible', 'Google 註冊或輸入欄可見'], ['started', '開始輸入或按 Google'], ['auth_submit_attempt', '嘗試提交'], ['sign_up', '完成註冊'], ['email_verified', '已驗證'], ['trial_credit_granted', '已發放試用金']];
 const signals = {
   repeat_click_id: '同一點擊 ID 再次載入', auth_form_engaged: '聚焦或編輯欄位', legal_accept_error: '未接受條款', auth_page_loaded: '載入註冊表', landing_active_3s: '前景 3 秒', landing_active_10s: '前景 10 秒', landing_active_30s: '前景 30 秒',
   scroll_25: '捲動 25%', scroll_50: '捲動 50%', scroll_75: '捲動 75%', scroll_100: '捲動 100%',

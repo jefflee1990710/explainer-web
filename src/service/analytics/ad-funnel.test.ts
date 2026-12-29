@@ -28,3 +28,13 @@ test('requires a paid click and 30 minutes of inactivity before inferring abando
   assert.equal((await buildAdFunnel(events, 30000))[0].events.includes('signup_abandoned'), false);
   assert.equal((await buildAdFunnel(events, 1800000))[0].events.includes('signup_abandoned'), true);
 });
+
+test('inline signup joins the server receipt and stops attribution at an unrelated click', async () => {
+  const server = { source: 'server', clerkUserId: 'one', params: { accountKind: 'registered' } } as const;
+  const [click] = await buildAdFunnel([
+    ...['landing_visible', 'signup_form_visible', 'email_input_started', 'auth_submit_attempt'].map(name => event(name, { path })),
+    event('sign_up', server), event('trial_credit_granted', server),
+    event('page_view', { path: '/other?twclid=other' }), event('google_button_click'),
+  ], 3600000);
+  assert.deepEqual(click.events, ['landing_visible', 'signup_form_visible', 'email_input_started', 'auth_submit_attempt', 'sign_up', 'trial_credit_granted', 'started']);
+});

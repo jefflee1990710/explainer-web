@@ -53,7 +53,7 @@ export async function claimTrialAction(token: string, deviceId: string): Promise
     if (updated.matchedCount !== 1) return { ok: false, code: 'account-unavailable' };
     await grants.insertOne({ clerkUserId: identity.uid, emailHash: hash(email), ipHash: hash(ip), deviceHash: hash(deviceId), createdAt: now, hkDay: day }, { session: tx });
     await guards.updateOne({ _id: "daily-hk20" }, { $set: { hkDay: day, count: count + 1, updatedAt: now } }, { session: tx });
-    return { ok: true, canvasUrl: '/app/canvas' };
+    return { ok: true, canvasUrl: '/free-trial#claim' };
   });
     // Only the successful legacy claim owns this receipt, never a transaction retry.
     if (result?.ok) {

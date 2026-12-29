@@ -26,6 +26,13 @@ export function starterCost(id: CanvasStarterTemplateId) {
   return Number(total.toFixed(4));
 }
 
+export function affordableStarter(balance: number) {
+  for (const id of ['first-video', 'ai-images'] as const) {
+    const cost = starterCost(id);
+    if (cost > 0 && cost <= balance) return { id, cost };
+  }
+}
+
 export function dashboardStarters() {
   return CANVAS_STARTER_TEMPLATES.filter(item => ['first-video', 'instagram-reel', 'product-ad', 'heygen-avatar', 'ai-images'].includes(item.id))
     .map(item => ({ ...item, usd: starterCost(item.id) }));

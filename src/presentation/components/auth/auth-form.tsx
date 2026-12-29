@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import {
   GoogleAuthProvider,
@@ -105,6 +105,9 @@ export function AuthForm({
   const dark = tone === "dark";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const termsRef = useRef<HTMLInputElement>(null);
+  const termsErrorId = useId();
+  const [termsMissing, setTermsMissing] = useState(false);
   const [acceptedLegal, setAcceptedLegal] = useState(false);
   const [marketingOptIn, setMarketingOptIn] = useState(true);
   const [error, setError] = useState("");
@@ -154,7 +157,9 @@ export function AuthForm({
     if (!register || acceptedLegal) return false;
     track("legal_accept_error", { mode, method });
     track("signup_validation_failed", { mode, method, field: "terms", reason: "required" });
-    setError(t("legal.mustAccept"));
+    setError("");
+    setTermsMissing(true);
+    termsRef.current?.focus();
     return true;
   }
 
@@ -298,15 +303,73 @@ export function AuthForm({
   }
 
   return (
-    <div className="w-full max-w-md">
+    <div data-signup-form={register || undefined} className="w-full max-w-md">
       <h1 className={`text-3xl font-bold tracking-tight ${dark ? "text-white" : "text-[#12141c]"}`}>
         {register ? t("auth.signUpTitle") : t("auth.signInTitle")}
       </h1>
+      {register ? (
+        <div
+          className={`mt-4 space-y-2.5 rounded-2xl border p-3.5 text-xs leading-5 ${
+            dark
+              ? "border-white/15 bg-white/5 text-white"
+              : "border-zinc-200 bg-zinc-50/70 text-zinc-700"
+          }`}
+        >
+          <label className="flex cursor-pointer items-start gap-2.5">
+            <input
+              type="checkbox"
+              ref={termsRef}
+              aria-required="true"
+              aria-invalid={termsMissing}
+              aria-describedby={termsMissing ? termsErrorId : undefined}
+              checked={acceptedLegal}
+              onChange={(event) => {
+                if (event.currentTarget.checked) track("terms_checked", { mode });
+                setTermsMissing(false);
+                setAcceptedLegal(event.target.checked);
+                if (error) setError("");
+              }}
+              className="mt-0.5 h-5 w-5 shrink-0 accent-[#12141c]"
+            />
+            <span>
+              {t("legal.signUpAcceptPrefix")}{" "}
+              <Link
+                href="/terms"
+                target="_blank"
+                onClick={() => track("legal_link_click", { target: "terms" })}
+                className={`font-semibold underline ${dark ? "text-white" : "text-[#12141c]"}`}
+              >
+                {t("legal.terms")}
+              </Link>{" "}
+              {t("legal.signUpAcceptAnd")}{" "}
+              <Link
+                href="/privacy"
+                target="_blank"
+                onClick={() => track("legal_link_click", { target: "privacy" })}
+                className={`font-semibold underline ${dark ? "text-white" : "text-[#12141c]"}`}
+              >
+                {t("legal.privacy")}
+              </Link>
+              .
+            </span>
+          </label>
+          {termsMissing && <p id={termsErrorId} role="alert" className={`text-sm ${dark ? "text-red-300" : "text-red-700"}`}>{t("legal.mustAccept")}</p>}
+          <label className={`flex cursor-pointer items-start gap-2.5 ${dark ? "text-white" : "text-zinc-600"}`}>
+            <input
+              type="checkbox"
+              checked={marketingOptIn}
+              onChange={(event) => setMarketingOptIn(event.target.checked)}
+              className="mt-0.5 h-5 w-5 shrink-0 accent-[#12141c]"
+            />
+            <span>{t("legal.acceptMarketing")}</span>
+          </label>
+        </div>
+      ) : null}
       <button
         type="button"
         onClick={() => void onGoogle()}
         disabled={pending}
-        className="mt-8 flex w-full items-center justify-center gap-3 rounded-full border border-[#12141c]/15 bg-white px-6 py-3 text-sm font-semibold text-[#12141c] transition-colors hover:bg-zinc-50 disabled:opacity-60"
+        className="mt-4 flex w-full items-center justify-center gap-3 rounded-full border border-[#12141c]/15 bg-white px-6 py-3 text-sm font-semibold text-[#12141c] transition-colors hover:bg-zinc-50 disabled:opacity-60"
       >
         <GoogleMark />
         {t("auth.google")}
@@ -350,58 +413,6 @@ export function AuthForm({
             className="rounded-2xl border border-zinc-200 bg-white px-4 py-3 font-normal text-zinc-900 outline-none placeholder:text-zinc-400 focus:border-[#12141c]"
           />
         </label>
-        {register ? (
-          <div
-            className={`space-y-2.5 rounded-2xl border p-3.5 text-xs leading-5 ${
-              dark
-                ? "border-white/15 bg-white/5 text-white"
-                : "border-zinc-200 bg-zinc-50/70 text-zinc-700"
-            }`}
-          >
-            <label className="flex cursor-pointer items-start gap-2.5">
-              <input
-                type="checkbox"
-                checked={acceptedLegal}
-                onChange={(event) => {
-                  if (event.currentTarget.checked) track("terms_checked", { mode });
-                  setAcceptedLegal(event.target.checked);
-                  if (error) setError("");
-                }}
-                className="mt-0.5 h-4 w-4 shrink-0 accent-[#12141c]"
-              />
-              <span>
-                {t("legal.signUpAcceptPrefix")}{" "}
-                <Link
-                  href="/terms"
-                  target="_blank"
-                  onClick={() => track("legal_link_click", { target: "terms" })}
-                  className={`font-semibold underline ${dark ? "text-white" : "text-[#12141c]"}`}
-                >
-                  {t("legal.terms")}
-                </Link>{" "}
-                {t("legal.signUpAcceptAnd")}{" "}
-                <Link
-                  href="/privacy"
-                  target="_blank"
-                  onClick={() => track("legal_link_click", { target: "privacy" })}
-                  className={`font-semibold underline ${dark ? "text-white" : "text-[#12141c]"}`}
-                >
-                  {t("legal.privacy")}
-                </Link>
-                .
-              </span>
-            </label>
-            <label className={`flex cursor-pointer items-start gap-2.5 ${dark ? "text-white" : "text-zinc-600"}`}>
-              <input
-                type="checkbox"
-                checked={marketingOptIn}
-                onChange={(event) => setMarketingOptIn(event.target.checked)}
-                className="mt-0.5 h-4 w-4 shrink-0 accent-[#12141c]"
-              />
-              <span>{t("legal.acceptMarketing")}</span>
-            </label>
-          </div>
-        ) : null}
         {error ? (
           <p className={`text-sm font-medium ${dark ? "text-red-300" : "text-red-600"}`}>{error}</p>
         ) : null}

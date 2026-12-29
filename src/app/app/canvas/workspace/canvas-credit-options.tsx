@@ -21,7 +21,7 @@ export function CreditOptions({ isZh, model, duration }: Options) {
       {isZh ? '縮短影片時長' : 'Shorten duration'}
     </button>}
     <a target="_blank" rel="noopener noreferrer" href="/app/usage">{isZh ? '加值' : 'Add credits'}</a>
-    <a target="_blank" rel="noopener noreferrer" href="/free-trial">{isZh ? '免費試用' : 'Free trial'}</a>
+    <a target="_blank" rel="noopener noreferrer" href="/free-trial">{isZh ? '查看試用額度與範本' : 'Check trial credit and templates'}</a>
   </span>;
 }
 

@@ -7,14 +7,18 @@ import ts from 'typescript';
 // Exercise the form callbacks without a browser, Firebase or analytics network calls.
 test('signup tracks first edits, native validation and pre-consent Google clicks without input data', () => {
   const events: [string, Record<string, string>][] = [];
-  type Control = { type: string; onFocus(): void; onChange(event: unknown): void; onInvalid(event: unknown): void; onClick(): void };
+  let focused = false;
+  let signup = false;
+  type Control = { ref?: { current: unknown }; 'data-signup-form'?: boolean; type: string; onFocus(): void; onChange(event: unknown): void; onInvalid(event: unknown): void; onClick(): void };
   const controls = new Map<string, Control>();
   function jsx(tag: string, props: Control) {
+    if (tag === 'div' && props['data-signup-form']) signup = true;
+    if (props.ref) props.ref.current = { focus: () => { focused = true; } };
     if ((tag === 'button' || tag === 'input') && !controls.has(props.type)) controls.set(props.type, props);
   }
   const mocks: Record<string, unknown> = {
     'react/jsx-runtime': { jsx, jsxs: jsx },
-    react: { useState: (value: unknown) => [value, () => {}], useEffect: () => {}, useRef: (current: unknown) => ({ current }) },
+    react: { useId: () => 'terms', useState: (value: unknown) => [value, () => {}], useEffect: () => {}, useRef: (current: unknown) => ({ current }) },
     '@/presentation/components/i18n-provider': { useI18n: () => ({ t: String }) },
     '@/presentation/components/analytics/track': { track: (...args: [string, Record<string, string>]) => events.push(structuredClone(args)) },
     '@/service/affiliate/referral-code': { referralCodeOrNull: () => null },
@@ -32,6 +36,9 @@ test('signup tracks first edits, native validation and pre-consent Google clicks
     input.onInvalid({ currentTarget: { validity: { typeMismatch: field === 'email', tooShort: field === 'password' }, validationMessage: 'private' } });
   }
   controls.get('button')!.onClick();
+  assert.ok(focused);
+  assert.equal(signup, true);
+  assert.equal([...controls.keys()][0], 'checkbox');
   for (const checked of [true, false]) controls.get('checkbox')!.onChange({ target: { checked }, currentTarget: { checked } });
   assert.deepEqual(events.map(([name]) => name), [
     'auth_form_engaged', 'email_input_started', 'signup_validation_failed', 'password_input_started',
