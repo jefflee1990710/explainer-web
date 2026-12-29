@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Scro · HeyGen Avatar 模板預覽</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;background:radial-gradient(#262933 1px,transparent 1px) 0 0/20px 20px #0c0e13;color:#f3f5fc;font:15px/1.6 system-ui;color-scheme:dark}main{width:min(400px,94vw);margin:36px 0}article{background:#151922;border:1px solid #393d48;border-radius:19px;box-shadow:0 20px 64px #0008;padding:20px}header,div{display:flex;align-items:center;gap:9px}header{border-bottom:1px solid #323742;padding-bottom:16px;font-weight:650;font-size:17px}small,output{margin-left:auto;color:#b6bfcd;font-size:12px}output{color:#c6f24b}label{font-size:14px;font-weight:600}div{margin:18px 0 7px}select,textarea{display:block;background:#0d1119;color:inherit;width:100%;font:inherit;border:1px solid #555f71;border-radius:10px;padding:11px}select,button{cursor:pointer}textarea{resize:vertical;min-height:160px;font-size:16px}button{font:inherit;color:#c6f24b;border:none;background:none;padding:10px 0}p{color:#b6bfcd;font-size:13px;margin:10px 0}article p{margin-bottom:0}header span{color:#c6f24b} :focus-visible{outline:2px solid #c6f24b;outline-offset:2px}
+</style>
+<main><p>SCRO　/　節點互動預覽</p><article><header><span>▶</span> HeyGen Avatar IV <small>Video</small></header>
+<div><label for="preset">動作模板</label><small>選填</small></div>
+<select id="preset"><option value="" disabled selected>選擇模板…</option><option value="still">定鏡講解</option><option value="walk">邊行邊講</option><option value="turn">轉換 2–3 個角度</option></select>
+<div><label for="copy">Prompt</label><output id="status"></output></div>
+<textarea id="copy" placeholder="描述人物動作、表情或鏡頭…"></textarea>
+<p>可直接修改提示詞，只影響此節點。</p><button hidden id="reset">還原模板原文</button></article><p>示範用，不會儲存或生成影片。</p></main>
+<script>
+const prompts={still:'Stay in place and face the camera. Keep a steady medium shot. Blink naturally and nod gently to emphasize key points.',walk:'Walk slowly toward the camera while speaking. Keep eye contact and use small, natural hand gestures. The camera tracks backward smoothly.',turn:'Start facing forward. Turn slightly to the left, return to center, then turn slightly to the right. Pause briefly at each angle while speaking.'};
+const preset=document.querySelector('select'),copy=document.querySelector('textarea'),statusLabel=document.querySelector('output'),reset=document.querySelector('button');
+let chosen='';
+function update(){const edited=chosen && copy.value!==prompts[chosen];statusLabel.value=edited?'已修改':chosen?'已套用':'';reset.hidden=!edited}
+function apply(){if(copy.value && copy.value!==prompts[chosen] && !confirm('要用模板取代目前的提示詞嗎？')){preset.value=chosen;return}chosen=preset.value;copy.value=prompts[chosen];update()}
+preset.onchange=reset.onclick=apply;copy.oninput=update;
+</script></html>

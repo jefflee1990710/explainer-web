@@ -18,6 +18,7 @@ type Props = {
   text: string;
   vars: SettingsVars;
   wired: boolean;
+  inline?: boolean;
   editorOpen: boolean;
   onEdit: (prompt: string) => void;
   onOpenEditor: () => void;
@@ -31,6 +32,7 @@ export function ModelPromptField({
   text,
   vars,
   wired,
+  inline,
   editorOpen,
   onEdit,
   onOpenEditor,
@@ -40,7 +42,7 @@ export function ModelPromptField({
   const shown = displayModelText(promptWithTextStyle(text, vars));
   const { vars: settingVars, references } = useCanvasTextSettings();
   const field = (
-    <WiredPromptField isZh={isZh} value={shown} wired={wired} onEdit={onEdit} onOpenEditor={onOpenEditor} />
+    <WiredPromptField inline={inline} isZh={isZh} value={inline ? text : shown} wired={wired} onEdit={onEdit} onOpenEditor={onOpenEditor} />
   );
   return (
     <>

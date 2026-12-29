@@ -9,11 +9,12 @@ type Props = {
   isZh: boolean;
   value: string;
   wired: boolean;
+  inline?: boolean;
   onEdit: (prompt: string) => void;
   onOpenEditor: () => void;
 };
 
-export function WiredPromptField({ isZh, value, wired, onOpenEditor }: Props) {
+export function WiredPromptField({ isZh, value, wired, inline, onEdit, onOpenEditor }: Props) {
   const placeholder = wired
     ? ""
     : isZh
@@ -21,7 +22,14 @@ export function WiredPromptField({ isZh, value, wired, onOpenEditor }: Props) {
       : "Describe what to generate…";
   return (
     <div className="relative">
-      <CanvasTextPreview
+      {inline ? <textarea
+        aria-label={isZh ? '提示詞' : 'Prompt'}
+        value={value}
+        placeholder={placeholder}
+        rows={6}
+        onChange={e => onEdit(e.target.value)}
+        className="nodrag nowheel block w-full resize-y rounded-[10px] border border-white/15 bg-[#0b0e14] px-2.5 py-2 pr-8 text-xs leading-relaxed text-white/90 focus-visible:outline-[#c6f24b]"
+      /> : <CanvasTextPreview
         value={value}
         aria-haspopup="dialog"
         onClick={(event) => {
@@ -32,7 +40,7 @@ export function WiredPromptField({ isZh, value, wired, onOpenEditor }: Props) {
         placeholder={placeholder}
         aria-label={isZh ? "提示詞" : "Prompt"}
         className="nodrag disabled:cursor-not-allowed disabled:opacity-50 nowheel w-full resize-none rounded-[10px] border border-white/10 bg-[#0b0e14] px-2.5 py-2 pr-8 text-[11.5px] leading-relaxed text-white/90 placeholder:text-white/30 focus:border-[#c6f24b]/60 focus:outline-none"
-      />
+      />}
       <button
         type="button"
         title={isZh ? "放大編輯" : "Edit prompt"}

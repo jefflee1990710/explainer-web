@@ -1,3 +1,4 @@
+import { HeyGenPromptTemplate, supportsAvatarTemplates } from './heygen-prompt-template';
 import {
   ChevronDown,
   ChevronRight,
@@ -70,12 +71,13 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
   const promptEdited = data.toolParams?.promptEdited === true;
   const wiredPrompt = isPromptWired ? readConnectedPromptText(id, nodes, edges) : undefined;
   const shownPrompt = isPromptWired && !promptEdited ? (wiredPrompt ?? "") : (data.prompt ?? "");
-  const savePrompt = (prompt: string) => {
+  const avatar = spec.provider === 'openrouter' && supportsAvatarTemplates(spec.providerModelId);
+  const savePrompt = (prompt: string, avatarTemplate?: string) => {
     onUpdateNodeData(
       id,
       // Editing the prompt requests AI generation rather than replaying the local scene.
-      isPromptWired || (motion && toolParams.motionLocal) ? { prompt, toolParams: {
-        ...toolParams, ...(isPromptWired && { promptEdited: true }), ...(motion && { motionLocal: false }),
+      avatarTemplate || isPromptWired || (motion && toolParams.motionLocal) ? { prompt, toolParams: {
+        ...toolParams, ...(avatarTemplate && { avatarTemplate }), ...(isPromptWired && { promptEdited: true }), ...(motion && { motionLocal: false }),
       } } : { prompt },
     );
   };
@@ -83,16 +85,21 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
     <>
 {/* Inline prompt & compact model parameters */}
   {promptPort && spec.id !== SEQUENCE_MODEL_ID ? (
-    <ModelPromptField
-      isZh={isZh}
-      text={shownPrompt}
-      vars={templateVars}
-      wired={isPromptWired}
-      editorOpen={promptEditorOpen}
-      onEdit={savePrompt}
-      onOpenEditor={() => setPromptEditorOpen(true)}
-      onCloseEditor={() => setPromptEditorOpen(false)}
-    />
+    <>
+      {avatar && <HeyGenPromptTemplate isZh={isZh} disabled={isBusy || isFlowRunning}
+        text={shownPrompt} wired={isPromptWired && !promptEdited} preset={toolParams.avatarTemplate} onApply={savePrompt} />}
+      <ModelPromptField
+        inline={avatar && !isBusy && !isFlowRunning && (!isPromptWired || promptEdited)}
+        isZh={isZh}
+        text={shownPrompt}
+        vars={templateVars}
+        wired={isPromptWired}
+        editorOpen={promptEditorOpen}
+        onEdit={savePrompt}
+        onOpenEditor={() => setPromptEditorOpen(true)}
+        onCloseEditor={() => setPromptEditorOpen(false)}
+      />
+    </>
   ) : null}
 
   {supportsImageRoles(spec) && <ImageReferenceRoles {...view} />}
