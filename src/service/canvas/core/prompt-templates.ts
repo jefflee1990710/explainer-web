@@ -25,7 +25,7 @@ export const templates = {
       { key: 'still', zh: '定鏡講解', en: 'Static Presenter',
         prompt: 'Stay in place and face the camera. Keep a steady medium shot. Blink naturally and nod gently to emphasize key points.' },
       { key: 'walk', zh: '邊行邊講', en: 'Walk & Talk',
-        prompt: 'Walk slowly toward the camera while speaking. Keep eye contact and use small, natural hand gestures. The camera tracks backward smoothly.' },
+        prompt: 'Walk slowly toward the camera while speaking, starting on the first frame. Take continuous, visible alternating steps with natural weight shifts and relaxed arm swings. Maintain eye contact. The camera tracks backward at walking speed, keeping the full body in frame. Show the background moving past with natural parallax. Keep moving forward throughout the shot without stopping or walking in place.' },
       { key: 'turn', zh: '左右轉頭', en: 'Head Turns',
         prompt: 'Start facing forward. Turn slightly to the left, return to center, then turn slightly to the right. Pause briefly at each angle while speaking.' },
       { key: 'natural', zh: '自然對話', en: 'Natural Conversation', prompt: 'Relax your shoulders, tilt your head slightly as you speak and smile briefly between thoughts. Keep comfortable eye contact.' },

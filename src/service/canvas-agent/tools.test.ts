@@ -787,3 +787,19 @@ it('Assistant can discover, apply and restore every built-in prompt template', a
     }
   }
 });
+
+it('Assistant uses model-specific HeyGen motion levels and allows overrides', () => {
+  for (const model of ['avatar-iv', 'heygen-avatar-6', 'heygen-avatar-6-turbo']) {
+    const g = fresh([{ id:'avatar', type:'model', position:{x:0,y:0}, data:{modelId:`openrouter:heygen/${model}`} }]);
+    const nodeId = 'avatar';
+    const level = () => (T.get_node_detail(g, {nodeId}).toolParams as Record<string, unknown>).expressiveness;
+    const iv = model === 'avatar-iv';
+    assert.equal(T.update_node(g,{nodeId, template:{key:'walk', mode:'replace'}}).error, undefined);
+    assert.match(g.nodes[0].data.prompt!, /alternating steps/);
+    assert.equal(level(), iv ? 'high' : 'default');
+    assert.ok(T.update_node(g,{nodeId, toolParams:{expressiveness:iv?'less':'high'}}).error);
+    const override = iv ? 'medium' : 'less';
+    assert.equal(T.update_node(g,{nodeId, toolParams:{expressiveness:override}}).error, undefined);
+    assert.equal(level(), override);
+  }
+});

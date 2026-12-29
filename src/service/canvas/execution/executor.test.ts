@@ -1623,7 +1623,7 @@ describe("canvas executor", () => {
           id: "hg",
           type: "model",
           position: { x: 300, y: 0 },
-          data: { modelId: "openrouter:heygen/avatar-iv", durationSeconds: 5 },
+          data: { modelId: "openrouter:heygen/avatar-iv", durationSeconds: 5, prompt: "Walk forward", toolParams: { avatarTemplate: "walk" } },
         },
       ],
       edges: [
@@ -1650,6 +1650,7 @@ describe("canvas executor", () => {
     assert.equal(res.ok, true);
     if (!res.ok) return;
     assert.equal(res.job.chargedUsd, 8.1);
+    assert.equal(Reflect.get(submitted[0], "expressiveness"), "high");
     assert.equal(submitted[0]?.durationSeconds, 90);
   });
 

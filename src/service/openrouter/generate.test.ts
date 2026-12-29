@@ -804,7 +804,7 @@ test("openRouterCanvasVideoBody sends Avatar 6 and Avatar 6 Turbo without durati
     callbackUrl: "https://scro.io/cb",
   });
   assert.equal(withPrompt.prompt, "Calm, friendly delivery");
-  assert.equal(withPrompt.motion_expressiveness, "high");
+  assert.equal(withPrompt.motion_expressiveness, "default");
   assert.equal(withPrompt.callback_url, "https://scro.io/cb");
   for (const key of ["duration", "aspect_ratio", "motion_prompt", "expressiveness"]) {
     assert.equal(key in withPrompt, false, key);
@@ -948,5 +948,35 @@ test("fetchOpenRouterStatus keeps a failed HeyGen job failed and stores the nest
   } finally {
     if (prevKey === undefined) delete process.env.OPENROUTER_API_KEY;
     else process.env.OPENROUTER_API_KEY = prevKey;
+  }
+});
+
+test('avatar requests record the posted motion settings without media URLs or prompt text', async () => {
+  const previous = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = 'sk-or-test';
+  try {
+    for (const [model, expressiveness, field] of [
+      [OPENROUTER_HEYGEN_AVATAR_IV_VIDEO_MODEL, 'high', 'expressiveness'],
+      [OPENROUTER_HEYGEN_AVATAR_6_VIDEO_MODEL, 'less', 'motion_expressiveness'],
+      [OPENROUTER_HEYGEN_AVATAR_6_TURBO_VIDEO_MODEL, 'default', 'motion_expressiveness'],
+    ] as const) {
+      let summary: Record<string, unknown> | undefined;
+      await submitOpenRouterCanvasVideo({
+        model, expressiveness, aspectRatio:'9:16', prompt:'Private motion instructions',
+        startImageUrl:'https://blob/avatar.png', audioUrl:'https://blob/speech.mp3',
+        recordAvatarRequest: async data => { summary = data; },
+      }, { fetch: async (_, init) => {
+        const body = JSON.parse(String(init?.body));
+        assert.equal(body[field], expressiveness);
+        assert.equal(summary?.[field], body[field]);
+        assert.equal(summary?.promptMatchesInput, true);
+        if (field === 'expressiveness') assert.equal(summary?.motionPromptMatchesInput, true);
+        assert.doesNotMatch(JSON.stringify(summary), /https|Private/);
+        return Response.json({id:'avatar-job', status:'pending'}, {status:202});
+      }});
+    }
+  } finally {
+    if (previous === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = previous;
   }
 });

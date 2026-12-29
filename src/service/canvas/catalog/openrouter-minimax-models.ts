@@ -1,5 +1,6 @@
 // OpenRouter account image/video models and official MiniMax API partition for Canvas.
 
+import { avatarLevels } from '@/service/canvas/core/avatar-motion';
 import { ARGOLINK_MUSE_2 } from '@/service/argolink/client';
 import { argolinkVideoUserUsd } from '@/service/argolink/price';
 import {
@@ -161,6 +162,9 @@ function buildOpenRouterAccountModels(): CanvasModelSpec[] {
       defaultDurationSeconds,
       minDurationSeconds,
       maxDurationSeconds,
+      ...(model.avatar && model.id.startsWith('heygen/') ? { toolParams: [{
+        key: 'expressiveness', kind: 'enum', values: avatarLevels(model.id), hint: 'Avatar motion strength',
+      }] } : {}),
       ...(seed ? { supportsResolution: true } : {}),
       ...(durations.length === 0 ? { supportsDuration: false } : {}),
       ...(model.id === "black-forest-labs/flux-video-edit" ? { supportsResolution: false } : {}),

@@ -1,7 +1,8 @@
 // OpenRouter: synchronous images and async videos polled through GET /api/v1/videos/{id}.
 
 import { argolinkSeedModel } from "@/service/argolink/seed-media";
-import { OPENROUTER_VIDEOS_URL } from "@/service/openrouter/generate";
+import { avatarLevel } from '@/service/canvas/core/avatar-motion';
+import { isOpenRouterHeyGenAvatarModel, OPENROUTER_VIDEOS_URL } from "@/service/openrouter/generate";
 import {
   dispatchSyncImage,
   pollGenerationStatus,
@@ -34,6 +35,16 @@ export const openRouterProvider: CanvasProviderAdapter = {
     const input = providerVideoInput(ctx);
     const response = await ctx.resolved.submitOpenRouterCanvasVideo({
       ...input,
+      ...(isOpenRouterHeyGenAvatarModel(input.model) && {
+        expressiveness: avatarLevel(input.model, input.prompt?.trim() && ctx.node.data.toolParams?.avatarTemplate,
+          ctx.node.data.toolParams?.expressiveness),
+        recordAvatarRequest: async (avatarRequest: Record<string, unknown>) => {
+          const job = ctx.initialJob;
+          const inputSnapshot = { ...job.inputSnapshot, avatarRequest };
+          await ctx.resolved.updateCanvasJob(job._id, job.clerkUserId, { $set: { inputSnapshot } });
+          job.inputSnapshot = inputSnapshot;
+        },
+      }),
       // Seedance supports six fixed ratios in text/reference mode.
       ...(argolinkSeedModel(ctx.spec.providerModelId)
         ? { aspectRatio: ctx.node.data.aspectRatio ?? ctx.node.data.presetId ?? input.aspectRatio }

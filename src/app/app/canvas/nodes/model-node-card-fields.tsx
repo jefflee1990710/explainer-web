@@ -1,4 +1,5 @@
 import { PromptTemplatePicker } from './prompt-template-picker';
+import { avatarLevel, avatarLevels } from '@/service/canvas/core/avatar-motion';
 import { templateKind } from '@/service/canvas/core/prompt-templates';
 import {
   ChevronDown,
@@ -79,7 +80,8 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
       id,
       // Editing the prompt requests AI generation rather than replaying the local scene.
       key || isPromptWired || (motion && toolParams.motionLocal) ? { prompt, toolParams: {
-        ...toolParams, ...(key && { [templateField]: key }), ...(isPromptWired && { promptEdited: true }), ...(motion && { motionLocal: false }),
+        ...toolParams, ...(key && { [templateField]: key }),
+        ...(key && kind === 'avatar' && { expressiveness: avatarLevel(spec.providerModelId, key) }), ...(isPromptWired && { promptEdited: true }), ...(motion && { motionLocal: false }),
       } } : { prompt },
     );
   };
@@ -90,6 +92,25 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
     <>
       {kind && <PromptTemplatePicker key={kind} kind={kind} isZh={isZh} disabled={isBusy || isFlowRunning}
         text={shownPrompt} wired={isPromptWired && !promptEdited} preset={toolParams[templateField]} onApply={savePrompt} />}
+      {kind === 'avatar' && <div className="nodrag space-y-1 text-xs text-white/80">
+        <fieldset disabled={isBusy || isFlowRunning}>
+          <legend>{isZh ? '動作表現強度' : 'Motion expressiveness'}</legend>
+          <div className="mt-1 flex rounded-lg border border-white/15 bg-[#0b0e14] p-1">
+            {avatarLevels(spec.providerModelId).map(level => (
+              <label key={level} className="flex-1">
+                <input type="radio" className="peer sr-only" name={`motion-${id}`} value={level}
+                  checked={level === (avatarLevel(spec.providerModelId, shownPrompt.trim() && toolParams.avatarTemplate, toolParams.expressiveness)
+                    ?? (spec.providerModelId === 'heygen/avatar-iv' ? 'low' : 'default'))}
+                  onChange={() => updateToolParam('expressiveness', level)} />
+                <span className="grid min-h-11 cursor-pointer place-items-center rounded-md peer-checked:bg-[#c6f24b] peer-checked:font-semibold peer-checked:text-black peer-focus-visible:outline-2 peer-focus-visible:outline-white peer-disabled:opacity-50">
+                  {isZh ? { low:'低', medium:'中', high:'高', less:'較少', default:'標準' }[level] : level[0].toUpperCase() + level.slice(1)}
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        {toolParams.avatarTemplate === 'walk' && <p>{isZh ? '建議使用雙腳清晰可見、留有行走空間的全身照。' : 'Use a full-body photo with visible feet and room to walk.'}</p>}
+      </div>}
       <ModelPromptField
         inline={(kind === 'avatar' || !!toolParams[templateField]) && !!kind && !isBusy && !isFlowRunning && (!isPromptWired || promptEdited)}
         isZh={isZh}

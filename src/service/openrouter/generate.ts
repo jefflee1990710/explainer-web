@@ -320,7 +320,7 @@ export type OpenRouterClipVideoRequestBody = {
   motion_prompt?: string;
   expressiveness?: "low" | "medium" | "high";
   // Avatar 6 passthrough (the only extra field OpenRouter allows for that model).
-  motion_expressiveness?: "low" | "medium" | "high";
+  motion_expressiveness?: "less" | "default";
   frame_images?: OpenRouterVideoFrameImage[];
   input_references?: OpenRouterVideoInputReference[];
 };
@@ -454,6 +454,7 @@ export function openRouterVideoAudioLipSyncBody(input: {
 export function openRouterHeyGenAudioVideoBody(input: {
   model?: string;
   canvasPrompt?: boolean;
+  motionExpressiveness?: "less" | "default";
   prompt: string;
   motionPrompt?: string;
   expressiveness?: "low" | "medium" | "high";
@@ -476,7 +477,9 @@ export function openRouterHeyGenAudioVideoBody(input: {
     return {
       model,
       prompt: capOpenRouterVideoPrompt(input.prompt.trim() || HEYGEN_AVATAR_6_DEFAULT_PROMPT),
-      ...(input.expressiveness ? { motion_expressiveness: input.expressiveness } : {}),
+      ...(input.motionExpressiveness || input.expressiveness ? {
+        motion_expressiveness: input.motionExpressiveness ?? (input.expressiveness === 'low' ? 'less' : 'default'),
+      } : {}),
       // Matches defaultOpenRouterVideoResolution so the request and the charge use one tier.
       resolution: "1080p",
       ...(input.callbackUrl ? { callback_url: input.callbackUrl } : {}),
@@ -783,6 +786,8 @@ export async function fetchOpenRouterStatus(
 }
 
 export type OpenRouterCanvasVideoInput = {
+  expressiveness?: 'low' | 'medium' | 'high' | 'less' | 'default';
+  recordAvatarRequest?: (summary: Record<string, unknown>) => Promise<void>;
   model: string;
   prompt?: string;
   aspectRatio: string;
@@ -828,6 +833,8 @@ export function openRouterCanvasVideoBody(
       model,
       prompt: cleanPrompt,
       canvasPrompt: true,
+      ...(input.expressiveness === 'less' || input.expressiveness === 'default'
+        ? { motionExpressiveness: input.expressiveness } : { expressiveness: input.expressiveness }),
       motionPrompt: cleanPrompt || undefined,
       aspectRatio: input.aspectRatio as AspectRatio,
       durationSeconds: input.durationSeconds,
@@ -948,6 +955,20 @@ export async function submitOpenRouterCanvasVideo(
       ? options.callbackUrl || undefined
       : input.callbackUrl;
   const reqBody = openRouterCanvasVideoBody({ ...input, callbackUrl }, seedFallback ? "openrouter" : "argolink");
+
+  if (isOpenRouterHeyGenAvatarModel(reqBody.model) && input.recordAvatarRequest) {
+    // Keep only non-sensitive diagnostics, never prompt text, media URLs or callback credentials.
+    const source = input.prompt?.trim();
+    await input.recordAvatarRequest({
+      model: reqBody.model, resolution: reqBody.resolution,
+      ...(reqBody.aspect_ratio && { aspect_ratio: reqBody.aspect_ratio }),
+      ...(reqBody.expressiveness && { expressiveness: reqBody.expressiveness }),
+      ...(reqBody.motion_expressiveness && { motion_expressiveness: reqBody.motion_expressiveness }),
+      promptLength: reqBody.prompt.length, usedDefaultPrompt: !source,
+      promptMatchesInput: reqBody.prompt === source,
+      ...(reqBody.motion_prompt && { motionPromptMatchesInput: reqBody.motion_prompt === source }),
+    });
+  }
 
   const response = await fetchFn(OPENROUTER_VIDEOS_URL, {
     method: "POST",

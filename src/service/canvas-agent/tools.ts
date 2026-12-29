@@ -20,6 +20,7 @@ import type {
 import { canvasAspectRatioSchema } from "@/model/canvas";
 import { scdlTools } from './scdl-tools';
 import { nodeRestrictionIssues } from '@/service/canvas/core/model-restrictions';
+import { avatarLevel } from '@/service/canvas/core/avatar-motion';
 import { templateKind, templates, combinePrompt } from '@/service/canvas/core/prompt-templates';
 import { readConnectedPromptText, computeExecutionWaves, validateEdgeConnection } from "@/service/canvas/core/graph";
 import { characterOutfitPort, libraryAssetNodeDraft } from "@/service/canvas/core/character-node";
@@ -229,7 +230,8 @@ export const CANVAS_AGENT_TOOL_HANDLERS = {
         if (follows && !input.template.overrideConnected) return { error: 'Ask before overriding the connected prompt.' };
         patch.prompt = combinePrompt(follows ? connected : node.data.prompt ?? '', item.prompt, input.template.mode);
         if (patch.prompt.length > 4000) return { error: 'Combined prompt exceeds 4000 characters.' };
-        patch.toolParams = { ...patch.toolParams, [kind === 'avatar' ? 'avatarTemplate' : 'promptTemplate']: item.key,
+        patch.toolParams = { ...(kind === 'avatar' && { expressiveness: avatarLevel(spec!.providerModelId, item.key) }),
+          ...patch.toolParams, [kind === 'avatar' ? 'avatarTemplate' : 'promptTemplate']: item.key,
           ...(follows && { promptEdited: true }) };
       }
       const motionError = prepareMotionPatch(node.data, patch);
