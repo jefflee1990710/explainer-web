@@ -35,21 +35,18 @@ export type BatchSingleNodeHandlers<G extends BatchGraphSlice> = {
       toolParams?: Record<string, unknown>;
     },
   ) => BatchToolResult;
-  update_node: (
-    g: G,
-    input: {
-      nodeId: string;
-      text?: string;
-      prompt?: string;
-      aspectRatio?: CanvasAspectRatio;
-      durationSeconds?: number;
-      toolParams?: Record<string, unknown>;
-    },
-  ) => BatchToolResult;
+  update_node: (g: G, input: BatchUpdateNodeItem) => BatchToolResult;
   delete_node: (g: G, input: { nodeId: string }, deleting?: ReadonlySet<string>) => BatchToolResult;
 };
 
+export const templateEdit = z.object({
+  key: z.string().min(1).max(64),
+  mode: z.enum(['append', 'replace']),
+  overrideConnected: z.boolean().optional().describe('Only after explicit permission to stop following the connected prompt.'),
+});
+
 export type BatchUpdateNodeItem = {
+  template?: z.infer<typeof templateEdit>;
   nodeId: string;
   text?: string;
   prompt?: string;
@@ -263,6 +260,7 @@ export const batchUpdateNodesSchema = z.object({
         nodeId: z.string().min(1),
         text: z.string().max(4000).optional(),
         prompt: z.string().max(4000).optional(),
+        template: templateEdit.optional(),
         aspectRatio: canvasAspectRatioSchema.optional(),
         durationSeconds: z.number().optional(),
         toolParams: z.record(z.string(), z.unknown()).optional(),

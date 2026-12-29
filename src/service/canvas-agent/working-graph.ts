@@ -1,3 +1,4 @@
+import { templateKind, templates } from '@/service/canvas/core/prompt-templates';
 // The agent's in-memory working graph and the helpers its tools share:
 // node placement, tool-param checks, model listing, and the node summaries get_canvas returns.
 
@@ -347,6 +348,13 @@ export function describeNode(g: CanvasAgentWorkingGraph, node: CanvasNode, full 
   const runtime = runtimeDiagnosis(node);
   const plan = readDirectorPlan(node);
   const spec = node.data.modelId ? findCanvasModel(node.data.modelId, g.catalog) : undefined;
+  const kind = templateKind(spec);
+  if (kind) {
+    const field = kind === 'avatar' ? 'avatarTemplate' : 'promptTemplate';
+    const key = node.data.toolParams?.[field];
+    if (key && templates[kind].some(group => group.items.some(item => item.key === key))) params[field] = key;
+    if (node.data.toolParams?.promptEdited === true) params.promptEdited = true;
+  }
   const groupId = g.groups.find((gr) => gr.memberIds.includes(node.id))?.id;
   const media = describeMedia(node);
   return {

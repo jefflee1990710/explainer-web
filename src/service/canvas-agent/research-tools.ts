@@ -1,3 +1,5 @@
+import { templateKind, templates } from '@/service/canvas/core/prompt-templates';
+import type { CanvasModelSpec } from '@/model/canvas-model';
 import { tool } from 'ai';
 import { modelPromptSkill } from '@/service/canvas/model-prompt-skill';
 import { z } from 'zod';
@@ -15,13 +17,18 @@ const stock = z.object({ query:z.string().trim().min(1).max(90), kind:z.enum(['i
 const row = z.object({ url:z.string().optional(), pageURL:z.string().optional(), links:z.object({html:z.string()}).optional(), user:z.union([z.string(),z.object({name:z.string()})]) });
 const page = z.object({ photos:z.array(row).optional(), videos:z.array(row).optional(), hits:z.array(row).optional(), results:z.array(row).optional() });
 
-export function buildResearchTools(env:NodeJS.ProcessEnv = process.env, request = fetch) {
+export function buildResearchTools(env:NodeJS.ProcessEnv = process.env, request = fetch, catalog: readonly CanvasModelSpec[] = []) {
   let remaining = 4;
   return {
     search_prompt_library: tool({
-      description:'Search Scro production guidance and examples by short model or topic keywords (e.g. Kling impact, Seedance camera, identity, still). Adapt to live catalog.',
-      inputSchema:z.object({query:z.string().trim().min(1).max(120)}),
-      execute:async ({query}) => {
+      description:'Search Scro production guidance and examples by short model or topic keywords (e.g. Kling impact, Seedance camera, identity, still). For built-in templates use query = exact catalog ID and listTemplates=true, or query avatar/image/video/text.',
+      inputSchema:z.object({query:z.string().trim().min(1).max(120), listTemplates:z.boolean().optional()}),
+      execute:async ({query, listTemplates}) => {
+        if (listTemplates) {
+          const kind = query === 'avatar' || query === 'image' || query === 'video' || query === 'text'
+            ? query : templateKind(catalog.find(model => model.id === query));
+          return kind ? templates[kind] : [];
+        }
         const guide = modelPromptSkill(query);
         if (guide) return [{ topic: query, guidance: guide, score: 1 }];
         const terms = query.toLowerCase().split(/[\s,]+/);

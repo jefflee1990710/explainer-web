@@ -745,3 +745,45 @@ describe("canvas agent tools", () => {
     ].sort());
   });
 });
+
+it('Assistant applies only compatible templates and preserves upstream prompts', () => {
+  const g = fresh();
+  T.add_model_node(g, { modelId: SEEDREAM, promptText: 'Coffee' });
+  const node = g.nodes.find(n => n.type === 'model')!;
+  const apply = (key: string, overrideConnected = false) => T.update_node(g, {
+    nodeId: node.id, template: { key, mode: 'append', overrideConnected },
+  });
+  assert.ok(apply('walk', true).error);
+  assert.ok(apply('luxury').error);
+  assert.equal(apply('luxury', true).error, undefined);
+  assert.match(node.data.prompt!, /^Coffee\n\n/);
+  assert.equal(node.data.toolParams?.promptEdited, true);
+  assert.equal(node.data.toolParams?.promptTemplate, 'luxury');
+  assert.equal(g.nodes.find(n => n.type === 'prompt')?.data.text, 'Coffee');
+});
+
+it('Assistant can discover, apply and restore every built-in prompt template', async () => {
+  const { buildResearchTools } = await import('./research-tools');
+  const { templateKind, templates } = await import('@/service/canvas/core/prompt-templates');
+  const search = buildResearchTools(process.env, fetch, STATIC_CANVAS_MODELS).search_prompt_library;
+  for (const [kind, count] of Object.entries({ avatar: 15, image: 15, video: 15, text: 12 })) {
+    const spec = STATIC_CANVAS_MODELS.find(m => templateKind(m) === kind)!;
+    const groups = templates[templateKind(spec)!];
+    const result = await search.execute!({ query: spec.id, listTemplates: true }, {toolCallId:'test', messages:[], context:{}});
+    assert.deepEqual(result, groups);
+    const items = groups.flatMap(group => group.items);
+    assert.equal(items.length, count);
+    assert.equal(new Set(items.map(item => item.key)).size, count);
+    const g = fresh([{id:'target',type:'model',position:{x:0,y:0},data:{modelId:spec.id}}]);
+    for (const {key, prompt} of items) {
+      const input = {nodeId:'target', template:{key, mode:'replace' as const}};
+      assert.equal(T.update_node(g,input).error, undefined, key);
+      assert.equal(g.nodes[0].data.prompt, prompt);
+      const detail = T.get_node_detail(g,input);
+      assert.equal((detail.toolParams as Record<string, unknown>)[kind === 'avatar' ? 'avatarTemplate' : 'promptTemplate'], key);
+      T.update_node(g,{nodeId:'target', prompt:'edited'});
+      assert.equal(T.batch_update_nodes(g,{updates:[input]}).error, undefined);
+      assert.equal(g.nodes[0].data.prompt,prompt);
+    }
+  }
+});

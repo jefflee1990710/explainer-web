@@ -9,6 +9,7 @@ import { ModelNodeCardRun } from "@/app/app/canvas/nodes/model-node-card-run";
 import { ModelNodeFailedBanner } from "@/app/app/canvas/nodes/model-node-failed-banner";
 import { CanvasTextDialogField } from "@/app/app/canvas/nodes/canvas-text-dialog-field";
 import { displayModelText } from '@/service/canvas/core/model-display';
+import { PromptTemplatePicker } from './prompt-template-picker';
 import { ModelPromptField } from "@/app/app/canvas/nodes/model-prompt-field";
 import { OutdatedBanner } from "@/app/app/canvas/nodes/outdated-notice";
 import type { ModelNodeCardView } from "@/app/app/canvas/nodes/model-node-card-view";
@@ -46,10 +47,13 @@ export function TextModelNodeCard(view: ModelNodeCardView) {
   const shownPrompt = isPromptWired && !promptEdited ? (connected ?? "") : (data.prompt ?? "");
   const outputText = displayModelText(data.text ?? "");
 
-  const savePrompt = (prompt: string) => {
+  const disabled = isBusy || view.isFlowRunning;
+  const savePrompt = (prompt: string, key?: string) => {
     onUpdateNodeData(
       id,
-      isPromptWired ? { prompt, toolParams: { ...toolParams, promptEdited: true } } : { prompt },
+      key || isPromptWired ? { prompt, toolParams: {
+        ...toolParams, ...(key && { promptTemplate: key }), ...(isPromptWired && { promptEdited: true }),
+      } } : { prompt },
     );
   };
 
@@ -79,7 +83,10 @@ export function TextModelNodeCard(view: ModelNodeCardView) {
           onChange={(modelId) => view.onSwapModel(id, modelId)}
         />
 
+        <PromptTemplatePicker kind="text" isZh={isZh} disabled={disabled} text={shownPrompt}
+          wired={isPromptWired && !promptEdited} preset={toolParams.promptTemplate} onApply={savePrompt} />
         <ModelPromptField
+          inline={!!toolParams.promptTemplate && !disabled && (!isPromptWired || promptEdited)}
           isZh={isZh}
           text={shownPrompt}
           vars={templateVars}

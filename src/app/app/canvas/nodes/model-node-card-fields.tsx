@@ -1,4 +1,5 @@
-import { HeyGenPromptTemplate, supportsAvatarTemplates } from './heygen-prompt-template';
+import { PromptTemplatePicker } from './prompt-template-picker';
+import { templateKind } from '@/service/canvas/core/prompt-templates';
 import {
   ChevronDown,
   ChevronRight,
@@ -69,15 +70,16 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
     ? data.resolution
     : seedVideo ? "720p" : seedModel ? "2k" : data.resolution ?? "2k";
   const promptEdited = data.toolParams?.promptEdited === true;
-  const wiredPrompt = isPromptWired ? readConnectedPromptText(id, nodes, edges) : undefined;
+  const wiredPrompt = isPromptWired ? readConnectedPromptText(id, nodes, edges, catalog) : undefined;
   const shownPrompt = isPromptWired && !promptEdited ? (wiredPrompt ?? "") : (data.prompt ?? "");
-  const avatar = spec.provider === 'openrouter' && supportsAvatarTemplates(spec.providerModelId);
-  const savePrompt = (prompt: string, avatarTemplate?: string) => {
+  const kind = promptPort && templateKind(spec);
+  const templateField = kind === 'avatar' ? 'avatarTemplate' : 'promptTemplate';
+  const savePrompt = (prompt: string, key?: string) => {
     onUpdateNodeData(
       id,
       // Editing the prompt requests AI generation rather than replaying the local scene.
-      avatarTemplate || isPromptWired || (motion && toolParams.motionLocal) ? { prompt, toolParams: {
-        ...toolParams, ...(avatarTemplate && { avatarTemplate }), ...(isPromptWired && { promptEdited: true }), ...(motion && { motionLocal: false }),
+      key || isPromptWired || (motion && toolParams.motionLocal) ? { prompt, toolParams: {
+        ...toolParams, ...(key && { [templateField]: key }), ...(isPromptWired && { promptEdited: true }), ...(motion && { motionLocal: false }),
       } } : { prompt },
     );
   };
@@ -86,10 +88,10 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
 {/* Inline prompt & compact model parameters */}
   {promptPort && spec.id !== SEQUENCE_MODEL_ID ? (
     <>
-      {avatar && <HeyGenPromptTemplate isZh={isZh} disabled={isBusy || isFlowRunning}
-        text={shownPrompt} wired={isPromptWired && !promptEdited} preset={toolParams.avatarTemplate} onApply={savePrompt} />}
+      {kind && <PromptTemplatePicker key={kind} kind={kind} isZh={isZh} disabled={isBusy || isFlowRunning}
+        text={shownPrompt} wired={isPromptWired && !promptEdited} preset={toolParams[templateField]} onApply={savePrompt} />}
       <ModelPromptField
-        inline={avatar && !isBusy && !isFlowRunning && (!isPromptWired || promptEdited)}
+        inline={(kind === 'avatar' || !!toolParams[templateField]) && !!kind && !isBusy && !isFlowRunning && (!isPromptWired || promptEdited)}
         isZh={isZh}
         text={shownPrompt}
         vars={templateVars}

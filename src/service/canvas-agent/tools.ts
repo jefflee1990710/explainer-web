@@ -13,7 +13,6 @@ import { GROUP_ESTIMATED_SIZE, layoutGroupByDepth } from '@/service/canvas/core/
 import { executionRequestSchema, requestExecution, executionStatus } from './execution-request';
 import { z } from "zod";
 import type {
-  CanvasAspectRatio,
   CanvasEdge,
   CanvasGroupColor,
   CanvasNodeData,
@@ -21,7 +20,8 @@ import type {
 import { canvasAspectRatioSchema } from "@/model/canvas";
 import { scdlTools } from './scdl-tools';
 import { nodeRestrictionIssues } from '@/service/canvas/core/model-restrictions';
-import { computeExecutionWaves, validateEdgeConnection } from "@/service/canvas/core/graph";
+import { templateKind, templates, combinePrompt } from '@/service/canvas/core/prompt-templates';
+import { readConnectedPromptText, computeExecutionWaves, validateEdgeConnection } from "@/service/canvas/core/graph";
 import { characterOutfitPort, libraryAssetNodeDraft } from "@/service/canvas/core/character-node";
 import { isExplainerPlannerNode } from "@/service/canvas/directors/explainer-planner";
 import { DIRECTOR_ERROR, isPlanningModel } from './director-policy';
@@ -37,6 +37,7 @@ import {
 import {
   type BatchAddNodeItem,
   type BatchUpdateNodeItem,
+  templateEdit,
   batchDeleteNodesSchema,
   batchUpdateNodesSchema,
   createBatchAddNodesSchema,
@@ -175,14 +176,7 @@ export const CANVAS_AGENT_TOOL_HANDLERS = {
 
   update_node(
     g: CanvasAgentWorkingGraph,
-    input: {
-      nodeId: string;
-      prompt?: string;
-      text?: string;
-      aspectRatio?: CanvasAspectRatio;
-      durationSeconds?: number;
-      toolParams?: Record<string, unknown>;
-    },
+    input: BatchUpdateNodeItem,
   ): CanvasAgentToolResult {
     const node = g.nodes.find((n) => n.id === input.nodeId);
     if (!node) return { error: `Node "${input.nodeId}" does not exist.` };
@@ -193,6 +187,7 @@ export const CANVAS_AGENT_TOOL_HANDLERS = {
       patch.text = input.text;
     }
     if (
+      input.template ||
       input.prompt !== undefined ||
       input.aspectRatio !== undefined ||
       input.durationSeconds !== undefined ||
@@ -223,6 +218,19 @@ export const CANVAS_AGENT_TOOL_HANDLERS = {
         );
         if (paramError) return { error: paramError };
         patch.toolParams = input.toolParams;
+      }
+      if (input.template) {
+        if (input.prompt !== undefined) return { error: 'Use template or prompt in a single edit.' };
+        const kind = templateKind(spec);
+        const item = kind && templates[kind].flatMap(group => group.items).find(t => t.key === input.template?.key);
+        if (!item) return { error: 'Incompatible template. Check search_prompt_library for this model.' };
+        const connected = readConnectedPromptText(node.id, g.nodes, g.edges, g.catalog);
+        const follows = connected !== undefined && node.data.toolParams?.promptEdited !== true;
+        if (follows && !input.template.overrideConnected) return { error: 'Ask before overriding the connected prompt.' };
+        patch.prompt = combinePrompt(follows ? connected : node.data.prompt ?? '', item.prompt, input.template.mode);
+        if (patch.prompt.length > 4000) return { error: 'Combined prompt exceeds 4000 characters.' };
+        patch.toolParams = { ...patch.toolParams, [kind === 'avatar' ? 'avatarTemplate' : 'promptTemplate']: item.key,
+          ...(follows && { promptEdited: true }) };
       }
       const motionError = prepareMotionPatch(node.data, patch);
       if (motionError) return { error: motionError };
@@ -606,6 +614,7 @@ export function buildCanvasAgentTools(g: CanvasAgentWorkingGraph): ToolSet {
         nodeId: z.string(),
         text: z.string().max(4000).optional(),
         prompt: z.string().max(4000).optional(),
+        template: templateEdit.optional(),
         aspectRatio: aspectRatio.optional(),
         durationSeconds: z.number().optional(),
         toolParams: z.record(z.string(), z.unknown()).optional(),

@@ -453,6 +453,7 @@ export function openRouterVideoAudioLipSyncBody(input: {
 
 export function openRouterHeyGenAudioVideoBody(input: {
   model?: string;
+  canvasPrompt?: boolean;
   prompt: string;
   motionPrompt?: string;
   expressiveness?: "low" | "medium" | "high";
@@ -492,7 +493,9 @@ export function openRouterHeyGenAudioVideoBody(input: {
     if (langName && text.includes(`Speaking in ${langName}`)) return text;
     return `${langLock} ${text}`.trim();
   };
+  // Canvas prompts are explicit motion directions; Director clip text can be narration.
   const hasKnownAvatarPrompt =
+    input.canvasPrompt ||
     input.prompt.startsWith(HEYGEN_AVATAR_IV_FULL_BODY_MOTION_PROMPT) ||
     input.prompt.startsWith(HEYGEN_AVATAR_IV_MOTION_PROMPT) ||
     /^Speaking in /i.test(input.prompt) ||
@@ -824,6 +827,7 @@ export function openRouterCanvasVideoBody(
     return openRouterHeyGenAudioVideoBody({
       model,
       prompt: cleanPrompt,
+      canvasPrompt: true,
       motionPrompt: cleanPrompt || undefined,
       aspectRatio: input.aspectRatio as AspectRatio,
       durationSeconds: input.durationSeconds,

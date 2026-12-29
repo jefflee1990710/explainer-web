@@ -3,7 +3,8 @@ import test from 'node:test';
 import { act, createElement, Fragment, useState } from 'react';
 // @ts-expect-error jsdom is a transitive dependency without declarations.
 import { JSDOM } from 'jsdom';
-import { HeyGenPromptTemplate, supportsAvatarTemplates } from './heygen-prompt-template';
+import { PromptTemplatePicker } from './prompt-template-picker';
+import { supportsAvatarTemplates } from '@/service/canvas/core/prompt-templates';
 import { WiredPromptField } from './wired-prompt-field';
 
 test('only HeyGen avatar models get motion templates', () => {
@@ -22,7 +23,7 @@ test('select, customize, cancel replacement and restore a motion prompt', async 
     const [text, edit] = useState('');
     const [preset, select] = useState('');
     return createElement(Fragment, null,
-      createElement(HeyGenPromptTemplate, { isZh:false, disabled:false, text, preset, wired:false,
+      createElement(PromptTemplatePicker, { kind: 'avatar', isZh:false, disabled:false, text, preset, wired:false,
         onApply: (prompt, key) => { edit(prompt); select(key); } }),
       createElement(WiredPromptField, { inline:true, isZh:false, wired:false, value:text, onEdit:edit, onOpenEditor:() => {} }),
     );

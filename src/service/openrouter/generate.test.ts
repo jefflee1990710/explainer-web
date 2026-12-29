@@ -811,6 +811,19 @@ test("openRouterCanvasVideoBody sends Avatar 6 and Avatar 6 Turbo without durati
   }
 });
 
+test("Canvas Avatar IV preserves walking instructions in both prompt fields", () => {
+  const prompt = "Walk slowly toward the camera while speaking. Keep eye contact.";
+  const body = openRouterCanvasVideoBody({
+    model: OPENROUTER_HEYGEN_AVATAR_IV_VIDEO_MODEL,
+    prompt: `  ${prompt}  `,
+    aspectRatio: "9:16",
+    startImageUrl: "https://blob/avatar.png",
+    audioUrl: "https://blob/speech.mp3",
+  });
+  assert.equal(body.prompt, prompt);
+  assert.equal(body.motion_prompt, prompt);
+});
+
 test("openRouterCanvasVideoBody keeps Avatar IV aspect_ratio and motion fields without duration", () => {
   const body = openRouterCanvasVideoBody({
     model: OPENROUTER_HEYGEN_AVATAR_IV_VIDEO_MODEL,

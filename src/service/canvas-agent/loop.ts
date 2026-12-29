@@ -157,7 +157,7 @@ export async function runCanvasAgentTurn(input: CreativeContext & {
   const readOnly = { get_canvas, get_node_detail, get_execution_status, list_models,
     list_assets, inspect_output, read_scdl, read_transcript, validate_workflow, estimate_workflow_cost,
     ...(planning ? { quote_plan: planning.quote } : {}),
-    ...buildWebTools(input.message), ...buildMediaReviewTools(graph), ...buildAudioReviewTools(graph), ...buildResearchTools() };
+    ...buildWebTools(input.message), ...buildMediaReviewTools(graph), ...buildAudioReviewTools(graph), ...buildResearchTools(process.env, fetch, graph.catalog) };
   // One tool set for every call in the turn keeps the cached prefix identical.
   const turnTools = { ...(input.askOnly ? {} : tools), ...readOnly, ...buildChangeReviewTools(graph, input) };
   const shared = { system, tools: turnTools, parallelTools: new Set(Object.keys(readOnly)),
