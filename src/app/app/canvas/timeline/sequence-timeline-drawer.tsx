@@ -39,8 +39,8 @@ const ZOOMS = [8, 15, 25, 40, 60, 90];
 import { SequenceEffectsPanel } from './sequence-effects-panel';
 import { SequenceAiPanel } from './sequence-ai-panel';
 
-import { SequenceLayoutPanel, RegionDrag } from './sequence-layout-panel';
-import { setRegion as placeRegion } from '@/service/canvas/core/sequence/layout';
+import { SequenceLayoutPanel } from './sequence-layout-panel';
+
 type DrawerProps = {
   initialLayout?: boolean;
   canvasId: string;
@@ -80,7 +80,13 @@ function SequenceTimelineEditor({ initialLayout, canvasId, planEdit, nodeId, onC
   const captionsText = seq.captionOverride ?? captions.prompt ?? node?.data.prompt ?? '';
   const base = useMemo(() => panel === 'ai' ? JSON.stringify([seq, sources, captionsText]) : '', [panel, seq, sources, captionsText]);
   const draft = preview?.base === base ? preview.seq : undefined;
-  const view = draft ?? seq;
+  const [time, setTime] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const running = node?.data.status === "queued" || node?.data.status === "running";
+  const editable = (panel === 'layout' || panel === 'inspector') && !draft && !playing && !running && !isFlowRunning;
+  const [placement, setPlacement] = useState<{base: CanvasSequence; next: CanvasSequence; time: number}>();
+  if (placement && (!editable || placement.base !== seq || placement.time !== time)) setPlacement(undefined);
+  const view = draft ?? placement?.next ?? seq;
   const placed = useMemo(() => placeClips(view, durations), [view, durations]);
   const totalSec = useMemo(() => sequenceTotalSec(view, durations), [view, durations]);
   const originalSec = draft ? sequenceTotalSec(seq, durations) : totalSec;
@@ -89,8 +95,6 @@ function SequenceTimelineEditor({ initialLayout, canvasId, planEdit, nodeId, onC
   const issues = useMemo(() => sequenceIssues(seq, durations), [seq, durations]);
 
   const [selection, setSelection] = useState<SequenceSelection>(null);
-  const [time, setTime] = useState(0);
-  const [playing, setPlaying] = useState(false);
   // null = fit the whole timeline into the track pane until the user zooms.
   const [userZoom, setUserZoom] = useState<number | null>(null);
   const [paneWidth, setPaneWidth] = useState(0);
@@ -143,7 +147,7 @@ function SequenceTimelineEditor({ initialLayout, canvasId, planEdit, nodeId, onC
     onSeek(0);
   };
   const captionsWired = edges.some((e) => e.target === nodeId && e.targetHandle === "prompt");
-  const running = node.data.status === "queued" || node.data.status === "running";
+
 
   const removeSelected = () => {
     save(removeSequenceItem(seq, selection));
@@ -287,8 +291,8 @@ function SequenceTimelineEditor({ initialLayout, canvasId, planEdit, nodeId, onC
       <div className="flex min-h-0 flex-1">
         <div className={`${panel === "layout" ? "w-[32%]" : "w-[170px]"} shrink-0 border-r border-white/8`}>
           <SequencePreview
-            controls={panel === 'layout' && !draft && !playing && !running && !isFlowRunning ?
-              <RegionDrag clipId={placed.find(c=>time>=c.start && time<c.end)?.clip.id} seq={seq} time={time} selection={selection} onSelect={setSelection} onChange={(id,r) => save(placeRegion(seq,id,r))} /> : null}
+            editor={editable ? {seq, selection, onSelect:setSelection, save,
+              preview: next => setPlacement(next ? {base:seq,next,time} : undefined)} : undefined}
             safeArea={safeArea}
             seq={view}
             captionsText={view.captionOverride ?? captionsText}
@@ -335,13 +339,13 @@ function SequenceTimelineEditor({ initialLayout, canvasId, planEdit, nodeId, onC
           {panel === "sources" && <SequenceSourcePanel seq={seq} sources={sources} isZh={isZh} onChange={save} />}
           {panel === "transcript" && <SequenceTranscriptPanel seq={seq} durations={durations} captionsText={captionsText} isZh={isZh} onSeek={onSeek} onChange={save} />}
           {panel === "broll" && <SequenceBrollPanel seq={seq} sources={sources} time={time} totalSec={totalSec} isZh={isZh} onChange={save} onGenerateCandidates={onGenerateBrollCandidates ? (request) => onGenerateBrollCandidates(nodeId, request) : undefined} />}
-          {panel === 'layout' && <fieldset disabled={running || isFlowRunning}><SequenceLayoutPanel seq={seq} selection={selection} onSelect={setSelection} sources={sources} isZh={isZh} onChange={save}/></fieldset>}
+          {panel === 'layout' && <fieldset disabled={running || isFlowRunning}><SequenceLayoutPanel seq={view} selection={selection} onSelect={setSelection} sources={sources} isZh={isZh} onChange={save}/></fieldset>}
           {panel === "inspector" && <CanvasTextSettings nodeId={nodeId} nodes={nodes} edges={edges} isZh={isZh}>
           <SequenceInspector
             totalSec={totalSec}
             time={time}
             onSeek={onSeek}
-            seq={seq}
+            seq={view}
             selection={selection}
             sources={sources}
             isZh={isZh}

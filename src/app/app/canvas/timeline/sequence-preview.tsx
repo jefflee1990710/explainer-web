@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from 'react';
+import { PreviewMedia, type PreviewEditor } from './preview-media';
 import { canvasMetrics } from '../workspace/local-metrics';
 import { coversFrame, overlayAt, textMotionAt } from '@/service/canvas/core/sequence/variants';
 
@@ -40,7 +41,7 @@ export function SequencePreview(props: {
   onTime: (sec: number) => void;
   onStop: () => void;
   safeArea?: string;
-  controls?: React.ReactNode;
+  editor?: PreviewEditor;
 }) {
   const { seq, placed, sources, captionsText, totalSec, time } = props;
   const media = useSequencePreview(props);
@@ -62,19 +63,22 @@ export function SequencePreview(props: {
   const bg = seq.background;
   const pixel = 100 / sequenceFrameSize(seq).width;
   return (
-    <div ref={playbackRoot} data-canvas-playback-group className="flex h-full items-center justify-center bg-black/60 p-2" style={{ containerType: 'size' }}>
+    <div onPointerDown={() => props.editor?.onSelect(null)} ref={playbackRoot} data-canvas-playback-group className="flex h-full items-center justify-center bg-black/60 p-2" style={{ containerType: 'size' }}>
       <div className="relative shrink-0 overflow-hidden rounded-md bg-black" style={{ width: `min(100cqw, ${100 * aw / ah}cqh)`, aspectRatio: `${aw} / ${ah}`, containerType: 'size' }}>
         <div className="absolute inset-0 origin-top-left overflow-hidden" style={{ transform, background: bg?.gradient ? `linear-gradient(${bg.color},${bg.gradient})` : bg?.color }}>
         {placed.map((p) => {
           const source = sources[p.clip.ref];
           const url = source?.previewUrl ?? source?.url;
           const frame = frames.find((f) => f.placed.clip.id === p.clip.id);
+          const box = p.clip.region ? regionStyle(focusAt(p.clip.region,time-p.start)) : undefined;
           return url ? (
             <div key={p.clip.id} className="absolute inset-0" style={{visibility:frame?'visible':'hidden',opacity:frame?.opacity ?? 0, transform:frame?.transform,clipPath:frame?.clipPath}}>
             {bg?.blur && <video muted ref={media(`blur:${p.clip.id}`)} src={url} playsInline className="absolute inset-0 size-full scale-110 object-cover blur-[3cqw]"/>}
+            <PreviewMedia editor={frame && frame.opacity > 0 ? props.editor : undefined} item={p.clip} style={box ?? {inset:0}}>
             <video onLoadedData={() => { if (frame) canvasMetrics.event('preview'); }} onPlaying={() => canvasMetrics.event('preview')} key={`${p.clip.id}:${url}`} ref={media(`clip:${p.clip.id}`)} src={url} crossOrigin="anonymous" playsInline preload="auto"
               className="pointer-events-none absolute inset-0 h-full w-full object-contain"
-              style={p.clip.region ? regionStyle(focusAt(p.clip.region,time-p.start)) : undefined} />
+              style={{objectFit:box?.objectFit,objectPosition:box?.objectPosition}} />
+            </PreviewMedia>
             </div>
           ) : null;
         })}
@@ -91,12 +95,16 @@ export function SequencePreview(props: {
           const { x, y, scalePct, opacity, rotationDeg } = overlayAt(layer, time);
           // Override Tailwind's max-width:100% so the overscan also works in preview.
           const style = layer.region ? {...regionStyle(focusAt(layer.region,time)),opacity:visible?layer.opacity:0} : { maxWidth: 'none', transform: `rotate(${rotationDeg}deg)`, left: `${x}%`, top: `${y}%`, width: `${scalePct}%`, height: fullFrame ? `${scalePct}%` : undefined, objectFit: fullFrame ? "cover" as const : undefined, opacity: visible ? opacity : 0 };
-          return layer.kind === "image" ? (
-            // eslint-disable-next-line @next/next/no-img-element -- remote canvas media
-            <img key={layer.id} src={url} alt="" className="pointer-events-none absolute h-auto" style={style} />
-          ) : (
-            <video key={`${layer.id}:${url}`} ref={media(`layer:${layer.id}`)} src={url} crossOrigin="anonymous" muted={seq.primaryAudio !== layer.id && seq.speaker?.id !== layer.id} playsInline preload="auto" className="pointer-events-none absolute h-auto" style={style} />
-          );
+          const mediaStyle = {objectFit:style.objectFit, objectPosition:'objectPosition' in style ? style.objectPosition : undefined,
+            width:'100%',height:style.height ? '100%' : 'auto'};
+          return <PreviewMedia key={layer.id} editor={visible && style.opacity > 0 ? props.editor : undefined} item={layer} style={style}>
+            {layer.kind === 'image' ? (
+              // eslint-disable-next-line @next/next/no-img-element -- remote canvas media
+              <img src={url} alt="" className="pointer-events-none block" style={mediaStyle} />
+            ) : (
+              <video key={url} ref={media(`layer:${layer.id}`)} src={url} crossOrigin="anonymous" muted={seq.primaryAudio !== layer.id && seq.speaker?.id !== layer.id} playsInline preload="auto" className="pointer-events-none block" style={mediaStyle} />
+            )}
+          </PreviewMedia>;
         })}
         </div>
         {regions.map(({ id, kind, ...bounds }) => (
@@ -119,7 +127,6 @@ export function SequencePreview(props: {
           );
         })}
         <SequencePreviewCaptions text={captionsText} timed={props.captionTimings} settings={seq.tracks.captions} time={time} totalSec={totalSec} />
-        {props.controls}
         {props.safeArea && SAFE_AREAS[props.safeArea] ? (
           <div aria-hidden data-safe-area={props.safeArea} className="pointer-events-none absolute z-20 border border-dashed border-[#c6f24b]"
             style={{ inset: SAFE_AREAS[props.safeArea], boxShadow: '0 0 0 100vmax rgb(0 0 0 / 35%)' }} />

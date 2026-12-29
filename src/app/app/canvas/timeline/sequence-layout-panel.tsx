@@ -10,10 +10,12 @@ import {
   regionSchema,
   backgroundSchema,
   type Region,
+  type SequenceLayer,
   type CanvasSequence,
 } from '@/model/canvas-sequence';
 import { arrange, rect, setRegion } from '@/service/canvas/core/sequence/layout';
-import type { SequenceSelection } from './sequence-timeline-model';
+import { coversFrame } from '@/service/canvas/core/sequence/variants';
+import { patchLayer, type SequenceSelection } from './sequence-timeline-model';
 import type { SequenceSource } from './use-sequence-sources';
 import { NumField, SelectField } from './sequence-fields';
 
@@ -184,45 +186,30 @@ export function SequenceLayoutPanel({ seq, selection, onSelect, sources, isZh, o
               }))}
               onChange={(id) => onSelect({ id, kind: video.some((c) => c.id === id) ? 'clip' : 'layer' })}
             />
-            <div className="grid grid-cols-2 gap-2">
-              {(['x', 'y', 'w', 'h', 'fx', 'fy'] as const).map((k, i) => {
-                const max = [100 - r.w, 100 - r.h, 100 - r.x, 100 - r.y, 100, 100][i];
-                const min = i === 2 || i === 3 ? 2 : 0;
-                return (
-                  <NumField
-                    key={k}
-                    label={
-                      [
-                        'X %',
-                        'Y %',
-                        t('寬 %', 'Width %'),
-                        t('高 %', 'Height %'),
-                        t('焦點 X', 'Focus X'),
-                        t('焦點 Y', 'Focus Y'),
-                      ][i]
-                    }
-                    value={Number(r[k].toFixed(2))}
-                    min={min}
-                    max={max}
-                    onChange={(v) =>
-                      patch({ [k]: clamp(v ?? min, min, max), ...(i >= 4 ? { tracking: undefined } : {}) })
-                    }
-                  />
-                );
-              })}
-            </div>
-            <SelectField
-              label={t('填充', 'Fit')}
-              value={r.fit}
-              options={[
-                { value: 'cover', label: t('裁切填滿', 'Cover') },
-                { value: 'contain', label: t('完整顯示', 'Contain') },
-              ]}
-              onChange={(fit) => patch({ fit: fit as Region['fit'] })}
-            />
-            <button type="button" className={button} onClick={() => onChange(setRegion(seq, item.id, undefined))}>
-              {t('恢復原始定位', 'Restore original placement')}
-            </button>
+            {'kind' in item && !item.region ? <>
+              <div className="grid grid-cols-2 gap-2">
+                <LayerFields layer={item} isZh={isZh} set={change => onChange(patchLayer(seq,item.id,change))} />
+              </div>
+              <button type="button" className={button} onClick={() => patch(rect())}>
+                {t('轉為全畫面區域', 'Convert to full-frame region')}
+              </button>
+            </> : <>
+              <div className="grid grid-cols-2 gap-2">
+                <RegionFields r={r} patch={patch} isZh={isZh} focus />
+              </div>
+              <SelectField
+                label={t('填充', 'Fit')}
+                value={r.fit}
+                options={[
+                  { value: 'cover', label: t('裁切填滿', 'Cover') },
+                  { value: 'contain', label: t('完整顯示', 'Contain') },
+                ]}
+                onChange={(fit) => patch({ fit: fit as Region['fit'] })}
+              />
+              <button type="button" className={button} onClick={() => onChange(setRegion(seq, item.id, undefined))}>
+                {t('恢復原始定位', 'Restore original placement')}
+              </button>
+            </>}
           </>
         )}
         {item && sources[item.ref!]?.kind === 'video' && (
@@ -325,75 +312,47 @@ export function SequenceLayoutPanel({ seq, selection, onSelect, sources, isZh, o
   );
 }
 
-export function RegionDrag({
-  seq,
-  selection,
-  onSelect,
-  onChange,
-  time,
-  clipId,
-}: Pick<Props, 'seq' | 'selection' | 'onSelect'> & {
-  time: number;
-  clipId?: string;
-  onChange: (id: string, r: Region) => void;
+export function RegionFields({r,patch,isZh,focus=false}: {
+  r: Region; patch: (change: Partial<Region>) => void; isZh: boolean; focus?: boolean;
 }) {
-  const [drag, setDrag] = useState<{
-    id: string;
-    start: Region;
-    r: Region;
-    x: number;
-    y: number;
-    resize: boolean;
-  }>();
-  const layers = seq.tracks.overlay.filter(
-    (l) => l.kind !== 'text' && time >= l.startSec && time < (l.endSec ?? Infinity),
-  );
-  return (
-    <>
-      {[...seq.tracks.video.filter((c) => c.id === clipId), ...layers].map((item) => {
-        const r = drag?.id === item.id ? drag.r : item.region;
-        if (!r) return null;
-        return (
-          <div
-            key={item.id}
-            className={`absolute z-10 touch-none cursor-move border ${selection?.id === item.id ? 'border-lime-300' : 'border-white/50'}`}
-            style={{ left: `${r.x}%`, top: `${r.y}%`, width: `${r.w}%`, height: `${r.h}%` }}
-            onPointerDown={(e) => {
-              e.preventDefault();
-              e.currentTarget.setPointerCapture(e.pointerId);
-              onSelect({ kind: 'kind' in item ? 'layer' : 'clip', id: item.id });
-              setDrag({
-                id: item.id,
-                start: r,
-                r,
-                x: e.clientX,
-                y: e.clientY,
-                resize: e.target !== e.currentTarget,
-              });
-            }}
-            onPointerMove={(e) => {
-              if (!drag || drag.id !== item.id) return;
-              const bounds = e.currentTarget.parentElement!.getBoundingClientRect();
-              const dx = ((e.clientX - drag.x) * 100) / bounds.width,
-                dy = ((e.clientY - drag.y) * 100) / bounds.height;
-              const s = drag.start;
-              setDrag({
-                ...drag,
-                r: drag.resize
-                  ? { ...s, w: clamp(s.w + dx, 2, 100 - s.x), h: clamp(s.h + dy, 2, 100 - s.y) }
-                  : { ...s, x: clamp(s.x + dx, 0, 100 - s.w), y: clamp(s.y + dy, 0, 100 - s.h) },
-              });
-            }}
-            onPointerCancel={() => setDrag(undefined)}
-            onPointerUp={() => {
-              if (drag && drag.r !== drag.start) onChange(drag.id, drag.r);
-              setDrag(undefined);
-            }}
-          >
-            <span className="absolute bottom-0 right-0 size-6 cursor-nwse-resize border-b-4 border-r-4 border-lime-300" />
-          </div>
-        );
-      })}
-    </>
-  );
+  const t = (cn: string, en: string) => isZh ? cn : en;
+  return <>
+    {(['x', 'y', 'w', 'h', 'fx', 'fy'] as const).slice(0,focus ? 6 : 4).map((k, i) => {
+      const max = [100 - r.w, 100 - r.h, 100 - r.x, 100 - r.y, 100, 100][i];
+      const min = i === 2 || i === 3 ? 2 : 0;
+      return (
+        <NumField
+          key={k}
+          label={
+            [
+              'X %',
+              'Y %',
+              t('寬 %', 'Width %'),
+              t('高 %', 'Height %'),
+              t('焦點 X', 'Focus X'),
+              t('焦點 Y', 'Focus Y'),
+            ][i]
+          }
+          value={Number(r[k].toFixed(2))}
+          min={min}
+          max={max}
+          onChange={(v) =>
+            patch({ [k]: clamp(v ?? min, min, max), ...(i >= 4 ? { tracking: undefined } : {}) })
+          }
+        />
+      );
+    })}
+  </>;
+}
+
+export function LayerFields({layer, isZh, set}: {
+  layer: SequenceLayer; isZh: boolean; set: (change: Partial<SequenceLayer>) => void;
+}) {
+  const t = (cn: string, en: string) => isZh ? cn : en;
+  const cover = coversFrame(layer);
+  return <>
+    <NumField label={t("左 (%)", "Left (%)")} value={Number(layer.x.toFixed(2))} min={-50} max={100} step={1} onChange={(v) => set({ cover, x: v ?? 0 })} />
+    <NumField label={t("上 (%)", "Top (%)")} value={Number(layer.y.toFixed(2))} min={-50} max={100} step={1} onChange={(v) => set({ cover, y: v ?? 0 })} />
+    <NumField label={t("寬度 (%)", "Width (%)")} value={Number(layer.scalePct.toFixed(2))} min={5} max={150} step={1} onChange={(v) => set({ cover, scalePct: v ?? 25 })} />
+  </>;
 }

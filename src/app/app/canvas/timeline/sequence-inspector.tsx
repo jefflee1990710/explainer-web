@@ -1,4 +1,6 @@
 "use client";
+import { LayerFields, RegionFields } from './sequence-layout-panel';
+import { rect } from '@/service/canvas/core/sequence/layout';
 import { SequenceKeyframes } from './sequence-keyframes';
 import { switchFormat } from '@/service/canvas/core/sequence/variants';
 import { AspectRatioSelect } from '@/presentation/components/aspect-ratio-select';
@@ -88,6 +90,7 @@ export function SequenceInspector({
   const clip = clipIndex >= 0 ? seq.tracks.video[clipIndex] : undefined;
   if (clip) {
     const src = sources[clip.ref];
+    const region = clip.region ?? {...rect(),fit:'contain' as const};
     const effect = clip.transitionIn?.effect ?? "cut";
     return (
       <div className="grid grid-cols-2 gap-2">
@@ -95,6 +98,7 @@ export function SequenceInspector({
           {clipIndex + 1}. {src?.label ?? "?"}
           {src?.durationSec !== undefined ? <span className="font-normal text-white/40"> · {src.durationSec.toFixed(1)}s</span> : null}
         </div>
+        <RegionFields r={region} isZh={isZh} patch={change => onChange(patchClip(seq,clip.id,{region:{...region,...change}}))} />
         <NumField label={t("入點 (秒)", "In (s)")} value={clip.inSec} min={0} max={src?.durationSec} onChange={(v) => onChange(patchClip(seq, clip.id, { inSec: v ?? 0 }))} />
         <NumField
           label={t("出點 (秒)", "Out (s)")}
@@ -185,9 +189,8 @@ export function SequenceInspector({
           </>
         ) : (
           <>
-            <NumField label={t("左 (%)", "Left (%)")} value={layer.x} min={-50} max={100} step={1} onChange={(v) => set({ x: v ?? 0 })} />
-            <NumField label={t("上 (%)", "Top (%)")} value={layer.y} min={-50} max={100} step={1} onChange={(v) => set({ y: v ?? 0 })} />
-            <NumField label={t("寬度 (%)", "Width (%)")} value={layer.scalePct} min={5} max={150} step={1} onChange={(v) => set({ scalePct: v ?? 25 })} />
+            {layer.region ? <RegionFields r={layer.region} isZh={isZh} patch={change => set({region:{...layer.region!,...change}})} /> :
+              <LayerFields layer={layer} isZh={isZh} set={set} />}
             <NumField label={t("不透明度", "Opacity")} value={layer.opacity} min={0} max={1} step={0.05} onChange={(v) => set({ opacity: v ?? 1 })} />
             <SequenceKeyframes layer={layer} time={time} totalSec={totalSec} isZh={isZh} onSeek={onSeek} onPatch={set} />
           </>
