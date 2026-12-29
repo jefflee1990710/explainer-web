@@ -49,7 +49,7 @@ export function SequencePreviewCaptions({ text, settings, time, totalSec, timed 
   const position = settings?.position === "top" ? "top-[8%]" : settings?.position === "middle" ? "top-1/2 -translate-y-1/2" : "bottom-[8%]";
   const outline = assColor(style.outline);
   return (
-    <div className={`pointer-events-none absolute inset-x-[4%] text-center ${position}`}>
+    <div className={`pointer-events-none absolute text-center ${settings?.anchor ? 'w-[92%]' : `inset-x-[4%] ${position}`}`} style={settings?.anchor ? {left:`${settings.anchor.x}%`,top:`${settings.anchor.y}%`,transform:'translate(-50%,-50%)'}:undefined}>
       {active.map((cue, index) => (
         <div key={`${cue.start}-${index}`} className="whitespace-pre-wrap break-words" style={{
           fontSize: `${100 / 18 * style.scale}cqh`,

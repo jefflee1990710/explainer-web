@@ -129,6 +129,10 @@ export function createPlanQuoter(g: Graph, budget: PlanningBudget) {
       options:[{id:'starter',label:zh?'建立 Starter 草稿':'Create Starter draft'},{id:'premium',label:zh?'查看 Premium 方案':'View Premium plan'}],allowMultiple:false,allowOther:true };
   }
   return { quote, alternative, review() {
+    // Draft wording alone cannot spend credits. Reruns still go through execution approval.
+    if (!g.executionRequest && !g.remainingWork?.length && g.ops.some(op => op.kind === 'update_node') &&
+      g.ops.every(op => op.kind === 'mark_stale' || (op.kind === 'update_node' && original.has(op.nodeId) &&
+        typeof op.patch.prompt === 'string' && Object.keys(op.patch).length === 1))) return 'allow';
     const affected = affectedModelNodes(g);
     const rows = dependencies(g, affected.map(n => n.id));
     const needsConsent = named.some(m => !affected.some(n => n.data.modelId === m.id)) ||

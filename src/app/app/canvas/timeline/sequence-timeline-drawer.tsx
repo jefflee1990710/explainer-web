@@ -39,7 +39,10 @@ const ZOOMS = [8, 15, 25, 40, 60, 90];
 import { SequenceEffectsPanel } from './sequence-effects-panel';
 import { SequenceAiPanel } from './sequence-ai-panel';
 
+import { SequenceLayoutPanel, RegionDrag } from './sequence-layout-panel';
+import { setRegion as placeRegion } from '@/service/canvas/core/sequence/layout';
 type DrawerProps = {
+  initialLayout?: boolean;
   canvasId: string;
   planEdit: typeof import('@/presentation/actions/sequence-ai').planSequenceEdit;
   nodeId: string;
@@ -52,7 +55,7 @@ export function SequenceTimelineDrawer(props: DrawerProps) {
   return <SequenceTimelineEditor key={props.nodeId} {...props} />;
 }
 
-function SequenceTimelineEditor({ canvasId, planEdit, nodeId, onClose, onCopyFormat }: DrawerProps) {
+function SequenceTimelineEditor({ initialLayout, canvasId, planEdit, nodeId, onClose, onCopyFormat }: DrawerProps) {
   const [region, setRegion] = useState<[number, number]>();
   const [preview, setPreview] = useState<{ base: string; seq: CanvasSequence }>();
   const [safeArea, setSafeArea] = useState('');
@@ -60,7 +63,7 @@ function SequenceTimelineEditor({ canvasId, planEdit, nodeId, onClose, onCopyFor
   const isZh = locale === "zh-Hant" || locale === "zh-Hans";
   const t = (zh: string, en: string) => (isZh ? zh : en);
   const [expanded, setExpanded] = useState(false);
-  const [panel, setPanel] = useState<"inspector" | "sources" | "transcript" | "broll" | "effects" | "ai">("inspector");
+  const [panel, setPanel] = useState<"layout" | "inspector" | "sources" | "transcript" | "broll" | "effects" | "ai">(initialLayout ? "layout" : "inspector");
   const [history, setHistory] = useState<{ past: CanvasSequence[]; future: CanvasSequence[] }>({ past: [], future: [] });
   const node = nodes.find((n) => n.id === nodeId);
   const toolParams = node?.data.toolParams;
@@ -240,7 +243,7 @@ function SequenceTimelineEditor({ canvasId, planEdit, nodeId, onClose, onCopyFor
 
       <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-white/8 px-3 py-1">
         {([
-          ["inspector", t("設定", "Inspector")], ["sources", t("來源", "Sources")],
+          ["layout", t("影片排版", "Video Layout")], ["inspector", t("設定", "Inspector")], ["sources", t("來源", "Sources")],
           ["transcript", t("逐字稿", "Transcript")], ["broll", "B-roll"],
           ['effects', t('效果', 'Effects')], ['ai', t('AI 剪輯', 'AI Editor')],
         ] as const).map(([key, label]) => (
@@ -282,8 +285,10 @@ function SequenceTimelineEditor({ canvasId, planEdit, nodeId, onClose, onCopyFor
       </div>
       {/* Body: preview · tracks · inspector */}
       <div className="flex min-h-0 flex-1">
-        <div className="w-[170px] shrink-0 border-r border-white/8">
+        <div className={`${panel === "layout" ? "w-[32%]" : "w-[170px]"} shrink-0 border-r border-white/8`}>
           <SequencePreview
+            controls={panel === 'layout' && !draft && !playing && !running && !isFlowRunning ?
+              <RegionDrag clipId={placed.find(c=>time>=c.start && time<c.end)?.clip.id} seq={seq} time={time} selection={selection} onSelect={setSelection} onChange={(id,r) => save(placeRegion(seq,id,r))} /> : null}
             safeArea={safeArea}
             seq={view}
             captionsText={view.captionOverride ?? captionsText}
@@ -330,6 +335,7 @@ function SequenceTimelineEditor({ canvasId, planEdit, nodeId, onClose, onCopyFor
           {panel === "sources" && <SequenceSourcePanel seq={seq} sources={sources} isZh={isZh} onChange={save} />}
           {panel === "transcript" && <SequenceTranscriptPanel seq={seq} durations={durations} captionsText={captionsText} isZh={isZh} onSeek={onSeek} onChange={save} />}
           {panel === "broll" && <SequenceBrollPanel seq={seq} sources={sources} time={time} totalSec={totalSec} isZh={isZh} onChange={save} onGenerateCandidates={onGenerateBrollCandidates ? (request) => onGenerateBrollCandidates(nodeId, request) : undefined} />}
+          {panel === 'layout' && <fieldset disabled={running || isFlowRunning}><SequenceLayoutPanel seq={seq} selection={selection} onSelect={setSelection} sources={sources} isZh={isZh} onChange={save}/></fieldset>}
           {panel === "inspector" && <CanvasTextSettings nodeId={nodeId} nodes={nodes} edges={edges} isZh={isZh}>
           <SequenceInspector
             totalSec={totalSec}

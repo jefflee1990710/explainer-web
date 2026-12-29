@@ -110,3 +110,14 @@ test('normal Plan and Agent drafts require a prior complete matching quote; alte
     assert.equal(result.executionRequest, undefined);
   }
 });
+
+test('editing an existing Seedream prompt is free even with no wallet; execution is separate', async () => {
+  const result = await runCanvasAgentTurn({ ...base, message: '改做自然啲對住鏡頭準備講野', budget: { ...budget, walletUsd: 0 },
+    nodes: [{ id: 'photo', type: 'model', data: { modelId: image.modelId, prompt: 'pose' }, position: { x: 0, y: 0 } }],
+    generate: async ({ tools }) => {
+      await tools!.update_node.execute!({ nodeId: 'photo', prompt: 'natural pose' } as never, opts);
+      return { text: 'Updated', endedOnToolCalls: false };
+    } });
+  assert.equal(result.question, undefined);
+  assert.equal(result.nodes[0].data.prompt, 'natural pose');
+});

@@ -761,7 +761,7 @@ function CanvasWorkspaceInner({
     uploadAndPlaceFiles,
   });
 
-  const { timelineNodeId, openTimeline, closeTimeline, copyFormat, convertConcat, setDirectorClipJoin } = useSequenceTimeline({
+  const { layoutNode, timelineNodeId, openTimeline, closeTimeline, copyFormat, convertConcat, setDirectorClipJoin } = useSequenceTimeline({
     models,
     isZh,
     setNodes,
@@ -1226,7 +1226,7 @@ function CanvasWorkspaceInner({
                   />
                 </ReactFlow>
                 <CanvasCollaborators canvasId={activeProjectId} pane={paneRootRef} avatars={avatarSlot} isZh={isZh} />
-                {timelineNodeId ? <SequenceTimelineDrawer canvasId={activeProjectId} planEdit={async input => { await withAgentSave(async () => undefined); return planSequenceEdit(input); }} nodeId={timelineNodeId} onClose={closeTimeline} onCopyFormat={copyFormat} /> : null}
+                {timelineNodeId ? <SequenceTimelineDrawer initialLayout={timelineNodeId === layoutNode} canvasId={activeProjectId} planEdit={async input => { await withAgentSave(async () => undefined); return planSequenceEdit(input); }} nodeId={timelineNodeId} onClose={closeTimeline} onCopyFormat={copyFormat} /> : null}
               </CanvasGroupActionsContext.Provider>
               </PlanLockProvider>
             </CanvasNodeActionsContext.Provider>

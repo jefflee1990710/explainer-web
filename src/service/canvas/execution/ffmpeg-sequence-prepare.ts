@@ -60,7 +60,9 @@ export async function prepareSequenceRender(
       await deps.downloadToFile(url, join(dir, file));
       source = { file, kind };
       if (kind !== "image") {
-        const probed = parseMediaProbe(await deps.probeStderr(dir, file).catch(() => ""));
+        const probe = await deps.probeStderr(dir,file).catch(()=> '');
+        if (/Video: vp9/i.test(probe) && /alpha_mode\s*:\s*1/i.test(probe)) source.alphaVp9 = true;
+        const probed = parseMediaProbe(probe);
         source.durationSec = probed.durationSec;
         source.hasAudio = probed.hasAudio;
       }
@@ -108,7 +110,9 @@ export async function prepareSequenceRender(
         timed: captionTimingsSchema.safeParse(snapshot.captionTimings).data,
         alignment: subtitleAlignment(look?.position ?? "bottom"),
       });
-      await writeFile(join(dir, "captions.ass"), ass, "utf8");
+      const anchor = look?.anchor;
+      await writeFile(join(dir, "captions.ass"), anchor ? ass.replace(/^(Dialogue: (?:[^,\n]*,){9})/gm,
+        prefix=>`${prefix}{\\an5\\pos(${Math.round(width*anchor.x/100)},${Math.round(height*anchor.y/100)})}`) : ass, 'utf8');
       local.captionsFile = "captions.ass";
     }
   }

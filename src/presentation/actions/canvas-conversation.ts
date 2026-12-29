@@ -14,9 +14,9 @@ async function member(canvasId: string) {
   return session;
 }
 export async function listCanvasChatAction(canvasId: string, before?: string) {
-  await member(canvasId);
+  const session = await member(canvasId);
   if (before !== undefined && (typeof before !== 'string' || !/^[a-f\d]{24}$/i.test(before))) throw new Error('Invalid cursor');
-  return readChatPage(canvasId,before);
+  return readChatPage(canvasId,session.uid,before);
 }
 export async function canvasChatUnreadAction(canvasId: string, after?: string) {
   const session = await member(canvasId);

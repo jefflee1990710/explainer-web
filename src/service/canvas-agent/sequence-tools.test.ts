@@ -161,3 +161,14 @@ describe("canvas agent sequence tools", () => {
     assert.equal(S.set_director_finish(g, H, { directorId: "exp-a-mux-1", finishWith: "concat" }).ok, undefined);
   });
 });
+
+it('assistant can arrange existing clips simultaneously without losing the wires', () => {
+  const { g } = graph();
+  const { nodeId } = S.build_sequence(g, H, { clips: [{source:'c1'},{source:'c2'}] });
+  const result = S.update_sequence(g, H, { nodeId: String(nodeId), layout: 'split' });
+  assert.equal(result.error, undefined);
+  const seq = readSequence(g.nodes.find(n => n.id === nodeId)!.data.toolParams);
+  assert.equal(seq.tracks.video.length, 1);
+  assert.equal(seq.tracks.overlay[0].region?.y, 50);
+  assert.equal(g.edges.length, 2);
+});

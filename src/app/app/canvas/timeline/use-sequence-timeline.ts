@@ -45,7 +45,8 @@ export function useSequenceTimeline({
 }) {
   const [timelineNodeId, setTimelineNodeId] = useState<string | null>(null);
 
-  const openTimeline = useCallback((nodeId: string) => setTimelineNodeId(nodeId), []);
+  const [layoutNode,setLayoutNode] = useState<string>();
+  const openTimeline = useCallback((nodeId: string, layout = false) => {setLayoutNode(layout ? nodeId : undefined); setTimelineNodeId(nodeId);}, []);
   const closeTimeline = useCallback(() => setTimelineNodeId(null), []);
 
   // Replaces a concat chain with one Sequence node at the same place and opens its timeline.
@@ -139,5 +140,5 @@ export function useSequenceTimeline({
     toast.success(isZh ? `已開啟 ${aspect} 獨立副本` : `Opened independent ${aspect} copy`);
   }, [nodesRef, edgesRef, isZh, models, setNodes, setEdges, scheduleAutosave]);
 
-  return { timelineNodeId, openTimeline, closeTimeline, copyFormat, convertConcat, setDirectorClipJoin };
+  return { layoutNode, timelineNodeId, openTimeline, closeTimeline, copyFormat, convertConcat, setDirectorClipJoin };
 }

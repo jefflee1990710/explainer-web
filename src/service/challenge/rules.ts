@@ -1,5 +1,9 @@
+// Competition is disabled; keep saved entries and issued credits intact.
+export const CHALLENGE_ENABLED = false;
+
 // A campaign only opens after an operator supplies approved rules and an explicit launch time.
 export function challengeWindow(start: string | undefined, rules: string | undefined, now = Date.now()) {
+  if (!CHALLENGE_ENABLED) return null;
   if (!start || !rules?.trim() || !/(Z|[+-]\d\d:\d\d)$/.test(start)) return null;
   const from = Date.parse(start);
   if (!Number.isFinite(from)) return null;

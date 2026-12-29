@@ -4,7 +4,7 @@
 import { z } from "zod";
 import type { CanvasNode } from "@/model/canvas";
 import {
-  canvasSequenceSchema,
+  canvasSequenceSchema, layouts, regionSchema, backgroundSchema,
   SEQUENCE_ASPECTS,
   SEQUENCE_LIMITS,
   SEQUENCE_MODEL_ID,
@@ -26,6 +26,7 @@ import { isPlanDirectorNode } from "@/service/canvas/directors/explainer-directo
 import { switchDirectorClipJoin } from "@/service/canvas/directors/director-clip-join";
 import { CLIP_JOIN_MODES, CLIP_JOIN_PARAM } from "@/service/canvas/scro-groups/clip-join";
 import type { EditToolHandlers } from "@/service/canvas-agent/edit-tools";
+import { arrange, setRegion } from '@/service/canvas/core/sequence/layout';
 import { describeSequence } from "@/service/canvas-agent/sequence-describe";
 import { COLUMN_GAP, markStale, type CanvasAgentToolResult, type CanvasAgentWorkingGraph } from "@/service/canvas-agent/working-graph";
 
@@ -53,6 +54,7 @@ const layerSchema = z.object({
   sizePct: z.number().min(2).max(15).optional(),
   color: z.enum(SEQUENCE_TEXT_COLORS).optional(),
   box: z.boolean().optional(),
+  boxColor:z.string().regex(/^#[0-9a-f]{6}$/i).optional(), radius:z.number().min(0).max(50).optional(),
   x: z.number().min(0).max(100).optional().describe("Image / video layer left edge, % of width."),
   y: z.number().min(0).max(100).optional(),
   scalePct: z.number().min(5).max(100).optional(),
@@ -88,6 +90,10 @@ export const SEQUENCE_TOOL_SCHEMAS = {
     ...settingsSchema,
   }),
   update_sequence: z.object({
+    layout: z.enum(layouts).optional().describe('Place sources in parallel; first clip sets duration.'),
+    regions: z.array(z.object({id:z.string(), region:regionSchema})).max(42).optional().describe('Patch specific timeline item IDs. All coordinates and crop focus are percentages.'),
+    background: backgroundSchema.optional(),
+    primaryAudio: z.string().optional().describe('Video layer id, or empty string to restore main track.'),
     nodeId: z.string(),
     ...settingsSchema,
     clips: z.array(clipSchema).max(SEQUENCE_LIMITS.videoClips).optional().describe("Replaces the video track; wires for clips left out are removed."),
@@ -180,7 +186,7 @@ export function updateSequence(
   const current = syncSequenceWithEdges(readSequence(node.data.toolParams), node.id, g.edges);
   const draft: Record<string, unknown> = {
     ...current,
-    ...defined({ aspectRatio: input.aspectRatio, resolution: input.resolution, fps: input.fps }),
+    ...defined({ background: input.background, primaryAudio:input.primaryAudio, aspectRatio: input.aspectRatio, resolution: input.resolution, fps: input.fps }),
     tracks: { ...current.tracks },
   };
   const tracks = draft.tracks as Record<string, unknown>;
@@ -268,7 +274,18 @@ export function updateSequence(
   const parsed = canvasSequenceSchema.safeParse(draft);
   if (!parsed.success) return { error: `Invalid timeline: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}` };
   // Keep `src` on every wired item so a recreated wire rebinds.
-  const seq = syncSequenceWithEdges(parsed.data, node.id, g.edges);
+  let seq = syncSequenceWithEdges(parsed.data, node.id, g.edges);
+  if (input.layout) {
+    const next = arrange(seq, input.layout);
+    if (!next) return {error:'Need enough clips without transitions and available layer slots.'};
+    seq = next;
+  }
+  for (const {id, region} of input.regions ?? []) {
+    if (![...seq.tracks.video,...seq.tracks.overlay].some(item => item.id === id)) return {error:'Unknown layout item'};
+    seq = setRegion(seq,id,region);
+  }
+  if(input.primaryAudio!==undefined)seq.speaker=undefined;
+  if (seq.primaryAudio && !seq.tracks.overlay.some(l => l.kind === 'video' && l.id === seq.primaryAudio)) return {error:'Unknown audio source'};
   writeSequence(g, node, seq);
   return {
     ok: true,

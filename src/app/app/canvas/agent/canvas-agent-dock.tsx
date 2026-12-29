@@ -36,6 +36,7 @@ import { CanvasAgentComposer, type CanvasAgentDraft } from "@/app/app/canvas/age
 import { useCanvasAgentTurnQueue } from './use-canvas-agent-turn-queue';
 import { CanvasAgentQueuedTurns } from './canvas-agent-queued-turns';
 import { useChatNotifications } from './use-chat-notifications';
+import { MessagesSquare, X } from 'lucide-react';
 import { CanvasConversationPanel } from './canvas-conversation-panel';
 import { CanvasDockTabs, type DockTab } from './canvas-dock-tabs';
 import { CanvasAgentEmpty } from "@/app/app/canvas/agent/canvas-agent-empty";
@@ -530,7 +531,13 @@ export function CanvasAgentDock({
         />
       ) : null}
 
-      {drawerTab==='conversation' ? <header className="flex h-10 shrink-0 items-center justify-between border-b border-white/10 px-3 text-sm font-bold">{isZh?'協作聊天室':'Collab Chatroom'}<button type="button" aria-label={isZh?'收合':'Close'} onClick={()=>onDrawerChange?.(null)}>×</button></header> : <CanvasAgentHeader {...headerProps} collapsed={placedRight ? false : collapsed} />}
+      {drawerTab==='conversation' ? (
+        <header className="flex h-14 shrink-0 items-center gap-2.5 border-b border-white/10 px-3 text-sm font-semibold">
+          <MessagesSquare aria-hidden className="size-8 rounded-xl bg-[#c6f24b]/10 p-1.5 text-[#c6f24b]"/>
+          {isZh ? '協作聊天室' : 'Collab Chatroom'}
+          <button type="button" className="ml-auto grid size-9 cursor-pointer place-items-center rounded-full text-white/70 hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-lime-300" aria-label={isZh?'收合':'Close'} onClick={()=>onDrawerChange?.(null)}><X size={17}/></button>
+        </header>
+      ) : <CanvasAgentHeader {...headerProps} collapsed={placedRight ? false : collapsed} />}
 
       {drawerTab===undefined && !collapsed && <CanvasDockTabs tab={tab} select={setTab} isZh={isZh} unread={notifications.count} />}
       {tab==='conversation' && !collapsed && notifications.permission==='default' && <button type="button" onClick={()=>void notifications.enable()} className="self-end px-3 py-1 text-xs text-[#c6f24b]">{isZh?'啟用桌面通知':'Enable desktop notifications'}</button>}

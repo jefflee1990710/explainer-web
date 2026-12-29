@@ -69,9 +69,11 @@ export function useSequencePreview({ seq, placed, sources, totalSec, time, playi
         if (active || activeIds.current.has(id)) graph.current?.set(el, active ? gain : 0, main);
         syncPreviewMedia(el, active, local, running, speed, force);
       };
+      const voice = state.seq.tracks.overlay.find(l=>l.kind==='video' && l.id===state.seq.primaryAudio);
       for (const p of state.placed) {
         const frame = frames.find((f) => f.placed.clip.id === p.clip.id);
-        syncElement(`clip:${p.clip.id}`, Boolean(frame), frame?.local ?? p.inSec, frame?.gain ?? 0, true, p.clip.speed || 1);
+        syncElement(`clip:${p.clip.id}`, Boolean(frame), frame?.local ?? p.inSec, voice ? 0 : frame?.gain ?? 0, true, p.clip.speed || 1);
+        if (state.seq.background?.blur) syncElement(`blur:${p.clip.id}`,Boolean(frame),frame?.local ?? p.inSec,0,false,p.clip.speed);
       }
       const duck = graph.current?.duck((stamp - lastStamp) / 1000, c.force) ?? 1;
       for (const item of state.seq.tracks.audio) {
@@ -82,8 +84,8 @@ export function useSequencePreview({ seq, placed, sources, totalSec, time, playi
         if (layer.kind !== "video") continue;
         const end = layer.endSec !== undefined && layer.endSec > layer.startSec ? layer.endSec : state.totalSec;
         const duration = layer.ref ? state.sources[layer.ref]?.durationSec : undefined;
-        const local = t - layer.startSec;
-        syncElement(`layer:${layer.id}`, t >= layer.startSec && t < end && (duration === undefined || local < duration), local, 0, false);
+        const local = (t - layer.startSec)*(layer.speed ?? 1)+(layer.inSec ?? 0);
+        syncElement(`layer:${layer.id}`, t >= layer.startSec && t < end && (duration === undefined || local < duration), local, voice === layer || state.seq.speaker?.id===layer.id ? 1 : 0, true, layer.speed);
       }
       activeIds.current = nextIds;
       c.force = false;

@@ -164,6 +164,10 @@ export function SequenceInspector({
               ]}
               onChange={(position) => set({ position })}
             />
+            {layer.box && <>
+              <FieldRow label={t('底色','Fill')}><input type="color" value={layer.boxColor ?? '#000000'} onChange={e=>set({boxColor:e.target.value})}/></FieldRow>
+              <NumField label={t('圓角 (% 高度)','Radius (% height)')} value={layer.radius ?? 0} min={0} max={50} onChange={radius=>set({radius,boxColor:layer.boxColor ?? '#000000'})}/>
+            </>}
             <SelectField label={t('文字動畫', 'Text animation')} value={layer.textAnimation ?? 'none'} options={[
               { value: 'none', label: t('無', 'None') }, { value: 'fade', label: t('淡入淡出', 'Fade') },
               { value: 'rise', label: t('上移淡入', 'Rise') },

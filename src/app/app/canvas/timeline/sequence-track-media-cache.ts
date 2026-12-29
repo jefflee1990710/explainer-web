@@ -100,7 +100,7 @@ export function loadTrackWaveform(url: string, durationSec?: number): Promise<Tr
   });
 }
 
-function mediaEvent(video: HTMLVideoElement, event: string, signal: AbortSignal): Promise<void> {
+export function mediaEvent(video: HTMLVideoElement, event: string, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     const cleanup = () => {
       video.removeEventListener(event, done);

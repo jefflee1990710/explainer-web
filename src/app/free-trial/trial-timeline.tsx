@@ -3,6 +3,7 @@ import { campaign } from '@/service/challenge/entries';
 
 export function TrialTimeline({ zh, signedIn }: { zh: boolean; signedIn: boolean }) {
   const event = campaign();
+  if (!event) return null;
   const closed = event && event.now >= event.end;
   const date = event && new Intl.DateTimeFormat(zh ? 'zh-HK' : 'en-GB', {
     timeZone: 'Asia/Hong_Kong', dateStyle: 'medium', timeStyle: 'short',

@@ -1,6 +1,8 @@
 // Compiles an `ffmpeg:sequence` timeline into one FFmpeg command: every clip, transition,
 // overlay, text layer, caption track, and audio item in a single filter_complex.
 
+import { pixels, rect } from '../core/sequence/layout';
+import type { Region } from '@/model/canvas-sequence';
 import { motionPoints, coversFrame, textMotion } from '@/service/canvas/core/sequence/variants';
 import type { SequenceLayer } from '@/model/canvas-sequence';
 import type { CanvasSequence, SequenceTransition } from "@/model/canvas-sequence";
@@ -19,6 +21,17 @@ import { atempoChain } from "@/service/canvas/execution/ffmpeg-params";
 // Add trusted tags after the shared ASS writer has escaped the user's text.
 export function animateSequenceText(ass: string, layer: SequenceLayer, total: number, width: number, height: number) {
   const { ms, rise } = textMotion(layer, total);
+  if (layer.box && layer.boxColor) {
+    const color = layer.boxColor.slice(1).match(/../g)!.reverse().join('');
+    const h = Math.round(Math.min(width,height)*layer.sizePct/100);
+    const w = Math.round(width*.92);
+    const b = Math.round(h*(layer.text ?? '').split(/\n|\\n/).length*1.3+24);
+    const r = Math.min(Math.round((layer.radius??0)*height/100),b/2,w/2);
+    const d = Math.round(.45*r);
+    const path = `m ${r} 0 l ${w-r} 0 b ${w-d} 0 ${w} ${d} ${w} ${r} l ${w} ${b-r} b ${w} ${b-d} ${w-d} ${b} ${w-r} ${b} l ${r} ${b} b ${d} ${b} 0 ${b-d} 0 ${b-r} l 0 ${r} b 0 ${d} ${d} 0 ${r} 0`;
+    ass = ass.replace(/^(Dialogue: )0,((?:[^,\n]*,){8})(.*)$/gm, (_line,prefix,fields,text)=>
+      `${prefix}0,${fields}{\\p1\\bord0\\shad0\\1c&H${color}&}${path}{\\p0}\n${prefix}1,${fields}{\\bord0}${text}`);
+  }
   if (!ms) return ass;
   const x = width / 2;
   const margin = Math.max(24, Math.round(height * 0.08));
@@ -32,6 +45,7 @@ export type SequenceLocalSource = {
   kind: "video" | "image" | "audio";
   durationSec?: number;
   hasAudio?: boolean;
+  alphaVp9?: boolean;
 };
 
 export type SequenceLocalInputs = {
@@ -86,18 +100,47 @@ export function buildSequenceFfmpegArgs(seq: CanvasSequence, local: SequenceLoca
     return inputIndex++;
   };
 
+  const fitRegion = (r:Region) => {
+    const {w,h} = pixels(r,W,H);
+    const focus = (axis:'x'|'y',initial:number) => {
+      let last = initial;
+      const terms = [n(last/100)];
+      for(const point of r.tracking ?? []) {
+        terms.push(`${n((point[axis]-last)/100)}*gte(t,${n(point.at)})`);
+        last=point[axis];
+      }
+      return terms.join('+');
+    };
+    const scale = `scale=${w}:${h}:force_original_aspect_ratio=`;
+    return (r.fit === 'contain' ? `${scale}decrease:force_divisible_by=2,format=yuva420p,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2:black@0` :
+      `${scale}increase:force_divisible_by=2,crop=${w}:${h}:'(iw-ow)*(${focus('x',r.fx)})':'(ih-oh)*(${focus('y',r.fy)})'`) + ',setsar=1';
+  };
+  const voice = seq.tracks.overlay.find(l => l.kind === 'video' && l.id === seq.primaryAudio);
   // 1. Each clip: input-side seek + length, then the shared frame, rate, and audio format.
   const clipLabels = placed.map((p, i) => {
     const source = local.sources[p.clip.ref]!;
     const srcLen = Math.max(0.04, p.outSec - p.inSec);
     const len = p.end - p.start;
-    const k = addInput(source.file, ["-ss", n(p.inSec), "-t", n(srcLen)]);
+    const k = addInput(source.file, [...(source.alphaVp9 ? ["-c:v","libvpx-vp9"] : []),"-ss", n(p.inSec), "-t", n(srcLen)]);
     const speed = p.clip.speed || 1;
-    filters.push(
+    if (p.clip.region || seq.background) {
+      const r = p.clip.region ?? {...rect(),fit:'contain' as const};
+      const {x,y} = pixels(r,W,H);
+      const bg = seq.background;
+      const base = `[${k}:v]setpts=(PTS-STARTPTS)/${n(speed)},fps=${seq.fps}`;
+      if (bg?.blur) {
+        filters.push(`${base},split[main${i}][copy${i}]`, `[copy${i}]${fitRegion(rect())},boxblur=${Math.round(W*.03)}:2[bg${i}]`);
+      } else {
+        filters.push(`${base}[main${i}]`);
+        const size = `s=${W}x${H}:r=${seq.fps}`;
+        filters.push(bg?.gradient ? `gradients=${size}:c0=${bg.color}:c1=${bg.gradient}:x0=0:y0=0:x1=0:y1=${H},trim=end_frame=1,loop=-1:1:0,setpts=N/(${seq.fps}*TB)[bg${i}]` : `color=c=${bg?.color ?? 'black'}:${size}[bg${i}]`);
+      }
+      filters.push(`[main${i}]${fitRegion(r)}[fg${i}]`, `[bg${i}][fg${i}]overlay=x=${x}:y=${y}:shortest=1,setsar=1,fps=${seq.fps},format=yuv420p,trim=duration=${n(len)}[cv${i}]`);
+    } else filters.push(
       `[${k}:v]setpts=(PTS-STARTPTS)/${n(speed)},scale=${W}:${H}:force_original_aspect_ratio=decrease,` +
         `pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${seq.fps},format=yuv420p,trim=duration=${n(len)}[cv${i}]`,
     );
-    if (source.hasAudio && !p.clip.muted) {
+    if (source.hasAudio && !voice && !p.clip.muted) {
       const tempo = Math.abs(speed - 1) >= 0.01 ? `,${atempoChain(speed)}` : "";
       filters.push(`[${k}:a]asetpts=PTS-STARTPTS${tempo},${AUDIO_FORMAT},apad,atrim=duration=${n(len)}[ca${i}]`);
     } else {
@@ -134,7 +177,7 @@ export function buildSequenceFfmpegArgs(seq: CanvasSequence, local: SequenceLoca
     current = { v: `xv${id}`, a: `xa${id}` };
   }
   let video = current.v;
-  const mainAudio = current.a;
+  let mainAudio = current.a;
 
   // 3. Image / video layers, each shown only inside its own window.
   seq.tracks.overlay.forEach((layer, j) => {
@@ -145,7 +188,26 @@ export function buildSequenceFfmpegArgs(seq: CanvasSequence, local: SequenceLoca
     const end = layer.endSec !== undefined && layer.endSec > start ? Math.min(layer.endSec, total) : total;
     if (end <= start) return;
     const k =
-      source.kind === "image" ? addInput(source.file, ["-loop", "1", "-t", n(total)]) : addInput(source.file);
+      source.kind === "image" ? addInput(source.file, ["-loop", "1", "-t", n(total)]) : addInput(source.file,source.alphaVp9?["-c:v","libvpx-vp9"]:[]);
+    const cuts = seq.speaker?.id===layer.id ? seq.speaker.cuts : undefined;
+    if (cuts || layer === voice) {
+      if (!source.hasAudio) throw new Error('選取的主要影片沒有音訊 / Selected video has no audio');
+      const speed = layer.speed ?? 1;
+      const tempo = speed === 1 ? '' : `,${atempoChain(speed)}`;
+      if (!cuts) filters.push(`[${mainAudio}]anullsink`);
+      filters.push(`[${k}:a]atrim=start=${n(layer.inSec ?? 0)},asetpts=PTS-STARTPTS${tempo},${AUDIO_FORMAT},atrim=duration=${n(end-start)},adelay=${Math.round(start*1000)}:all=1,apad,atrim=duration=${n(total)}[voice]`);
+      if (cuts) filters.push(`[${mainAudio}][voice]amix=inputs=2:normalize=0,alimiter=limit=0.96[mics]`);
+      mainAudio = cuts?'mics':'voice';
+    }
+    if (layer.region) {
+      const {x,y} = pixels(layer.region,W,H);
+      const trim = source.kind === 'video' ? `trim=start=${n(layer.inSec ?? 0)},` : '';
+      const enable = cuts ? cuts.map(c=>`gte(t,${n(c.start)})*lt(t,${n(c.end)})`).join('+') || '0' : `gte(t,${n(start)})*lt(t,${n(end)})`;
+      filters.push(`[${k}:v]${trim}setpts=(PTS-STARTPTS)/${n(layer.speed ?? 1)}+${n(start)}/TB,${fitRegion(layer.region)},format=yuva420p,colorchannelmixer=aa=${n(layer.opacity)}[lr${j}]`,
+        `[${video}][lr${j}]overlay=x=${x}:y=${y}:enable='${enable}':eof_action=pass[lo${j}]`);
+      video = `lo${j}`;
+      return;
+    }
     if (layer.keyframes?.length || layer.rotationDeg || (layer.cover && layer.scalePct !== 100)) {
       // The secondary stream starts at local zero. Overlay itself uses the main timeline clock.
       const points = motionPoints(layer);

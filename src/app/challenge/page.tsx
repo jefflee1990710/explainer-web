@@ -20,7 +20,12 @@ export default async function ChallengePage({ searchParams }: { searchParams: Pr
   const trialHref = `/free-trial${trial.size ? `?${trial}` : ''}#claim`;
   const zh = (await getRequestLocale()).startsWith('zh');
   const event = campaign();
-  const now = event?.now ?? 0;
+  if (!event) return <PolicyLayout><main className="mx-auto w-full max-w-5xl px-6 py-20">
+    <h1 className="text-3xl font-bold">{zh ? '比賽已停用' : 'Competition disabled'}</h1>
+    <p className="mt-4">{zh ? '目前不接受投稿。US$1 免費試用仍然開放。' : 'Entries are not being accepted. The US$1 free trial remains available.'}</p>
+    <Link href={trialHref} className="mt-6 inline-block font-semibold text-[#c6f24b] underline">{zh ? '免費試用' : 'Free trial'}</Link>
+  </main></PolicyLayout>;
+  const now = event.now;
   const closed = event && now >= event.end;
   const posts = event && now >= event.from ? await gallery() : [];
   const criteria = zh ? ['原創性', '視覺表現', '故事表達', '預算運用'] : ['Originality', 'Visual craft', 'Storytelling', 'Budget use'];

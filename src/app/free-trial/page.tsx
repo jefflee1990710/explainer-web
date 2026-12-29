@@ -39,7 +39,7 @@ export default async function FreeTrialPage() {
         </h1>
         <p className="mt-5 max-w-lg leading-7 text-white/85">{zh ? `新帳戶驗證電郵後可獲 US$1。用範本生成一張圖片，再製成 5 秒影片，預估共 US$${videoCost}。` : `Verify a new account to get US$1. Generate an image and turn it into a 5-second video with the starter template for an estimated US$${videoCost} total.`}</p>
         <a href="#claim" data-landing-cta="start" className="mt-5 inline-flex rounded-full bg-[#c6f24b] px-6 py-3 font-bold text-black hover:brightness-110">{granted ? (zh ? '查看可用範本' : 'View starter options') : (zh ? '開始免費試用' : 'Start free trial')} ↓</a>
-        <p className="mt-4 text-sm leading-6 text-white/70">{zh ? '額度不設期限，毋須參賽。也可參加 US$100 創作挑戰，投稿通過審核再獲 US$1。' : 'Credits never expire. The $100 challenge is optional. Earn another $1 for an approved entry.'}</p>
+        <p className="mt-4 text-sm leading-6 text-white/70">{zh ? '額度不設期限，毋須參賽。' : 'Credits never expire. No contest participation required.'}</p>
       </div>
       <section id="claim" aria-label={zh ? '領取免費額度' : 'Claim free credit'} className="min-w-0 scroll-mt-36 rounded-3xl border border-white/15 bg-[#13161c] p-5 sm:p-8 lg:col-start-2 lg:row-span-2 lg:row-start-1">
         {!user ? <>

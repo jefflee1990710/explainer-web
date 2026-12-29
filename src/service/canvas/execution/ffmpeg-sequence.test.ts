@@ -1,3 +1,4 @@
+import ffmpeg from "ffmpeg-static";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { canvasSequenceSchema } from "@/model/canvas-sequence";
@@ -98,4 +99,41 @@ describe("buildSequenceFfmpegArgs", () => {
     long.sources.e1 = { file: "a.mp4", kind: "video", durationSec: 400, hasAudio: true };
     assert.throws(() => buildSequenceFfmpegArgs(big, long, "o.mp4"), /4K/);
   });
+});
+
+it('legacy sequences keep their full-frame graph; regions use exact crop and overlay audio', () => {
+  const tracks = {video:[{id:'a',ref:'e1'}],overlay:[{id:'b',kind:'video',ref:'e2'}]};
+  const inputs = local();
+  inputs.sources.e2.hasAudio = true;
+  const render = (doc: unknown) => filterOf(buildSequenceFfmpegArgs(canvasSequenceSchema.parse(doc),inputs,'test.mp4'));
+  assert.match(render({tracks}), /pad=1080:1920/);
+  const region = { x: 0, y: 0, w: 100, h: 50, fit: 'cover', fx: 90, fy: 50 };
+  const graph = render({ primaryAudio:'b', tracks:{video:[{...tracks.video[0],region}],overlay:[{...tracks.overlay[0],region:{...region,y:50}}]} });
+  assert.match(graph, /crop=1080:960/);
+  assert.match(graph, /overlay=x=0:y=960/);
+  assert.match(graph, /\[1:a\]/);
+  assert.doesNotMatch(graph, /\[0:a\]/);
+});
+
+it('renders simultaneous regions, gradients, tracking, blur and speaker cuts with the actual FFmpeg binary',async()=>{
+ const {execFileSync}=await import('node:child_process');
+ const {mkdtempSync,rmSync}=await import('node:fs');
+ const dir=mkdtempSync((await import('node:os')).tmpdir()+'/seq-layout-');
+ const binary=ffmpeg; assert.ok(binary);
+ const run=(...args:string[])=>execFileSync(binary,['-loglevel','error','-y',...args],{cwd:dir,timeout:20000});
+ try {
+  for(const [file,color] of [['a.mp4','red'],['b.mp4','blue']])run('-f','lavfi','-i',`color=${color}:s=160x90:r=24`,'-f','lavfi','-i','sine=440','-t','0.5',file);
+  const inputs=local();
+  for(const id of ['e1','e2']) Object.assign(inputs.sources[id],{durationSec:.5,hasAudio:true});
+  const region={x:0,y:0,w:100,h:50,tracking:[{at:0,x:40,y:50}]};
+  for(const blur of [false,true]){
+    const seq=canvasSequenceSchema.parse({resolution:'720p',fps:24,background:{color:'#112233',gradient:'#123123',blur},
+      ...(blur?{speaker:{id:'b',cuts:[{start:0,end:.4}]}}:{primaryAudio:'b'}),
+      tracks:{video:[{id:'a',ref:'e1',region}],overlay:[{id:'b',kind:'video',ref:'e2',region:{...region,y:50,fit:'contain'}}]}});
+    run(...buildSequenceFfmpegArgs(seq,inputs,'result.mp4'));
+    const rgb=run('-i','result.mp4','-frames:v','1','-vf','scale=4:8','-f','rawvideo','-pix_fmt','rgb24','-');
+    assert.equal(rgb.length,96);
+    assert.ok(rgb[15]>200 && rgb[17]<50 && rgb[77]>160,'red top, blue bottom');
+  }
+ }finally{rmSync(dir,{recursive:true,force:true});}
 });

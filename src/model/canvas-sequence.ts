@@ -22,9 +22,20 @@ export const SEQUENCE_LIMITS = {
 } as const;
 
 // `src` ("nodeId:handle") rebinds a clip when its edge is recreated with a new id.
+const percent = z.number().min(0).max(100);
+const hex = z.string().regex(/^#[0-9a-f]{6}$/i);
+export const regionSchema = z.object({
+  tracking:z.array(z.object({at:z.number().min(0).max(600),x:percent,y:percent})).max(120).optional(),
+  x: percent, y: percent, w: percent.min(2), h: percent.min(2),
+  fx: percent.default(50), fy: percent.default(50), fit: z.enum(['cover','contain']).default('cover'),
+}).refine(r => r.x + r.w <= 100.001 && r.y + r.h <= 100.001, 'Region outside canvas');
+export type Region = z.infer<typeof regionSchema>;
+export const backgroundSchema = z.object({color: hex, gradient: hex.optional(), blur: z.boolean().optional()});
+export const layouts = ['auto','reaction','split','pip','side','grid'] as const;
 const refFields = { ref: z.string().min(1), src: z.string().optional() };
 
 export const sequenceClipSchema = z.object({
+  region: regionSchema.optional(),
   id: z.string().min(1),
   ...refFields,
   inSec: z.number().min(0).default(0),
@@ -38,6 +49,11 @@ export const sequenceClipSchema = z.object({
 });
 
 export const sequenceLayerSchema = z.object({
+  region: regionSchema.optional(),
+  boxColor: hex.optional(),
+  radius: percent.max(50).optional(),
+  inSec: z.number().min(0).optional(),
+  speed: z.number().min(0.25).max(4).optional(),
   id: z.string().min(1),
   kind: z.enum(["image", "video", "text"]),
   ref: z.string().optional(),
@@ -101,6 +117,9 @@ export const sequenceEffectSchema = z.object({
 export type SequenceEffect = z.infer<typeof sequenceEffectSchema>;
 
 const sequenceEditSchema = z.object({
+  speaker: z.object({id:z.string(),cuts:z.array(z.object({start:z.number().min(0).max(600),end:z.number().min(0).max(600)})).max(120)}).optional(),
+  primaryAudio: z.string().optional(),
+  background: backgroundSchema.optional(),
   effects: z.array(sequenceEffectSchema).max(SEQUENCE_LIMITS.effects)
     .refine(items => new Set(items.map(e => e.id)).size === items.length, 'Duplicate effect ID').optional(),
   captionOverride: z.string().optional(),
@@ -118,7 +137,8 @@ const sequenceEditSchema = z.object({
       audio: z.array(sequenceAudioSchema).max(SEQUENCE_LIMITS.audioItems).default([]),
       captions: z
         .object({
-          look: z.enum(SUBTITLE_LOOK_IDS).default("clean"),
+          anchor: z.object({x:percent,y:percent}).optional(),
+        look: z.enum(SUBTITLE_LOOK_IDS).default("clean"),
           mode: z.enum(["static", "active-word", "karaoke"]).optional(),
           activeColor: z.string().regex(/^#[\da-f]{6}$/i).optional(),
           position: z.enum(["bottom", "middle", "top"]).default("bottom"),
