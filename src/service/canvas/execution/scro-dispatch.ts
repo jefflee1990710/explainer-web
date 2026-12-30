@@ -28,6 +28,7 @@ import { explainerCardDurationPreset } from "@/service/canvas/directors/explaine
 import { explainerVideoLookFields } from "@/service/canvas/directors/explainer-settings";
 import { isAllowedCanvasMediaUrl } from './media-url-guard';
 import { characterBlueprintGap } from "@/service/canvas/core/character-blueprint";
+import { ttsVoiceSource, ttsVoiceSourceIssue } from "@/service/canvas/core/tts-voice-source";
 import { runCanvasCharacterBlueprint } from "@/service/canvas/execution/character-blueprint-run";
 import { buildLifePhotoPrompt } from "@/service/canvas/scro-groups/life";
 import { findSelectableSkill } from "@/service/director/selectable-skills";
@@ -113,7 +114,10 @@ function resolveTtsVoiceId(node: CanvasNode): { voiceId: string; language: VoLan
   // Canvas narration also accepts Japanese and Korean without changing legacy Director defaults.
   const raw = readToolParamStr(node, 'language');
   const language = raw === 'ja' || raw === 'ko' ? raw : normalizeLanguage(raw);
-  const preset = readToolParamStr(node, "ttsVoiceId") ?? readToolParamStr(node, "voicePreset");
+  const source = ttsVoiceSource(node.data.toolParams);
+  const preset = source === 'clone'
+    ? readToolParamStr(node, "ttsVoiceId")
+    : readToolParamStr(node, "voicePreset");
   const presetMap: Record<string, string> = {
     alan: YUE_MALE_NARRATOR_VOICE_ID,
     cathy: YUE_FEMALE_NARRATOR_VOICE_ID,
@@ -176,6 +180,8 @@ export function validateScroToolInputs(
           : "Talking Head 需要輸入講稿",
       };
     }
+    const voiceIssue = ttsVoiceSourceIssue(node.data.toolParams);
+    if (voiceIssue) return { ok: false, missingRequiredFields: ['voice'], reason: voiceIssue };
     return { ok: true };
   }
 
@@ -224,6 +230,11 @@ export function validateScroToolInputs(
       };
     }
     return { ok: true };
+  }
+
+  if (modelId === "scro:tts") {
+    const voiceIssue = ttsVoiceSourceIssue(node.data.toolParams);
+    if (voiceIssue) return { ok: false, missingRequiredFields: ['voice'], reason: voiceIssue };
   }
 
   return { ok: true };
@@ -343,10 +354,11 @@ export async function executeScroSyncNode(
   if (params.modelId === "scro:tts") {
     const text = params.inputs.prompt?.trim() || "";
     if (!text) throw new Error("ElevenLabs TTS 需要輸入講稿文字");
+    const source = ttsVoiceSource(params.node.data.toolParams);
     const characterId = readToolParamStr(params.node, 'characterId');
     const rawVoice = readToolParamStr(params.node, 'ttsVoiceId') ?? readToolParamStr(params.node, 'voicePreset');
-    // Only authorize the voice actually used; character voices override saved custom clones.
-    if (!characterId && rawVoice && rawVoice.length >= 10) {
+    // Only authorize the voice actually used for the selected source.
+    if (source === 'clone' && rawVoice && rawVoice.length >= 10) {
       const owner = await resolved.canvasResourceOwner(params.canvasIdHex, params.clerkUserId, 'voice', rawVoice);
       if (!await resolved.ownsCanvasResource('voice', rawVoice, owner)) throw new Error('私人聲音尚未獲擁有者授權');
     }
@@ -355,7 +367,7 @@ export async function executeScroSyncNode(
 
     let voiceIdToUse = voiceId;
     const conversational = params.node.data.toolParams?.ttsConversational === true;
-    if (characterId) {
+    if (source === 'character' && characterId) {
       const owner = await resolved.canvasResourceOwner(params.canvasIdHex, params.clerkUserId, 'character', characterId);
       voiceIdToUse = await resolved.loadCharacterVoiceId(owner, characterId, language);
     }

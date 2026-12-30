@@ -140,8 +140,8 @@ const TOOL_PARAMS_ALLOWED_KEYS: Record<string, readonly string[]> = {
   "scro:teleport": ["sectionStart", "sectionLength", "sceneText"],
   "scro:life": ["characterId", "poseId"],
   "scro:poster": ["characterId", "productId", "styleId"],
-  "scro:tts": ["characterId", "language", "voicePreset", "ttsVoiceId", "ttsSpeed", "ttsConversational"],
-  "scro:talking-head-clip": ["characterId", "language", "voicePreset", "ttsVoiceId", "ttsSpeed", "avatarTemplate", "expressiveness"],
+  "scro:tts": ["characterId", "language", "voiceSource", "voicePreset", "ttsVoiceId", "ttsSpeed", "ttsConversational"],
+  "scro:talking-head-clip": ["characterId", "language", "voiceSource", "voicePreset", "ttsVoiceId", "ttsSpeed", "avatarTemplate", "expressiveness"],
   [STYLE_TRANSFER_MODEL_ID]: [STYLE_TRANSFER_IMAGE_MODEL_KEY],
 };
 
@@ -158,6 +158,7 @@ const TOOL_PARAM_ENUMS: Record<string, readonly string[]> = {
   swapMode: ["character", "object", "relight", "colorfix"],
   objectEditMode: ["change", "add", "remove"],
   voicePreset: ["alan", "cathy", "yu", "una", "brian", "bella"],
+  voiceSource: ["default", "character", "clone"],
 };
 
 // Checks one value against the catalog's param spec. Returns an error or null.

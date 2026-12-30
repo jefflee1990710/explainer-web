@@ -270,9 +270,7 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
         spec.id === "scro:explainer" ||
         spec.id === "scro:swap" ||
         spec.id === "scro:life" ||
-        spec.id === "scro:poster" ||
-        spec.id === "scro:tts" ||
-        spec.id === TALKING_HEAD_CLIP_MODEL_ID) && (
+        spec.id === "scro:poster") && (
         <div className="flex flex-col gap-1">
           <span className="text-[10px] text-white/50">
             {isZh ? "角色 Character" : "Character"}
@@ -293,7 +291,7 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
         spec.id === "scro:explainer" ||
         spec.id === "scro:tts" ||
         spec.id === TALKING_HEAD_CLIP_MODEL_ID) && (
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className={spec.id === "scro:tts" || spec.id === TALKING_HEAD_CLIP_MODEL_ID ? "flex flex-col gap-1.5" : "grid grid-cols-2 gap-1.5"}>
           <div className="flex flex-col gap-1">
             <label className="text-[10px] text-white/50">
               {isZh ? "語言" : "Language"}
@@ -315,6 +313,7 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
 
           {spec.id === "scro:tts" || spec.id === TALKING_HEAD_CLIP_MODEL_ID ? (
             <TtsVoiceFields key={id} toolParams={toolParams} isZh={isZh} disabled={isBusy || isFlowRunning}
+              characterOptions={characterOptions}
               onChange={(patch) => onUpdateNodeData(id, { toolParams: { ...toolParams, ...patch } })} />
           ) : spec.id === "scro:explainer" ? (
             <div className="flex flex-col gap-1">

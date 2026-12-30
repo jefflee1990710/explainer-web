@@ -18,6 +18,7 @@ export function ttsParameterIssues(params: Record<string, unknown>): string[] {
   if (params.language !== undefined && !['yue', 'zh', 'en', 'ja', 'ko'].includes(String(params.language))) errors.push('language must be yue, zh, en, ja or ko.');
   if (params.ttsConversational !== undefined && typeof params.ttsConversational !== 'boolean') errors.push('ttsConversational must be boolean.');
   if (params.ttsSpeed !== undefined && (typeof params.ttsSpeed !== 'number' || !Number.isFinite(params.ttsSpeed) || params.ttsSpeed < 0.5 || params.ttsSpeed > 2)) errors.push('ttsSpeed must be a finite number between 0.5 and 2.');
+  if (params.voiceSource !== undefined && !['default', 'character', 'clone'].includes(String(params.voiceSource))) errors.push('voiceSource must be default, character or clone.');
   return errors;
 }
 
@@ -34,7 +35,7 @@ export function toolConstraintIssues(node: CanvasNode, edges: readonly CanvasEdg
     if (id === DEPTH_REFRAME_MODEL_ID && !handles.includes('depthMap')) errors.push('Connect depthMap.');
   }
   if (id === 'ffmpeg:scene-detect') errors.push(...sceneIssues(p));
-  if (id === 'scro:tts') errors.push(...ttsParameterIssues(p));
+  if (id === 'scro:tts' || id === 'scro:talking-head-clip') errors.push(...ttsParameterIssues(p));
   if (complete && id === 'scro:scene-cutaway' && !node.data.prompt?.trim() && !handles.some(h => h === 'prompt' || h === 'refImages')) {
     errors.push('45° Scene Cutaway needs a scene description or a reference image.');
   }

@@ -13,6 +13,7 @@ import {
   talkingHeadMotionPrompt,
 } from '@/service/canvas/core/talking-head-clip';
 import { avatarLevel } from '@/service/canvas/core/avatar-motion';
+import { ttsVoiceSource } from '@/service/canvas/core/tts-voice-source';
 import { canvasResourceOwner, ownsCanvasResource } from '@/service/canvas/sharing/resource-records';
 import { submitGoogleStudioImage } from '@/service/google/studio-image';
 import { persistBuffer, persistMedia } from '@/service/higgsfield/persist';
@@ -53,7 +54,8 @@ function languageOf(node: CanvasNode): VoLanguage {
 
 function voiceIdOf(node: CanvasNode) {
   const language = languageOf(node);
-  const preset = readParam(node, 'ttsVoiceId') ?? readParam(node, 'voicePreset');
+  const source = ttsVoiceSource(node.data.toolParams);
+  const preset = source === 'clone' ? readParam(node, 'ttsVoiceId') : readParam(node, 'voicePreset');
   const presetMap: Record<string, string> = {
     alan: YUE_MALE_NARRATOR_VOICE_ID, cathy: YUE_FEMALE_NARRATOR_VOICE_ID,
     yu: ZH_MALE_NARRATOR_VOICE_ID, una: ZH_FEMALE_NARRATOR_VOICE_ID,
@@ -131,16 +133,17 @@ export async function submitTalkingHeadClip(
   }
   const startImageUrl = await resolved.persistImageUrl(stillRaw, `canvas/${params.clerkUserId}/${params.jobIdHex}-still.png`);
 
+  const source = ttsVoiceSource(params.node.data.toolParams);
   const characterId = readParam(params.node, 'characterId');
   const rawVoice = readParam(params.node, 'ttsVoiceId') ?? readParam(params.node, 'voicePreset');
-  if (!characterId && rawVoice && rawVoice.length >= 10) {
+  if (source === 'clone' && rawVoice && rawVoice.length >= 10) {
     const owner = await resolved.canvasResourceOwner(params.canvasIdHex, params.clerkUserId, 'voice', rawVoice);
     if (!await resolved.ownsCanvasResource('voice', rawVoice, owner)) throw new Error('私人聲音尚未獲擁有者授權');
   }
   const resolvedVoice = voiceIdOf(params.node);
   let voiceId = resolvedVoice.voiceId;
   const language = resolvedVoice.language;
-  if (characterId) {
+  if (source === 'character' && characterId) {
     const owner = await resolved.canvasResourceOwner(params.canvasIdHex, params.clerkUserId, 'character', characterId);
     voiceId = await resolved.loadCharacterVoiceId(owner, characterId, language);
   }

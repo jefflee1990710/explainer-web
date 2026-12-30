@@ -70,4 +70,26 @@ describe('Talking Head clip dispatch', () => {
     assert.equal(submitted.externalJobId, 'vid-1');
     assert.equal(submitted.statusUrl, 'https://openrouter.ai/api/v1/videos/vid-1');
   });
+
+  it('uses the default preset when voiceSource is default, even if a clone is saved', async () => {
+    let spokenVoice = '';
+    await submitTalkingHeadClip({
+      clerkUserId: 'user-1', jobIdHex: 'job1', canvasIdHex: 'canvas1',
+      node: node({
+        prompt: 'Hello there',
+        toolParams: { voiceSource: 'default', ttsVoiceId: 'private-raw-voice', voicePreset: 'bella', language: 'en' },
+      }),
+      inputs: { refImages: [], videos: [], startImage: 'https://blob.example/face.png', prompt: 'Hello there' },
+    }, {
+      submitImage: async () => ({ request_id: 'img', status: 'completed', images: [{ url: 'https://cdn.example/still.png' }] }),
+      persistImageUrl: async () => 'https://blob.example/still.png',
+      synthesizeSpeech: async (voice) => { spokenVoice = voice; return Buffer.from('mp3'); },
+      persistAudioBuffer: async () => 'https://blob.example/voice.mp3',
+      canvasResourceOwner: async () => assert.fail('default source must not authorize a saved clone'),
+      ownsCanvasResource: async () => assert.fail('default source must not authorize a saved clone'),
+      submitVideo: async () => ({ request_id: 'vid-1', status_url: 'https://openrouter.ai/api/v1/videos/vid-1', status: 'queued' }),
+    });
+    assert.notEqual(spokenVoice, 'private-raw-voice');
+    assert.ok(spokenVoice);
+  });
 });
