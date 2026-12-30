@@ -141,11 +141,13 @@ const TOOL_PARAMS_ALLOWED_KEYS: Record<string, readonly string[]> = {
   "scro:life": ["characterId", "poseId"],
   "scro:poster": ["characterId", "productId", "styleId"],
   "scro:tts": ["characterId", "language", "voicePreset", "ttsVoiceId", "ttsSpeed", "ttsConversational"],
+  "scro:talking-head-clip": ["characterId", "language", "voicePreset", "ttsVoiceId", "ttsSpeed", "avatarTemplate", "expressiveness"],
   [STYLE_TRANSFER_MODEL_ID]: [STYLE_TRANSFER_IMAGE_MODEL_KEY],
 };
 
 const TOOL_PARAM_ENUMS: Record<string, readonly string[]> = {
-  language: ["yue", "zh", "en"],
+  language: ["yue", "zh", "en", "ja", "ko"],
+  avatarTemplate: ["still", "walk", "turn", "natural", "hands", "pro", "news", "product", "training", "ceo", "hook", "ugc", "podcast", "story", "sales"],
   framing: ["collarbone-close", "waist-up", "handheld-selfie", "full-body"],
   skillSlug: [
     "cartoon-explainer-video-director",
@@ -354,8 +356,9 @@ export function describeNode(g: CanvasAgentWorkingGraph, node: CanvasNode, full 
     const field = kind === 'avatar' ? 'avatarTemplate' : 'promptTemplate';
     const key = node.data.toolParams?.[field];
     if (kind === 'avatar' && spec) {
-      params.expressiveness = avatarLevel(spec.providerModelId, node.data.prompt?.trim() && key, params.expressiveness)
-        ?? (spec.providerModelId === 'heygen/avatar-iv' ? 'low' : 'default');
+      const motionModel = spec.id === 'scro:talking-head-clip' ? 'heygen/heygen-avatar-6' : spec.providerModelId;
+      params.expressiveness = avatarLevel(motionModel, key, params.expressiveness)
+        ?? (motionModel === 'heygen/avatar-iv' ? 'low' : 'default');
     }
     if (key && templates[kind].some(group => group.items.some(item => item.key === key))) params[field] = key;
     if (node.data.toolParams?.promptEdited === true) params.promptEdited = true;

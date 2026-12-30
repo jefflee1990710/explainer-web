@@ -39,6 +39,13 @@ export const scroProvider: CanvasProviderAdapter = {
     if (spec.id === "scro:smart-reframe" && !process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim()) {
       return "Google AI Studio 尚未設定 API Key（GOOGLE_GENERATIVE_AI_API_KEY），暫時無法追蹤主體。";
     }
+    if (spec.id === "scro:talking-head-clip") {
+      if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim()) {
+        return "Talking Head 需要設定 GOOGLE_GENERATIVE_AI_API_KEY。";
+      }
+      if (!isElevenLabsConfigured()) return "Talking Head 需要設定 ELEVENLABS_API_KEY。";
+      if (!process.env.OPENROUTER_API_KEY?.trim()) return "Talking Head 需要設定 OPENROUTER_API_KEY。";
+    }
     return undefined;
   },
   validateInputs: (spec, node, inputs) => validateScroToolInputs(spec.id, node, inputs),
@@ -146,6 +153,7 @@ export const scroProvider: CanvasProviderAdapter = {
     return runningResult(ctx, {
       domainKind: submitted.domainKind,
       externalJobId: submitted.externalJobId,
+      ...(submitted.statusUrl ? { statusUrl: submitted.statusUrl } : {}),
     });
   },
   poll: async (job, resolved) => {
@@ -177,6 +185,18 @@ export const scroProvider: CanvasProviderAdapter = {
       if (!outputUrl) return job;
       return markJobCompleted(job, { outputUrl, outputKind: 'image',
         extraNodePatch: { outputMeta: { url: outputUrl, width, height, derivedFrom } } }, resolved);
+    }
+    if (job.modelId === "scro:talking-head-clip") {
+      const statusUrl = job.statusUrl
+        || (job.externalJobId ? `https://openrouter.ai/api/v1/videos/${encodeURIComponent(job.externalJobId)}` : undefined);
+      if (!statusUrl) return job;
+      const { pollGenerationStatus } = await import("./shared");
+      return pollGenerationStatus(job, resolved, {
+        label: "HeyGen Avatar 6",
+        fetchStatus: () => resolved.fetchOpenRouterStatus(statusUrl),
+        outputUrl: (remote) => remote.video?.url || remote.images?.[0]?.url,
+        missingOutputMessage: "Talking Head 任務已完成但未回傳影片",
+      });
     }
     if (
       !job.externalJobId ||

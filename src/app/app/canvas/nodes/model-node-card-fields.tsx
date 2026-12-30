@@ -1,6 +1,8 @@
 import { PromptTemplatePicker } from './prompt-template-picker';
 import { avatarLevel, avatarLevels } from '@/service/canvas/core/avatar-motion';
-import { templateKind } from '@/service/canvas/core/prompt-templates';
+import { isHeyGenAvatarModel, templateKind } from '@/service/canvas/core/prompt-templates';
+import { TalkingHeadFields } from './talking-head-fields';
+import { TALKING_HEAD_CLIP_MODEL_ID } from '@/service/canvas/core/talking-head-clip';
 import {
   ChevronDown,
   ChevronRight,
@@ -69,7 +71,7 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
   const resolutionOptions: readonly string[] = motion ? rules.resolutions ?? [] : seedVideo?.resolutions ?? (seedModel ? ["1k", "2k"] : RESOLUTION_OPTIONS);
   const selectedResolution = motion ? data.resolution ?? rules.defaultResolution : data.resolution && resolutionOptions.includes(data.resolution)
     ? data.resolution
-    : seedVideo ? "720p" : seedModel ? "2k" : data.resolution ?? "2k";
+    : seedVideo ? "720p" : seedModel ? "2k" : spec.id === TALKING_HEAD_CLIP_MODEL_ID ? "1k" : data.resolution ?? "2k";
   const promptEdited = data.toolParams?.promptEdited === true;
   const wiredPrompt = isPromptWired ? readConnectedPromptText(id, nodes, edges, catalog) : undefined;
   const shownPrompt = isPromptWired && !promptEdited ? (wiredPrompt ?? "") : (data.prompt ?? "");
@@ -90,9 +92,11 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
 {/* Inline prompt & compact model parameters */}
   {promptPort && spec.id !== SEQUENCE_MODEL_ID ? (
     <>
-      {kind && <PromptTemplatePicker key={kind} kind={kind} isZh={isZh} disabled={isBusy || isFlowRunning}
+      {spec.id === TALKING_HEAD_CLIP_MODEL_ID && <TalkingHeadFields isZh={isZh} disabled={isBusy || isFlowRunning}
+        template={toolParams.avatarTemplate} onTemplate={(avatarTemplate) => updateToolParam('avatarTemplate', avatarTemplate)} />}
+      {kind && spec.id !== TALKING_HEAD_CLIP_MODEL_ID && <PromptTemplatePicker key={kind} kind={kind} isZh={isZh} disabled={isBusy || isFlowRunning}
         text={shownPrompt} wired={isPromptWired && !promptEdited} preset={toolParams[templateField]} onApply={savePrompt} />}
-      {kind === 'avatar' && <div className="nodrag space-y-1 text-xs text-white/80">
+      {isHeyGenAvatarModel(spec) && <div className="nodrag space-y-1 text-xs text-white/80">
         <fieldset disabled={isBusy || isFlowRunning}>
           <legend>{isZh ? '動作表現強度' : 'Motion expressiveness'}</legend>
           <div className="mt-1 flex rounded-lg border border-white/15 bg-[#0b0e14] p-1">
@@ -109,7 +113,6 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
             ))}
           </div>
         </fieldset>
-        {toolParams.avatarTemplate === 'walk' && <p>{isZh ? '建議使用雙腳清晰可見、留有行走空間的全身照。' : 'Use a full-body photo with visible feet and room to walk.'}</p>}
       </div>}
       <ModelPromptField
         inline={(kind === 'avatar' || !!toolParams[templateField]) && !!kind && !isBusy && !isFlowRunning && (!isPromptWired || promptEdited)}
@@ -266,7 +269,8 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
         spec.id === "scro:swap" ||
         spec.id === "scro:life" ||
         spec.id === "scro:poster" ||
-        spec.id === "scro:tts") && (
+        spec.id === "scro:tts" ||
+        spec.id === TALKING_HEAD_CLIP_MODEL_ID) && (
         <div className="flex flex-col gap-1">
           <span className="text-[10px] text-white/50">
             {isZh ? "角色 Character" : "Character"}
@@ -285,7 +289,8 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
 
       {(spec.id === "scro:talking-head" ||
         spec.id === "scro:explainer" ||
-        spec.id === "scro:tts") && (
+        spec.id === "scro:tts" ||
+        spec.id === TALKING_HEAD_CLIP_MODEL_ID) && (
         <div className="grid grid-cols-2 gap-1.5">
           <div className="flex flex-col gap-1">
             <label className="text-[10px] text-white/50">
@@ -299,14 +304,14 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
               <option value="yue">廣東話 (yue)</option>
               <option value="zh">國語 (zh)</option>
               <option value="en">English (en)</option>
-              {spec.id === 'scro:tts' && <>
+              {(spec.id === 'scro:tts' || spec.id === TALKING_HEAD_CLIP_MODEL_ID) && <>
                 <option value="ja">日本語 (ja)</option>
                 <option value="ko">한국어 (ko)</option>
               </>}
             </select>
           </div>
 
-          {spec.id === "scro:tts" ? (
+          {spec.id === "scro:tts" || spec.id === TALKING_HEAD_CLIP_MODEL_ID ? (
             <TtsVoiceFields key={id} toolParams={toolParams} isZh={isZh} disabled={isBusy || isFlowRunning}
               onChange={(patch) => onUpdateNodeData(id, { toolParams: { ...toolParams, ...patch } })} />
           ) : spec.id === "scro:explainer" ? (
@@ -353,7 +358,7 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
         </div>
       )}
 
-      {spec.id === "scro:tts" ? (
+      {spec.id === "scro:tts" || spec.id === TALKING_HEAD_CLIP_MODEL_ID ? (
         <div className="flex items-center justify-between gap-2">
           <label className="text-[10px] text-white/50">
             {isZh ? "語速" : "Speed"} ({Number(toolParams.ttsSpeed ?? 1).toFixed(2)}x)

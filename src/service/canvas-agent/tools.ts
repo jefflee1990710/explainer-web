@@ -228,11 +228,17 @@ export const CANVAS_AGENT_TOOL_HANDLERS = {
         const connected = readConnectedPromptText(node.id, g.nodes, g.edges, g.catalog);
         const follows = connected !== undefined && node.data.toolParams?.promptEdited !== true;
         if (follows && !input.template.overrideConnected) return { error: 'Ask before overriding the connected prompt.' };
-        patch.prompt = combinePrompt(follows ? connected : node.data.prompt ?? '', item.prompt, input.template.mode);
-        if (patch.prompt.length > 4000) return { error: 'Combined prompt exceeds 4000 characters.' };
-        patch.toolParams = { ...(kind === 'avatar' && { expressiveness: avatarLevel(spec!.providerModelId, item.key) }),
-          ...patch.toolParams, [kind === 'avatar' ? 'avatarTemplate' : 'promptTemplate']: item.key,
-          ...(follows && { promptEdited: true }) };
+        // Talking Head prompt is the spoken transcript; templates only set motion.
+        if (spec?.id === 'scro:talking-head-clip') {
+          patch.toolParams = { expressiveness: avatarLevel('heygen/heygen-avatar-6', item.key),
+            ...patch.toolParams, avatarTemplate: item.key };
+        } else {
+          patch.prompt = combinePrompt(follows ? connected : node.data.prompt ?? '', item.prompt, input.template.mode);
+          if (patch.prompt.length > 4000) return { error: 'Combined prompt exceeds 4000 characters.' };
+          patch.toolParams = { ...(kind === 'avatar' && { expressiveness: avatarLevel(spec!.providerModelId, item.key) }),
+            ...patch.toolParams, [kind === 'avatar' ? 'avatarTemplate' : 'promptTemplate']: item.key,
+            ...(follows && { promptEdited: true }) };
+        }
       }
       const motionError = prepareMotionPatch(node.data, patch);
       if (motionError) return { error: motionError };

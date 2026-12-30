@@ -1,5 +1,11 @@
 # Scro Pipeline 與全導演模型對照表
 
+### Canvas Talking Head（2026-12-30）
+
+- `scro:talking-head-clip` 是可執行的 Scro 工具節點。必填角色圖 `startImage`、講稿 `prompt`；背景圖 `image` 選填。可設定 9:16 / 16:9 / 1:1、首幀 1K（預設）/ 2K / 4K、動作模板、語言、聲線、克隆聲與語速。
+- Run 依序：Google AI Studio Nano Banana Pro（`gemini-3-pro-image`）依角色與背景畫首幀；ElevenLabs 朗讀講稿；HeyGen Avatar 6（`heygen/heygen-avatar-6`，1080p）用首幀與音訊對嘴。Walk & Talk 首幀要求全身、雙腳與地面空間可見。
+- 報價 = Nano Banana Pro 首幀（含參考圖）+ TTS $0.02 + Avatar 6 每秒價 × 由講稿估算的 5–120 秒。失敗整筆退款。HeyGen Avatar IV / 6 / Turbo 節點不再顯示動作模板下拉選單。
+
 ### Canvas Explainer Video（2026-12-26）
 
 - `scro:explainer-video` 是 Motion Graphics 的規劃卡。Build 只傳送主題（最多 2,000 字元）及選項，不提交媒體工作。每位畫布成員每分鐘最多 4 次規劃。Web 共用 Scro Assistant Google AI Studio `gemini-3.8-flash` JSON 路徑（憑證及重試見下方 Motion Graphics），輸入上限 12,000 tokens、輸出 4,096 tokens。規劃由 Scro 支付（目前單次預算 $0.02436，2027-01-01 UTC 起 $0.04872），不扣用戶點數。

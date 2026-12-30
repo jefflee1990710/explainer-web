@@ -5,10 +5,16 @@ export function supportsAvatarTemplates(model?: string) {
   return !!model?.startsWith('heygen/') && OPENROUTER_ACCOUNT_VIDEO_MODELS.some(m => m.id === model && m.avatar);
 }
 
+export function isHeyGenAvatarModel(spec?: CanvasModelSpec) {
+  return spec?.provider === 'openrouter' && supportsAvatarTemplates(spec.providerModelId);
+}
+
 export type TemplateKind = 'avatar' | 'image' | 'video' | 'text';
 export function templateKind(spec?: CanvasModelSpec): TemplateKind | undefined {
   if (!spec?.inputs.some(port => port.id === 'prompt') || /upscale/i.test(spec.id)) return;
-  if (spec.provider === 'openrouter' && supportsAvatarTemplates(spec.providerModelId)) return 'avatar';
+  // Motion templates live on the Talking Head pipeline, not raw HeyGen avatar nodes.
+  if (spec.id === 'scro:talking-head-clip') return 'avatar';
+  if (isHeyGenAvatarModel(spec)) return;
   const { category } = spec;
   if (category === 'image' || category === 'video' || category === 'text') return category;
 }

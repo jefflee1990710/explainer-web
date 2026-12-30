@@ -258,6 +258,12 @@ export const CANVAS_MODEL_LOCAL_NAMES: Record<string, LocalizedName> = {
     ja: "スタイル変換",
     ko: "스타일 변환",
   },
+  "scro:talking-head-clip": {
+    "zh-Hant": "口播 Talking Head",
+    "zh-Hans": "口播 Talking Head",
+    ja: "トーキングヘッド",
+    ko: "토킹 헤드",
+  },
   "scro:tts": {
     "zh-Hant": "ElevenLabs TTS 配音",
     "zh-Hans": "ElevenLabs TTS 配音",

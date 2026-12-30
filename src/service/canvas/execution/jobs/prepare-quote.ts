@@ -6,6 +6,7 @@ import { VIDEO_STYLE_TRANSFER_MODEL_ID } from '@/service/canvas/catalog/video-st
 import { estimateCanvasModelCostUsd } from '@/service/canvas/catalog/pricing';
 import { planVideoStyleTransfer } from '../video-style-transfer';
 import { isOpenRouterHeyGenAvatarModel } from '@/service/openrouter/generate';
+import { TALKING_HEAD_CLIP_MODEL_ID, estimateTalkingHeadClipSeconds } from '@/service/canvas/core/talking-head-clip';
 import { probeRemoteDurationSec } from '../caption-transcribe';
 import { canvasProviderAdapter } from '../providers';
 import type { CanvasExecutorDeps, SubmitCanvasNodeJobResult } from './deps';
@@ -36,6 +37,9 @@ export async function prepareCanvasQuote(request: QuoteRequest, resolved: Canvas
 
   if (spec.provider === 'higgsfield') resolvedDurationSeconds = node.data.durationSeconds ?? spec.defaultDurationSeconds ?? 5;
   const isHeyGen = spec.provider === 'openrouter' && isOpenRouterHeyGenAvatarModel(spec.providerModelId);
+  if (spec.id === TALKING_HEAD_CLIP_MODEL_ID && inputs.prompt?.trim()) {
+    resolvedDurationSeconds = estimateTalkingHeadClipSeconds(inputs.prompt);
+  }
   if (spec.id === 'scro:talking-head' || isHeyGen) {
     if (inputs.refAudio) {
       const probed = await resolved.probeAudioDurationSec?.(inputs.refAudio).catch(() => null);
@@ -90,7 +94,10 @@ export async function prepareCanvasQuote(request: QuoteRequest, resolved: Canvas
     return { ok: false, code: 'PROVIDER_UNAVAILABLE', error: GPU_FEATURES_CLOSED_ERROR };
   }
   const costUsd = frameCostUsd ?? estimateCanvasModelCostUsd(chargeSpec, {
-    durationSeconds: resolvedDurationSeconds, resolution: node.data.resolution, referenceImages: activeInputs.refImages.length,
+    durationSeconds: resolvedDurationSeconds, resolution: node.data.resolution,
+    referenceImages: spec.id === TALKING_HEAD_CLIP_MODEL_ID
+      ? Number(Boolean(activeInputs.startImage)) + Number(Boolean(activeInputs.image))
+      : activeInputs.refImages.length,
   });
   if (!Number.isFinite(costUsd) || costUsd < 0) return { ok: false, code: 'PROVIDER_UNAVAILABLE', error: '模型報價無效。' };
   return { ok: true, costUsd, resolvedDurationSeconds };

@@ -774,16 +774,18 @@ it('Assistant can discover, apply and restore every built-in prompt template', a
     const items = groups.flatMap(group => group.items);
     assert.equal(items.length, count);
     assert.equal(new Set(items.map(item => item.key)).size, count);
-    const g = fresh([{id:'target',type:'model',position:{x:0,y:0},data:{modelId:spec.id}}]);
+    const g = fresh([{id:'target',type:'model',position:{x:0,y:0},data:{modelId:spec.id, prompt:'Keep transcript'}}]);
     for (const {key, prompt} of items) {
       const input = {nodeId:'target', template:{key, mode:'replace' as const}};
+      const talkingHead = spec.id === 'scro:talking-head-clip';
+      const before = g.nodes[0].data.prompt;
       assert.equal(T.update_node(g,input).error, undefined, key);
-      assert.equal(g.nodes[0].data.prompt, prompt);
+      assert.equal(g.nodes[0].data.prompt, talkingHead ? before : prompt);
       const detail = T.get_node_detail(g,input);
       assert.equal((detail.toolParams as Record<string, unknown>)[kind === 'avatar' ? 'avatarTemplate' : 'promptTemplate'], key);
       T.update_node(g,{nodeId:'target', prompt:'edited'});
       assert.equal(T.batch_update_nodes(g,{updates:[input]}).error, undefined);
-      assert.equal(g.nodes[0].data.prompt,prompt);
+      assert.equal(g.nodes[0].data.prompt, talkingHead ? 'edited' : prompt);
     }
   }
 });
@@ -794,9 +796,7 @@ it('Assistant uses model-specific HeyGen motion levels and allows overrides', ()
     const nodeId = 'avatar';
     const level = () => (T.get_node_detail(g, {nodeId}).toolParams as Record<string, unknown>).expressiveness;
     const iv = model === 'avatar-iv';
-    assert.equal(T.update_node(g,{nodeId, template:{key:'walk', mode:'replace'}}).error, undefined);
-    assert.match(g.nodes[0].data.prompt!, /alternating steps/);
-    assert.equal(level(), iv ? 'high' : 'default');
+    assert.ok(T.update_node(g,{nodeId, template:{key:'walk', mode:'replace'}}).error);
     assert.ok(T.update_node(g,{nodeId, toolParams:{expressiveness:iv?'less':'high'}}).error);
     const override = iv ? 'medium' : 'less';
     assert.equal(T.update_node(g,{nodeId, toolParams:{expressiveness:override}}).error, undefined);

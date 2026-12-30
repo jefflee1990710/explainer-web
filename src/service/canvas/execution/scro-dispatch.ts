@@ -163,6 +163,22 @@ export function validateScroToolInputs(
     return { ok: true };
   }
 
+  if (modelId === "scro:talking-head-clip") {
+    const missing: string[] = [];
+    if (!inputs.startImage) missing.push("startImage");
+    if (!inputs.prompt?.trim()) missing.push("prompt");
+    if (missing.length > 0) {
+      return {
+        ok: false,
+        missingRequiredFields: missing,
+        reason: missing.includes("startImage")
+          ? "Talking Head 需要連接角色參考圖"
+          : "Talking Head 需要輸入講稿",
+      };
+    }
+    return { ok: true };
+  }
+
   if (modelId === "scro:talking-head") {
     const missing: string[] = [];
     if (!inputs.startImage && !characterId) {
@@ -471,8 +487,9 @@ export async function submitScroAsyncNode(
   },
   deps?: Partial<ScroAsyncSubmitDeps>,
 ): Promise<{
-  domainKind: "video" | "jutsu" | "teleport" | "explainer_frame";
+  domainKind?: "video" | "jutsu" | "teleport" | "explainer_frame";
   externalJobId: string;
+  statusUrl?: string;
 }> {
   const { clerkUserId, modelId, node, inputs } = params;
   const startSwapForUser = deps?.startSwapForUser ?? startScroSwapJobForUser;
@@ -550,6 +567,13 @@ export async function submitScroAsyncNode(
     );
     if (!res.ok) throw new Error(res.error);
     return { domainKind: "teleport", externalJobId: res.job.id };
+  }
+
+  if (modelId === "scro:talking-head-clip") {
+    const { submitTalkingHeadClip } = await import("./talking-head-clip");
+    return submitTalkingHeadClip({
+      clerkUserId, jobIdHex: params.jobIdHex, canvasIdHex: params.canvasIdHex, node, inputs,
+    });
   }
 
   if (modelId === "scro:talking-head" || modelId === "scro:explainer") {

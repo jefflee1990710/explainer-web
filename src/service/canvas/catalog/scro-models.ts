@@ -23,6 +23,7 @@ import {
   CHARACTER_BLUEPRINT_PROVIDER_MODEL_ID,
   characterBlueprintInputPorts,
 } from "@/service/canvas/core/character-blueprint";
+import { TALKING_HEAD_CLIP_MODEL_ID, talkingHeadClipCostUsd } from "@/service/canvas/core/talking-head-clip";
 import {
   EXPLAINER_STILL_COST_USD,
   IMAGE_COST_USD,
@@ -333,6 +334,29 @@ export const SCRO_STATIC_MODELS: CanvasModelSpec[] = [
     basePriceUsd: IMAGE_COST_USD,
     supportsAspectRatio: false,
     available: true,
+  },
+  {
+    id: TALKING_HEAD_CLIP_MODEL_ID,
+    provider: "scro",
+    providerModelId: "talking-head-clip",
+    name: "Talking Head",
+    category: "scro-tool",
+    inputs: [
+      { ...startImagePort(true), label: "角色 Character", labels: { "zh-Hant": "角色", en: "Character" } },
+      { ...imagePort(false), label: "背景 Background", labels: { "zh-Hant": "背景", en: "Background" } },
+      { ...promptPort(true), label: "講稿 Transcript", labels: { "zh-Hant": "講稿", en: "Transcript" } },
+    ],
+    output: videoOutput(),
+    presets: ["9:16", "16:9", "1:1"],
+    defaultPresetId: "9:16",
+    basePriceUsd: talkingHeadClipCostUsd({ durationSeconds: 15, resolution: "1k", referenceImages: 1 }),
+    defaultDurationSeconds: 15,
+    minDurationSeconds: 5,
+    maxDurationSeconds: 120,
+    supportsAspectRatio: true,
+    supportsResolution: true,
+    available: true,
+    agentHint: "One-node talking head. Wire a character image to startImage and optional scene background to image. Prompt is the spoken transcript only. Nano Banana Pro draws the first frame, ElevenLabs reads the transcript, HeyGen Avatar 6 lip-syncs. Set aspectRatio, avatarTemplate, language, voicePreset, ttsVoiceId, ttsSpeed and characterId for voice.",
   },
   {
     id: "scro:tts",

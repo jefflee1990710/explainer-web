@@ -7,7 +7,7 @@ import { PromptTemplatePicker } from './prompt-template-picker';
 import { supportsAvatarTemplates } from '@/service/canvas/core/prompt-templates';
 import { WiredPromptField } from './wired-prompt-field';
 
-test('only HeyGen avatar models get motion templates', () => {
+test('HeyGen avatar slugs stay identifiable, but templates are not shown on those nodes', () => {
   for (const slug of ['avatar-iv','heygen-avatar-6','heygen-avatar-6-turbo']) {
     assert.ok(supportsAvatarTemplates(`heygen/${slug}`));
   }

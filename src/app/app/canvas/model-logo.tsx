@@ -39,7 +39,7 @@ const MODEL_LOGOS: ReadonlyArray<{
   { match: /birefnet/, asset: { src: "/canvas/model-logos/birefnet.svg", alt: "BiRefNet" } },
   { match: /alibaba/, asset: { src: "/canvas/model-logos/alibaba.svg", alt: "Alibaba" } },
   { match: /elevenlabs|^tts$/, asset: { src: "/canvas/model-logos/tts.png", alt: "Text to speech" } },
-  { match: /^talking-head$/, asset: { src: "/canvas/model-logos/talking-head.png", alt: "Talking head" } },
+  { match: /^talking-head(?:-clip)?$/, asset: { src: "/canvas/model-logos/talking-head.png", alt: "Talking head" } },
   { match: /^explainer$/, asset: { src: "/canvas/model-logos/explainer.png", alt: "Explainer" } },
   { match: /^explainer-frame$/, asset: { src: "/canvas/model-logos/explainer.png", alt: "Explainer" } },
   { match: /^director-frame$/, asset: { src: "/canvas/model-logos/talking-head.png", alt: "Talking head" } },

@@ -34,6 +34,7 @@ import {
 import { minimaxCanvasBillingSlug } from "@/service/minimax/official-canvas";
 import { argolinkVideoUserUsd } from "@/service/argolink/price";
 import { autoCaptionsCostUsd } from "@/service/canvas/core/captions";
+import { TALKING_HEAD_CLIP_MODEL_ID, talkingHeadClipCostUsd } from "@/service/canvas/core/talking-head-clip";
 import { canvasTextUserRates, textTokenCostUsd } from "@/service/canvas/catalog/text-token-price";
 
 // Minimum USD charge per Mentalok execution ($0.005).
@@ -108,6 +109,12 @@ export function estimateCanvasModelCostUsd(
     switch (spec.id) {
       case "scro:tts":
         return CANVAS_TTS_COST_USD;
+      case TALKING_HEAD_CLIP_MODEL_ID:
+        return talkingHeadClipCostUsd({
+          durationSeconds: duration,
+          resolution: params?.resolution,
+          referenceImages: params?.referenceImages,
+        });
       case "scro:auto-captions":
       case "scro:clean-speech":
         return autoCaptionsCostUsd(duration);

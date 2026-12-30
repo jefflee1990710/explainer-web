@@ -13,6 +13,8 @@ for (const creating of [null, 'blank', 'ai-images', 'first-video'] as const) {
       cards, empty: false, verifyWelcome: false, isZh: true, creating, create: () => {},
     }));
     assert.doesNotMatch(html, /\?template=/);
+    assert.match(html, /overflow-x-auto/);
+    assert.match(html, /w-\[220px\] shrink-0/);
     const buttons = html.match(/<button\b[\s\S]*?<\/button>/g) ?? [];
     assert.equal(buttons.length, cards.length);
     cards.forEach((card, i) => {
