@@ -41,8 +41,8 @@ export const CANVAS_STARTER_TEMPLATES: readonly CanvasStarterTemplate[] = [
       en: "Talking Head (TTS → Avatar)",
     },
     description: {
-      "zh-Hant": "用 AI 配音，再駁入 Talking Head 生成 1080p 真人口播短片",
-      en: "Synthesize speech with ElevenLabs TTS and drive Talking Head lip-sync",
+      "zh-Hant": "上傳角色相、輸入講稿，用 Talking Head 節點生成 1080p 口播短片",
+      en: "Upload a character photo, enter a script, and generate a 1080p talking-head clip",
     },
   },
   {
@@ -121,60 +121,59 @@ export function instantiateCanvasTemplate(
   const id = (suffix: string) => `${idPrefix}-${suffix}`;
 
   if (templateId === "talking-head") {
+    const characterId = id("character");
     const promptId = id("script");
-    const ttsId = id("tts");
     const talkingId = id("talking-head");
     return {
       nodes: [
         {
+          id: characterId,
+          type: "media",
+          position: { x: 40, y: 40 },
+          data: {
+            label: "Upload character photo",
+            mediaKind: "image",
+            mediaUrl: "",
+          },
+        },
+        {
           id: promptId,
           type: "prompt",
-          position: { x: 40, y: 120 },
+          position: { x: 40, y: 280 },
           data: {
             label: "Script",
             text: "大家好，今日同大家分享點樣用 Scro Canvas 一站式製作 AI 網紅口播短片。",
           },
         },
         {
-          id: ttsId,
-          type: "model",
-          position: { x: 360, y: 120 },
-          data: {
-            modelId: "scro:tts",
-            presetId: "natural",
-            prompt: "",
-            toolParams: { language: "yue", voicePreset: "cathy", ttsSpeed: 1 },
-            status: "idle",
-          },
-        },
-        {
           id: talkingId,
           type: "model",
-          position: { x: 740, y: 80 },
+          position: { x: 420, y: 120 },
           data: {
-            modelId: "scro:talking-head",
+            modelId: "scro:talking-head-clip",
             presetId: "9:16",
             aspectRatio: "9:16",
+            resolution: "1k",
             prompt: "",
-            toolParams: { language: "yue", framing: "collarbone-close" },
+            toolParams: { language: "yue", voicePreset: "cathy", ttsSpeed: 1 },
             status: "idle",
           },
         },
       ],
       edges: [
         {
-          id: id("e-script-tts"),
-          source: promptId,
-          sourceHandle: "output",
-          target: ttsId,
-          targetHandle: "prompt",
-        },
-        {
-          id: id("e-tts-talking"),
-          source: ttsId,
+          id: id("e-character-talking"),
+          source: characterId,
           sourceHandle: "output",
           target: talkingId,
-          targetHandle: "refAudio",
+          targetHandle: "startImage",
+        },
+        {
+          id: id("e-script-talking"),
+          source: promptId,
+          sourceHandle: "output",
+          target: talkingId,
+          targetHandle: "prompt",
         },
       ],
     };

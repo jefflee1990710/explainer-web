@@ -474,6 +474,7 @@ export function resolveNodeInputs(
       (port.id === "startImage" && Boolean(inputs.startImage)) ||
       (port.id === "endImage" && Boolean(inputs.endImage)) ||
       (port.id === "video" && Boolean(inputs.video)) ||
+      (port.id === "overlayVideo" && Boolean(inputs.overlayVideo)) ||
       (port.id === "videos" && (spec.id === "ffmpeg:layout" ? inputs.videos.length >= 2 && inputs.videos.length === videoEdges.length : inputs.videos.length > 0)) ||
       (port.id === "audios" && (inputs.audios?.length ?? 0) > 0) ||
       (port.id === "refAudio" && Boolean(inputs.refAudio)) ||

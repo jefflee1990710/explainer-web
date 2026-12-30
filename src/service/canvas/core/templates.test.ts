@@ -64,6 +64,15 @@ describe("canvas starter templates", () => {
         assert.equal(verdict.valid, true, `template ${template.id} edge ${edge.id} invalid: ${!verdict.valid ? verdict.reason : ""}`);
       }
 
+      if (template.id === "talking-head") {
+        assert.equal(nodes.some((n) => n.data.modelId === "scro:talking-head"), false);
+        const clip = nodes.find((n) => n.data.modelId === "scro:talking-head-clip");
+        assert.ok(clip);
+        assert.ok(edges.some((e) => e.target === clip.id && e.targetHandle === "startImage"));
+        assert.ok(edges.some((e) => e.target === clip.id && e.targetHandle === "prompt"));
+        assert.equal(nodes.some((n) => n.data.modelId === "scro:tts"), false);
+      }
+
       const waves = computeExecutionWaves(nodes, edges);
       if (template.id === "explainer" || template.id === "scro-swap" || template.id === "teleport") {
         // Director cards plan or build first. Nothing runs until the rows exist.

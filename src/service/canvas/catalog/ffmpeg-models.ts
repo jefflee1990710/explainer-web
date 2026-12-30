@@ -295,6 +295,38 @@ export const FFMPEG_STATIC_MODELS: CanvasModelSpec[] = [
     ],
   },
   {
+    id: "ffmpeg:talking-head-pip",
+    provider: "ffmpeg",
+    providerModelId: "talking-head-pip",
+    name: "Talking Head Overlay",
+    category: "ffmpeg",
+    inputs: [
+      { ...videoPort(true), label: "主影片 Main Video", labels: { "zh-Hant": "主影片", en: "Main Video" } },
+      {
+        id: "overlayVideo",
+        label: "口播 Talking Head",
+        labels: { "zh-Hant": "口播", en: "Talking Head" },
+        type: "video",
+        required: true,
+        multiple: false,
+        maxConnections: 1,
+      },
+    ],
+    output: videoOutput(),
+    presets: ["bottom-right", "top-left", "top-right", "bottom-left"],
+    defaultPresetId: "bottom-right",
+    basePriceUsd: 0,
+    supportsAspectRatio: false,
+    available: true,
+    agentHint:
+      "Overlays a talking-head clip on a main video. Pick a corner and a frame: rect, rounded, circle, or circle-border. Output follows the talking-head length and keeps its speech.",
+    toolParams: [
+      oneOf("ffmpegOverlayPosition", ["bottom-right", "top-left", "top-right", "bottom-left"]),
+      oneOf("ffmpegPipFrame", ["rect", "rounded", "circle", "circle-border"]),
+      num("ffmpegOverlaySizePct", 12, 50, "overlay width, % of the video width; default 28"),
+    ],
+  },
+  {
     id: "ffmpeg:image-to-video",
     provider: "ffmpeg",
     providerModelId: "image-to-video",

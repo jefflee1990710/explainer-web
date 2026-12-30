@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { CanvasTextDialogField } from "@/app/app/canvas/nodes/canvas-text-dialog-field";
+import { TalkingHeadPipFields } from "@/app/app/canvas/nodes/talking-head-pip-fields";
 
 const fieldClass =
   "nodrag rounded-[8px] border border-white/10 bg-[#12161f] px-2 py-1 text-[11px] text-white/90";
@@ -173,6 +174,10 @@ export function FfmpegEditFields({
         <option value="vflip">{isZh ? "上下翻轉" : "Flip vertical"}</option>
       </select>
     );
+  }
+
+  if (modelId === "ffmpeg:talking-head-pip") {
+    return <TalkingHeadPipFields isZh={isZh} toolParams={toolParams} onToolParam={onToolParam} />;
   }
 
   if (modelId === "ffmpeg:overlay") {

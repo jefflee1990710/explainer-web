@@ -24,6 +24,7 @@ export const EDIT_FFMPEG_MODELS = [
   "ffmpeg:crop",
   "ffmpeg:rotate",
   "ffmpeg:overlay",
+  "ffmpeg:talking-head-pip",
   "ffmpeg:image-to-video",
   "ffmpeg:frame-grab",
   "ffmpeg:burn-subtitles",
@@ -47,6 +48,21 @@ function fadePair(snapshot: Record<string, unknown>, duration: number): { fadeIn
   const inDur = Math.min(fadeIn, span / 2);
   const outDur = Math.min(fadeOut, span / 2);
   return { fadeIn: inDur, fadeOut: outDur, outStart: Math.max(0, span - outDur) };
+}
+
+// Square crop, then optional rounded / circle alpha so the talking head sits in a frame.
+function pipFrameFilter(frame: string, width: number) {
+  const square = `scale=${width}:${width}:force_original_aspect_ratio=increase,crop=${width}:${width},setsar=1,format=rgba`;
+  if (frame === "rounded") {
+    const radius = Math.max(8, Math.round(width * 0.12));
+    return `${square},geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(gt(abs(W/2-X),W/2-${radius})*gt(abs(H/2-Y),H/2-${radius})*gt(pow(abs(W/2-X)-(W/2-${radius}),2)+pow(abs(H/2-Y)-(H/2-${radius}),2),${radius}*${radius}),0,255)'`;
+  }
+  if (frame === "circle" || frame === "circle-border") {
+    const inner = frame === "circle-border" ? Math.max(24, width - 16) : width;
+    const masked = `scale=${inner}:${inner}:force_original_aspect_ratio=increase,crop=${inner}:${inner},setsar=1,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(lte(pow(X-W/2,2)+pow(Y-H/2,2),pow(W/2,2)),255,0)'`;
+    return frame === "circle-border" ? `${masked},pad=${width}:${width}:8:8:white` : masked;
+  }
+  return `scale=${width}:-2,setsar=1,format=rgba`;
 }
 
 function overlayXY(position: string): { x: string; y: string } {
@@ -207,6 +223,25 @@ export function buildEditFfmpegArgs(
     const args = ["-y", "-i", video, ...source, "-filter_complex", graph, "-map", "[vout]"];
     if (hasAudio) args.push("-map", "0:a:0");
     return withAudio(args, hasAudio, outputFile, true);
+  }
+
+  if (modelId === "ffmpeg:talking-head-pip") {
+    if (!video) throw new Error("口播疊加需要主影片");
+    if (!local.overlayVideoFile) throw new Error("請連接一段 Talking Head 影片");
+    const position = overlayXY(strParam(snapshot, "ffmpegOverlayPosition", strParam(snapshot, "presetId", "bottom-right")));
+    const sizePct = clamp(numParam(snapshot, "ffmpegOverlaySizePct", 28), 12, 50);
+    const width = even(Math.max(32, Math.round(((local.targetWidth ?? 1080) * sizePct) / 100)));
+    const frame = strParam(snapshot, "ffmpegPipFrame", "circle");
+    const framed = pipFrameFilter(frame, width);
+    const seconds = local.overlayDurationSec && local.overlayDurationSec > 0
+      ? local.overlayDurationSec
+      : local.durationsSec?.[0] ?? 0;
+    const graph = `[0:v]setsar=1[base];[1:v]${framed}[ov];[base][ov]overlay=${position.x}:${position.y}:eof_action=pass:format=auto:shortest=1[vout]`;
+    const args = ["-y", "-stream_loop", "-1", "-i", video, "-i", local.overlayVideoFile, "-filter_complex", graph, "-map", "[vout]"];
+    if (local.overlayHasAudio) args.push("-map", "1:a:0");
+    else if (local.hasAudioByVideo[0]) args.push("-map", "0:a:0");
+    if (seconds > 0) args.push("-t", String(seconds));
+    return withAudio(args, Boolean(local.overlayHasAudio || local.hasAudioByVideo[0]), outputFile, true);
   }
 
   if (modelId === "ffmpeg:image-to-video") {

@@ -53,7 +53,8 @@ test("an empty canvas still shows the welcome copy and try buttons", () => {
   ])
     assert.ok(html.includes(task), task);
   assert.match(html, /Drop local images\/videos onto the canvas/);
-  assert.match(html, /Try: Talking Head Director/);
+  assert.match(html, /Try: Talking Head/);
+  assert.doesNotMatch(html, /Talking Head Director/);
   assert.match(html, /Try: AI Explainer/);
   assert.match(html, /Try: Text → Image → Video/);
 });

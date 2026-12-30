@@ -378,6 +378,12 @@ export const CANVAS_MODEL_LOCAL_NAMES: Record<string, LocalizedName> = {
     ja: "FFmpeg オーバーレイ",
     ko: "FFmpeg 오버레이",
   },
+  "ffmpeg:talking-head-pip": {
+    "zh-Hant": "口播疊加",
+    "zh-Hans": "口播叠加",
+    ja: "トーキングヘッド重ね",
+    ko: "토킹 헤드 오버레이",
+  },
   "ffmpeg:image-to-video": {
     "zh-Hant": "FFmpeg 圖片轉影片",
     "zh-Hans": "FFmpeg 图片转视频",

@@ -82,7 +82,7 @@ describe("canvas model catalog", () => {
     const googleCount = 20;
     const argoLinkCount = 26;
     const scroCount = 31;
-    assert.equal(STATIC_CANVAS_MODELS.length, 16 + openRouterCount + googleCount + argoLinkCount + higgsfieldCount + scroCount + 33);
+    assert.equal(STATIC_CANVAS_MODELS.length, 16 + openRouterCount + googleCount + argoLinkCount + higgsfieldCount + scroCount + 34);
     assert.deepEqual(
       STATIC_CANVAS_MODELS.filter((m) => m.provider === "google").map((m) => m.id),
       [
@@ -132,7 +132,7 @@ describe("canvas model catalog", () => {
       scro.filter((m) => m.hiddenInSidebar).map((m) => m.id),
       ["scro:explainer-frame", "scro:director-frame", "scro:swap", "scro:teleport", "scro:swap-render", "scro:teleport-render"],
     );
-    assert.equal(ffmpeg.length, 33);
+    assert.equal(ffmpeg.length, 34);
 
     for (const model of STATIC_CANVAS_MODELS) {
       assert.ok(model.presets.length > 0, `model ${model.id} must have presets`);

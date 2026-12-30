@@ -25,7 +25,6 @@ import type { DisplayNode } from "@/app/app/canvas/groups/group-frames";
 import {
   explainerDirectorNode,
   swapDirectorNode,
-  talkingHeadDirectorNode,
   teleportDirectorNode,
 } from "@/app/app/canvas/workspace/canvas-director-nodes";
 import { starterGraph, type StarterTask } from './smart-connection';
@@ -209,12 +208,6 @@ export function useCanvasLibrary(deps: CanvasLibraryHookDeps) {
       if (templateId === "explainer") {
         const sample = tplNodes.find((n) => n.type === "prompt")?.data.text ?? "";
         setNodes((prev) => [...prev, explainerDirectorNode(getCenterPosition(), sample)]);
-        scheduleAutosave();
-        return;
-      }
-      if (templateId === "talking-head") {
-        const sample = tplNodes.find((n) => n.type === "prompt")?.data.text ?? "";
-        setNodes((prev) => [...prev, talkingHeadDirectorNode(getCenterPosition(), sample)]);
         scheduleAutosave();
         return;
       }

@@ -40,6 +40,7 @@ export function modelRestrictions(spec: Pick<CanvasModelSpec, 'id' | 'providerMo
     'scro:tts': 'language yue/zh/en/ja/ko; ttsSpeed 0.5–2; ttsConversational boolean; voice and character IDs must be strings',
     'scro:talking-head-clip': 'requires startImage character photo and transcript prompt; optional background image; Gemini lighting analysis when a background is wired; Nano Banana Pro first frame, ElevenLabs TTS, then HeyGen Avatar 6',
     'ffmpeg:overlay': 'requires image OR overlayVideo in addition to base video',
+    'ffmpeg:talking-head-pip': 'requires main video and talking-head overlayVideo; corner and frame are selectable',
     'ffmpeg:crop': 'custom crop requires ffmpegCropW/H >= 2; letterbox mode detects black bars',
     'ffmpeg:text': 'requires non-empty ffmpegText',
     'ffmpeg:keep-ranges': 'requires valid ffmpegRanges, e.g. 0-3, 8-12',

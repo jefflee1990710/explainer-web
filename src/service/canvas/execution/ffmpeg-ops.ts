@@ -52,6 +52,8 @@ export type CanvasFfmpegLocalInputs = {
   audioFile?: string;
   imageFile?: string;
   overlayVideoFile?: string;
+  overlayHasAudio?: boolean;
+  overlayDurationSec?: number;
   subtitleFile?: string;
   hasAudioByVideo: boolean[];
   durationsSec?: number[];
@@ -527,9 +529,14 @@ async function renderCanvasFfmpegStep(
     }
 
     let overlayVideoFile: string | undefined;
+    let overlayHasAudio: boolean | undefined;
+    let overlayDurationSec: number | undefined;
     if (overlayVideoUrl) {
       overlayVideoFile = "overlay.mp4";
       await resolved.downloadToFile(overlayVideoUrl, join(dir, overlayVideoFile));
+      const overlayProbe = parseMediaProbe(await resolved.probeStderr(dir, overlayVideoFile).catch(() => ""));
+      overlayHasAudio = overlayProbe.hasAudio;
+      overlayDurationSec = overlayProbe.durationSec;
     }
 
     if (job.modelId === "ffmpeg:extract-audio" && !hasAudioByVideo[0]) {
@@ -558,6 +565,8 @@ async function renderCanvasFfmpegStep(
       audioFile,
       imageFile,
       overlayVideoFile,
+      overlayHasAudio,
+      overlayDurationSec,
       hasAudioByVideo,
       durationsSec,
       targetWidth: firstWidth,

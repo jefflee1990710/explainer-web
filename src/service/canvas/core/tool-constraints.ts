@@ -41,6 +41,7 @@ export function toolConstraintIssues(node: CanvasNode, edges: readonly CanvasEdg
   }
   if (complete && id === 'scro:character' && !node.data.prompt?.trim() && !handles.some(h => ['prompt', 'refImages', ...CHARACTER_OUTFIT_PORTS.map(p => p.id)].includes(h))) errors.push('Character needs a description or a reference/outfit image.');
   if (complete && id === 'ffmpeg:overlay' && !handles.some(h => h === 'image' || h === 'overlayVideo')) errors.push('Overlay requires image or overlayVideo in addition to its base video.');
+  if (complete && id === 'ffmpeg:talking-head-pip' && !handles.includes('overlayVideo')) errors.push('Talking Head Overlay requires overlayVideo.');
   if (complete && id === 'ffmpeg:crop' && (p.ffmpegCropMode ?? node.data.presetId ?? 'custom') !== 'letterbox' && !(typeof p.ffmpegCropW === 'number' && p.ffmpegCropW >= 2 && typeof p.ffmpegCropH === 'number' && p.ffmpegCropH >= 2)) errors.push('Custom crop requires ffmpegCropW and ffmpegCropH of at least 2.');
   if (complete && id === 'ffmpeg:text' && !(typeof p.ffmpegText === 'string' && p.ffmpegText.trim())) errors.push('ffmpegText must contain non-empty text.');
   if (id === 'ffmpeg:keep-ranges' && (complete || p.ffmpegRanges !== undefined)) {

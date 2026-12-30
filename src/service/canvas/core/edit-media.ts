@@ -48,6 +48,7 @@ const PASS_THROUGH = new Set([
   "ffmpeg:crop",
   "ffmpeg:rotate",
   "ffmpeg:overlay",
+  "ffmpeg:talking-head-pip",
   "ffmpeg:color-grade",
   "ffmpeg:transform",
   "ffmpeg:burn-subtitles",

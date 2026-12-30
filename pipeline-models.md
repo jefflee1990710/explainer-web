@@ -80,7 +80,7 @@ Canvas Worker：正式 Web 端使用 `WORKER_QUEUE_ENABLED=1` 排隊。直連 Mo
 
 **Canvas Assistant 智能剪輯（2026-12-16）**　沿用 Gemini 3.8 Flash 及現有執行報價流程。`read_transcript` 每頁最多讀取 12,000 個 UTF-16 碼元，限已接線的 Auto Captions。Ask 僅可讀取。Plan 和 Agent 可用 `create_highlights` 建立 1–10 條互不重疊的 9:16 Sequence，可裁切及平移字幕時間。`auto_punch` 每次插入 1–8 個 FFmpeg Motion 節點。`smart_broll` 與 `sound_design` 可使用現有素材或建立待確認的 Seedream 5.5 圖片與 Seed Audio 1.0 音效，沿用各模型費率。`beat_sync` 在伺服器用 FFmpeg 及本機節拍分析讀取最多 32 MiB 音樂的前 120 秒，將 2–30 段不同影片按節拍剪入新 Sequence，原片音軌靜音。工具本身不觸發付費生成。
 
-**Canvas FFmpeg 剪輯（2026-12-16）**　共 33 項。以下七個新節點與字幕燒錄的使用者單價均為 $0，無新增外部生成模型。除場景分析外，影音輸出沿用 `canvas_ffmpeg` worker。
+**Canvas FFmpeg 剪輯（2026-12-16）**　共 34 項。`ffmpeg:talking-head-pip` 把 Talking Head 疊在主影片四角，畫框可選矩形、圓角、圓形或圓框；片長跟口播，保留口播聲，用戶價 $0。以下七個新節點與字幕燒錄的使用者單價均為 $0，無新增外部生成模型。除場景分析外，影音輸出沿用 `canvas_ffmpeg` worker。
 
 - `ffmpeg:motion` 支援推近、縮放、四向平移。`ffmpeg:callout` 支援聚光、框線、箭頭、底線。`ffmpeg:blur` 支援區域模糊或馬賽克。使用秒數範圍和百分比座標，標示及模糊可在指定起點與終點間直線移動，不含自動追蹤。
 - `ffmpeg:audio-enhance` 需要原片音軌，使用高通、降噪、EQ、壓縮與響度標準化，Natural 為 −18 LUFS，Clear、Podcast 為 −16 LUFS。`ffmpeg:loop` 支援重播、填滿指定秒數與正反往返，最多播放 20 次、輸出 600 秒。往返模式以 30 fps 處理，來源最多 15 秒且受解碼像素量限制。

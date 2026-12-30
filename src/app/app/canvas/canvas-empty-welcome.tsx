@@ -77,7 +77,7 @@ export function CanvasEmptyWelcome({
             onClick={() => onApplyTemplate("talking-head")}
             className="cursor-pointer rounded-[10px] bg-[#c6f24b] px-3.5 py-2 text-xs font-bold text-[#11141b] transition hover:brightness-105"
           >
-            {isZh ? "套用：口播導演" : "Try: Talking Head Director"}
+            {isZh ? "套用：Talking Head" : "Try: Talking Head"}
           </button>
           <button
             type="button"
