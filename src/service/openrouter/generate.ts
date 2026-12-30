@@ -462,6 +462,7 @@ export function openRouterHeyGenAudioVideoBody(input: {
   spokenScript?: string;
   aspectRatio: AspectRatio;
   durationSeconds?: number;
+  resolution?: string;
   startImageUrl: string;
   audioUrl: string;
   callbackUrl?: string;
@@ -482,6 +483,20 @@ export function openRouterHeyGenAudioVideoBody(input: {
       } : {}),
       // Matches defaultOpenRouterVideoResolution so the request and the charge use one tier.
       resolution: "1080p",
+      ...(input.callbackUrl ? { callback_url: input.callbackUrl } : {}),
+      input_references: references,
+    };
+  }
+  if (model === OPENROUTER_HEYGEN_VIDEO_1_MODEL) {
+    // Video 1 is a scene model: keep image+audio as references and allow 5–30s.
+    const requested = Math.round(input.durationSeconds ?? 5);
+    return {
+      model,
+      prompt: capOpenRouterVideoPrompt(input.prompt.trim()),
+      aspect_ratio: input.aspectRatio,
+      duration: Math.min(30, Math.max(5, requested)),
+      resolution: input.resolution?.trim() || "1080p",
+      generate_audio: true,
       ...(input.callbackUrl ? { callback_url: input.callbackUrl } : {}),
       input_references: references,
     };
@@ -838,6 +853,7 @@ export function openRouterCanvasVideoBody(
       motionPrompt: cleanPrompt || undefined,
       aspectRatio: input.aspectRatio as AspectRatio,
       durationSeconds: input.durationSeconds,
+      resolution: input.resolution,
       startImageUrl,
       audioUrl,
       callbackUrl: input.callbackUrl,

@@ -8,8 +8,10 @@ import {
   TALKING_HEAD_CLIP_MODEL_ID,
   estimateTalkingHeadClipSeconds,
   talkingHeadClipCostUsd,
+  talkingHeadClipMaxSeconds,
   talkingHeadFirstFramePrompt,
   talkingHeadMotionPrompt,
+  talkingHeadVideoModel,
 } from './talking-head-clip';
 
 test('Talking Head catalog node takes character, optional background, and transcript', () => {
@@ -39,7 +41,18 @@ test('Static Presenter first frame stays a medium shot', () => {
 
 test('Talking Head motion prompt comes from the selected avatar template', () => {
   assert.match(talkingHeadMotionPrompt('walk'), /Walk slowly toward the camera/);
+  assert.match(talkingHeadMotionPrompt('walk'), /reference audio/i);
+  assert.match(talkingHeadMotionPrompt('walk'), /lip/i);
   assert.match(talkingHeadMotionPrompt(undefined), /talking-head|camera/i);
+});
+
+test('Walk and Talk uses HeyGen Video 1; other templates stay on Avatar 6', () => {
+  assert.equal(talkingHeadVideoModel('walk'), 'heygen/heygen-video-1');
+  assert.equal(talkingHeadVideoModel('still'), 'heygen/heygen-avatar-6');
+  assert.equal(talkingHeadVideoModel('news'), 'heygen/heygen-avatar-6');
+  assert.equal(talkingHeadVideoModel(undefined), 'heygen/heygen-avatar-6');
+  assert.equal(talkingHeadClipMaxSeconds('walk'), 30);
+  assert.equal(talkingHeadClipMaxSeconds('still'), 120);
 });
 
 test('Talking Head quote adds Nano Banana Pro, TTS, and Avatar 6', () => {
@@ -52,4 +65,23 @@ test('Talking Head quote adds Nano Banana Pro, TTS, and Avatar 6', () => {
   const video = openRouterVideoUserUsd('heygen/heygen-avatar-6', { durationSeconds: seconds, resolution: '1080p' });
   assert.equal(expected, talkingHeadClipCostUsd({ durationSeconds: seconds, resolution: '1k', referenceImages: 2 }));
   assert.ok(expected > still + video);
+});
+
+test('Walk and Talk quote uses HeyGen Video 1 and caps at 30 seconds', () => {
+  const walk = talkingHeadClipCostUsd({
+    durationSeconds: 45, resolution: '1k', referenceImages: 2, template: 'walk',
+  });
+  const capped = talkingHeadClipCostUsd({
+    durationSeconds: 30, resolution: '1k', referenceImages: 2, template: 'walk',
+  });
+  assert.equal(walk, capped);
+  const video = openRouterVideoUserUsd('heygen/heygen-video-1', {
+    durationSeconds: 30, resolution: '1080p', referenceImages: 1,
+  });
+  const still = googleStudioImageUserUsd('gemini-3-pro-image', { resolution: '1k', referenceImages: 2 });
+  assert.ok(walk > still + video);
+  const spec = findCanvasModel(TALKING_HEAD_CLIP_MODEL_ID)!;
+  assert.equal(estimateCanvasModelCostUsd(spec, {
+    durationSeconds: 45, resolution: '1k', referenceImages: 2, avatarTemplate: 'walk',
+  }), walk);
 });

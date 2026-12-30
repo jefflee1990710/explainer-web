@@ -75,6 +75,8 @@ export type CanvasCostEstimateParams = {
   markup?: number;
   resolution?: string;
   referenceImages?: number;
+  avatarTemplate?: unknown;
+  toolParams?: { avatarTemplate?: unknown };
   // Text models only. Absent tokens mean the run has not happened yet, so the hold is $0.
   inputTokens?: number;
   outputTokens?: number;
@@ -114,6 +116,7 @@ export function estimateCanvasModelCostUsd(
           durationSeconds: duration,
           resolution: params?.resolution,
           referenceImages: params?.referenceImages,
+          template: params?.avatarTemplate ?? params?.toolParams?.avatarTemplate,
         });
       case "scro:auto-captions":
       case "scro:clean-speech":

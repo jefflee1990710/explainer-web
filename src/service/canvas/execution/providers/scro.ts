@@ -192,7 +192,7 @@ export const scroProvider: CanvasProviderAdapter = {
       if (!statusUrl) return job;
       const { pollGenerationStatus } = await import("./shared");
       return pollGenerationStatus(job, resolved, {
-        label: "HeyGen Avatar 6",
+        label: "Talking Head",
         fetchStatus: () => resolved.fetchOpenRouterStatus(statusUrl),
         outputUrl: (remote) => remote.video?.url || remote.images?.[0]?.url,
         missingOutputMessage: "Talking Head 任務已完成但未回傳影片",

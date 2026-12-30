@@ -8,10 +8,12 @@ import type { AspectRatio, VoLanguage } from '@/model/project';
 import type { ResolvedCanvasInputs } from '@/service/canvas/core/graph';
 import {
   TALKING_HEAD_CLIP_IMAGE_MODEL,
-  TALKING_HEAD_CLIP_VIDEO_MODEL,
+  talkingHeadClipMaxSeconds,
   talkingHeadFirstFramePrompt,
   talkingHeadMotionPrompt,
+  talkingHeadVideoModel,
 } from '@/service/canvas/core/talking-head-clip';
+import { probeAudioSeconds } from '@/service/voice/voice-swap';
 import { avatarLevel } from '@/service/canvas/core/avatar-motion';
 import { ttsVoiceSource } from '@/service/canvas/core/tts-voice-source';
 import { canvasResourceOwner, ownsCanvasResource } from '@/service/canvas/sharing/resource-records';
@@ -36,6 +38,7 @@ type TalkingHeadClipDeps = {
   synthesizeSpeech: typeof synthesizeSpeech;
   persistAudioBuffer: (buffer: Buffer, pathname: string, contentType: string) => Promise<string>;
   applyAudioSpeed: (buffer: Buffer, speed: number) => Promise<Buffer>;
+  probeAudioDurationSec: (buffer: Buffer) => Promise<number | null>;
   submitVideo: typeof submitOpenRouterCanvasVideo;
   loadCharacterVoiceId: (owner: string, characterId: string, language: VoLanguage) => Promise<string>;
   canvasResourceOwner: typeof canvasResourceOwner;
@@ -99,6 +102,7 @@ export async function submitTalkingHeadClip(
     synthesizeSpeech,
     persistAudioBuffer: persistBuffer,
     applyAudioSpeed: defaultApplyAudioSpeed,
+    probeAudioDurationSec: (buffer) => probeAudioSeconds(buffer, 'mp3'),
     submitVideo: submitOpenRouterCanvasVideo,
     canvasResourceOwner,
     ownsCanvasResource,
@@ -152,15 +156,30 @@ export async function submitTalkingHeadClip(
   const audio = await resolved.applyAudioSpeed(rawAudio, speed);
   const audioUrl = await resolved.persistAudioBuffer(audio, `canvas/${params.clerkUserId}/${params.jobIdHex}.mp3`, 'audio/mpeg');
 
+  const videoModel = talkingHeadVideoModel(template);
+  const walk = template === 'walk';
+  let durationSeconds: number | undefined;
+  if (walk) {
+    const probed = await resolved.probeAudioDurationSec(audio);
+    if (!probed || !Number.isFinite(probed) || probed <= 0) {
+      throw new Error('Walk & Talk 無法讀取講稿音訊長度');
+    }
+    if (probed > talkingHeadClipMaxSeconds('walk')) {
+      throw new Error('Walk & Talk 講稿最長 30 秒');
+    }
+    durationSeconds = Math.min(30, Math.max(5, Math.ceil(probed)));
+  }
   const motion = talkingHeadMotionPrompt(template);
   const submitted = await resolved.submitVideo({
-    model: TALKING_HEAD_CLIP_VIDEO_MODEL,
+    model: videoModel,
     prompt: motion,
     aspectRatio: aspectOf(params.node),
     startImageUrl,
     audioUrl,
-    expressiveness: avatarLevel(TALKING_HEAD_CLIP_VIDEO_MODEL, template, params.node.data.toolParams?.expressiveness),
+    ...(durationSeconds ? { durationSeconds } : {}),
+    ...(walk ? { resolution: '1080p' } : {}),
+    ...(!walk ? { expressiveness: avatarLevel(videoModel, template, params.node.data.toolParams?.expressiveness) } : {}),
   });
-  if (!submitted.request_id) throw new Error('HeyGen Avatar 6 未回傳任務');
+  if (!submitted.request_id) throw new Error(walk ? 'HeyGen Video 1 未回傳任務' : 'HeyGen Avatar 6 未回傳任務');
   return { externalJobId: submitted.request_id, statusUrl: submitted.status_url };
 }

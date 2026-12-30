@@ -356,7 +356,7 @@ export const SCRO_STATIC_MODELS: CanvasModelSpec[] = [
     supportsAspectRatio: true,
     supportsResolution: true,
     available: true,
-    agentHint: "One-node talking head. Wire a character image to startImage and optional scene background to image. Prompt is the spoken transcript only. Nano Banana Pro draws the first frame, ElevenLabs reads the transcript, HeyGen Avatar 6 lip-syncs. Set aspectRatio, avatarTemplate, language, voicePreset, ttsVoiceId, ttsSpeed and characterId for voice.",
+    agentHint: "One-node talking head. Wire a character image to startImage and optional scene background to image. Prompt is the spoken transcript only. Nano Banana Pro draws the first frame, ElevenLabs reads the transcript. Walk & Talk uses HeyGen Video 1 for up to 30s so the background can move. Other templates use HeyGen Avatar 6 lip-sync. Set aspectRatio, avatarTemplate, language, voicePreset, ttsVoiceId, ttsSpeed and characterId for voice.",
   },
   {
     id: "scro:tts",

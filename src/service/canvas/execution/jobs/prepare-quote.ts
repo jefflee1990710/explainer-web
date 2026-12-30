@@ -6,7 +6,11 @@ import { VIDEO_STYLE_TRANSFER_MODEL_ID } from '@/service/canvas/catalog/video-st
 import { estimateCanvasModelCostUsd } from '@/service/canvas/catalog/pricing';
 import { planVideoStyleTransfer } from '../video-style-transfer';
 import { isOpenRouterHeyGenAvatarModel } from '@/service/openrouter/generate';
-import { TALKING_HEAD_CLIP_MODEL_ID, estimateTalkingHeadClipSeconds } from '@/service/canvas/core/talking-head-clip';
+import {
+  TALKING_HEAD_CLIP_MODEL_ID,
+  estimateTalkingHeadClipSeconds,
+  talkingHeadClipMaxSeconds,
+} from '@/service/canvas/core/talking-head-clip';
 import { probeRemoteDurationSec } from '../caption-transcribe';
 import { canvasProviderAdapter } from '../providers';
 import type { CanvasExecutorDeps, SubmitCanvasNodeJobResult } from './deps';
@@ -38,7 +42,12 @@ export async function prepareCanvasQuote(request: QuoteRequest, resolved: Canvas
   if (spec.provider === 'higgsfield') resolvedDurationSeconds = node.data.durationSeconds ?? spec.defaultDurationSeconds ?? 5;
   const isHeyGen = spec.provider === 'openrouter' && isOpenRouterHeyGenAvatarModel(spec.providerModelId);
   if (spec.id === TALKING_HEAD_CLIP_MODEL_ID && inputs.prompt?.trim()) {
-    resolvedDurationSeconds = estimateTalkingHeadClipSeconds(inputs.prompt);
+    const template = node.data.toolParams?.avatarTemplate;
+    const estimated = estimateTalkingHeadClipSeconds(inputs.prompt);
+    if (template === 'walk' && estimated > talkingHeadClipMaxSeconds('walk')) {
+      return { ok: false, code: 'INVALID_INPUTS', error: 'Walk & Talk 講稿最長 30 秒' };
+    }
+    resolvedDurationSeconds = Math.min(estimated, talkingHeadClipMaxSeconds(template));
   }
   if (spec.id === 'scro:talking-head' || isHeyGen) {
     if (inputs.refAudio) {
@@ -98,6 +107,7 @@ export async function prepareCanvasQuote(request: QuoteRequest, resolved: Canvas
     referenceImages: spec.id === TALKING_HEAD_CLIP_MODEL_ID
       ? Number(Boolean(activeInputs.startImage)) + Number(Boolean(activeInputs.image))
       : activeInputs.refImages.length,
+    avatarTemplate: node.data.toolParams?.avatarTemplate,
   });
   if (!Number.isFinite(costUsd) || costUsd < 0) return { ok: false, code: 'PROVIDER_UNAVAILABLE', error: '模型報價無效。' };
   return { ok: true, costUsd, resolvedDurationSeconds };

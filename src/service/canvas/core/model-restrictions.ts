@@ -38,7 +38,7 @@ export function modelRestrictions(spec: Pick<CanvasModelSpec, 'id' | 'providerMo
     'scro:sketch-to-image': 'requires Canvas PNG sketchUrl and reference-capable imageModelId. Optional styleId (auto), prompt and referenceUrl. Sketch and uploaded reference count toward the image limit.',
     'scro:style-transfer': 'requires reference-capable imageModelId; prompt mode needs stylePrompt, preset needs styleId, reference needs refImages and a model accepting two images',
     'scro:tts': 'language yue/zh/en/ja/ko; ttsSpeed 0.5–2; ttsConversational boolean; voice and character IDs must be strings',
-    'scro:talking-head-clip': 'requires startImage character photo and transcript prompt; optional background image; Nano Banana Pro first frame, ElevenLabs TTS, then HeyGen Avatar 6',
+    'scro:talking-head-clip': 'requires startImage character photo and transcript prompt; optional background image; Nano Banana Pro first frame, ElevenLabs TTS; Walk & Talk uses HeyGen Video 1 up to 30s, other templates use HeyGen Avatar 6',
     'ffmpeg:overlay': 'requires image OR overlayVideo in addition to base video',
     'ffmpeg:crop': 'custom crop requires ffmpegCropW/H >= 2; letterbox mode detects black bars',
     'ffmpeg:text': 'requires non-empty ffmpegText',

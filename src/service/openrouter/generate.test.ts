@@ -768,6 +768,24 @@ test("openRouterCanvasVideoBody accepts HeyGen Video text-only and optional medi
   ]);
 });
 
+test("HeyGen Video 1 audio requests keep duration up to 30 seconds", () => {
+  const body = openRouterHeyGenAudioVideoBody({
+    model: OPENROUTER_HEYGEN_VIDEO_1_MODEL,
+    prompt: "Walk toward the camera. Speech is the reference audio, word for word, lips in sync.",
+    aspectRatio: "9:16",
+    durationSeconds: 25,
+    resolution: "1080p",
+    startImageUrl: "https://blob/still.png",
+    audioUrl: "https://blob/voice.mp3",
+  });
+  assert.equal(body.duration, 25);
+  assert.equal(body.resolution, "1080p");
+  assert.deepEqual(body.input_references, [
+    { type: "image_url", image_url: { url: "https://blob/still.png" } },
+    { type: "audio_url", audio_url: { url: "https://blob/voice.mp3" } },
+  ]);
+});
+
 test("openRouterCanvasVideoBody sends Avatar 6 and Avatar 6 Turbo without duration or aspect_ratio", () => {
   for (const model of [
     OPENROUTER_HEYGEN_AVATAR_6_TURBO_VIDEO_MODEL,
