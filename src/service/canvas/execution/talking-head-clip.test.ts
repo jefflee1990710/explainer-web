@@ -53,6 +53,8 @@ describe('Talking Head clip dispatch', () => {
         calls.push(`image:${input.model}:${input.referenceImageUrls?.join(',')}`);
         assert.match(input.prompt, /medium shot/i);
         assert.match(input.prompt, /upper left/);
+        assert.match(input.prompt, /natural skin/i);
+        assert.match(input.prompt, /white fabric stays white/i);
         return { request_id: 'img', status: 'completed', images: [{ url: 'https://cdn.example/still.png' }] };
       },
       persistImageUrl: async (url) => `https://blob.example/${url.split('/').pop()}`,
@@ -119,7 +121,9 @@ describe('Talking Head clip dispatch', () => {
     }, {
       analyzeBackgroundLighting: async () => { throw new Error('lighting down'); },
       submitImage: async (input) => {
-        assert.match(input.prompt, /Match Image 2 lighting exactly/);
+        assert.match(input.prompt, /natural skin/i);
+        assert.match(input.prompt, /white fabric stays white/i);
+        assert.doesNotMatch(input.prompt, /Match Image 2 lighting exactly/);
         return { request_id: 'img', status: 'completed', images: [{ url: 'https://cdn.example/still.png' }] };
       },
       persistImageUrl: async () => 'https://blob.example/still.png',

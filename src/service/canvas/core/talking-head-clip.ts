@@ -35,7 +35,7 @@ export function talkingHeadFirstFramePrompt(input: { template?: unknown; hasBack
     'Create one photorealistic first frame for a talking-head video.',
     'Image 1 is the character identity. Keep the same face, hair, age and clothing.',
     input.hasBackground ? 'Image 2 is the scene background. Place the character naturally in that location.' : 'Use a clean, uncluttered background.',
-    lighting ? `Relight the person to match Image 2. ${lighting}` : '',
+    lighting ? `Keep Image 1 natural skin tone and original clothing colors. White fabric stays white. Gently match Image 2 key light: direction, softness, and a light ambient cast only. ${lighting}` : '',
     framing,
     'Clear unobstructed lips and eyes looking at the camera. No text, captions, logos or extra people.',
   ].filter(Boolean).join(' ');

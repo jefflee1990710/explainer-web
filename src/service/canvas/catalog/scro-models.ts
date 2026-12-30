@@ -356,7 +356,7 @@ export const SCRO_STATIC_MODELS: CanvasModelSpec[] = [
     supportsAspectRatio: true,
     supportsResolution: true,
     available: true,
-    agentHint: "One-node talking head. Wire a character image to startImage and optional scene background to image. Prompt is the spoken transcript only. If a background is wired, Gemini reads its lighting and Nano Banana Pro draws the first frame to match. ElevenLabs reads the transcript, HeyGen Avatar 6 lip-syncs. Set aspectRatio, avatarTemplate, language, voicePreset, ttsVoiceId, ttsSpeed and characterId for voice.",
+    agentHint: "One-node talking head. Wire a character image to startImage and optional scene background to image. Prompt is the spoken transcript only. If a background is wired, Gemini reads its lighting and Nano Banana Pro gently matches key light while keeping original skin and clothing colors. ElevenLabs reads the transcript, HeyGen Avatar 6 lip-syncs. Set aspectRatio, avatarTemplate, language, voicePreset, ttsVoiceId, ttsSpeed and characterId for voice.",
   },
   {
     id: "scro:tts",

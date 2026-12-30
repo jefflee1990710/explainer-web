@@ -13,6 +13,7 @@ import {
   talkingHeadMotionPrompt,
 } from '@/service/canvas/core/talking-head-clip';
 import {
+  TALKING_HEAD_LIGHTING_ANALYSIS_PROMPT,
   TALKING_HEAD_LIGHTING_FALLBACK,
   formatTalkingHeadLighting,
   parseTalkingHeadLighting,
@@ -94,15 +95,7 @@ function aspectOf(node: CanvasNode): AspectRatio {
 async function analyzeTalkingHeadBackgroundLighting(imageUrl: string) {
   const result = await generateCanvasText({
     model: 'gemini-3.8-flash',
-    prompt: [
-      'Analyze only the lighting of this background photo.',
-      'Return JSON only: {"keyDirection":"...","intensity":"...","color":"...","shadows":"..."}.',
-      'keyDirection: where the main light comes from, e.g. upper left, camera right, overhead.',
-      'intensity: hard or soft, bright or dim.',
-      'color: color temperature and ambient bounce.',
-      'shadows: direction and hardness of cast shadows.',
-      'If unsure, say unspecified. Do not invent a studio look.',
-    ].join(' '),
+    prompt: TALKING_HEAD_LIGHTING_ANALYSIS_PROMPT,
     refImages: [imageUrl],
   });
   return formatTalkingHeadLighting(parseTalkingHeadLighting(result.text));

@@ -41,7 +41,11 @@ test('Background lighting notes are written into the first-frame prompt', () => 
   });
   assert.match(prompt, /upper left/);
   assert.match(prompt, /cool daylight/);
-  assert.match(prompt, /relight|match/i);
+  assert.match(prompt, /natural skin/i);
+  assert.match(prompt, /clothing colors/i);
+  assert.match(prompt, /white fabric stays white/i);
+  assert.match(prompt, /gently match/i);
+  assert.doesNotMatch(prompt, /Relight the person to match Image 2/);
 });
 
 test('Static Presenter first frame stays a medium shot', () => {
