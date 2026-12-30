@@ -10,20 +10,23 @@ type Props = {
   value: string;
   wired: boolean;
   inline?: boolean;
+  label?: string;
+  placeholder?: string;
   onEdit: (prompt: string) => void;
   onOpenEditor: () => void;
 };
 
-export function WiredPromptField({ isZh, value, wired, inline, onEdit, onOpenEditor }: Props) {
+export function WiredPromptField({ isZh, value, wired, inline, label, placeholder: customPlaceholder, onEdit, onOpenEditor }: Props) {
+  const fieldLabel = label ?? (isZh ? '提示詞' : 'Prompt');
   const placeholder = wired
     ? ""
-    : isZh
+    : customPlaceholder ?? (isZh
       ? "描述你想生成的畫面或動作…"
-      : "Describe what to generate…";
+      : "Describe what to generate…");
   return (
     <div className="relative">
       {inline ? <textarea
-        aria-label={isZh ? '提示詞' : 'Prompt'}
+        aria-label={fieldLabel}
         value={value}
         placeholder={placeholder}
         rows={6}
@@ -38,7 +41,7 @@ export function WiredPromptField({ isZh, value, wired, inline, onEdit, onOpenEdi
         }}
         rows={3}
         placeholder={placeholder}
-        aria-label={isZh ? "提示詞" : "Prompt"}
+        aria-label={fieldLabel}
         className="nodrag disabled:cursor-not-allowed disabled:opacity-50 nowheel w-full resize-none rounded-[10px] border border-white/10 bg-[#0b0e14] px-2.5 py-2 pr-8 text-[11.5px] leading-relaxed text-white/90 placeholder:text-white/30 focus:border-[#c6f24b]/60 focus:outline-none"
       />}
       <button

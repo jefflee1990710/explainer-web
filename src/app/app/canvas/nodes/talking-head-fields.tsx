@@ -1,9 +1,8 @@
 'use client';
 
-import { PromptTemplatePicker } from './prompt-template-picker';
-import { talkingHeadMotionPrompt } from '@/service/canvas/core/talking-head-clip';
+import { templates } from '@/service/canvas/core/prompt-templates';
 
-// Motion template for the fused Talking Head node. Transcript stays in the prompt field.
+// Motion template is a dropdown only. The field below is the spoken transcript.
 export function TalkingHeadFields({
   isZh, disabled, template, onTemplate,
 }: {
@@ -13,21 +12,16 @@ export function TalkingHeadFields({
   onTemplate: (key: string) => void;
 }) {
   return (
-    <div className="space-y-1">
-      <PromptTemplatePicker
-        kind="avatar"
-        isZh={isZh}
-        disabled={disabled}
-        text={typeof template === 'string' ? talkingHeadMotionPrompt(template) : ''}
-        wired={false}
-        preset={template}
-        onApply={(_prompt, key) => onTemplate(key)}
-      />
-      {template === 'walk' && (
-        <p className="text-xs text-white/80">
-          {isZh ? 'Walk & Talk 會先畫全身首幀，雙腳與地面需清楚可見。' : 'Walk & Talk draws a full-body first frame with visible feet and floor space.'}
-        </p>
-      )}
-    </div>
+    <label className="nodrag block text-xs text-white/75">
+      {isZh ? '動作模板（選填）' : 'Motion template (optional)'}
+      <select value={typeof template === 'string' ? template : ''} disabled={disabled}
+        onChange={e => onTemplate(e.target.value)}
+        className="mt-1 block min-h-11 w-full cursor-pointer rounded-lg border border-white/15 bg-[#0b0e14] px-2 text-white/90 focus-visible:outline-[#c6f24b] disabled:opacity-50">
+        <option value="" disabled>{isZh ? '選擇模板…' : 'Choose a template…'}</option>
+        {templates.avatar.map(group => <optgroup key={group.en} label={isZh ? group.zh : group.en}>
+          {group.items.map(item => <option key={item.key} value={item.key}>{isZh ? item.zh : item.en}</option>)}
+        </optgroup>)}
+      </select>
+    </label>
   );
 }

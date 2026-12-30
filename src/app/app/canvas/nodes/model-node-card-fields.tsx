@@ -120,6 +120,8 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
         text={shownPrompt}
         vars={templateVars}
         wired={isPromptWired}
+        label={spec.id === TALKING_HEAD_CLIP_MODEL_ID ? (isZh ? '講稿' : 'Transcript') : undefined}
+        placeholder={spec.id === TALKING_HEAD_CLIP_MODEL_ID ? (isZh ? '角色要講的說話…' : 'What the character says…') : undefined}
         editorOpen={promptEditorOpen}
         onEdit={savePrompt}
         onOpenEditor={() => setPromptEditorOpen(true)}
