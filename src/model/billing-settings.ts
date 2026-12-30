@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { PlanId } from "@/model/subscription";
 
 export type PackId =
+  | "pack5"
   | "pack10"
   | "pack20"
   | "pack50"
@@ -69,6 +70,7 @@ export const billingSettingsSchema: z.ZodType<BillingSettings> = z.object({
     scale: z.array(z.string()).optional(),
   }),
   creditPacks: z.object({
+    pack5: creditPackPriceSchema,
     pack10: creditPackPriceSchema,
     pack20: creditPackPriceSchema,
     pack50: creditPackPriceSchema,

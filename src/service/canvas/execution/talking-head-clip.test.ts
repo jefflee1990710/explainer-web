@@ -45,9 +45,14 @@ describe('Talking Head clip dispatch', () => {
         prompt: 'Hello there',
       },
     }, {
+      analyzeBackgroundLighting: async (url) => {
+        calls.push(`light:${url}`);
+        return 'Key light from upper left, cool daylight, soft bounce under the chin.';
+      },
       submitImage: async (input) => {
         calls.push(`image:${input.model}:${input.referenceImageUrls?.join(',')}`);
         assert.match(input.prompt, /medium shot/i);
+        assert.match(input.prompt, /upper left/);
         return { request_id: 'img', status: 'completed', images: [{ url: 'https://cdn.example/still.png' }] };
       },
       persistImageUrl: async (url) => `https://blob.example/${url.split('/').pop()}`,
@@ -63,6 +68,7 @@ describe('Talking Head clip dispatch', () => {
       },
     });
     assert.deepEqual(calls, [
+      'light:https://blob.example/room.png',
       'image:gemini-3-pro-image:https://blob.example/face.png,https://blob.example/room.png',
       'tts:Hello there',
       'video:heygen/heygen-avatar-6:https://blob.example/still.png:https://blob.example/voice.mp3',
@@ -71,8 +77,8 @@ describe('Talking Head clip dispatch', () => {
     assert.equal(submitted.statusUrl, 'https://openrouter.ai/api/v1/videos/vid-1');
   });
 
-  it('submits Walk and Talk to HeyGen Video 1 with audio-matched duration', async () => {
-    let submitted: { model?: string; durationSeconds?: number; resolution?: string; prompt?: string } = {};
+  it('submits Walk and Talk to HeyGen Avatar 6', async () => {
+    let submitted: { model?: string; prompt?: string } = {};
     await submitTalkingHeadClip({
       clerkUserId: 'user-1', jobIdHex: 'job1', canvasIdHex: 'canvas1',
       node: node({
@@ -84,42 +90,66 @@ describe('Talking Head clip dispatch', () => {
         image: 'https://blob.example/room.png', prompt: 'Hello there',
       },
     }, {
+      analyzeBackgroundLighting: async () => 'Key light from camera left, warm indoor practicals.',
       submitImage: async (input) => {
         assert.match(input.prompt, /full[- ]body/i);
+        assert.match(input.prompt, /camera left/);
         return { request_id: 'img', status: 'completed', images: [{ url: 'https://cdn.example/still.png' }] };
       },
       persistImageUrl: async () => 'https://blob.example/still.png',
       synthesizeSpeech: async () => Buffer.from('mp3'),
       persistAudioBuffer: async () => 'https://blob.example/voice.mp3',
-      probeAudioDurationSec: async () => 24.2,
       submitVideo: async (input) => {
         submitted = input;
         return { request_id: 'vid-1', status_url: 'https://openrouter.ai/api/v1/videos/vid-1', status: 'queued' };
       },
     });
-    assert.equal(submitted.model, 'heygen/heygen-video-1');
-    assert.equal(submitted.durationSeconds, 25);
-    assert.equal(submitted.resolution, '1080p');
+    assert.equal(submitted.model, 'heygen/heygen-avatar-6');
     assert.match(submitted.prompt ?? '', /Walk slowly/);
-    assert.match(submitted.prompt ?? '', /reference audio/i);
   });
 
-  it('rejects Walk and Talk when speech is longer than 30 seconds', async () => {
-    await assert.rejects(() => submitTalkingHeadClip({
+  it('falls back to a generic lighting note when analysis fails', async () => {
+    await submitTalkingHeadClip({
       clerkUserId: 'user-1', jobIdHex: 'job1', canvasIdHex: 'canvas1',
-      node: node({
-        prompt: 'Hello there',
-        toolParams: { avatarTemplate: 'walk', language: 'en', voicePreset: 'bella' },
-      }),
-      inputs: { refImages: [], videos: [], startImage: 'https://blob.example/face.png', prompt: 'Hello there' },
+      node: node({ prompt: 'Hello there', toolParams: { language: 'en', voicePreset: 'bella' } }),
+      inputs: {
+        refImages: [], videos: [], startImage: 'https://blob.example/face.png',
+        image: 'https://blob.example/room.png', prompt: 'Hello there',
+      },
     }, {
-      submitImage: async () => ({ request_id: 'img', status: 'completed', images: [{ url: 'https://cdn.example/still.png' }] }),
+      analyzeBackgroundLighting: async () => { throw new Error('lighting down'); },
+      submitImage: async (input) => {
+        assert.match(input.prompt, /Match Image 2 lighting exactly/);
+        return { request_id: 'img', status: 'completed', images: [{ url: 'https://cdn.example/still.png' }] };
+      },
       persistImageUrl: async () => 'https://blob.example/still.png',
       synthesizeSpeech: async () => Buffer.from('mp3'),
       persistAudioBuffer: async () => 'https://blob.example/voice.mp3',
-      probeAudioDurationSec: async () => 31.2,
-      submitVideo: async () => assert.fail('walk over 30s must not submit video'),
-    }), /Walk & Talk 講稿最長 30 秒/);
+      submitVideo: async () => ({ request_id: 'vid-1', status_url: 'https://openrouter.ai/api/v1/videos/vid-1', status: 'queued' }),
+    });
+  });
+
+  it('skips lighting analysis when no background image is wired', async () => {
+    let analyzed = false;
+    await submitTalkingHeadClip({
+      clerkUserId: 'user-1', jobIdHex: 'job1', canvasIdHex: 'canvas1',
+      node: node({ prompt: 'Hello there', toolParams: { language: 'en', voicePreset: 'bella' } }),
+      inputs: { refImages: [], videos: [], startImage: 'https://blob.example/face.png', prompt: 'Hello there' },
+    }, {
+      analyzeBackgroundLighting: async () => {
+        analyzed = true;
+        return 'should not run';
+      },
+      submitImage: async (input) => {
+        assert.doesNotMatch(input.prompt, /should not run/);
+        return { request_id: 'img', status: 'completed', images: [{ url: 'https://cdn.example/still.png' }] };
+      },
+      persistImageUrl: async () => 'https://blob.example/still.png',
+      synthesizeSpeech: async () => Buffer.from('mp3'),
+      persistAudioBuffer: async () => 'https://blob.example/voice.mp3',
+      submitVideo: async () => ({ request_id: 'vid-1', status_url: 'https://openrouter.ai/api/v1/videos/vid-1', status: 'queued' }),
+    });
+    assert.equal(analyzed, false);
   });
 
   it('uses the default preset when voiceSource is default, even if a clone is saved', async () => {
@@ -136,6 +166,7 @@ describe('Talking Head clip dispatch', () => {
       persistImageUrl: async () => 'https://blob.example/still.png',
       synthesizeSpeech: async (voice) => { spokenVoice = voice; return Buffer.from('mp3'); },
       persistAudioBuffer: async () => 'https://blob.example/voice.mp3',
+      analyzeBackgroundLighting: async () => assert.fail('no background means no lighting analysis'),
       canvasResourceOwner: async () => assert.fail('default source must not authorize a saved clone'),
       ownsCanvasResource: async () => assert.fail('default source must not authorize a saved clone'),
       submitVideo: async () => ({ request_id: 'vid-1', status_url: 'https://openrouter.ai/api/v1/videos/vid-1', status: 'queued' }),

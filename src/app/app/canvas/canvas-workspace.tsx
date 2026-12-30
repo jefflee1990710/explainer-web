@@ -10,6 +10,8 @@ import { handleCanvasMediaPlay } from './workspace/canvas-media-playback';
 import { appendVariationGraph, canVaryVideo, stageVideoVariations, variationScopeMatches, type VideoVariations } from './workspace/video-variations';
 import { upstreamRerunIds } from '@/service/canvas/core/upstream';
 import { CanvasRunPreview } from './canvas-run-preview';
+import { CanvasCreditTopupDialog } from './canvas-credit-topup-dialog';
+import { canvasTopupPaidHint } from './workspace/canvas-credit-topup';
 import { sameInputs } from './workspace/save-pair';
 import { useRouter, useSearchParams } from "next/navigation";
 import { canvasDashboardHref, canvasPageHref } from "./canvas-href";
@@ -205,6 +207,7 @@ function CanvasWorkspaceInner({
   const modelsRef = useRef(models);
   const [assets, setAssets] = useDeferredCanvasAssets(initialAssets);
   const [creditUsd, setCreditUsd] = useState(initialCreditUsd);
+  const [creditTopup, setCreditTopup] = useState<{ nodeId: string; requiredUsd?: number; availableUsd?: number } | null>(null);
   const [drawer,setDrawer]=useState<CanvasDrawer|null>(null);
   const [showAgentGuide, setShowAgentGuide] = useState(false);
   useEffect(() => {
@@ -614,6 +617,7 @@ function CanvasWorkspaceInner({
     activeProjectIdRef,
     saveTimerRef,
     planLockRef,
+    onInsufficientCredit: setCreditTopup,
   });
 
   const {
@@ -1088,6 +1092,17 @@ function CanvasWorkspaceInner({
         upstreamIds={upstreamPreview.ids} nodes={domainNodes} edges={domainEdges} models={models}
         locked={new Set([...planLocks.nodeIds, ...flowNodeIds])} isZh={isZh}
         onClose={() => setUpstreamPreview(null)} onRun={confirmUpstream} />}
+      {creditTopup && <CanvasCreditTopupDialog
+        isZh={isZh}
+        requiredUsd={creditTopup.requiredUsd}
+        availableUsd={creditTopup.availableUsd}
+        onClose={() => setCreditTopup(null)}
+        onPaid={(next) => {
+          syncWallet(next);
+          setCreditTopup(null);
+          toast.success(canvasTopupPaidHint(isZh));
+        }}
+      />}
       {budget.recovery && <CanvasBudgetDialog recovery={budget.recovery} wallet={creditUsd} isZh={isZh} onClose={budget.closeBudget}
         onPlan={() => {
           if (!budget.recovery) return;

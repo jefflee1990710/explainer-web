@@ -29,7 +29,6 @@ import { explainerVideoLookFields } from "@/service/canvas/directors/explainer-s
 import { isAllowedCanvasMediaUrl } from './media-url-guard';
 import { characterBlueprintGap } from "@/service/canvas/core/character-blueprint";
 import { ttsVoiceSource, ttsVoiceSourceIssue } from "@/service/canvas/core/tts-voice-source";
-import { estimateTalkingHeadClipSeconds, talkingHeadClipMaxSeconds } from "@/service/canvas/core/talking-head-clip";
 import { runCanvasCharacterBlueprint } from "@/service/canvas/execution/character-blueprint-run";
 import { buildLifePhotoPrompt } from "@/service/canvas/scro-groups/life";
 import { findSelectableSkill } from "@/service/director/selectable-skills";
@@ -183,10 +182,6 @@ export function validateScroToolInputs(
     }
     const voiceIssue = ttsVoiceSourceIssue(node.data.toolParams);
     if (voiceIssue) return { ok: false, missingRequiredFields: ['voice'], reason: voiceIssue };
-    if (node.data.toolParams?.avatarTemplate === 'walk' && inputs.prompt?.trim()
-      && estimateTalkingHeadClipSeconds(inputs.prompt) > talkingHeadClipMaxSeconds('walk')) {
-      return { ok: false, missingRequiredFields: ['prompt'], reason: 'Walk & Talk 講稿最長 30 秒' };
-    }
     return { ok: true };
   }
 

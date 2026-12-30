@@ -3,8 +3,8 @@
 ### Canvas Talking Head（2026-12-30）
 
 - `scro:talking-head-clip` 是可執行的 Scro 工具節點。必填角色圖 `startImage`、講稿 `prompt`；背景圖 `image` 選填。可設定 9:16 / 16:9 / 1:1、首幀 1K（預設）/ 2K / 4K、動作模板、語言、聲線、克隆聲與語速。
-- Run 依序：Google AI Studio Nano Banana Pro（`gemini-3-pro-image`）依角色與背景畫首幀；ElevenLabs 朗讀講稿。Walk & Talk 把首幀與音訊交給 HeyGen Video 1（`heygen/heygen-video-1`，1080p，5–30 秒），讓走路、鏡頭與背景一起動；講稿估算或實際音訊超過 30 秒即拒絕。其餘模板與未選模板仍用 HeyGen Avatar 6（`heygen/heygen-avatar-6`，1080p）對嘴，片長跟音訊，最長 120 秒。Walk & Talk 首幀要求全身、雙腳、地面空間可見，雙手放下。
-- 報價 = Nano Banana Pro 首幀（含參考圖）+ TTS $0.02 + 影片每秒價 × 估算秒數。Walk & Talk 用 Video 1 1080p 價，並計 1 張參考圖；其餘用 Avatar 6。失敗整筆退款。HeyGen Avatar IV / 6 / Turbo 節點不再顯示動作模板下拉選單。
+- Run 依序：有背景圖時，先用 Google AI Studio `gemini-3.8-flash` 分析背景光源方向、強度、色溫與陰影，費用由 Scro 承擔，不另扣用戶點數；再由 Nano Banana Pro（`gemini-3-pro-image`）依角色、背景與光線說明畫首幀；ElevenLabs 朗讀講稿；全部模板都用 HeyGen Avatar 6（`heygen/heygen-avatar-6`，1080p）對嘴，片長跟音訊，最長 120 秒。Walk & Talk 首幀要求全身、雙腳、地面空間可見，雙手放下。光線分析失敗時，首幀改用「對齊背景光線」的後備說明，不中斷任務。
+- 報價 = Nano Banana Pro 首幀（含參考圖）+ TTS $0.02 + Avatar 6 每秒價 × 由講稿估算的 5–120 秒。失敗整筆退款。HeyGen Avatar IV / 6 / Turbo 節點不再顯示動作模板下拉選單。
 
 ### Canvas Explainer Video（2026-12-26）
 

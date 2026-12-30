@@ -116,7 +116,6 @@ export function estimateCanvasModelCostUsd(
           durationSeconds: duration,
           resolution: params?.resolution,
           referenceImages: params?.referenceImages,
-          template: params?.avatarTemplate ?? params?.toolParams?.avatarTemplate,
         });
       case "scro:auto-captions":
       case "scro:clean-speech":

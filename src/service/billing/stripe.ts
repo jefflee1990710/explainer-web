@@ -36,6 +36,7 @@ function emptyLegacy(): BillingSettings["legacyPriceIds"] {
 
 function emptyCreditPacks(): BillingSettings["creditPacks"] {
   return {
+    pack5: { priceId: "", productId: "", amountUsd: 0 },
     pack10: { priceId: "", productId: "", amountUsd: 0 },
     pack20: { priceId: "", productId: "", amountUsd: 0 },
     pack50: { priceId: "", productId: "", amountUsd: 0 },

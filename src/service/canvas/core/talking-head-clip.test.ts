@@ -33,6 +33,17 @@ test('Walk and Talk first frame asks for a full-body shot with visible feet', ()
   assert.match(prompt, /Image 2/);
 });
 
+test('Background lighting notes are written into the first-frame prompt', () => {
+  const prompt = talkingHeadFirstFramePrompt({
+    template: 'still',
+    hasBackground: true,
+    lighting: 'Key light from upper left, cool daylight, soft snow bounce under the chin.',
+  });
+  assert.match(prompt, /upper left/);
+  assert.match(prompt, /cool daylight/);
+  assert.match(prompt, /relight|match/i);
+});
+
 test('Static Presenter first frame stays a medium shot', () => {
   const prompt = talkingHeadFirstFramePrompt({ template: 'still', hasBackground: false });
   assert.match(prompt, /medium shot/i);
@@ -41,18 +52,12 @@ test('Static Presenter first frame stays a medium shot', () => {
 
 test('Talking Head motion prompt comes from the selected avatar template', () => {
   assert.match(talkingHeadMotionPrompt('walk'), /Walk slowly toward the camera/);
-  assert.match(talkingHeadMotionPrompt('walk'), /reference audio/i);
-  assert.match(talkingHeadMotionPrompt('walk'), /lip/i);
   assert.match(talkingHeadMotionPrompt(undefined), /talking-head|camera/i);
 });
 
-test('Walk and Talk uses HeyGen Video 1; other templates stay on Avatar 6', () => {
-  assert.equal(talkingHeadVideoModel('walk'), 'heygen/heygen-video-1');
-  assert.equal(talkingHeadVideoModel('still'), 'heygen/heygen-avatar-6');
-  assert.equal(talkingHeadVideoModel('news'), 'heygen/heygen-avatar-6');
-  assert.equal(talkingHeadVideoModel(undefined), 'heygen/heygen-avatar-6');
-  assert.equal(talkingHeadClipMaxSeconds('walk'), 30);
-  assert.equal(talkingHeadClipMaxSeconds('still'), 120);
+test('All Talking Head templates use HeyGen Avatar 6', () => {
+  assert.equal(talkingHeadVideoModel(), 'heygen/heygen-avatar-6');
+  assert.equal(talkingHeadClipMaxSeconds(), 120);
 });
 
 test('Talking Head quote adds Nano Banana Pro, TTS, and Avatar 6', () => {
@@ -67,19 +72,14 @@ test('Talking Head quote adds Nano Banana Pro, TTS, and Avatar 6', () => {
   assert.ok(expected > still + video);
 });
 
-test('Walk and Talk quote uses HeyGen Video 1 and caps at 30 seconds', () => {
+test('Walk and Talk quote stays on Avatar 6 and allows up to 120 seconds', () => {
   const walk = talkingHeadClipCostUsd({
-    durationSeconds: 45, resolution: '1k', referenceImages: 2, template: 'walk',
+    durationSeconds: 45, resolution: '1k', referenceImages: 2,
   });
-  const capped = talkingHeadClipCostUsd({
-    durationSeconds: 30, resolution: '1k', referenceImages: 2, template: 'walk',
+  const stillQuote = talkingHeadClipCostUsd({
+    durationSeconds: 45, resolution: '1k', referenceImages: 2,
   });
-  assert.equal(walk, capped);
-  const video = openRouterVideoUserUsd('heygen/heygen-video-1', {
-    durationSeconds: 30, resolution: '1080p', referenceImages: 1,
-  });
-  const still = googleStudioImageUserUsd('gemini-3-pro-image', { resolution: '1k', referenceImages: 2 });
-  assert.ok(walk > still + video);
+  assert.equal(walk, stillQuote);
   const spec = findCanvasModel(TALKING_HEAD_CLIP_MODEL_ID)!;
   assert.equal(estimateCanvasModelCostUsd(spec, {
     durationSeconds: 45, resolution: '1k', referenceImages: 2, avatarTemplate: 'walk',

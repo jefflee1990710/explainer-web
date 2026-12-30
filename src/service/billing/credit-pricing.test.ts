@@ -57,7 +57,8 @@ test("invoice refill uses the live catalog even when a subscription stored the o
   }
 });
 
-test("packs cover $10, $20, $50, $100, $500, and $1,000 USD tiers at 1:1 base creditUsd", () => {
+test("packs cover $5, $10, $20, $50, $100, $500, and $1,000 USD tiers at 1:1 base creditUsd", () => {
+  assert.equal(CREDIT_PACKS.pack5.creditUsd, 5);
   assert.equal(CREDIT_PACKS.pack10.creditUsd, 10);
   assert.equal(CREDIT_PACKS.pack20.creditUsd, 20);
   assert.equal(CREDIT_PACKS.pack50.creditUsd, 50);
@@ -66,6 +67,7 @@ test("packs cover $10, $20, $50, $100, $500, and $1,000 USD tiers at 1:1 base cr
   assert.equal(CREDIT_PACKS.pack1000.creditUsd, 1000);
   assert.deepEqual(
     [
+      CREDIT_PACKS.pack5.amountUsd,
       CREDIT_PACKS.pack10.amountUsd,
       CREDIT_PACKS.pack20.amountUsd,
       CREDIT_PACKS.pack50.amountUsd,
@@ -73,7 +75,7 @@ test("packs cover $10, $20, $50, $100, $500, and $1,000 USD tiers at 1:1 base cr
       CREDIT_PACKS.pack500.amountUsd,
       CREDIT_PACKS.pack1000.amountUsd,
     ],
-    [10, 20, 50, 100, 500, 1000],
+    [5, 10, 20, 50, 100, 500, 1000],
   );
 });
 

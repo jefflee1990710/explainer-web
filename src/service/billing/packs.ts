@@ -13,6 +13,7 @@ export type CreditPack = {
 };
 
 export const PACK_IDS: PackId[] = [
+  "pack5",
   "pack10",
   "pack20",
   "pack50",
@@ -21,8 +22,15 @@ export const PACK_IDS: PackId[] = [
   "pack1000",
 ];
 
-// Pay-as-you-go one-time USD credit packs ($10, $20, $50, $100, $500, $1,000 USD).
+// Pay-as-you-go one-time USD credit packs ($5, $10, $20, $50, $100, $500, $1,000 USD).
 export const CREDIT_PACKS: Record<PackId, CreditPack> = {
+  pack5: {
+    id: "pack5",
+    creditUsd: 5,
+    amountUsd: 5,
+    nameZh: "$5 儲值包",
+    blurb: "一次加上 $5.00 USD Credit。免訂閱即可購買使用，未用完的 USD Credit 永久保留。",
+  },
   pack10: {
     id: "pack10",
     creditUsd: 10,

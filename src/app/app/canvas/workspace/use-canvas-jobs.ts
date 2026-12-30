@@ -11,7 +11,6 @@ import { toast } from "sonner";
 import type { CanvasViewport } from "@/model/canvas";
 import { pollCanvasJobsAction, runCanvasNodeAction } from "@/presentation/actions/canvas";
 import type { CanvasJobDto } from "@/model/canvas-dto";
-import { formatUsd } from "@/service/billing/usd";
 import { track } from "@/presentation/components/analytics/track";
 import { directorPlanningLocks } from "@/service/canvas/directors/director-plan-lock";
 import { JOB_POLL_INTERVAL_MS } from "@/app/app/canvas/workspace/canvas-timing";
@@ -48,6 +47,7 @@ export type CanvasJobsHookDeps = {
   activeProjectIdRef: MutableRefObject<string>;
   saveTimerRef: MutableRefObject<ReturnType<typeof setTimeout> | null>;
   planLockRef: MutableRefObject<ReturnType<typeof directorPlanningLocks>>;
+  onInsufficientCredit: (info: { nodeId: string; requiredUsd?: number; availableUsd?: number }) => void;
 };
 
 export function useCanvasJobs(deps: CanvasJobsHookDeps) {
@@ -73,6 +73,7 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
     activeProjectIdRef,
     saveTimerRef,
     planLockRef,
+    onInsufficientCredit,
   } = deps;
 
   // Applies polled or completed job updates back into React Flow node state.
@@ -242,15 +243,12 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
           }
           if (res.code === 'INSUFFICIENT_CREDIT') {
             track('run_blocked_insufficient_credits');
-            const available = res.availableUsd ?? res.creditUsd;
-            const balance = available == null ? '—' : formatUsd(available);
-            const cost = res.requiredUsd == null ? '—' : formatUsd(res.requiredUsd);
-            // Reuse the active card controls; don't change settings or retry a paid run automatically.
-            const card = document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(nodeId)}"]`);
-            const model = card?.querySelector<HTMLElement>('button[title="Change model"], button[title="更換模型"], select[aria-label="Text model"], select[aria-label="文字模型"]');
-            const duration = card?.querySelector<HTMLInputElement>('input[aria-label="Video duration"], input[aria-label="影片秒數"]');
-            const { showCreditOptions } = await import('./canvas-credit-options');
-            showCreditOptions({ isZh, cost, balance, model, duration });
+            // Dialog stays on canvas; the user reruns after topping up.
+            onInsufficientCredit({
+              nodeId,
+              requiredUsd: res.requiredUsd,
+              availableUsd: res.availableUsd ?? res.creditUsd,
+            });
           } else {
             toast.error(formatCanvasJobError(res.job?.modelId, res.error, isZh, res.job?.id, res.job?.chargedUsd));
           }
@@ -293,7 +291,7 @@ export function useCanvasJobs(deps: CanvasJobsHookDeps) {
       }
     },
     [activeProjectIdRef, applyJobUpdates, edgesRef, isZh, jobOutputRef, nodesRef,
-      getBeforeGraph, planLockRef, saveTimerRef, scheduleAutosave, setFlowSettled, setFlowWaveProgress,
+      getBeforeGraph, onInsufficientCredit, planLockRef, saveTimerRef, scheduleAutosave, setFlowSettled, setFlowWaveProgress,
       registerRun, setIsFlowRunning, setNodes, setRunFailureIds, setSaveStatus, syncWallet, viewportRef],
   );
 
