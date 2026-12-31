@@ -1,4 +1,6 @@
 import type Stripe from "stripe";
+import { z } from "zod";
+import { persistUxEvent } from "@/service/analytics/ux-tracker";
 import { recordFirst } from '@/service/analytics/canvas-milestones';
 import {
   getOrCreateStripePrices,
@@ -194,6 +196,27 @@ export async function grantCreditsFromInvoice(invoice: Stripe.Invoice) {
   });
 }
 
+async function recordCanvasCheckout(
+  session: Stripe.Checkout.Session,
+  event: "canvas_checkout_paid" | "canvas_checkout_expired",
+) {
+  const { packId, clerkUserId, canvasAttemptId } = session.metadata ?? {};
+  const attemptId = z.uuid().safeParse(canvasAttemptId).data;
+  if (!attemptId || !isPackId(packId) || !clerkUserId) return;
+
+  // Attribution is optional and must never interrupt fulfillment.
+  try {
+    await persistUxEvent({ event, source: "server", clerkUserId, params: { attemptId, packId } });
+  } catch {
+    // Ignore analytics failures even if the tracker rejects.
+  }
+}
+
+export async function recordExpiredPackCheckout(session: Stripe.Checkout.Session) {
+  if (session.mode !== "payment" || session.status !== "expired" || session.payment_status !== "unpaid") return;
+  await recordCanvasCheckout(session, "canvas_checkout_expired");
+}
+
 export async function grantPackFromCheckout(session: Stripe.Checkout.Session) {
   if (session.mode !== "payment") return;
   if (session.payment_status !== "paid") return;
@@ -206,6 +229,7 @@ export async function grantPackFromCheckout(session: Stripe.Checkout.Session) {
 
   const amountPaidCents = session.amount_total ?? 0;
   if (grantedAt && amountPaidCents > 0) {
+    await recordCanvasCheckout(session, "canvas_checkout_paid");
     await recordFirst('topup_after_insufficient_credit', clerkUserId, grantedAt);
   }
   await recordPurchaseCommission({

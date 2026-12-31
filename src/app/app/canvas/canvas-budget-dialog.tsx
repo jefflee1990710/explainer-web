@@ -5,7 +5,8 @@ import { formatUsd } from '@/service/billing/usd';
 import { budgetAmounts, type BudgetRecovery } from './workspace/budget-recovery';
 
 // Only a rejected preflight guarantees that no part of the run was charged.
-export function CanvasBudgetDialog({ recovery, wallet, isZh, onPlan, onClose }: {
+export function CanvasBudgetDialog({ recovery, wallet, isZh, onPlan, onClose, onTopup }: {
+  onTopup?: (issue: NonNullable<BudgetRecovery['issue']>) => void;
   recovery: BudgetRecovery; wallet: number; isZh: boolean; onPlan: () => void; onClose: () => void;
 }) {
   const title = useId(), description = useId();
@@ -30,7 +31,10 @@ export function CanvasBudgetDialog({ recovery, wallet, isZh, onPlan, onClose }: 
     <p className="text-white/75">{t('不會自動重試。準備好後，請在 Run Flow 選擇「沿用有效結果」並確認。', 'No automatic retry. When ready, choose “Reuse current outputs” in Run Flow and confirm.')}</p>
     <div className="mt-5 flex flex-wrap items-center justify-end gap-4">
       <button type="button" onClick={onClose}>{t('取消', 'Cancel')}</button>
-      <a href="/app/usage" target="_blank" rel="noopener noreferrer" className="underline">{t('加值', 'Add credits')}</a>
+      {onTopup && issue && !issue.unbounded && issue.nodeLimitUsd == null && issue.requiredUsd > issue.availableUsd &&
+        issue.requiredUsd <= (issue.canvasRemainingUsd ?? Infinity)
+        ? <button type="button" className="underline" onClick={() => onTopup(issue)}>{t('加值', 'Add credits')}</button>
+        : <a href="/app/usage" target="_blank" rel="noopener noreferrer" className="underline">{t('加值', 'Add credits')}</a>}
       <button type="button" autoFocus onClick={onPlan} className="rounded-lg bg-[#c6f24b] px-4 py-2 font-semibold text-black">{t('請 AI 降低成本', 'Ask AI to reduce cost')}</button>
     </div>
   </dialog>;

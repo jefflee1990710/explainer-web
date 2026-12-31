@@ -58,15 +58,16 @@ export function addTerminal(lane: LaneMetrics, task: Pick<WorkerTask, 'status' |
   }
 }
 
-export function queueWarnings(metrics: LaneMetrics, now: Date) {
+export function queueWarnings(metrics: LaneMetrics, now: Date, options?: { gpuClosed: boolean }) {
+  const wait = metrics.lane === 'gpu' && options?.gpuClosed ? 0 : metrics.oldestWait;
   const alerts: string[] = [];
   const lane = metrics.lane.toUpperCase();
-  if (metrics.oldestWait >= backlogAfter) alerts.push(`${lane} 積壓：${metrics.ready} 件可執行，最久等待 ${Math.floor(metrics.oldestWait / minute)} 分鐘`);
+  if (wait >= backlogAfter) alerts.push(`${lane} 積壓：${metrics.ready} 件可執行，最久等待 ${Math.floor(metrics.oldestWait / minute)} 分鐘`);
   if (metrics.expired) alerts.push(`${lane} 租約已過期或遺失：${metrics.expired} 件`);
   if (metrics.stalled) alerts.push(`${lane} 執行中任務逾 3 分鐘無心跳：${metrics.stalled} 件`);
   if (metrics.streak >= failureLimit) alerts.push(`${lane} 最近一小時連續失敗 ${metrics.streak} 件`);
   // GPU workers have no host pulse. Report absence of activity, not confirmed downtime.
-  if (metrics.lane === 'gpu' && metrics.oldestWait >= stallAfter && +now - metrics.lastActivity >= stallAfter) {
+  if (metrics.lane === 'gpu' && wait >= stallAfter && +now - metrics.lastActivity >= stallAfter) {
     alerts.push('GPU 有任務等待，近 3 分鐘未觀察到 Worker 活動');
   }
   return alerts;

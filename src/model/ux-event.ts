@@ -69,6 +69,7 @@ export const WORKFLOW_EVENTS = [
 export function inferUxEventCategory(event: string): UxEventCategory {
   const normalized = event.trim().toLowerCase();
   if (normalized === 'workflow_insufficient_credit') return 'blocker';
+  if (normalized === 'canvas_checkout_paid' || normalized === 'canvas_checkout_expired') return 'billing';
   if (normalized === 'topup_after_insufficient_credit') return 'billing';
   if (normalized === 'assistant_first_message' || [...CANVAS_MILESTONES, ...WORKFLOW_EVENTS].some(name => name === normalized)) return 'editor';
   if (

@@ -1,4 +1,5 @@
 import { uxEventsCollection } from "@/dao";
+import { quoteAmounts } from './canvas-payment';
 import {
   CANVAS_MILESTONES, WORKFLOW_EVENTS,
   inferUxEventCategory,
@@ -31,7 +32,8 @@ export async function persistUxEvent(input: LogUxEventInput): Promise<void> {
     const eventName = input.event?.trim().slice(0, 120);
     if (!eventName || CANVAS_MILESTONES.some(name => name === eventName)) return;
     const workflow = WORKFLOW_EVENTS.some(name => name === eventName);
-    if (eventName === 'workflow_insufficient_credit' && input.source === 'client') return;
+    if (input.source === 'client' && (eventName === 'workflow_insufficient_credit' ||
+      /^canvas_(checkout_|survey_|topup_|payment_|popup_|credit_received)/.test(eventName))) return;
 
     let clerkUserId = input.clerkUserId ?? null;
     let userEmail = input.userEmail ?? null;
@@ -47,8 +49,14 @@ export async function persistUxEvent(input: LogUxEventInput): Promise<void> {
     const col = await uxEventsCollection();
     if (workflow) {
       // Never mirror arbitrary URLs, session metadata or user-authored text into this funnel.
+      const { requiredUsd, availableUsd, unbounded } = input.params ?? {};
+      const params = input.source === 'server' && (typeof requiredUsd === 'number' || unbounded === true)
+        ? unbounded === true ? { unbounded: true } : quoteAmounts(
+          typeof requiredUsd === 'number' ? requiredUsd : undefined,
+          typeof availableUsd === 'number' ? availableUsd : undefined,
+        ) : undefined;
       if (clerkUserId) await col.insertOne({ event: eventName, clerkUserId, source: input.source ?? 'server',
-        category: inferUxEventCategory(eventName), path: '/app/canvas', createdAt: new Date() });
+        category: inferUxEventCategory(eventName), path: '/app/canvas', ...(params && { params }), createdAt: new Date() });
       return;
     }
     await col.insertOne({

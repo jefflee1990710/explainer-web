@@ -3,9 +3,12 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import { z } from "zod";
 import type Stripe from "stripe";
 import { CREDIT_PACKS, isPackId } from "./packs";
 import { checkoutPackCreditUsd } from "./promo";
+
+const canvasAttemptId = "c5ab4ed2-37bb-4cda-a234-19b5d5ff0bb1";
 
 // Execute the real checkout path with all persistence, payment and mail dependencies mocked.
 const compiled = ts.transpileModule(
@@ -51,7 +54,12 @@ function fixture(options: {
       return user;
     },
   };
+  const conversions: unknown[] = [];
   const dependencies: Record<string, unknown> = {
+    zod: { z },
+    "@/service/analytics/ux-tracker": { persistUxEvent: async (input: unknown) => {
+      conversions.push(structuredClone(input));
+    } },
     "@/service/analytics/canvas-milestones": { recordFirst: async (...args: unknown[]) => milestones.push(args) },
     "@/service/billing/stripe": {},
     "@/service/billing/plans": {},
@@ -87,7 +95,7 @@ function fixture(options: {
     },
     "@/dao": { usersCollection: async () => users },
   };
-  const exports: { grantPackFromCheckout?: (session: Stripe.Checkout.Session) => Promise<void> } = {};
+  const exports = {} as typeof import("./sync-subscription");
   runInNewContext(compiled, {
     exports,
     Date,
@@ -102,8 +110,60 @@ function fixture(options: {
     id: "cs_paid", mode: "payment", payment_status: "paid", amount_total: 875,
     metadata: { packId: "pack10", clerkUserId: user.clerkUserId, creditUsd: "10.5" }, ...overrides,
   }) as unknown as Stripe.Checkout.Session;
-  return { grant, session, notices, events, claims, processedCheckoutIds, options, milestones };
+  return { grant, session, notices, events, claims, processedCheckoutIds, options, milestones,
+    conversions, expire: exports.recordExpiredPackCheckout };
 }
+
+test("Canvas conversion requires a fresh paid grant and valid attribution", async () => {
+  const f = fixture();
+  const metadata = { ...f.session().metadata, canvasAttemptId };
+  await Promise.all([f.grant(f.session({ metadata })), f.grant(f.session({ metadata }))]);
+  assert.deepEqual(f.conversions, [{ event: "canvas_checkout_paid", source: "server",
+    clerkUserId: "firebase-uid", params: { attemptId: canvasAttemptId, packId: "pack10" } }]);
+  for (const overrides of [{}, { metadata, amount_total: 0 }, { metadata, payment_status: "unpaid" },
+    { metadata: { ...metadata, canvasAttemptId: "invalid" } }]) {
+    const other = fixture();
+    await other.grant(other.session(overrides));
+    assert.deepEqual(other.conversions, []);
+  }
+});
+
+test("Canvas expiry ignores unrelated sessions and never grants credits", async () => {
+  const f = fixture();
+  const metadata = { ...f.session().metadata, canvasAttemptId };
+  const expired = f.session({ metadata, status: "expired", payment_status: "unpaid" });
+  await f.expire(expired);
+  await f.expire({ ...expired, mode: "subscription" });
+  await f.expire({ ...expired, metadata: null });
+  assert.deepEqual(f.conversions, [{ event: "canvas_checkout_expired", source: "server",
+    clerkUserId: "firebase-uid", params: { attemptId: canvasAttemptId, packId: "pack10" } }]);
+  assert.deepEqual(f.events, []);
+});
+
+test("pack checkout only forwards UUID attempts to Stripe session metadata", async () => {
+  const actions = {} as typeof import("./actions");
+  const sessions: Stripe.Checkout.SessionCreateParams[] = [];
+  const dependencies: Record<string, unknown> = {
+    zod: { z },
+    "@/service/auth": { requireAppUser: async () => ({ clerkUserId: "buyer", stripeCustomerId: "cus" }) },
+    "@/service/billing/checkout-urls": { checkoutUrls: () => ({}) },
+    "@/service/billing/packs": { CREDIT_PACKS, isPackId },
+    "@/service/billing/stripe": {
+      getOrCreateStripePrices: async () => ({ creditPacks: { pack10: { priceId: "price" } } }),
+      getStripe: () => ({ checkout: { sessions: { create: async (params: Stripe.Checkout.SessionCreateParams) => {
+        sessions.push(params);
+        return { url: "https://example.com" };
+      } } } }),
+    },
+  };
+  const code = ts.transpileModule(readFileSync(new URL("./actions.ts", import.meta.url), "utf8"),
+    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  runInNewContext(code, { exports: actions, require: (id: string) => dependencies[id] ?? {} });
+  for (const id of [canvasAttemptId, "invalid", undefined]) {
+    assert.ok((await actions.startPackCheckoutAction("pack10", { popup: true, canvasAttemptId: id })).ok);
+  }
+  assert.deepEqual(sessions.map(s => s.metadata?.canvasAttemptId), [canvasAttemptId, undefined, undefined]);
+});
 
 test('only a fresh positive paid grant checks prior insufficient credit, without checkout data', async () => {
   for (const [skipGrant, amount_total, count] of [[false, 875, 1], [false, 0, 0], [true, 875, 0]] as const) {

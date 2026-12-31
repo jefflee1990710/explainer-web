@@ -23,6 +23,14 @@ test('preflight distinguishes the wallet from a tighter canvas cap, down to frac
   assert.match(render({ ids: [], issue: { ...issue, unbounded: true } }, true), /差額.*未確定.*沒有固定收費上限/);
 });
 
+test('only wallet-resolvable workflow blocks open the instrumented top-up dialog', () => {
+  const issue = { requiredUsd: 3, availableUsd: 1 };
+  const markup = (extra = {}) => renderToStaticMarkup(<CanvasBudgetDialog recovery={{ issue: { ...issue, ...extra }, ids: [] }}
+    wallet={1} isZh={false} onPlan={() => {}} onClose={() => {}} onTopup={() => {}} />);
+  assert.doesNotMatch(markup(), /href="\/app\/usage"/);
+  for (const cap of [{ unbounded: true }, { nodeLimitUsd: 1 }, { canvasRemainingUsd: 2 }]) assert.match(markup(cap), /href="\/app\/usage"/);
+});
+
 test('waiting or generic failure is not a budget stop; terminal failure never promises no charge', () => {
   const run = { status: 'failed' as const, currentWave: 1, totalWaves: 3, flowRunId: 'r', failedNodeIds: ['a'], blockedNodeIds: ['b'], creditBlocked: true };
   assert.equal(terminalBudget({ ...run, status: 'running' }), null);

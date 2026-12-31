@@ -207,7 +207,7 @@ function CanvasWorkspaceInner({
   const modelsRef = useRef(models);
   const [assets, setAssets] = useDeferredCanvasAssets(initialAssets);
   const [creditUsd, setCreditUsd] = useState(initialCreditUsd);
-  const [creditTopup, setCreditTopup] = useState<{ nodeId: string; requiredUsd?: number; availableUsd?: number } | null>(null);
+  const [creditTopup, setCreditTopup] = useState<{ nodeId?: string; requiredUsd?: number; availableUsd?: number } | null>(null);
   const [drawer,setDrawer]=useState<CanvasDrawer|null>(null);
   const [showAgentGuide, setShowAgentGuide] = useState(false);
   useEffect(() => {
@@ -1104,6 +1104,10 @@ function CanvasWorkspaceInner({
         }}
       />}
       {budget.recovery && <CanvasBudgetDialog recovery={budget.recovery} wallet={creditUsd} isZh={isZh} onClose={budget.closeBudget}
+        onTopup={({ requiredUsd, availableUsd }) => {
+          budget.closeBudget();
+          setCreditTopup({ requiredUsd, availableUsd });
+        }}
         onPlan={() => {
           if (!budget.recovery) return;
           setBudgetDraft({ text: budgetPrompt(budget.recovery, creditUsd, isZh) });

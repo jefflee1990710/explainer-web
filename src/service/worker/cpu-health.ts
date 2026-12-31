@@ -1,4 +1,5 @@
 import { getDb } from '@/dao/mongo';
+import { gpuFeaturesClosed } from '@/service/comfy/gpu-features';
 import { queueWarnings, healthWindow, stallAfter } from './queue-metrics';
 import { readQueueMetrics } from './queue-metrics-store';
 import { OPERATOR_NOTIFY_EMAIL } from '@/service/notify/operator-notice';
@@ -56,7 +57,7 @@ export async function checkCpuHeartbeat() {
   const results = await Promise.allSettled([
     notifyOnce(col, 'cpu', now, pulse => `Scro CPU Worker 心跳中斷，請檢查 EC2 scro-sequence 服務及 MongoDB。最後心跳：${pulse?.seenAt?.toISOString() ?? '未收到'}。`),
     readQueueMetrics(now).then(lanes => {
-      const alerts = lanes.flatMap(lane => queueWarnings(lane, now));
+      const alerts = lanes.flatMap(lane => queueWarnings(lane, now, { gpuClosed: gpuFeaturesClosed() }));
       if (alerts.length) return notifyOnce(col, 'queue', now, () => `${alerts.join('；')}。請查看 /scroadmin/workers。`);
     }),
   ]);

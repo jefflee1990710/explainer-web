@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import type { PAYMENT_STEPS } from "@/model/canvas-payment";
+import { recordCanvasPaymentAction } from "@/presentation/actions/canvas-payment";
+import { CanvasTopupExitSurvey } from "./canvas-topup-exit-survey";
 import { getCreditSnapshotAction, startPackCheckoutAction } from "@/presentation/actions/billing";
 import { track } from "@/presentation/components/analytics/track";
 import { useAdhocBonusPercent } from "@/presentation/components/adhoc-bonus";
@@ -17,6 +20,16 @@ import {
   pickCanvasTopupPack,
   type CanvasTopupPackId,
 } from "./workspace/canvas-credit-topup";
+
+type PaymentStep = (typeof PAYMENT_STEPS)[number];
+
+async function recordStep(event: PaymentStep, attemptId: string, requiredUsd?: number, availableUsd?: number, packId?: CanvasTopupPackId) {
+  try {
+    return await recordCanvasPaymentAction(event, { attemptId, requiredUsd, availableUsd, packId });
+  } catch {
+    return false;
+  }
+}
 
 const POLL_MS = 1_500;
 const POLL_TRIES = 20;
@@ -54,77 +67,106 @@ export function CanvasCreditTopupDialog({
   const cost = requiredUsd == null ? "—" : formatUsd(requiredUsd);
   const balance = availableUsd == null ? "—" : formatUsd(availableUsd);
 
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if (event.key !== "Escape" || waiting) return;
-      event.preventDefault();
-      onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, waiting]);
+  const attempt = useRef<string | undefined>(undefined);
+  const phase = useRef<"idle" | "checkout" | "pending" | "done">("idle");
+  const [exit, setExit] = useState<"claiming" | { attemptId: string } | null>(null);
+  const [pending, setPending] = useState(false);
 
-  async function finishPaid(previousCreditUsd: number) {
-    const snap = await waitForGrant(previousCreditUsd);
-    if (!snap.ok) {
-      setError(snap.error);
-      return false;
-    }
-    if (!creditGrantLanded({ creditUsd: previousCreditUsd, subscribed: snap.subscribed }, snap)) {
-      setError(t("付款尚未入帳，請稍後再試。", "Payment has not landed yet. Try again in a moment."));
-      return false;
-    }
-    notifyCreditsChanged(snap);
-    onPaid(snap.creditUsd);
-    return true;
+  useEffect(() => {
+    // Strict Mode replays effects; only the first mount starts an attempt.
+    if (attempt.current) return;
+    attempt.current = globalThis.crypto?.randomUUID?.();
+    if (attempt.current) void recordStep("canvas_topup_viewed", attempt.current, requiredUsd, availableUsd);
+  }, [requiredUsd, availableUsd]);
+
+  async function dismiss() {
+    if (phase.current === "done" || phase.current === "checkout") return;
+    const id = attempt.current;
+    const surveyEligible = phase.current === "idle";
+    phase.current = "done";
+    if (!surveyEligible || !id) return onClose();
+    // Remove the modal immediately. A stalled claim must not reopen it much later.
+    setExit("claiming");
+    let timer: number | undefined;
+    const claimed = await Promise.race([
+      recordStep("canvas_topup_dismissed", id, requiredUsd, availableUsd, packId),
+      new Promise<boolean>((resolve) => { timer = window.setTimeout(() => resolve(false), 1500); }),
+    ]);
+    window.clearTimeout(timer);
+    if (claimed) setExit({ attemptId: id });
+    else onClose();
   }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (phase.current !== "idle") return;
+    phase.current = "checkout";
     setWaiting(true);
     setError("");
-    const previous = await getCreditSnapshotAction();
-    const started = await startPackCheckoutAction(packId, { popup: true });
-    if (!started.ok) {
-      setWaiting(false);
-      setError(started.error);
-      return;
-    }
-    const pack = CREDIT_PACKS[packId];
-    track("begin_checkout", {
-      currency: "USD",
-      value: pack.amountUsd,
-      item_id: pack.id,
-      item_name: localizedPackName(pack, isZh ? "zh-Hant" : "en"),
-    });
-    if (!started.url) {
-      if (previous.ok) await finishPaid(previous.creditUsd);
-      setWaiting(false);
-      return;
-    }
-    const popup = openCheckoutPopup(started.url);
-    if (!popup) {
-      setWaiting(false);
-      setError(t("請允許彈出視窗後再付款。", "Allow pop-ups, then try payment again."));
-      return;
-    }
-    const status = await waitForCheckoutPopup(popup);
-    if (status === "cancel") {
-      setWaiting(false);
-      return;
-    }
-    if (status === "closed") {
-      const snap = await getCreditSnapshotAction();
+    const id = attempt.current;
+    const record = (name: PaymentStep) => {
+      if (id) void recordStep(name, id, requiredUsd, availableUsd, packId);
+    };
+    try {
+      record("canvas_checkout_clicked");
+      const previous = await getCreditSnapshotAction();
+      const started = await startPackCheckoutAction(packId, { popup: true, canvasAttemptId: id });
+      if (!started.ok) {
+        record("canvas_checkout_failed");
+        setError(started.error);
+        return;
+      }
+      const pack = CREDIT_PACKS[packId];
+      void Promise.resolve().then(() => track("begin_checkout", {
+        currency: "USD",
+        value: pack.amountUsd,
+        item_id: pack.id,
+        item_name: localizedPackName(pack, isZh ? "zh-Hant" : "en"),
+      })).catch(() => {});
+      let closed = false;
+      if (started.url) {
+        const popup = openCheckoutPopup(started.url);
+        if (!popup) {
+          record("canvas_popup_blocked");
+          setError(t("請允許彈出視窗後再付款。", "Allow pop-ups, then try payment again."));
+          return;
+        }
+        record("canvas_checkout_opened");
+        const status = await waitForCheckoutPopup(popup);
+        if (status === "cancel") {
+          record("canvas_checkout_cancelled");
+          return;
+        }
+        closed = status === "closed";
+        if (closed) record("canvas_checkout_closed");
+      }
+      // A successful checkout may precede the wallet update. Never invite a second charge.
+      if (!closed) phase.current = "pending";
+      const snap = closed || !previous.ok ? await getCreditSnapshotAction() : await waitForGrant(previous.creditUsd);
       if (snap.ok && previous.ok && creditGrantLanded(previous, snap)) {
+        phase.current = "done";
+        record("canvas_credit_received");
         notifyCreditsChanged(snap);
         onPaid(snap.creditUsd);
       }
+    } catch {
+      if (phase.current === "checkout") {
+        record("canvas_checkout_failed");
+        setError(t("無法完成付款，請稍後再試。", "Checkout failed. Please try again later."));
+      }
+    } finally {
+      if (phase.current === "pending") {
+        record("canvas_payment_pending");
+        setPending(true);
+        setError(t("付款尚未入帳，請稍後查看餘額。", "Payment is pending. Check your balance later."));
+      }
+      if (phase.current === "checkout") phase.current = "idle";
       setWaiting(false);
-      return;
     }
-    if (previous.ok) await finishPaid(previous.creditUsd);
-    setWaiting(false);
   }
+
+  if (exit === "claiming") return null;
+  if (exit) return <CanvasTopupExitSurvey attemptId={exit.attemptId} isZh={isZh} onClose={onClose} />;
 
   return (
     <dialog
@@ -133,7 +175,7 @@ export function CanvasCreditTopupDialog({
       }}
       onCancel={(event) => {
         event.preventDefault();
-        if (!waiting) onClose();
+        void dismiss();
       }}
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
@@ -154,7 +196,7 @@ export function CanvasCreditTopupDialog({
         </p>
       ) : null}
       <form onSubmit={(event) => void onSubmit(event)} className="mt-4 space-y-4">
-        <fieldset disabled={waiting} className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <fieldset disabled={waiting || pending} className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           <legend className="sr-only">{t("選擇儲值金額", "Choose a top-up amount")}</legend>
           {CANVAS_TOPUP_PACK_IDS.map((id) => {
             const pack = CREDIT_PACKS[id];
@@ -185,12 +227,12 @@ export function CanvasCreditTopupDialog({
         {error ? <p className="text-amber-300">{error}</p> : null}
         <p className="text-white/65">{canvasTopupPaidHint(isZh)}</p>
         <div className="flex flex-wrap items-center justify-end gap-3">
-          <button type="button" onClick={onClose} disabled={waiting} className="min-h-11 px-2 disabled:opacity-60">
-            {t("取消", "Cancel")}
+          <button type="button" onClick={() => void dismiss()} disabled={waiting} className="min-h-11 px-2 disabled:opacity-60">
+            {pending ? t("關閉", "Close") : t("取消", "Cancel")}
           </button>
           <button
             type="submit"
-            disabled={waiting}
+            disabled={waiting || pending}
             className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#c6f24b] px-4 font-semibold text-black disabled:opacity-60"
           >
             {waiting ? <Spinner className="h-4 w-4" /> : null}

@@ -135,7 +135,8 @@ export async function admitFlow(project:CanvasProject,run:CanvasFlowRunState,
   const [client,catalog]=await Promise.all([clientPromise,getCanvasModelCatalog()]);
   const quote=await quoteFlow(project,run,catalog);
   const clerkUserId=run.runnerUserId!;
-  await persistUxEvent({event:'workflow_cost_estimated',source:'server',clerkUserId});
+  await persistUxEvent({event:'workflow_cost_estimated',source:'server',clerkUserId,
+    params: quote.unbounded ? { unbounded: true } : { requiredUsd: quote.requiredUsd }});
   run.spendingCaps=quote.costs;
   try {
     return await client.withSession(session=>session.withTransaction(async()=>{
@@ -145,7 +146,8 @@ export async function admitFlow(project:CanvasProject,run:CanvasFlowRunState,
     }));
   } catch(error) {
     if(error instanceof AdmissionError && error.issue.requiredUsd>error.issue.availableUsd)
-      await persistUxEvent({event:'workflow_insufficient_credit',source:'server',clerkUserId});
+      await persistUxEvent({event:'workflow_insufficient_credit',source:'server',clerkUserId,
+        params: { requiredUsd: error.issue.requiredUsd, availableUsd: error.issue.availableUsd, unbounded: !!error.issue.unbounded }});
     throw error;
   }
 }

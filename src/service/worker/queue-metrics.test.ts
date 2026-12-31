@@ -10,6 +10,16 @@ const ago = (minutes: number) => new Date(+now - minutes * 60000);
 const task: WorkerTask = { _id: new ObjectId(), lane: 'gpu', kind: 'canvas_node', status: 'pending',
   targetId: new ObjectId().toHexString(), attempts: 0, maxAttempts: 3, createdAt: ago(120), updatedAt: ago(10), nextAttemptAt: ago(10) };
 
+test('closed GPU email skips only waiting alerts while dashboard and CPU retain them', () => {
+  const gpu = { ...emptyLane('gpu'), ready: 1, oldestWait: 600000 };
+  assert.deepEqual(queueWarnings(gpu, now, { gpuClosed: true }), []);
+  assert.equal(queueWarnings(gpu, now).length, 2);
+  assert.equal(queueWarnings(gpu, now, { gpuClosed: false }).length, 2);
+  const faults = { ...emptyLane('gpu'), expired: 1, stalled: 1, streak: 3 };
+  assert.deepEqual(queueWarnings({ ...faults, ready: 1, oldestWait: 600000 }, now, { gpuClosed: true }), queueWarnings(faults, now));
+  assert.equal(queueWarnings({ ...gpu, lane: 'cpu' }, now, { gpuClosed: true }).length, 1);
+});
+
 test('parked jobs, upstream waits and backoff never inflate backlog or GPU alarms', () => {
   const gpu = emptyLane('gpu');
   addActive(gpu, { ...task, stage: 'parked' }, now);

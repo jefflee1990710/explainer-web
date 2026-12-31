@@ -1,7 +1,8 @@
 import { CREDIT_PACKS } from "@/service/billing/packs";
 
-// Canvas insufficient-credit dialog offers these adhoc packs only.
-export const CANVAS_TOPUP_PACK_IDS = ["pack5", "pack10", "pack20", "pack50", "pack100"] as const;
+import { CANVAS_TOPUP_PACK_IDS } from '@/model/canvas-payment';
+
+export { CANVAS_TOPUP_PACK_IDS };
 export type CanvasTopupPackId = (typeof CANVAS_TOPUP_PACK_IDS)[number];
 
 // Smallest listed pack that covers the shortfall; otherwise the largest canvas pack.
@@ -13,5 +14,5 @@ export function pickCanvasTopupPack(requiredUsd?: number, availableUsd?: number)
 }
 
 export function canvasTopupPaidHint(isZh: boolean) {
-  return isZh ? "額度已加上。請再按該節點的 Run。" : "Credits added. Click Run on the node again.";
+  return isZh ? "額度已加上。請再按 Run 或 Run Flow。" : "Credits added. Click Run or Run Flow again.";
 }

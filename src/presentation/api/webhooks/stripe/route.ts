@@ -4,6 +4,7 @@ import { getStripe } from "@/service/billing/stripe";
 import {
   grantCreditsFromInvoice,
   grantPackFromCheckout,
+  recordExpiredPackCheckout,
   syncStripeSubscription,
 } from "@/service/billing/sync-subscription";
 
@@ -35,6 +36,9 @@ export async function POST(request: Request) {
       break;
     case "invoice.paid":
       await grantCreditsFromInvoice(event.data.object as Stripe.Invoice);
+      break;
+    case "checkout.session.expired":
+      await recordExpiredPackCheckout(event.data.object);
       break;
     case "checkout.session.completed":
       await grantPackFromCheckout(event.data.object as Stripe.Checkout.Session);

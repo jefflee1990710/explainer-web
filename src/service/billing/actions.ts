@@ -1,4 +1,5 @@
 import type Stripe from "stripe";
+import { z } from "zod";
 import { requireAppUser } from "@/service/auth";
 import { checkoutUrls } from "@/service/billing/checkout-urls";
 import { resolveUserUsdBalance } from "@/service/billing/credit-balance";
@@ -160,7 +161,10 @@ export async function startPortalAction() {
   return { ok: true as const, url: session.url };
 }
 
-export async function startPackCheckoutAction(packId: PackId, options: CheckoutOptions = {}) {
+export async function startPackCheckoutAction(
+  packId: PackId,
+  options: CheckoutOptions & { canvasAttemptId?: string } = {},
+) {
   const user = await requireAppUser();
   if (!isPackId(packId)) {
     return { ok: false as const, error: "找不到儲值包" };
@@ -190,6 +194,8 @@ export async function startPackCheckoutAction(packId: PackId, options: CheckoutO
   }
 
   const urls = checkoutUrls({ packId }, options.popup);
+  // Invalid analytics input must not block checkout.
+  const canvasAttemptId = z.uuid().safeParse(options.canvasAttemptId).data;
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
     invoice_creation: { enabled: true },
@@ -201,6 +207,7 @@ export async function startPackCheckoutAction(packId: PackId, options: CheckoutO
       clerkUserId: user.clerkUserId,
       packId,
       creditUsd: String(pack.creditUsd),
+      ...(canvasAttemptId ? { canvasAttemptId } : {}),
     },
   });
 
