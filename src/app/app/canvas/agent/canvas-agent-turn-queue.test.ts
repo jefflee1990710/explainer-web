@@ -3,7 +3,7 @@ import test from 'node:test';
 import { CanvasAgentTurnQueue } from './canvas-agent-turn-queue';
 import type { SendCanvasAgentMessageInput } from '@/presentation/actions/canvas-agent';
 
-const draft = (text: string): SendCanvasAgentMessageInput => ({ canvasId: 'canvas', text, language: 'en', planFirst: true, imageUrls: ['image'], documents: [{url:'pdf', name:'original.pdf'}] });
+const draft = (text: string): SendCanvasAgentMessageInput => ({ canvasId: 'canvas', text, language: 'en', imageUrls: ['image'], documents: [{url:'pdf', name:'original.pdf'}] });
 const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 
 test('serializes complete turns through apply completion and accepts full text resets', async () => {
@@ -43,7 +43,7 @@ test('freezes context, attachments and preferences at enqueue and retries withou
     return received.length > 1;
   }, () => unlocked);
   queue.enqueue(original);
-  original.text = 'new context'; original.language = 'zh-Hant'; original.planFirst = false;
+  original.text = 'new context'; original.language = 'zh-Hant';
   original.imageUrls!.push('new image'); original.documents![0].name = 'changed.pdf';
   queue.enqueue(draft('later'));
   unlocked = true;

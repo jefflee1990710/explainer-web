@@ -163,7 +163,7 @@ export function CanvasAgentDock({
   useEffect(() => {
     if (!budgetDraft || seenBudget.current === budgetDraft) return;
     seenBudget.current = budgetDraft;
-    setDraft({ ...budgetDraft, planFirst: true, seq: ++draftSeq.current });
+    setDraft({ ...budgetDraft, seq: ++draftSeq.current });
   }, [budgetDraft]);
   const [previousShortcut, setPreviousShortcut] = useState<number>();
   const [editingFailed, setEditingFailed] = useState(false);
@@ -370,7 +370,7 @@ export function CanvasAgentDock({
   );
 
   const send = useCallback(
-    (text: string, imageUrls: string[] = [], documents: { url: string; name: string }[] = [], planFirst = false) => {
+    (text: string, imageUrls: string[] = [], documents: { url: string; name: string }[] = []) => {
       if (clearing || confirmClear) return false;
       const message = composeCanvasAgentMessage(
         text,
@@ -380,7 +380,6 @@ export function CanvasAgentDock({
       if (!editingFailed) void recordCanvasMilestone('assistant_first_message').catch(() => undefined);
       // Only dedicated review shortcuts submit read-only requests.
       const input = { canvasId, threadId, text: message, language,
-        planFirst, askOnly: false,
         ...(imageUrls.length ? { imageUrls } : {}),
         ...(documents.length ? { documents } : {}),
       };
@@ -626,7 +625,7 @@ export function CanvasAgentDock({
               />
               {message.proposal && <CanvasAgentProposal proposal={message.proposal} isZh={isZh} disabled={locked} applying={applyingProposalId===message.id} note={notes.get(message.id)} onDecision={selected=>void decide(message.id,selected)} />}
               {message.executionQuote ? <CanvasAgentExecutionConfirmation nodes={contextNodes} onReview={ids => {
-                turnQueue.queue.enqueue({canvasId, threadId, language, askOnly:true, planFirst:false,
+                turnQueue.queue.enqueue({canvasId, threadId, language, review:'quality',
                   text: (isZh ? '自動品質檢查。請用 evaluate_generation 依照原始要求及各節點提示詞檢查以下輸出，列出證據和修正建議。' : 'Automatic quality review. Use evaluate_generation against the brief and node prompts. Report evidence and suggested corrections for these outputs. ') + JSON.stringify(ids)});
               }} onConfirm={async (id, quote, ids) => {
                 setExecuting(true);
@@ -690,7 +689,7 @@ export function CanvasAgentDock({
           <CanvasAgentQueuedTurns turns={turnQueue.waiting} paused={failed !== null} isZh={isZh} nodes={contextNodes} groups={contextGroups} onRemove={id => turnQueue.queue.remove(id)} />
           <CanvasVideoReviewActions models={models} isZh={isZh} disabled={locked}
             node={selectedIds.length === 1 ? contextNodes.find(node => node.id === selectedIds[0]) : undefined}
-            onAsk={text => turnQueue.queue.enqueue({ canvasId, threadId, language, text, askOnly: true, planFirst: false })} />
+            onAsk={text => turnQueue.queue.enqueue({ canvasId, threadId, language, text, review: 'continuity' })} />
           {tab === 'assistant' && !collapsed && nodeActivity}
           <CanvasAgentComposer
             key={threadId} nodes={contextNodes} groups={contextGroups}

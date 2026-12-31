@@ -63,8 +63,7 @@ function plannedStep(g: Graph, item: z.infer<typeof step>): Row {
 }
 
 export function assessPlan(rows: Row[], budget: PlanningBudget, maxUsd?: number) {
-  const limit = Math.min(budget.walletUsd === 'unlimited' ? Infinity : budget.walletUsd,
-    budget.projectRemainingUsd ?? Infinity, budget.flowUsd ?? Infinity, maxUsd ?? Infinity);
+  const limit = Math.min(budget.projectRemainingUsd ?? Infinity, budget.flowUsd ?? Infinity, maxUsd ?? Infinity);
   const subtotalUsd = rows.reduce((sum, r) => addUsd(sum, mulUsd(r.costUsd ?? 0, r.count)), 0);
   const unknown = rows.some(r => r.costUsd === null);
   const blocked = subtotalUsd > limit || rows.some(r => (r.costUsd ?? 0) > (budget.nodeUsd ?? Infinity)) ||
@@ -121,21 +120,21 @@ export function createPlanQuoter(g: Graph, budget: PlanningBudget) {
     const mixed = estimate([{modelId:'openrouter:meta/muse-video-2',durationSeconds:5,resolution:'720p'},...stills(count-1)]);
     const starter = mixed.affordable ? mixed : estimate(stills(count));
     if (!starter.affordable) return;
-    const wallet = budget.walletUsd==='unlimited' ? '∞' : `$${budget.walletUsd}`;
     const detail = mixed.affordable ? `Muse 720p 5s + ${count-1}` : String(count);
     return { question: zh
-      ? `可用 ${wallet}。${seconds} 秒純畫面示例（直接提示、無參考圖）：Starter $${starter.totalUsd}，${detail} 張動態圖片；Premium $${premium.totalUsd}，${count} 段 Kling 1080p。均含字幕疊字及合成，不含配音。未改動或扣款。想先看哪個方案？`
-      : `Available ${wallet}. ${seconds}s visual example (direct prompts, no references): Starter $${starter.totalUsd}, ${detail} animated stills; Premium $${premium.totalUsd}, ${count} Kling 1080p shots. Both include text and assembly, no voice. No changes or charges. Which would you like to review?`,
+      ? `${seconds} 秒純畫面示例（直接提示、無參考圖）：Starter $${starter.totalUsd}，${detail} 張動態圖片；Premium $${premium.totalUsd}，${count} 段 Kling 1080p。均含字幕疊字及合成，不含配音。未改動或扣款。想先看哪個方案？`
+      : `${seconds}s visual example (direct prompts, no references): Starter $${starter.totalUsd}, ${detail} animated stills; Premium $${premium.totalUsd}, ${count} Kling 1080p shots. Both include text and assembly, no voice. No changes or charges. Which would you like to review?`,
       options:[{id:'starter',label:zh?'建立 Starter 草稿':'Create Starter draft'},{id:'premium',label:zh?'查看 Premium 方案':'View Premium plan'}],allowMultiple:false,allowOther:true };
   }
   return { quote, alternative, review() {
     // Draft wording alone cannot spend credits. Reruns still go through execution approval.
+    const approvalRequested = /wait for approval|等我核准/i.test(message);
     if (!g.executionRequest && !g.remainingWork?.length && g.ops.some(op => op.kind === 'update_node') &&
       g.ops.every(op => op.kind === 'mark_stale' || (op.kind === 'update_node' && original.has(op.nodeId) &&
-        typeof op.patch.prompt === 'string' && Object.keys(op.patch).length === 1))) return 'allow';
+        typeof op.patch.prompt === 'string' && Object.keys(op.patch).length === 1))) return approvalRequested ? 'proposal' : 'allow';
     const affected = affectedModelNodes(g);
     const rows = dependencies(g, affected.map(n => n.id));
-    const needsConsent = named.some(m => !affected.some(n => n.data.modelId === m.id)) ||
+    const needsConsent = approvalRequested || named.some(m => !affected.some(n => n.data.modelId === m.id)) ||
       /(?:reduce.{0,30}cost|cheaper|lower.cost|降低.{0,10}成本|省錢|節省|full.motion|全動態|kling|可靈|all.{0,18}ai.video|全.{0,8}AI.{0,5}影片|\b(?:1k|2k|4k|480p|720p|1080p)\b)/i.test(message);
     const changedSettings = needsConsent || affected.some(n => {
       const old = original.get(n.id);

@@ -20,7 +20,6 @@ import { CANVAS_AGENT_MESSAGE_MAX as MESSAGE_MAX } from "@/service/canvas-agent/
 export type CanvasAgentDraft = {
   text: string;
   seq: number;
-  planFirst?: boolean;
   imageUrls?: string[];
   documents?: { url: string; name: string }[];
 };
@@ -71,7 +70,6 @@ export function CanvasAgentComposer({
     text: string,
     imageUrls: string[],
     documents: { url: string; name: string }[],
-    planFirst: boolean,
   ) => void | boolean | Promise<void | boolean>;
 }) {
   const consumed = useRef<number | null>(null);
@@ -86,7 +84,6 @@ export function CanvasAgentComposer({
   // Preserve local Files, their preview URLs and any partial uploads across a failed-turn edit.
   const suspended = useRef<{ text: string; files: Attachment[]; uploads: Map<string, string> } | null>(null);
   const [input, setInputState] = useState("");
-  const [planFirst, setPlanFirst] = useState(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -151,7 +148,6 @@ export function CanvasAgentComposer({
     uploadedUrlsRef.current = new Map();
     attachmentsRef.current = restored;
     setAttachments(restored);
-    setPlanFirst(draft.planFirst === true);
     setInput(draft.text);
     setFocusSeq(draft.seq);
     onDraftAccepted?.(draft.seq);
@@ -175,7 +171,6 @@ export function CanvasAgentComposer({
     uploadedUrlsRef.current = saved?.uploads ?? new Map();
     attachmentsRef.current = saved?.files ?? [];
     setAttachments(attachmentsRef.current);
-    setPlanFirst(false);
     setInput(saved?.text ?? "");
   }
 
@@ -290,7 +285,7 @@ export function CanvasAgentComposer({
         if (item.kind === "document") documents.push({ url: uploadedUrl, name: item.file.name });
         else urls.push(uploadedUrl);
       }
-      if ((await onSend(text, urls, documents, planFirst)) === false) return;
+      if ((await onSend(text, urls, documents)) === false) return;
       finishEdit();
     } catch {
       setLocalError(copy.attachmentFailed);
@@ -331,7 +326,6 @@ export function CanvasAgentComposer({
       }`}
     >
       {context}
-      {planFirst && <p role="status" className="text-xs text-[#c6f24b]">{isZh ? '規劃模式 · 套用前需核准' : 'Plan · approval required before edits'}</p>}
       {dragging ? <p className="text-center text-[12px] text-[#c6f24b]">{copy.dropAttachment}</p> : null}
       {attachments.length > 0 ? (
         <div className="flex flex-wrap gap-2">

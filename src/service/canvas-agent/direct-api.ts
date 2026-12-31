@@ -10,7 +10,7 @@ const MAX_IDENTICAL_CALLS = 2;
 const LAST_STEP_NOTE = 'This is your last step: tools will not run. Reply with what you changed, what is left and what to do next.';
 
 // Keep execution under our control so approval tools stop the turn immediately.
-export const directGenerate: CanvasAgentGenerate = async ({ system, messages, tools = {}, maxSteps, parallelTools, reasoning = 'low', onText, onProgress, signal }) => {
+export const directGenerate: CanvasAgentGenerate = async ({ system, messages, tools = {}, maxSteps, parallelTools, onText, onProgress, signal }) => {
   // Assistant turns from chat history may carry images; tool-call parts must survive continuation.
   const history = messages.map(message => message.role === 'assistant' && Array.isArray(message.content)
     ? { ...message, content: message.content.filter(part => part.type !== 'image' && part.type !== 'file') }
@@ -27,7 +27,7 @@ export const directGenerate: CanvasAgentGenerate = async ({ system, messages, to
         messages: last && history.at(-1)?.role === 'tool' ? [...history, { role: 'user' as const, content: LAST_STEP_NOTE }] : history,
         ...(last ? { toolChoice: 'none' as const } : {}),
         // generateContent reads thinkingConfig; a top-level thinkingLevel only applies to Interactions.
-        providerOptions: { google: { thinkingConfig: { thinkingLevel: reasoning } } },
+        providerOptions: { google: { thinkingConfig: { thinkingLevel: 'low' } } },
         maxRetries: MAX_RETRIES, maxOutputTokens: 16_384,
         abortSignal: signal, timeout: { totalMs: 300_000 },
       };

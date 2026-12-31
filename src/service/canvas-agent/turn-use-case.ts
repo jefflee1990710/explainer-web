@@ -87,8 +87,7 @@ export type SendCanvasAgentMessageInput = {
   canvasId: string;
   text: string;
   language: CanvasAgentLanguage;
-  planFirst?: boolean;
-  askOnly?: boolean;
+  review?: 'quality' | 'continuity';
   turnId?: string;
   decision?: {messageId:string; selected:number[] | null};
   imageUrls?: string[];
@@ -100,7 +99,9 @@ export async function sendCanvasAgentMessage(
   onText?: (text: string) => void,
   onProgress?: (label: string) => void,
 ) {
-  if (input.askOnly && input.decision !== undefined) return { ok: false as const, error: 'Ask is read-only' };
+  if (('askOnly' in input && input.askOnly) || ('planFirst' in input && input.planFirst))
+    return { ok: false as const, error: 'Assistant updated. Refresh before sending.' };
+  if (input.review && input.decision !== undefined) return { ok: false as const, error: 'Video review is read-only' };
   const run = (control?: TurnControl) => processTurn(userId, input, onText, onProgress, control);
   if (input.turnId === undefined) return run();
   const key = turnKey(userId, input.canvasId, input.turnId);
@@ -133,10 +134,10 @@ async function processTurn(
   if (!project) return { ok: false as const, error: "Canvas not found" };
   const threadId = await requireAgentThread(userId, project._id, input.threadId);
   const [budget, catalog, library, history, nodes, creative] = await Promise.all([
-    readPlanningBudget(userId, project), getCanvasModelCatalog(),
+    readPlanningBudget(project), getCanvasModelCatalog(),
     listCanvasLibraryAssets(userId),
     listCanvasAgentMessages(userId, input.canvasId, CANVAS_AGENT_HISTORY_LIMIT, undefined, threadId),
-    input.planFirst || input.askOnly ? project.nodes : fillMissingMediaMeta(userId, input.canvasId, project.nodes,
+    input.review ? project.nodes : fillMissingMediaMeta(userId, input.canvasId, project.nodes,
       // Avoid writes outside the cancellation-guarded transaction.
       control ? { saveMeta: async () => {} } : undefined),
     readCreativeContext(userId, project._id, undefined, threadId),
@@ -155,8 +156,7 @@ async function processTurn(
     budget, changeReview,
     ...base,
     ...creative,
-    planFirst:input.planFirst,
-    askOnly: input.askOnly,
+    review: input.review,
     signal: control?.signal,
     // Store tool names only, never arguments or intermediate outputs.
     onProgress: label => {
@@ -221,7 +221,7 @@ async function processTurn(
     ...(turn.ops.length ? { ops: turn.ops } : {}),
     ...(turn.question ? { question: turn.question } : {}),
   };
-  if ((input.planFirst || turn.requiresReview) && turn.ops.length) {
+  if (turn.requiresReview && turn.ops.length) {
     const proposal = makeProposal(base, turn);
     if (proposal.groups.length) {
       reply.proposal = {...proposal, userMessageId:user._id,

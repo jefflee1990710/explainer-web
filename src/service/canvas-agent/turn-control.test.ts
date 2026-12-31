@@ -5,9 +5,9 @@ import { withTurnControl, stopTurn, turnKey } from './turn-control';
 import { runCanvasAgentTurn } from './loop';
 import { createCanvasAgentReplyStream } from './reply-stream';
 
-test('Ask exposes only read tools and never creates an execution request or repairs the graph', async () => {
+test('Video review exposes only read tools and never creates an execution request or repairs the graph', async () => {
   const result = await runCanvasAgentTurn({ language: 'en', message: 'edit and run', history: [],
-    nodes: [], edges: [], catalog: [], assets: [], askOnly: true, planFirst: true,
+    nodes: [], edges: [], catalog: [], assets: [], review: 'continuity',
     generate: async ({ tools }) => {
       assert.deepEqual(Object.keys(tools ?? {}).sort(), ['analyze_audio', 'analyze_reference_video', 'browse_webpage', 'canvas_history_diff', 'compare_media',
         'estimate_workflow_cost', 'evaluate_generation', 'extract_video_frames', 'get_canvas', 'get_execution_status',

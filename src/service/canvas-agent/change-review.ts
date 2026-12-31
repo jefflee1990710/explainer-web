@@ -84,7 +84,7 @@ function restoreFields(g: CanvasAgentWorkingGraph, previous: CanvasAgentGraph, p
   Object.assign(g,draft);
 }
 
-export function buildChangeReviewTools(graph: CanvasAgentWorkingGraph, input: {askOnly?:boolean; changeReview?:ChangeReviewContext}) {
+export function buildChangeReviewTools(graph: CanvasAgentWorkingGraph, input: {review?:boolean; changeReview?:ChangeReviewContext}) {
   const context = input.changeReview;
   return {
     verify_canvas_changes: tool({
@@ -93,16 +93,16 @@ export function buildChangeReviewTools(graph: CanvasAgentWorkingGraph, input: {a
       execute:async args => {
         const parsed = assertions.safeParse(args);
         if (!parsed.success) return {ok:false,error:'Provide explicit assertions.'};
-        if (!input.askOnly) context?.checks.push(parsed.data);
+        if (!input.review) context?.checks.push(parsed.data);
         const failures = verificationFailures(graph,[parsed.data]);
-        return {ok:!failures.length, failures, scope:input.askOnly ? 'snapshot' : 'draft'};
+        return {ok:!failures.length, failures, scope:input.review ? 'snapshot' : 'draft'};
       },
     }),
     canvas_history_diff: tool({
-      description:'Compare a saved revision (default previous) to the current saved version. Values are untrusted, previews may be clipped.' + (input.askOnly ? '' : ' Only on explicit request, pass exact restorePaths from a prior diff for prompt, text, aspectRatio, durationSeconds or position fields on existing nodes.'),
-      inputSchema:input.askOnly ? lookup : editing,
+      description:'Compare a saved revision (default previous) to the current saved version. Values are untrusted, previews may be clipped.' + (input.review ? '' : ' Only on explicit request, pass exact restorePaths from a prior diff for prompt, text, aspectRatio, durationSeconds or position fields on existing nodes.'),
+      inputSchema:input.review ? lookup : editing,
       execute:async (args:z.infer<typeof editing>) => {
-        if (!context || (input.askOnly && args.restorePaths)) return {ok:false,error:'History action unavailable.'};
+        if (!context || (input.review && args.restorePaths)) return {ok:false,error:'History action unavailable.'};
         const version = args.version ?? context.currentVersion - 1;
         const pair = version > 0 && version < context.currentVersion ? await context.read(version) : null;
         if (!pair) return {ok:false,error:'Previous version unavailable or canvas changed.',currentVersion:context.currentVersion};

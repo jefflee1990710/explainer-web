@@ -57,7 +57,7 @@ describe("runCanvasAgentTurn", () => {
 
   for (const repair of [false, true]) it(`discards the whole draft on a ${repair ? 'repair' : 'first-pass'} question`, async () => {
     let calls = 0;
-    const res = await runCanvasAgentTurn({ ...base, planFirst: repair, message: 'Make a campaign', history: [], generate: async ({tools}) => {
+    const res = await runCanvasAgentTurn({ ...base, message: 'Make a campaign', history: [], generate: async ({tools}) => {
       if (++calls === 1) {
         await call(tools, 'add_model_node', { modelId: 'openrouter:bytedance-seed/seedream-5-0-pro' });
         await call(tools, 'update_project_memory', { character: 'Jim' });

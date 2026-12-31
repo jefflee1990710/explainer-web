@@ -1,7 +1,7 @@
 import type { CanvasFlowRunState, CanvasJob, CanvasProject } from '@/model/canvas';
 import type { CanvasBudgetIssue } from '@/model/canvas-budget';
 import type { CanvasModelSpec } from '@/model/canvas-model';
-import type { PlanningBudget } from '@/service/canvas-agent/planning-budget';
+import type { ExecutionBudget } from '@/service/canvas-agent/planning-budget';
 import { addUsd } from '@/service/billing/usd';
 import { flowWriteIds } from '../../core/active-flows';
 import { determineNodeExecutionDecision } from '../../core/upstream';
@@ -64,7 +64,7 @@ export async function quoteFlow(project: CanvasProject, run: CanvasFlowRunState,
   return quote;
 }
 
-export function budgetIssue(quote: FlowQuote, budget: PlanningBudget): CanvasBudgetIssue | undefined {
+export function budgetIssue(quote: FlowQuote, budget: ExecutionBudget): CanvasBudgetIssue | undefined {
   const { requiredUsd, unbounded } = quote;
   const availableUsd = budget.walletUsd === 'unlimited' ? requiredUsd : budget.walletUsd;
   const limit = Math.min(budget.flowUsd ?? Infinity,budget.projectRemainingUsd ?? Infinity);

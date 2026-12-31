@@ -121,7 +121,7 @@ test("starters target current IDs, draft replacement is guarded and @ selects be
     assert.equal(field.textContent, "retry");
     reject = false;
     await act(async () => send.click());
-    assert.deepEqual(sent.pop(), ["retry", [], [], false]);
+    assert.deepEqual(sent.pop(), ["retry", [], []]);
     assert.equal(field.textContent, "original");
     assert.equal(dirty.at(-1), true);
     host.querySelector<HTMLButtonElement>('[aria-label="Stop response"]')!.click();
@@ -142,7 +142,7 @@ test("starters target current IDs, draft replacement is guarded and @ selects be
     assert.equal(sent.length, 0);
     assert.equal(field.querySelector("[data-reference]")?.textContent, "Clip");
     await enter();
-    assert.deepEqual(sent, [["original [node:v]", imageUrls, documents, false]]);
+    assert.deepEqual(sent, [["original [node:v]", imageUrls, documents]]);
     assert.equal(field.textContent, "");
     assert.equal(dirty.at(-1), false);
   } finally {

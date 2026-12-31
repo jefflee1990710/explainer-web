@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createWorkingGraph } from './working-graph';
 import { buildChangeReviewTools, verificationFailures, type ChangeReviewContext } from './change-review';
 
-function setup(askOnly=false) {
+function setup(review=false) {
   const position = {x:5,y:6};
   const current = {nodes:[
     {id:'p',type:'prompt' as const,position,data:{text:'new',label:'new label'}},
@@ -15,7 +15,7 @@ function setup(askOnly=false) {
   const changeReview:ChangeReviewContext = {currentVersion:2,checks:[],read:async version => {
     assert.equal(version,1); return {previous,current};
   }};
-  const tools = buildChangeReviewTools(graph,{askOnly,changeReview});
+  const tools = buildChangeReviewTools(graph,{review,changeReview});
   const options = {toolCallId:'id',messages:[],context:{}};
   const history = (restorePaths?:string[]) => {
     const args = {version:1,restorePaths};
@@ -36,7 +36,7 @@ test('explicit checks are reevaluated against the actual returned graph',async()
   assert.deepEqual(await verify({},options),{ok:false,error:'Provide explicit assertions.'});
 });
 
-test('Ask only compares revisions even when called directly',async()=>{
+test('Video review only compares revisions even when called directly',async()=>{
   const {graph,history} = setup(true);
   assert.match(JSON.stringify(await history()),/nodes.p.data.text/);
   assert.match(JSON.stringify(await history(['nodes.p.data.text'])),/unavailable/);

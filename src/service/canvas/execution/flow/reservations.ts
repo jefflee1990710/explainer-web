@@ -4,7 +4,7 @@ import { getDb } from '@/dao/mongo';
 import type { CanvasFlowRunState, CanvasProject } from '@/model/canvas';
 import type { CanvasBudgetIssue } from '@/model/canvas-budget';
 import { addUsd, subUsd } from '@/service/billing/usd';
-import { planningBudget } from '@/service/canvas-agent/planning-budget';
+import { executionBudget } from '@/service/canvas-agent/planning-budget';
 import { findFlow } from '../../core/active-flows';
 import { pendingWrites } from './upstream';
 import { budgetIssue, outstandingUsd, type FlowQuote } from './spending';
@@ -23,10 +23,10 @@ async function holds() {
   await indexed;
   return collection;
 }
-export async function reservedUsd(payer:string,canvasId:ObjectId,session?:ClientSession,exclude?:{flowRunId?:string;nodeId:string}) {
+export async function reservedUsd(payer:string | null,canvasId:ObjectId,session?:ClientSession,exclude?:{flowRunId?:string;nodeId:string}) {
   const [index,projects,jobs] = await Promise.all([holds(),canvasProjectsCollection(),canvasJobsCollection()]);
   let wallet=0,canvas=0;
-  for await (const hold of index.find({$or:[{payer},{canvasId}]},{session})) {
+  for await (const hold of index.find(payer === null ? {canvasId} : {$or:[{payer},{canvasId}]},{session})) {
     const project=await projects.findOne({_id:hold.canvasId},{session,projection:{activeFlowRun:1,parallelFlowRuns:1}});
     const run=project && findFlow(project,hold._id);
     if (!run?.spendingCaps || run.aborted || run.status!=='running') {
@@ -57,7 +57,7 @@ export async function reserveFlow(project:CanvasProject,run:CanvasFlowRunState,q
     if (!Number.isFinite(job.chargedUsd) || job.chargedUsd<0)throw new Error('無法確認歷史收費');
     spent=addUsd(spent,job.chargedUsd);
   }
-  const limits=planningBudget(user,budget,spent);
+  const limits=executionBudget(user,budget,spent);
   if(limits.walletUsd!=='unlimited')limits.walletUsd=Math.max(0,subUsd(limits.walletUsd,held.wallet));
   const issue=budgetIssue(quote,limits);
   if(issue)throw new AdmissionError(issue);

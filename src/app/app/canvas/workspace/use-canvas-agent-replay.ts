@@ -62,7 +62,7 @@ export function useCanvasAgentReplay({
         }
         if (!res) throw new Error('Assistant stream ended without a result');
         if (!res.ok) return res;
-        if (input.askOnly) return { ...res, active: false };
+        if (input.review) return { ...res, active: false };
         // Apply the persisted result, including remote edits, normalized groups and skipped writes.
         const conflicts = acceptGraph(base, res.graph);
         return {

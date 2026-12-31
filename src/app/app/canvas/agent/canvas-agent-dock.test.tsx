@@ -26,7 +26,7 @@ test('only continuity is available and requires a current video', async () => {
   assert.equal(render({ outputKind: 'image', outputUrl: 'still' }), '');
 });
 
-test('dock scopes drafts, preserves mode on retry and recovers from a stopped stream', async () => {
+test('dock scopes drafts, uses Agent on retry and recovers from a stopped stream', async () => {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost', pretendToBeVisual: true });
   Object.assign(globalThis, { window: dom.window, document: dom.window.document,
     HTMLElement: dom.window.HTMLElement, React, IS_REACT_ACT_ENVIRONMENT: true });
@@ -128,16 +128,16 @@ test('dock scopes drafts, preserves mode on retry and recovers from a stopped st
     await submit();
     assert.equal(calls.length, 3);
     for (const input of calls) {
-      assert.equal(input.askOnly, false);
-      assert.equal(input.planFirst, false);
+      assert.ok(!('askOnly' in input));
+      assert.ok(!('planFirst' in input));
     }
     await click('Skip');
     assert.equal(button('New chat').disabled, false);
     assert.doesNotMatch(host.textContent!, /AI Video Prompt Review/);
     await click('Style Continuity Analysis');
     const input = calls.at(-1)!;
-    assert.equal(input.askOnly, true);
-    assert.equal(input.planFirst, false);
+    assert.equal(input.review, 'continuity');
+    assert.ok(!('planFirst' in input));
     assert.match(input.text, /^\[node:clip\] /);
     assert.match(input.text, /inspect_output.*continuity=true.*timestamps/);
     assert.doesNotMatch(input.text, /node:other|https:/);
@@ -145,9 +145,9 @@ test('dock scopes drafts, preserves mode on retry and recovers from a stopped st
     const previous = calls.length;
     await renderDock({ text: 'Reduce clip costs' });
     assert.equal(calls.length, previous);
-    assert.match(host.textContent!, /Plan · approval required/);
+    assert.doesNotMatch(host.textContent!, /Plan · approval required/);
     await submit();
-    assert.equal(calls.at(-1)?.planFirst, true);
+    assert.ok(!('planFirst' in calls.at(-1)!));
     assert.equal(calls.at(-1)?.text, 'Reduce clip costs');
   } finally {
     await act(async () => root.unmount());
