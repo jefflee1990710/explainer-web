@@ -1,5 +1,10 @@
 # Scro Pipeline 與全導演模型對照表
 
+## 節點提示詞模板
+
+只有 Talking Head 保留動作模板選單；其他節點不提供提示詞模板、追加或還原功能，既有提示詞保持不變。Assistant 只可查詢及套用 Talking Head 動作模板。模型尺寸／品質預設、聲線及樣式設定不受影響。
+
+
 ### Canvas Talking Head（2026-12-30）
 
 - `scro:talking-head-clip` 是可執行的 Scro 工具節點。必填角色圖 `startImage`、講稿 `prompt`；背景圖 `image` 選填。可設定 9:16 / 16:9 / 1:1、首幀 1K（預設）/ 2K / 4K、動作模板、語言、聲線、克隆聲與語速。

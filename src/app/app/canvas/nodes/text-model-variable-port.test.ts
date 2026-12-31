@@ -63,7 +63,7 @@ function card(isZh: boolean) {
     statusBadge: null,
     templateText: "hello {{tone}}",
     templateVars: {},
-    toolParams: {},
+    toolParams: { promptTemplate: "legacy-preset" },
     updateToolParam: () => {},
   } as ModelNodeCardView;
   return createElement(CanvasNodeActionsContext.Provider, {
@@ -80,6 +80,7 @@ function variablePort(html: string): string {
 
 test("the text-model prompt shows a dialog preview and Variable on the left", () => {
   const html = renderToStaticMarkup(shell(card(false)));
+  assert.doesNotMatch(html, /Prompt template|Append next template|Restore template/);
   const port = variablePort(html);
   assert.match(port, /Variable/);
   assert.match(port, /data-handleid="settings"/);
@@ -94,6 +95,7 @@ test("the text-model prompt shows a dialog preview and Variable on the left", ()
 
 test("the text-model Variable label is 變數 in Chinese", () => {
   const html = renderToStaticMarkup(shell(card(true)));
+  assert.doesNotMatch(html, /Prompt template|Append next template|Restore template/);
   const port = variablePort(html);
   assert.match(port, /變數/);
   assert.match(port, /選填/);
@@ -125,6 +127,7 @@ test("a wired Setting still lands on the Variable port and reads Wired", () => {
       }),
     ),
   );
+  assert.doesNotMatch(html, /Prompt template|Append next template|Restore template/);
   const port = variablePort(html);
   assert.match(port, /Variable/);
   assert.match(port, /Wired/);

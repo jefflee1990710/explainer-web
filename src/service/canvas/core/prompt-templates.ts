@@ -11,12 +11,7 @@ export function isHeyGenAvatarModel(spec?: CanvasModelSpec) {
 
 export type TemplateKind = 'avatar' | 'image' | 'video' | 'text';
 export function templateKind(spec?: CanvasModelSpec): TemplateKind | undefined {
-  if (!spec?.inputs.some(port => port.id === 'prompt') || /upscale/i.test(spec.id)) return;
-  // Motion templates live on the Talking Head pipeline, not raw HeyGen avatar nodes.
-  if (spec.id === 'scro:talking-head-clip') return 'avatar';
-  if (isHeyGenAvatarModel(spec)) return;
-  const { category } = spec;
-  if (category === 'image' || category === 'video' || category === 'text') return category;
+  if (spec?.id === 'scro:talking-head-clip') return 'avatar';
 }
 
 export function combinePrompt(text: string, prompt: string, mode: 'append' | 'replace') {

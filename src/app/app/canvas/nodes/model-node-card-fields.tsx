@@ -1,6 +1,5 @@
-import { PromptTemplatePicker } from './prompt-template-picker';
 import { avatarLevel, avatarLevels } from '@/service/canvas/core/avatar-motion';
-import { isHeyGenAvatarModel, templateKind } from '@/service/canvas/core/prompt-templates';
+import { isHeyGenAvatarModel } from '@/service/canvas/core/prompt-templates';
 import { TalkingHeadFields } from './talking-head-fields';
 import { TALKING_HEAD_CLIP_MODEL_ID } from '@/service/canvas/core/talking-head-clip';
 import {
@@ -75,15 +74,13 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
   const promptEdited = data.toolParams?.promptEdited === true;
   const wiredPrompt = isPromptWired ? readConnectedPromptText(id, nodes, edges, catalog) : undefined;
   const shownPrompt = isPromptWired && !promptEdited ? (wiredPrompt ?? "") : (data.prompt ?? "");
-  const kind = promptPort && templateKind(spec);
-  const templateField = kind === 'avatar' ? 'avatarTemplate' : 'promptTemplate';
-  const savePrompt = (prompt: string, key?: string) => {
+  const savePrompt = (prompt: string) => {
     onUpdateNodeData(
       id,
       // Editing the prompt requests AI generation rather than replaying the local scene.
-      key || isPromptWired || (motion && toolParams.motionLocal) ? { prompt, toolParams: {
-        ...toolParams, ...(key && { [templateField]: key }),
-        ...(key && kind === 'avatar' && { expressiveness: avatarLevel(spec.providerModelId, key) }), ...(isPromptWired && { promptEdited: true }), ...(motion && { motionLocal: false }),
+      isPromptWired || (motion && toolParams.motionLocal) ? { prompt, toolParams: {
+        ...toolParams,
+        ...(isPromptWired && { promptEdited: true }), ...(motion && { motionLocal: false }),
       } } : { prompt },
     );
   };
@@ -94,8 +91,6 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
     <>
       {spec.id === TALKING_HEAD_CLIP_MODEL_ID && <TalkingHeadFields isZh={isZh} disabled={isBusy || isFlowRunning}
         template={toolParams.avatarTemplate} onTemplate={(avatarTemplate) => updateToolParam('avatarTemplate', avatarTemplate)} />}
-      {kind && spec.id !== TALKING_HEAD_CLIP_MODEL_ID && <PromptTemplatePicker key={kind} kind={kind} isZh={isZh} disabled={isBusy || isFlowRunning}
-        text={shownPrompt} wired={isPromptWired && !promptEdited} preset={toolParams[templateField]} onApply={savePrompt} />}
       {isHeyGenAvatarModel(spec) && <div className="nodrag space-y-1 text-xs text-white/80">
         <fieldset disabled={isBusy || isFlowRunning}>
           <legend>{isZh ? '動作表現強度' : 'Motion expressiveness'}</legend>
@@ -115,7 +110,6 @@ export function ModelNodeCardFields(view: ModelNodeCardView) {
         </fieldset>
       </div>}
       <ModelPromptField
-        inline={(kind === 'avatar' || !!toolParams[templateField]) && !!kind && !isBusy && !isFlowRunning && (!isPromptWired || promptEdited)}
         isZh={isZh}
         text={shownPrompt}
         vars={templateVars}

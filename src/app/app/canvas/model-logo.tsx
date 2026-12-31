@@ -1,4 +1,4 @@
-import { Presentation, ChartNoAxesCombined, MousePointerClick, PenTool, PlaySquare, Spline, Type, type LucideIcon } from 'lucide-react';
+import { PictureInPicture2, Presentation, ChartNoAxesCombined, MousePointerClick, PenTool, PlaySquare, Spline, Type, type LucideIcon } from 'lucide-react';
 
 // Built-in tools use line icons; provider marks live in public/canvas/model-logos.
 export type CanvasModelLogoAsset = { alt: string } & ({ src: string } | { icon: LucideIcon });
@@ -39,6 +39,7 @@ const MODEL_LOGOS: ReadonlyArray<{
   { match: /birefnet/, asset: { src: "/canvas/model-logos/birefnet.svg", alt: "BiRefNet" } },
   { match: /alibaba/, asset: { src: "/canvas/model-logos/alibaba.svg", alt: "Alibaba" } },
   { match: /elevenlabs|^tts$/, asset: { src: "/canvas/model-logos/tts.png", alt: "Text to speech" } },
+  { match: /^talking-head-pip$/, asset: { icon: PictureInPicture2, alt: 'Talking Head Overlay' } },
   { match: /^talking-head(?:-clip)?$/, asset: { src: "/canvas/model-logos/talking-head.png", alt: "Talking head" } },
   { match: /^explainer$/, asset: { src: "/canvas/model-logos/explainer.png", alt: "Explainer" } },
   { match: /^explainer-frame$/, asset: { src: "/canvas/model-logos/explainer.png", alt: "Explainer" } },

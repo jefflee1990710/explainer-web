@@ -20,3 +20,10 @@ test('Talking Head node uses avatar motion templates', () => {
   assert.ok(spec);
   assert.equal(templateKind(spec), 'avatar');
 });
+
+test('only Talking Head offers a node prompt preset, including image, video and text models', async () => {
+  const { STATIC_CANVAS_MODELS } = await import('@/service/canvas/catalog/model-catalog');
+  for (const spec of STATIC_CANVAS_MODELS) {
+    assert.equal(templateKind(spec), spec.id === 'scro:talking-head-clip' ? 'avatar' : undefined, spec.id);
+  }
+});

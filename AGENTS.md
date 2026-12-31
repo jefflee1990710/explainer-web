@@ -1,5 +1,8 @@
 # AGENTS.md
 
+**Canvas prompt presets:** Only Talking Head offers a motion template selector. Other nodes use direct prompt editing without prompt template selection, append or restore controls; legacy prompt content is preserved. Assistant template discovery/application follows the same restriction. Model execution presets (size/quality), voice and style controls are unchanged.
+
+
 [Commands](#common-commands) · [Layout](#repository-layout) · [Architecture](#architecture-notes) · [Import rules](#code-style--conventions) · [Environment](#environment-setup)
 
 ## Project overview

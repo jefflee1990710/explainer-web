@@ -746,7 +746,7 @@ describe("canvas agent tools", () => {
   });
 });
 
-it('Assistant applies only compatible templates and preserves upstream prompts', () => {
+it('Assistant rejects removed presets and preserves upstream prompts', () => {
   const g = fresh();
   T.add_model_node(g, { modelId: SEEDREAM, promptText: 'Coffee' });
   const node = g.nodes.find(n => n.type === 'model')!;
@@ -755,18 +755,21 @@ it('Assistant applies only compatible templates and preserves upstream prompts',
   });
   assert.ok(apply('walk', true).error);
   assert.ok(apply('luxury').error);
-  assert.equal(apply('luxury', true).error, undefined);
-  assert.match(node.data.prompt!, /^Coffee\n\n/);
-  assert.equal(node.data.toolParams?.promptEdited, true);
-  assert.equal(node.data.toolParams?.promptTemplate, 'luxury');
+  assert.ok(apply('luxury', true).error);
+  assert.equal(node.data.prompt ?? '', '');
+  assert.equal(node.data.toolParams?.promptEdited, undefined);
+  assert.equal(node.data.toolParams?.promptTemplate, undefined);
   assert.equal(g.nodes.find(n => n.type === 'prompt')?.data.text, 'Coffee');
 });
 
-it('Assistant can discover, apply and restore every built-in prompt template', async () => {
+it('Assistant can discover, apply and restore every Talking Head motion template', async () => {
   const { buildResearchTools } = await import('./research-tools');
   const { templateKind, templates } = await import('@/service/canvas/core/prompt-templates');
   const search = buildResearchTools(process.env, fetch, STATIC_CANVAS_MODELS).search_prompt_library;
-  for (const [kind, count] of Object.entries({ avatar: 15, image: 15, video: 15, text: 12 })) {
+  for (const query of ['image', 'video', 'text', SEEDREAM]) {
+    assert.deepEqual(await search.execute!({ query, listTemplates: true }, {toolCallId:'test', messages:[], context:{}}), []);
+  }
+  for (const [kind, count] of Object.entries({ avatar: 15 })) {
     const spec = STATIC_CANVAS_MODELS.find(m => templateKind(m) === kind)!;
     const groups = templates[templateKind(spec)!];
     const result = await search.execute!({ query: spec.id, listTemplates: true }, {toolCallId:'test', messages:[], context:{}});

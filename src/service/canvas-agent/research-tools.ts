@@ -21,11 +21,11 @@ export function buildResearchTools(env:NodeJS.ProcessEnv = process.env, request 
   let remaining = 4;
   return {
     search_prompt_library: tool({
-      description:'Search Scro production guidance and examples by short model or topic keywords (e.g. Kling impact, Seedance camera, identity, still). For built-in templates use query = exact catalog ID and listTemplates=true, or query avatar/image/video/text.',
+      description:'Search Scro production guidance and examples by short model or topic keywords (e.g. Kling impact, Seedance camera, identity, still). Motion presets are available only for Talking Head: query its exact catalog ID or avatar with listTemplates=true.',
       inputSchema:z.object({query:z.string().trim().min(1).max(120), listTemplates:z.boolean().optional()}),
       execute:async ({query, listTemplates}) => {
         if (listTemplates) {
-          const kind = query === 'avatar' || query === 'image' || query === 'video' || query === 'text'
+          const kind = query === 'avatar'
             ? query : templateKind(catalog.find(model => model.id === query));
           return kind ? templates[kind] : [];
         }
