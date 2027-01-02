@@ -185,14 +185,14 @@ export function McpView({
       </h1>
       <section
         aria-labelledby="setup-title"
-        className="mt-6 grid min-w-0 overflow-hidden rounded-3xl bg-accent-ink text-paper lg:grid-cols-[minmax(0,1fr)_18rem]"
+        className="mt-6 grid min-w-0 overflow-hidden rounded-3xl [--setup-ink:#12141c] bg-(--setup-ink) text-white lg:grid-cols-[minmax(0,1fr)_18rem]"
       >
         <div className="min-w-0 p-5 sm:p-7">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="setup-title" tabIndex={-1} className="font-display text-xl font-bold">
               {tr("安裝提示詞", "安装提示词", "Installation prompt")}
             </h2>
-            <span className="rounded-full border border-paper/30 px-3 py-1 font-mono text-xs text-lime">
+            <span className="rounded-full border border-white/30 px-3 py-1 font-mono text-xs text-lime">
               {includeKey ? "API Key" : "OAuth"}
             </span>
           </div>
@@ -200,7 +200,7 @@ export function McpView({
             id="prompt"
             data-private={includeKey || undefined}
             tabIndex={0}
-            className="my-5 select-all whitespace-pre-wrap rounded-2xl border border-paper/15 bg-paper/5 p-4 text-base leading-7 focus-visible:outline-lime"
+            className="my-5 select-all whitespace-pre-wrap rounded-2xl border border-white/15 bg-white/5 p-4 text-base leading-7 focus-visible:outline-lime"
           >
             {prompt}
           </p>
@@ -234,12 +234,12 @@ export function McpView({
               />
               <span
                 aria-hidden="true"
-                className="h-6 w-11 shrink-0 rounded-full bg-paper/40 p-1 after:block after:size-4 after:rounded-full after:bg-paper after:transition-transform peer-checked:bg-lime peer-checked:after:translate-x-5 peer-checked:after:bg-accent-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 motion-reduce:after:transition-none"
+                className="h-6 w-11 shrink-0 rounded-full bg-neutral-500 p-1 after:block after:size-4 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-lime peer-checked:after:translate-x-5 peer-checked:after:bg-(--setup-ink) peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 motion-reduce:after:transition-none"
               />
               {tr("顯示並複製 API Key", "显示并复制 API Key", "Show & copy API key")}
             </label>
           </div>
-          <p id="key-notice" className="mt-3 text-sm leading-6 text-paper/80" role="status">
+          <p id="key-notice" className="mt-3 text-sm leading-6 text-zinc-300" role="status">
             {!newSecret &&
               tr(
                 "使用金鑰須先在本頁建立一把新金鑰。",
@@ -253,14 +253,14 @@ export function McpView({
             )}
           </p>
         </div>
-        <aside className="bg-lime p-5 text-accent-ink sm:p-7">
+        <aside className="bg-lime p-5 text-(--setup-ink) sm:p-7">
           <h2 className="font-display text-xl font-bold">{tr("連接步驟", "连接步骤", "How to connect")}</h2>
           <ol className="mt-5 space-y-5">
             {steps.map((step, i) => (
               <li key={i} className="flex items-start gap-3 text-base leading-6">
                 <span
                   aria-hidden="true"
-                  className="grid size-7 shrink-0 place-items-center rounded-full bg-accent-ink font-mono text-sm text-lime"
+                  className="grid size-7 shrink-0 place-items-center rounded-full bg-(--setup-ink) font-mono text-sm text-lime"
                 >
                   {i + 1}
                 </span>
