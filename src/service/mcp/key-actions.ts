@@ -9,8 +9,7 @@ import {
 } from "@/service/mcp/api-keys";
 import { mcpToolCallsCollection } from "@/dao";
 
-/** Public MCP server. Clients connect here, not to a local app URL. */
-const MCP_ENDPOINT = "https://scro.io/api/mcp";
+import { getAppUrl } from "@/util/app-url";
 
 export async function createMcpKeyAction(name?: string) {
   try {
@@ -85,7 +84,7 @@ export function summarizeMcpToolCalls(recent: ToolCallUsageRow[]) {
 export async function getMcpDashboardData() {
   const user = await requireAppUser();
   const keys = await listMcpApiKeys(user.clerkUserId);
-  const endpoint = MCP_ENDPOINT;
+  const endpoint = `${new URL(getAppUrl()).origin}/api/mcp`;
 
   const since = new Date();
   since.setDate(since.getDate() - 30);

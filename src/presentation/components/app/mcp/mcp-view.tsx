@@ -169,9 +169,9 @@ export function McpView({
             <h2 className="font-display text-lg font-bold">{t("mcp.keysTitle")}</h2>
             <p className="mt-0.5 text-xs text-muted">
               {tr(
-                "所有 /api/v1/* 與 /api/mcp 請求皆使用 Authorization: Bearer exp_live_<key> 驗證。",
-                "所有 /api/v1/* 与 /api/mcp 请求皆使用 Authorization: Bearer exp_live_<key> 验证。",
-                "Authenticate all /api/v1/* and /api/mcp requests with Authorization: Bearer exp_live_<key>.",
+                "API Key 可用於 /api/v1/* 和 /api/mcp。OAuth 授權僅限 MCP，可在此撤銷。",
+                "API Key 可用于 /api/v1/* 和 /api/mcp。OAuth 授权仅限 MCP，可在此撤销。",
+                "API keys work with /api/v1/* and /api/mcp. OAuth connections are MCP-only and can be revoked here.",
               )}
             </p>
           </div>
@@ -421,6 +421,11 @@ export function McpView({
         <h2 className="font-display text-lg font-bold">{t("mcp.installTitle")}</h2>
         <p className="mt-2 break-all font-mono text-xs text-muted">{endpoint}</p>
 
+        <p className="mt-4 text-sm leading-6">{tr(
+          "支援 OAuth 的客戶端：只需新增上方網址，請助理「登入 Scro」，然後在瀏覽器確認授權。以下 API Key 設定供手動連接使用。",
+          "支持 OAuth 的客户端：只需添加上方网址，请助手「登录 Scro」，然后在浏览器确认授权。以下 API Key 配置供手动连接使用。",
+          'For OAuth clients, add just the URL above and ask your agent to “Sign in to Scro”. Approve access in your browser. The examples below use manual API keys.',
+        )}</p>
         <McpInstallBlock title={t("mcp.installCursor")} code={cursorConfig} />
         <McpInstallBlock
           title={t("mcp.installClaudeDesktop")}

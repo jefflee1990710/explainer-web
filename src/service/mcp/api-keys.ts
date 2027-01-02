@@ -69,19 +69,24 @@ export type ApiKeyAuth = {
 
 export async function authenticateApiKey(
   authorization: string | null,
+  audience?: "mcp",
 ): Promise<ApiKeyAuth | null> {
   if (!authorization?.startsWith("Bearer ")) return null;
   const secret = authorization.slice("Bearer ".length).trim();
-  if (!secret.startsWith(KEY_PREFIX)) return null;
+  const oauth = audience === "mcp" && secret.startsWith("scro_at_");
+  if (!oauth && !secret.startsWith(KEY_PREFIX)) return null;
 
   const keyHash = hashApiKey(secret);
   const keys = await mcpApiKeysCollection();
-  const apiKey = await keys.findOne({ keyHash, revokedAt: { $exists: false } });
+  const apiKey = await keys.findOne({
+    keyHash, revokedAt: { $exists: false },
+    ...(oauth ? { accessExpires: { $gt: new Date() } } : {}),
+  });
   if (!apiKey) return null;
 
   const users = await usersCollection();
   const user = await users.findOne({ clerkUserId: apiKey.clerkUserId });
-  if (!user) return null;
+  if (!user || user.isBlocked || (oauth && !user._id.equals(apiKey.userId))) return null;
 
   // Touch lastUsedAt asynchronously-ish (fire and forget is fine).
   void keys.updateOne(

@@ -22,6 +22,12 @@ const PUBLIC_TRACE_EXCLUDES = [
 ];
 
 const nextConfig: NextConfig = {
+  async headers() {
+    return [{ source: "/oauth/:path*", headers: [
+      { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+      { key: "Referrer-Policy", value: "no-referrer" },
+    ] }];
+  },
   async redirects() {
     return [{
       source: "/posts/scro-ai-telegram-community-free-tutorials-prompts-resources",

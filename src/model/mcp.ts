@@ -8,6 +8,10 @@ export type McpApiKey = {
   userId: ObjectId;
   // SHA-256 hex of the full secret; plaintext never stored.
   keyHash: string;
+  oauthClient?: string;
+  accessExpires?: Date;
+  refreshHash?: string;
+  refreshExpires?: Date;
   // First 12 chars after prefix for UI display (exp_live_xxxx…).
   keyPrefix: string;
   name: string;

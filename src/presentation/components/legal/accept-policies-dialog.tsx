@@ -13,9 +13,11 @@ import { useI18n } from "@/presentation/components/i18n-provider";
 export function AcceptPoliciesDialog({
   firstTime,
   initialMarketingOptIn = true,
+  resumeConsent = false,
 }: {
   firstTime: boolean;
   initialMarketingOptIn?: boolean;
+  resumeConsent?: boolean;
 }) {
   const { t } = useI18n();
   const titleId = useId();
@@ -41,6 +43,7 @@ export function AcceptPoliciesDialog({
       return;
     }
     await trackAsync("legal_dialog_accepted", { firstTime, marketingOptIn });
+    if (resumeConsent) return window.location.reload();
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- full navigation re-runs AppLayout server check to unmount the policy dialog
     window.location.assign("/app/canvas");
   }
