@@ -1,3 +1,4 @@
+import { selectionField } from "./canvas-selection";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod";
 import { productsCollection } from "@/dao";
@@ -81,6 +82,7 @@ export function registerBriefTools({ server, user, apiKey }: Ctx) {
       title: "Rename folder",
       description: "Rename a project folder.",
       inputSchema: {
+        ...selectionField,
         folderId: z.string(),
         name: z.string().min(1).max(80),
       },
@@ -98,7 +100,7 @@ export function registerBriefTools({ server, user, apiKey }: Ctx) {
       title: "Update video brief",
       description:
         "Replace a video's director brief and re-run storyboard generation. Send the full brief from get_video. Omitted characterIds, productIds, referenceImages, and logoUrl are cleared.",
-      inputSchema: { videoId: z.string(), ...videoBriefUpdateFields },
+      inputSchema: { ...selectionField, videoId: z.string(), ...videoBriefUpdateFields },
     },
     wrapTool(user, apiKey, "update_video_brief", async (args) => {
       const form = new FormData();
@@ -115,7 +117,7 @@ export function registerBriefTools({ server, user, apiKey }: Ctx) {
       title: "Restart video",
       description:
         "Start the video over from the brief. Clears the storyboard, stills, clip videos, reel, and export. Spent USD Credit is not refunded. Send the full brief; omitted characterIds, productIds, referenceImages, and logoUrl are cleared.",
-      inputSchema: { videoId: z.string(), ...videoBriefUpdateFields },
+      inputSchema: { ...selectionField, videoId: z.string(), ...videoBriefUpdateFields },
     },
     wrapTool(user, apiKey, "restart_video", async (args) => {
       const form = new FormData();
@@ -131,6 +133,7 @@ export function registerBriefTools({ server, user, apiKey }: Ctx) {
       title: "Update storyboard proposal",
       description: "Save edits to the storyboard proposal before or during review. Does not redraw frames.",
       inputSchema: {
+        ...selectionField,
         videoId: z.string(),
         localizedTitle: z.string(),
         englishTitle: z.string(),
@@ -152,7 +155,7 @@ export function registerBriefTools({ server, user, apiKey }: Ctx) {
     {
       title: "Retry video",
       description: "Retry a failed video. Re-runs the storyboard if it never landed; otherwise reopens production.",
-      inputSchema: { videoId: z.string() },
+      inputSchema: { ...selectionField, videoId: z.string() },
     },
     wrapTool(user, apiKey, "retry_video", async ({ videoId }) => {
       return unwrap(await retryProjectAction(videoId)).project;
@@ -164,7 +167,7 @@ export function registerBriefTools({ server, user, apiKey }: Ctx) {
     {
       title: "Delete video",
       description: "Delete a video, its generation jobs, and stored frame, clip, and reel files.",
-      inputSchema: { videoId: z.string() },
+      inputSchema: { ...selectionField, videoId: z.string() },
     },
     wrapTool(user, apiKey, "delete_video", async ({ videoId }) => {
       unwrap(await deleteVideoAction(videoId));

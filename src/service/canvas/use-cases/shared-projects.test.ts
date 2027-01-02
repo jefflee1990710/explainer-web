@@ -81,3 +81,11 @@ test('delete remains strictly owner-only', async()=>{
  const projects=async()=>({deleteOne:async(filter:Filter<CanvasProject>)=>{assert.equal(filter.clerkUserId,'editor');assert.equal(filter.$or,undefined);return {deletedCount:0};}}) as unknown as Collection<CanvasProject>;
  assert.deepEqual(await deleteCanvasProject('editor',String(id),{projects}),{deleted:false});
 });
+
+test('desktop save rejects a web change between loading and writing', async () => {
+  const projects = async () => ({
+    findOne: async () => ({...doc, editorUserIds: [], updatedAt: new Date(100)}),
+    findOneAndUpdate: async () => assert.fail('stale desktop version must not write'),
+  }) as unknown as Collection<CanvasProject>;
+  assert.equal(await saveCanvasProject('owner', String(id), {nodes: [], edges: []}, {projects}, new Date(99)), null);
+});

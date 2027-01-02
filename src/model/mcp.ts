@@ -21,6 +21,7 @@ export type McpToolCall = {
   clerkUserId: string;
   apiKeyId: ObjectId;
   tool: string;
+  canvasId?: string;
   ok: boolean;
   error?: string;
   latencyMs: number;
@@ -47,6 +48,7 @@ export const mcpToolCallSchema: z.ZodType<McpToolCall> = z.object({
   clerkUserId: z.string(),
   apiKeyId: objectIdSchema,
   tool: z.string(),
+  canvasId: z.string().optional(),
   ok: z.boolean(),
   error: z.string().optional(),
   latencyMs: z.number(),

@@ -254,6 +254,7 @@ export async function saveCanvasProject(
   canvasId: string,
   patch: SaveCanvasProjectPatch,
   deps: ProjectDeps = projectDeps,
+  expectedUpdatedAt?: Date,
 ): Promise<CanvasProject | null> {
   if (!ObjectId.isValid(canvasId)) {
     return null;
@@ -315,7 +316,7 @@ export async function saveCanvasProject(
       { _id: canvasObjectId, ...canvasMemberFilter(clerkUserId) },
       { projection: { nodes: 1, updatedAt: 1, resourceGrants: 1 } },
     );
-    if (!existing) return null;
+    if (!existing || (expectedUpdatedAt && existing.updatedAt.getTime() !== expectedUpdatedAt.getTime())) return null;
 
     const mergedNodes = mergeCanvasNodeSnapshots(existing.nodes, parsedNodes);
     const attemptSet: Partial<CanvasProject> = {

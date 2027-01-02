@@ -1,3 +1,4 @@
+import { selectionField } from "./canvas-selection";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod";
 import type { McpApiKey } from "@/model/mcp";
@@ -13,7 +14,7 @@ import {
   regenerateFrameAction,
   updateClipStoryboardAction,
 } from "@/service/generation/actions";
-import { advanceOwnedJobs } from "@/service/generation/task-advance";
+import { readVideo } from "./canvas-outputs";
 import { listTasks } from "@/service/generation/task-list";
 import { requireVideoApproval } from "@/service/mcp/video-approval";
 import {
@@ -82,6 +83,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
       description:
         "Replace one clip's full storyboard text. Omitted fields are cleared. Does not redraw the scene or render video. To change only some lines, use update_clip_guideline.",
       inputSchema: {
+        ...selectionField,
         videoId: z.string(),
         clipNumber: z.number().int().positive(),
         ...clipStoryboardFields,
@@ -111,6 +113,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
       description:
         "Save scene, camera, and voiceover text for one or more clips. Omitted fields stay as they are. Does not redraw scenes or render video, and spends no USD Credit.",
       inputSchema: {
+        ...selectionField,
         videoId: z.string(),
         clips: z
           .array(
@@ -145,6 +148,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
       title: "Regenerate scene",
       description: `Redraw the start and end scene images for the given clips from the saved guideline (${storyboardRates}). Does not render video.`,
       inputSchema: {
+        ...selectionField,
         videoId: z.string(),
         clipNumbers: z.array(z.number().int().positive()).min(1).max(40),
       },
@@ -163,6 +167,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
       title: "Regenerate frame",
       description: `Redraw one start or end frame (${storyboardRates}). Optional remark steers the redo.`,
       inputSchema: {
+        ...selectionField,
         videoId: z.string(),
         clipNumber: z.number().int().positive(),
         position: z.enum(["start", "end"]),
@@ -191,6 +196,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
       description:
         "Generate frames or videos for the given clip numbers. Each clip is charged in USD Credit on its own. Ineligible clips come back in skipped. kind videos asks the user to approve before anything is queued.",
       inputSchema: {
+        ...selectionField,
         videoId: z.string(),
         clipNumbers: z.array(z.number().int().positive()).min(1),
         kind: z.enum(["frames", "videos"]),
@@ -216,7 +222,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
     {
       title: "Generate all scene images",
       description: `Draw start and end frames for every clip that is not already drawing (${storyboardRates}, inherited frames are free).`,
-      inputSchema: { videoId: z.string() },
+      inputSchema: { ...selectionField, videoId: z.string() },
     },
     wrapTool(user, apiKey, "generate_all_scene_images", async ({ videoId }) => {
       return unwrap(await generateAllSceneImagesAction(videoId)).project;
@@ -229,7 +235,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
       title: "Generate all clips",
       description:
         "Render every clip that still needs a video. Frames must already be ready. Each clip is charged per second in USD Credit. Asks the user to approve before anything is queued.",
-      inputSchema: { videoId: z.string() },
+      inputSchema: { ...selectionField, videoId: z.string() },
       annotations: { destructiveHint: true },
     },
     wrapTool(user, apiKey, "generate_all_clips", async ({ videoId }) => {
@@ -244,7 +250,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
     {
       title: "Refresh video",
       description: "Refresh in-flight provider jobs and return the latest video, including preview URLs.",
-      inputSchema: { videoId: z.string() },
+      inputSchema: { ...selectionField, videoId: z.string() },
     },
     wrapTool(user, apiKey, "refresh_video", async ({ videoId }) => {
       const project = unwrap(await refreshGenerationAction(videoId)).project;
@@ -261,7 +267,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
       inputSchema: { videoId: z.string() },
     },
     wrapTool(user, apiKey, "preview_video", async ({ videoId }) => {
-      return videoPreview(unwrap(await getVideoAction(videoId)).project);
+      return videoPreview(await readVideo(user.clerkUserId, videoId));
     }),
   );
 
@@ -269,11 +275,10 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
     "list_tasks",
     {
       title: "List generation tasks",
-      description: "List recent generation tasks. Pass videoId to limit the list to one video. Advances in-flight jobs first.",
+      description: "List recent generation tasks. Pass videoId to limit the list to one video. Read-only snapshot.",
       inputSchema: { videoId: z.string().optional() },
     },
     wrapTool(user, apiKey, "list_tasks", async ({ videoId }) => {
-      await advanceOwnedJobs(user.clerkUserId).catch(() => {});
       return listTasks(user.clerkUserId, { videoId });
     }),
   );
@@ -284,6 +289,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
       title: "Set clip video quality tier",
       description: `Switch one clip's video quality tier ('2k_cinema' at ${formatUsdRate(VIDEO_COST_PER_SECOND_USD)}).`,
       inputSchema: {
+        ...selectionField,
         videoId: z.string(),
         clipNumber: z.number().int().positive(),
         videoQualityTier: z.enum(VIDEO_QUALITY_TIERS),
@@ -309,6 +315,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
       title: "Create simple single-clip video",
       description: `Directly generate a single-clip video from a prompt, optional first/last frames, and optional character/scene references (${formatUsdRate(VIDEO_COST_PER_SECOND_USD)}, plus ${formatUsd(FRAME_COST_USD)} when firstFrameUrl is omitted).`,
       inputSchema: {
+        ...selectionField,
         prompt: z.string().min(1).max(2000).describe("Action, scene, and camera motion description"),
         aspectRatio: z.enum(["9:16", "16:9", "1:1"]).optional().default("9:16"),
         durationSeconds: z.number().int().min(5).max(12).optional().default(6),
@@ -346,6 +353,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
       title: "Apply clip visual style",
       description: `Change one clip's visual styleId, redraw its frames in the new style (${formatUsd(FRAME_COST_USD)}/frame), and queue auto-video generation.`,
       inputSchema: {
+        ...selectionField,
         videoId: z.string(),
         clipNumber: z.number().int().positive(),
         styleId: z.string().min(1),
@@ -363,6 +371,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
       title: "Extend clip video (+6s)",
       description: `Seamlessly extend a completed clip by +6 seconds (${formatUsd(extendSixSecUsd)}) using a 39-frame protected latent prefix and character/scene/prop references, inserting a new Clip N+1 right after it.`,
       inputSchema: {
+        ...selectionField,
         videoId: z.string(),
         clipNumber: z.number().int().positive(),
         extensionPrompt: z.string().min(1).max(1200).describe("What happens in the next 6 seconds"),
@@ -391,6 +400,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
       title: "Apply Scro Swap to clip",
       description: `Replace the character and/or outfit in a completed storyboard clip while preserving its motion and lip-sync (${formatUsd(FRAME_COST_USD)} + ${formatUsdRate(VIDEO_COST_PER_SECOND_USD)}).`,
       inputSchema: {
+        ...selectionField,
         videoId: z.string(),
         clipNumber: z.number().int().positive(),
         characterId: z.string().optional().describe("Character id from list_characters"),
@@ -415,6 +425,7 @@ export function registerGenerationTools({ server, user, apiKey }: Ctx) {
       title: "Apply Teleport to clip",
       description: `Relocate the character in a completed storyboard clip into a new scene while keeping their identity and motion (${formatUsd(FRAME_COST_USD)} + ${formatUsdRate(VIDEO_COST_PER_SECOND_USD)}).`,
       inputSchema: {
+        ...selectionField,
         videoId: z.string(),
         clipNumber: z.number().int().positive(),
         sceneImageUrl: z.string().url().optional().describe("New background scene photo URL"),

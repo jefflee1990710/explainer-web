@@ -1,3 +1,4 @@
+import { selectionField } from "./canvas-selection";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod";
 import {
@@ -50,7 +51,7 @@ export function registerCharacterTools({ server, user, apiKey }: Ctx) {
     {
       title: "Refresh character",
       description: "Advance in-flight blueprint jobs and return the latest character.",
-      inputSchema: { characterId: z.string() },
+      inputSchema: { ...selectionField, characterId: z.string() },
     },
     wrapTool(user, apiKey, "refresh_character", async ({ characterId }) => {
       return unwrap(await refreshCharacterAction(characterId)).character;
@@ -63,6 +64,7 @@ export function registerCharacterTools({ server, user, apiKey }: Ctx) {
       title: "Rename character",
       description: "Rename an AI Influencer character.",
       inputSchema: {
+        ...selectionField,
         characterId: z.string(),
         name: z.string().min(1).max(40),
       },
@@ -77,7 +79,7 @@ export function registerCharacterTools({ server, user, apiKey }: Ctx) {
     {
       title: "Delete character",
       description: "Delete a character and its life shots.",
-      inputSchema: { characterId: z.string() },
+      inputSchema: { ...selectionField, characterId: z.string() },
       annotations: { destructiveHint: true },
     },
     wrapTool(user, apiKey, "delete_character", async ({ characterId }) => {
@@ -92,6 +94,7 @@ export function registerCharacterTools({ server, user, apiKey }: Ctx) {
       title: "Edit character version",
       description: `Branch a new blueprint from a completed version with a free-text edit (costs ${formatUsd(BLUEPRINT_COST_USD)} for board versions, ${formatUsd(FRAME_COST_USD)} for legacy sheets).`,
       inputSchema: {
+        ...selectionField,
         characterId: z.string(),
         versionId: z.string().describe("Completed version id from get_character."),
         editInstruction: z.string().min(1).max(1200),
@@ -117,6 +120,7 @@ export function registerCharacterTools({ server, user, apiKey }: Ctx) {
       title: "Apply character wardrobe",
       description: `Fitting-room edit: apply hair / top / pants / shoes / accessory picks from search_looks or list_custom_wardrobe onto a completed version (costs ${formatUsd(BLUEPRINT_COST_USD)} for board versions, ${formatUsd(FRAME_COST_USD)} for legacy sheets).`,
       inputSchema: {
+        ...selectionField,
         characterId: z.string(),
         versionId: z.string().describe("Completed version id to branch from."),
         wardrobe: z
@@ -142,6 +146,7 @@ export function registerCharacterTools({ server, user, apiKey }: Ctx) {
       title: "Retry character version",
       description: `Re-queue a failed blueprint version (same cost as the original: ${formatUsd(BLUEPRINT_COST_USD)} for boards, ${formatUsd(FRAME_COST_USD)} for legacy sheets).`,
       inputSchema: {
+        ...selectionField,
         characterId: z.string(),
         versionId: z.string(),
       },
@@ -165,6 +170,7 @@ export function registerCharacterTools({ server, user, apiKey }: Ctx) {
       title: "Add character style",
       description: `Generate this character in another visual style (costs ${formatUsd(BLUEPRINT_COST_USD)}). styleId comes from list_styles.`,
       inputSchema: {
+        ...selectionField,
         characterId: z.string(),
         styleId: z.string(),
       },
@@ -180,6 +186,7 @@ export function registerCharacterTools({ server, user, apiKey }: Ctx) {
       title: "Set default character version",
       description: "Make a completed version the default sheet for its style.",
       inputSchema: {
+        ...selectionField,
         characterId: z.string(),
         versionId: z.string(),
       },
@@ -195,6 +202,7 @@ export function registerCharacterTools({ server, user, apiKey }: Ctx) {
       title: "Save character preset",
       description: "Save a named hair/outfit look preset from a completed version (free).",
       inputSchema: {
+        ...selectionField,
         characterId: z.string(),
         versionId: z.string(),
         name: z.string().min(1).max(60),
@@ -213,6 +221,7 @@ export function registerCharacterTools({ server, user, apiKey }: Ctx) {
       title: "Delete character preset",
       description: "Delete a saved look preset.",
       inputSchema: {
+        ...selectionField,
         characterId: z.string(),
         presetId: z.string(),
       },
@@ -229,6 +238,7 @@ export function registerCharacterTools({ server, user, apiKey }: Ctx) {
       title: "Save character persona",
       description: "Save or clear the character's city, tone, and interests used by Life posts.",
       inputSchema: {
+        ...selectionField,
         characterId: z.string(),
         persona: characterPersonaSchema
           .nullable()
@@ -246,6 +256,7 @@ export function registerCharacterTools({ server, user, apiKey }: Ctx) {
       title: "Save character voice",
       description: "Save or clear the acoustic voice lock for talking-head videos.",
       inputSchema: {
+        ...selectionField,
         characterId: z.string(),
         voice: characterVoiceSchema
           .nullable()
@@ -264,7 +275,7 @@ export function registerCharacterTools({ server, user, apiKey }: Ctx) {
     {
       title: "Suggest character voice",
       description: "Infer a voice lock from the character blueprint (free, rate-limited).",
-      inputSchema: { characterId: z.string() },
+      inputSchema: { ...selectionField, characterId: z.string() },
     },
     wrapTool(user, apiKey, "suggest_character_voice", async ({ characterId }) => {
       return unwrap(await suggestCharacterVoiceAction(characterId)).character;

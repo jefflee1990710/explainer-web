@@ -1,3 +1,4 @@
+import { selectionField } from "./canvas-selection";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod";
 import {
@@ -61,7 +62,7 @@ export function registerLifeTools({ server, user, apiKey }: Ctx) {
       inputSchema: {},
     },
     wrapTool(user, apiKey, "list_life_page", async () => {
-      return listLifePage(user.clerkUserId);
+      return listLifePage(user.clerkUserId, true);
     }),
   );
 
@@ -73,7 +74,7 @@ export function registerLifeTools({ server, user, apiKey }: Ctx) {
       inputSchema: {},
     },
     wrapTool(user, apiKey, "list_life_shots", async () => {
-      return unwrap(await listLifeShotsAction()).shots;
+      return unwrap(await listLifeShotsAction(true)).shots;
     }),
   );
 
@@ -183,6 +184,7 @@ export function registerLifeTools({ server, user, apiKey }: Ctx) {
       title: "Generate life shot",
       description: `Generate a Life post image for a character (costs ${formatUsd(FRAME_COST_USD)}). Use createMode=post-template with templateId, or pass sceneImageUrl from search_life_scenes / a public https URL. Optional wardrobe ids come from list_wardrobe_catalog.`,
       inputSchema: {
+        ...selectionField,
         characterId: z.string(),
         source: z
           .enum(LIFE_SHOT_SOURCES)
@@ -247,6 +249,7 @@ export function registerLifeTools({ server, user, apiKey }: Ctx) {
       title: "Generate life caption",
       description: "Draft a social caption for a completed life shot (free).",
       inputSchema: {
+        ...selectionField,
         shotId: z.string(),
         language: z.enum(["yue", "zh", "en"]).optional().describe("Default yue (Cantonese)."),
       },
@@ -264,6 +267,7 @@ export function registerLifeTools({ server, user, apiKey }: Ctx) {
       description:
         "Save a browser-filtered copy of a life shot as a new completed shot. imageUrl must already be hosted on https.",
       inputSchema: {
+        ...selectionField,
         sourceShotId: z.string(),
         imageUrl: z.string().url(),
         filterLabel: z.string().min(1).max(30),

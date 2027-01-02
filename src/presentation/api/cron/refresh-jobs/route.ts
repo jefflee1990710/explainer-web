@@ -1,3 +1,4 @@
+import { deliverPending } from "@/service/mcp/canvas-outputs";
 import { refreshSubmittedJobs } from "@/service/generation/task-runner";
 import { reconcilePendingCanvasRefunds } from '@/service/canvas/execution/job-ledger';
 import { checkCpuHeartbeat } from '@/service/worker/cpu-health';
@@ -14,9 +15,11 @@ import {
 // or sync domain jobs into `workerTasks` when Vast Worker mode is enabled.
 export async function GET(request: Request) {
   if (!isCronAuthorized(request)) return new Response("Unauthorized", { status: 401 });
+  const deliveries = deliverPending().catch(() => console.error("Canvas output sync failed"));
   if (shouldUseWorkerQueueOnly()) {
     const [synced] = await Promise.all([
       syncPendingDomainJobsToWorkerQueue(),
+      deliveries,
       reconcilePendingCanvasRefunds().catch(error => console.error('[worker] refund reconciliation failed', error)),
       checkCpuHeartbeat().catch(error => console.error('[worker] CPU health check failed', error)),
     ]);
@@ -27,6 +30,7 @@ export async function GET(request: Request) {
     advanceJutsuJobs().catch(() => 0),
     advanceTeleportJobs().catch(() => 0),
     advanceExtendJobs().catch(() => 0),
+    deliveries,
   ]);
   return Response.json({ ...result, swapAdvanced, teleportAdvanced, extendAdvanced });
 }

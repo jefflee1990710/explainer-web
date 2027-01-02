@@ -1,3 +1,6 @@
+import { registerCanvasTools } from "./canvas-tools";
+import { readVideo } from "./canvas-outputs";
+import { instructions, selectionField } from "./canvas-selection";
 import { ObjectId } from "mongodb";
 import * as z from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -51,8 +54,9 @@ import { wrapTool } from "@/service/mcp/wrap-tool";
 export function createExplainerMcpServer(user: AppUser, apiKey: McpApiKey) {
   const server = new McpServer({
     name: "scro",
-    version: "1.0.0",
-  });
+    version: "2.0.0",
+  }, { instructions });
+  registerCanvasTools(server, user, apiKey);
 
   server.registerTool(
     "get_account",
@@ -137,9 +141,7 @@ export function createExplainerMcpServer(user: AppUser, apiKey: McpApiKey) {
       inputSchema: { videoId: z.string() },
     },
     wrapTool(user, apiKey, "get_video", async ({ videoId }) => {
-      const result = await getVideoAction(videoId);
-      if (!result.ok) throw new Error(result.error);
-      return result.project;
+      return readVideo(user.clerkUserId, videoId);
     }),
   );
 
@@ -199,7 +201,7 @@ export function createExplainerMcpServer(user: AppUser, apiKey: McpApiKey) {
     {
       title: "Create folder",
       description: "Create a named project folder (campaign).",
-      inputSchema: { name: z.string().min(1).max(80) },
+      inputSchema: { ...selectionField, name: z.string().min(1).max(80) },
     },
     wrapTool(user, apiKey, "create_folder", async ({ name }) => {
       const result = await createFolderAction(name);
@@ -215,6 +217,7 @@ export function createExplainerMcpServer(user: AppUser, apiKey: McpApiKey) {
       description:
         "Create a video inside a folder and start storyboard generation. skillSlug comes from list_skills.",
       inputSchema: {
+        ...selectionField,
         folderId: z.string(),
         ...videoBriefFields,
       },
@@ -235,6 +238,7 @@ export function createExplainerMcpServer(user: AppUser, apiKey: McpApiKey) {
       title: "Revise storyboard",
       description: "Re-run Phase A with revision notes while awaiting approval.",
       inputSchema: {
+        ...selectionField,
         videoId: z.string(),
         note: z.string().min(1),
         clipsOnly: z.boolean().optional(),
@@ -256,7 +260,7 @@ export function createExplainerMcpServer(user: AppUser, apiKey: McpApiKey) {
     {
       title: "Approve storyboard",
       description: "Approve the storyboard and open per-clip production (free).",
-      inputSchema: { videoId: z.string() },
+      inputSchema: { ...selectionField, videoId: z.string() },
     },
     wrapTool(user, apiKey, "approve_storyboard", async ({ videoId }) => {
       const result = await approveStoryboardAction(videoId);
@@ -271,6 +275,7 @@ export function createExplainerMcpServer(user: AppUser, apiKey: McpApiKey) {
       title: "Generate clip frames",
       description: `Generate start/end frames for one clip (${storyboardRates}, inherited frames are free).`,
       inputSchema: {
+        ...selectionField,
         videoId: z.string(),
         clipNumber: z.number().int().positive(),
       },
@@ -290,6 +295,7 @@ export function createExplainerMcpServer(user: AppUser, apiKey: McpApiKey) {
       title: "Generate clip video",
       description: `Generate or regenerate the rendered video for one clip (standard videos cost ${formatUsdRate(VIDEO_COST_PER_SECOND_USD)}, minimum ${formatUsd(MIN_VIDEO_COST_USD)}; sitting talking-head costs ${formatUsdRate(TALKING_HEAD_COST_PER_SECOND_USD)}, up to 120 seconds). Asks the user to approve before anything is queued.`,
       inputSchema: {
+        ...selectionField,
         videoId: z.string(),
         clipNumber: z.number().int().positive(),
       },
@@ -319,7 +325,7 @@ export function createExplainerMcpServer(user: AppUser, apiKey: McpApiKey) {
       title: "Generate remaining",
       description:
         "Generate all remaining frames and videos for a project. Asks the user to approve before anything is queued, because this can render video.",
-      inputSchema: { videoId: z.string() },
+      inputSchema: { ...selectionField, videoId: z.string() },
       annotations: { destructiveHint: true },
     },
     wrapTool(user, apiKey, "generate_remaining", async ({ videoId }) => {
@@ -339,6 +345,7 @@ export function createExplainerMcpServer(user: AppUser, apiKey: McpApiKey) {
       title: "Create character",
       description: `Create a character blueprint (costs ${formatUsd(BLUEPRINT_COST_USD)}).`,
       inputSchema: {
+        ...selectionField,
         name: z.string().min(1).max(40),
         styleId: z.string(),
         prompt: z.string().min(1).max(1200),

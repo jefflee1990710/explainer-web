@@ -60,6 +60,6 @@ test("videoBriefFields describes USD pricing instead of legacy credits", () => {
   const description = videoBriefFields.videoQualityTier.description ?? "";
   assert.match(description, /\$0\.234\/s/);
   assert.match(description, /\$0\.09\/s/);
-  assert.match(storyboardRates, /\$0\.135 .*\$0\.0605/);
+  assert.match(storyboardRates, /\$0\.162 .*\$0\.0605/);
   assert.doesNotMatch(description, /credits\/s/i);
 });

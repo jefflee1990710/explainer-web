@@ -235,8 +235,8 @@ function lifeCharacterPair(character: Character): { portraitUrl?: string; fullBo
   };
 }
 
-export async function listLifePage(clerkUserId: string) {
-  await settleStaleGeneratingShots(clerkUserId).catch(() => {});
+export async function listLifePage(clerkUserId: string, readOnly = false) {
+  if (!readOnly) await settleStaleGeneratingShots(clerkUserId).catch(() => {});
   const characters = await charactersCollection();
   const shots = await lifeShotsCollection();
   const [docs, recent] = await Promise.all([
@@ -263,10 +263,10 @@ export async function listLifePage(clerkUserId: string) {
 }
 
 // Lightweight poll action used by LifeDesk while background life shots are generating.
-export async function listLifeShotsAction() {
+export async function listLifeShotsAction(readOnly = false) {
   try {
     const user = await requireAppUser();
-    await settleStaleGeneratingShots(user.clerkUserId).catch(() => {});
+    if (!readOnly) await settleStaleGeneratingShots(user.clerkUserId).catch(() => {});
     const shots = await lifeShotsCollection();
     const recent = (await shots
       .find({ clerkUserId: user.clerkUserId })

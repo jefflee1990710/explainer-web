@@ -1,3 +1,4 @@
+import { selectionField } from "./canvas-selection";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod";
 import type { PublicCustomWardrobeItem } from "@/model/custom-wardrobe-item";
@@ -243,7 +244,7 @@ export function registerWardrobeTools({ server, user, apiKey }: Ctx) {
       title: "Upload image",
       description:
         "Upload an image from base64 or a public URL into this account's blob storage. Returns an https URL for analyze_custom_wardrobe, extract_cloth_for_character, or create_character.referenceImageUrl.",
-      inputSchema: imageInputFields,
+      inputSchema: { ...selectionField, ...imageInputFields },
     },
     wrapTool(user, apiKey, "upload_image", async (args) => {
       const image = await loadAgentImage(args);
@@ -259,6 +260,7 @@ export function registerWardrobeTools({ server, user, apiKey }: Ctx) {
       description:
         "Extract part, names, and prompt from an image (https URL or base64). Free. Follow with create_custom_wardrobe_item, or use extract_cloth_for_character for a one-shot save/apply.",
       inputSchema: {
+        ...selectionField,
         ...imageInputFields,
         part: wardrobePartSchema
           .optional()
@@ -281,6 +283,7 @@ export function registerWardrobeTools({ server, user, apiKey }: Ctx) {
       description:
         "Save a custom hair, cloth, shoe, or accessory look. Use analyze_custom_wardrobe first, or pass your own names and prompt. Free.",
       inputSchema: {
+        ...selectionField,
         part: wardrobePartSchema,
         name: z.string().min(1).max(60),
         prompt: z.string().min(1).max(420),
@@ -308,6 +311,7 @@ export function registerWardrobeTools({ server, user, apiKey }: Ctx) {
       title: "Extract cloth for character",
       description: `Upload/analyze an outfit photo, save it as a custom wardrobe item, and optionally apply it onto a character version (My Room). Analyze/save is free; applying costs ${formatUsd(BLUEPRINT_COST_USD)} for board versions or ${formatUsd(FRAME_COST_USD)} for legacy sheets.`,
       inputSchema: {
+        ...selectionField,
         ...imageInputFields,
         part: wardrobePartSchema
           .optional()
@@ -392,6 +396,7 @@ export function registerWardrobeTools({ server, user, apiKey }: Ctx) {
       title: "Delete custom wardrobe item",
       description: "Delete a custom wardrobe item by id or cw_ option id.",
       inputSchema: {
+        ...selectionField,
         id: z.string().min(1).describe("Item id or cw_<hex> option id from list_custom_wardrobe."),
       },
       annotations: { destructiveHint: true },

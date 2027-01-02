@@ -1,3 +1,4 @@
+import { selectionField } from "./canvas-selection";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod";
 import { COVER_SAFE_AREA_IDS } from "@/model/project";
@@ -33,7 +34,7 @@ export function registerReelEditTools({ server, user, apiKey }: Ctx) {
     {
       title: "Compose reel",
       description: "Concatenate every finished clip into the reel. All clips must already be video-ready.",
-      inputSchema: { videoId: z.string() },
+      inputSchema: { ...selectionField, videoId: z.string() },
     },
     wrapTool(user, apiKey, "compose_reel", async ({ videoId }) => {
       return unwrap(await composeReelAction(videoId)).project;
@@ -46,6 +47,7 @@ export function registerReelEditTools({ server, user, apiKey }: Ctx) {
       title: "Generate reel cover",
       description: `Generate the reel cover still (costs ${formatUsd(FRAME_COST_USD)}). Safe areas keep the picture inside platform crops.`,
       inputSchema: {
+        ...selectionField,
         videoId: z.string(),
         extraPrompt: z.string().max(500).optional(),
         safeAreas: z.array(z.enum(COVER_SAFE_AREA_IDS)).optional(),
@@ -62,6 +64,7 @@ export function registerReelEditTools({ server, user, apiKey }: Ctx) {
       title: "Save cover safe areas",
       description: "Remember which platform crops the cover dialog should restore. Does not generate a cover.",
       inputSchema: {
+        ...selectionField,
         videoId: z.string(),
         safeAreas: z.array(z.enum(COVER_SAFE_AREA_IDS)),
       },
@@ -78,6 +81,7 @@ export function registerReelEditTools({ server, user, apiKey }: Ctx) {
       description:
         "Copy a public PNG, JPG, WebP, MP4, or MOV into this account's brand folder. Use the returned URL in update_video_edit or as a logo.",
       inputSchema: {
+        ...selectionField,
         url: z.string().url(),
       },
     },
@@ -94,6 +98,7 @@ export function registerReelEditTools({ server, user, apiKey }: Ctx) {
       description:
         "Save brand layers, intro, outro, and transitions. Asset URLs must come from import_brand_asset or list_bookend_videos. This replaces the whole edit.",
       inputSchema: {
+        ...selectionField,
         videoId: z.string(),
         edit: videoEditSchema,
       },
@@ -120,7 +125,7 @@ export function registerReelEditTools({ server, user, apiKey }: Ctx) {
     {
       title: "Export final video",
       description: "Render the branded cut (layers, intro, outro, transitions) once the reel is current.",
-      inputSchema: { videoId: z.string() },
+      inputSchema: { ...selectionField, videoId: z.string() },
     },
     wrapTool(user, apiKey, "export_final_video", async ({ videoId }) => {
       return unwrap(await exportFinalVideoAction(videoId)).project;
@@ -144,7 +149,7 @@ export function registerReelEditTools({ server, user, apiKey }: Ctx) {
     {
       title: "Apply edit template",
       description: "Copy a template onto a video. Later edits stay on that video.",
-      inputSchema: { videoId: z.string(), templateId: z.string() },
+      inputSchema: { ...selectionField, videoId: z.string(), templateId: z.string() },
     },
     wrapTool(user, apiKey, "apply_edit_template", async (args) => {
       return unwrap(await applyTemplateAction(args.videoId, args.templateId)).project;
@@ -156,7 +161,7 @@ export function registerReelEditTools({ server, user, apiKey }: Ctx) {
     {
       title: "Save edit template",
       description: "Save the video's current edit as a new named template.",
-      inputSchema: { videoId: z.string(), name: z.string().min(1).max(60) },
+      inputSchema: { ...selectionField, videoId: z.string(), name: z.string().min(1).max(60) },
     },
     wrapTool(user, apiKey, "save_edit_template", async (args) => {
       const result = unwrap(await saveTemplateAction(args.videoId, args.name));
@@ -169,7 +174,7 @@ export function registerReelEditTools({ server, user, apiKey }: Ctx) {
     {
       title: "Overwrite edit template",
       description: "Overwrite the template this video was applied from. Other videos keep their copies.",
-      inputSchema: { videoId: z.string(), templateId: z.string() },
+      inputSchema: { ...selectionField, videoId: z.string(), templateId: z.string() },
     },
     wrapTool(user, apiKey, "overwrite_edit_template", async (args) => {
       return unwrap(await overwriteTemplateAction(args.videoId, args.templateId)).template;
@@ -181,7 +186,7 @@ export function registerReelEditTools({ server, user, apiKey }: Ctx) {
     {
       title: "Rename edit template",
       description: "Rename a saved edit template.",
-      inputSchema: { templateId: z.string(), name: z.string().min(1).max(60) },
+      inputSchema: { ...selectionField, templateId: z.string(), name: z.string().min(1).max(60) },
     },
     wrapTool(user, apiKey, "rename_edit_template", async (args) => {
       return unwrap(await renameTemplateAction(args.templateId, args.name)).template;
@@ -193,7 +198,7 @@ export function registerReelEditTools({ server, user, apiKey }: Ctx) {
     {
       title: "Delete edit template",
       description: "Delete a template. Videos that already copied it keep their edit.",
-      inputSchema: { templateId: z.string() },
+      inputSchema: { ...selectionField, templateId: z.string() },
     },
     wrapTool(user, apiKey, "delete_edit_template", async ({ templateId }) => {
       unwrap(await deleteTemplateAction(templateId));

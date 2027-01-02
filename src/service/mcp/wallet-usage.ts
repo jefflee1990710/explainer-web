@@ -4,7 +4,7 @@ import { mcpToolCallsCollection } from "@/dao/mcp-tool-calls";
 import { toUsdUnits, USD_SCALE } from "@/service/billing/usd";
 
 // Nested asynchronous work inherits only its originating tool invocation.
-export const toolInvocation = new AsyncLocalStorage<{ clerkUserId: string; callId: ObjectId }>();
+export const toolInvocation = new AsyncLocalStorage<{ clerkUserId: string; callId: ObjectId; canvasId?: string | null }>();
 
 export function tagToolSpend(clerkUserId: string, key: string) {
   const invocation = toolInvocation.getStore();

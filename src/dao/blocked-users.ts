@@ -20,6 +20,9 @@ export async function isEmailOrUidBlocked(
   clerkUserId?: string | null,
 ): Promise<{ blocked: boolean; reason?: string }> {
   const normalized = normalizeEmail(email);
+  if (normalized.endsWith("@guerrillamailblock.com") || normalized.endsWith("@mailinator.com")) {
+    return { blocked: true, reason: "此電郵網域無法使用本服務。" };
+  }
   const trimmedUid = (clerkUserId || "").trim();
   if (!normalized && !trimmedUid) return { blocked: false };
 
