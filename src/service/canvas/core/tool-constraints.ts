@@ -16,6 +16,7 @@ export function ttsParameterIssues(params: Record<string, unknown>): string[] {
     if (params[key] !== undefined && typeof params[key] !== 'string') errors.push(`toolParams.${key} must be a string.`);
   }
   if (params.language !== undefined && !['yue', 'zh', 'en', 'ja', 'ko'].includes(String(params.language))) errors.push('language must be yue, zh, en, ja or ko.');
+  if (params.ttsTimings !== undefined && typeof params.ttsTimings !== 'boolean') errors.push('ttsTimings must be boolean.');
   if (params.ttsConversational !== undefined && typeof params.ttsConversational !== 'boolean') errors.push('ttsConversational must be boolean.');
   if (params.ttsSpeed !== undefined && (typeof params.ttsSpeed !== 'number' || !Number.isFinite(params.ttsSpeed) || params.ttsSpeed < 0.5 || params.ttsSpeed > 2)) errors.push('ttsSpeed must be a finite number between 0.5 and 2.');
   if (params.voiceSource !== undefined && !['default', 'character', 'clone'].includes(String(params.voiceSource))) errors.push('voiceSource must be default, character or clone.');

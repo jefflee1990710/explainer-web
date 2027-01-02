@@ -48,6 +48,30 @@ for (const mode of ['raw', 'cinematic', 'director'] as const) {
   });
 }
 
+it('8-bit children keep narration timing and send the reconciled prompt', async () => {
+  const position = { x: 0, y: 0 };
+  const frame = (id: string): CanvasNode => ({ id, type: 'media', position, data: { mediaKind: 'image', mediaUrl: `https://blob.example/${id}.png` } });
+  const outputMeta = { url: 'https://blob.example/a.mp3', durationSec: 3, captionTimings: [{ start: 0, end: 2, text: 'Hi' }] };
+  const h = createHarness({
+    nodes: [frame('a'), frame('b'),
+      { id: 'voice', type: 'model', position, data: { modelId: 'scro:tts', prompt: 'Hi', toolParams: { ttsTimings: true } } },
+      { id: 'clip', type: 'model', position, data: { modelId: 'higgsfield:kling-video/v4.5-preview', prompt: 'A train', videoPromptMode: 'raw', toolParams: { pixelReconcile: true } } }],
+    edges: [['a', 'startImage'], ['b', 'endImage']].map(([source, targetHandle]) => ({ id: source, source, sourceHandle: 'output', target: 'clip', targetHandle })),
+    overrides: { executeScroSyncNode: async () => ({ outputUrl: outputMeta.url, outputKind: 'audio', extraNodePatch: { outputMeta } }) },
+  });
+  const context = { clerkUserId: 'user_1', canvasId: h.project._id.toHexString() };
+  assert.ok((await submitCanvasNodeJob({ ...context, nodeId: 'voice' }, h.deps)).ok);
+  assert.deepEqual(h.project.nodes[2].data.outputMeta, outputMeta);
+  const sent: unknown[] = [];
+  h.deps.hasHiggsfieldKey = () => true;
+  h.deps.reconcilePixelPrompt = async input => `${input.prompt} ${input.startImageUrl} ${input.endImageUrl}`;
+  h.deps.submitHiggsfieldCanvasVideo = async input => { sent.push(input.prompt); return { status: 'queued', request_id: 'mock' }; };
+  const queued = await submitCanvasNodeJob({ ...context, nodeId: 'clip', queueToWorker: true, deferWorker: true }, h.deps);
+  assert.ok(queued.ok, JSON.stringify(queued));
+  await dispatchQueuedCanvasJobById(queued.job._id, { ...h.deps, findCanvasJobById: async () => queued.job });
+  assert.deepEqual(sent, ['A train https://blob.example/a.png https://blob.example/b.png']);
+});
+
 it('approved output lock rejects submission before charging and refunds queued dispatch without provider calls', async () => {
   const h = createHarness({nodes:[{id:'clip',type:'model',position:{x:0,y:0},data:{modelId:'openrouter:bytedance-seed/seedream-5-0-pro',prompt:'Tree',outputUrl:'old',outputKind:'image'}}],hasOpenRouterKey:true});
   let calls = 0;

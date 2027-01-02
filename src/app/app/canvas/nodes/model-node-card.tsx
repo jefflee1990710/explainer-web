@@ -4,6 +4,7 @@
 
 import { EXPLAINER_VIDEO_ID, sidebarCategory } from '../motion/motion-options';
 import { ExplainerVideoCard } from '../motion/explainer-video-card';
+import { PixelExplainerCard } from '../pixel-explainer/pixel-explainer-card';
 import { useMemo, useState, type ReactNode } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import type { CanvasNodeData } from "@/model/canvas";
@@ -13,7 +14,7 @@ import { VIDEO_STYLE_TRANSFER_MODEL_ID } from "@/service/canvas/catalog/video-st
 import { isStyleId } from "@/model/style-id";
 import { canvasModelDisplayName } from "@/service/canvas/catalog/model-names";
 import { CHARACTER_BLUEPRINT_MODEL_ID } from "@/service/canvas/core/character-blueprint";
-import { isDirectorPlannerNode } from "@/service/canvas/directors/explainer-planner";
+import { isDirectorPlannerNode, PIXEL_EXPLAINER_ID } from "@/service/canvas/directors/explainer-planner";
 import { SETTINGS_HANDLE } from "@/service/canvas/core/settings/types";
 import { modelPromptVars, readConnectedPromptText } from "@/service/canvas/core/graph";
 import { CharacterBlueprintNodeCard } from "@/app/app/canvas/nodes/character-blueprint-node-card";
@@ -422,6 +423,8 @@ export function ModelNodeCard({
     toolParams,
     updateToolParam,
   };
+
+  if (spec.id === PIXEL_EXPLAINER_ID) return <PixelExplainerCard {...view} />;
 
   if (spec.id === EXPLAINER_VIDEO_ID) {
     return <ExplainerVideoCard {...view} onPlan={() => onPlanExplainer(id)} />;

@@ -252,6 +252,18 @@ describe("scro canvas dispatch — sync execution", () => {
     assert.deepEqual(calls, [{ conversational: true, language: "en" }]);
   });
 
+  it("stores measured length and captions when ttsTimings is set", async () => {
+    const alignment = { characters: [..."Hi you"], character_start_times_seconds: [0, 1, 2, 2, 3, 3.5], character_end_times_seconds: [1, 2, 2, 3, 3.5, 4] };
+    const speak = (probeAudioSec: () => Promise<number | null>) => executeScroSyncNode(
+      { clerkUserId: "user-1", jobIdHex: "job-t", modelId: "scro:tts", inputs: emptyInputs({ prompt: "Hi you" }),
+        node: makeNode("tts3", "scro:tts", { toolParams: { language: "en", voicePreset: "brian", ttsSpeed: 2, ttsTimings: true } }) },
+      { synthesizeTimed: async () => ({ audio: Buffer.from("mp3"), alignment }), applyAudioSpeed: async b => b, probeAudioSec,
+        persistAudioBuffer: async () => "https://blob.example/a.mp3" });
+    assert.deepEqual((await speak(async () => 2.1)).extraNodePatch?.outputMeta,
+      { url: "https://blob.example/a.mp3", durationSec: 2.1, hasAudio: true, captionTimings: [{ start: 0, end: 2, text: "Hi you" }] });
+    assert.equal((await speak(async () => { throw new Error("probe"); })).extraNodePatch?.outputMeta?.durationSec, 2);
+  });
+
   it("runs scro:life and scro:poster via Seedream 5.0 Pro and returns image Blob URL", async () => {
     let seenPrompt = "";
     const lifeOut = await executeScroSyncNode(

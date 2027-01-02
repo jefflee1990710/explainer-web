@@ -11,6 +11,15 @@
 - Run 依序：有背景圖時，先用 Google AI Studio `gemini-3.8-flash` 分析背景光源方向、強度、輕微環境色與陰影，費用由 Scro 承擔，不另扣用戶點數；再由 Nano Banana Pro（`gemini-3-pro-image`）依角色、背景與光線說明畫首幀。首幀保留原皮膚色與衫色，白衣保持白，只輕跟主光方向、軟硬與淡環境色；ElevenLabs 朗讀講稿；全部模板都用 HeyGen Avatar 6（`heygen/heygen-avatar-6`，1080p）對嘴，片長跟音訊，最長 120 秒。Walk & Talk 首幀要求全身、雙腳、地面空間可見，雙手放下。光線分析失敗時，首幀改用同一套輕量光線後備說明，不中斷任務。
 - 報價 = Nano Banana Pro 首幀（含參考圖）+ TTS $0.02 + Avatar 6 每秒價 × 由講稿估算的 5–120 秒。失敗整筆退款。HeyGen Avatar IV / 6 / Turbo 節點不再顯示動作模板下拉選單。
 
+### Canvas 8-bit Explainer（2027-01-03）
+
+- `scro:pixel-explainer` 是 Scro 工具的規劃卡，本身不執行、不接線。輸入主題或講稿（最多 3,000 字元）、20/45/60/90 秒（1/2/3/4 場，每場 4 個鏡頭）、9:16/16:9/1:1、英文、粵語、國語（繁／簡）、日文或韓文、預設聲線、480p（預設）或 1080p、字幕及配樂開關。預設 20 秒 9:16。每份計畫限 1–2 個角色、1 個場景、1 個關鍵物件。
+- 免費規劃與題目推薦共用 Scro Assistant Google AI Studio `gemini-3.8-flash` JSON 路徑，由 Scro 支付。規劃上限 12,000 輸入／12,000 輸出 tokens（單次最多約 $0.108），格式、場數或旁白長度不合格時重試一次；題目推薦上限 4,000／6,000。與 Explainer Video 共用每分鐘 4 次，另限每人每 UTC 日 30 次。講稿與導演規則為自行撰寫的精簡版本，模型只回傳經驗證的文字，不連網查證，需核實的說法列給用戶。
+- 計畫存於 `toolParams.pixel`，可改每個鏡頭的旁白和畫面描述。按下附價格的按鈕後，前端以共用程式展開原生子節點，放進預設收合的群組；驗證、計費和退款沿用各子節點。之後的修改只重跑受影響的子節點。複製卡片只保留計畫；重新規劃會另建一組，舊節點保留。
+- 第一段：Nano Banana 3（`google:gemini-nano-banana-3`）1K 畫角色表、空場景、物件表及每場首尾幀（每張 $0.0605）；GPT Image 2.6 Sunburst（`argolink:gpt-image-2.6-sunburst`）2K 畫每場一張 2×2 彩色分鏡（$0.027），前端裁格顯示，僅供參考，不送入影片模型；ElevenLabs `scro:tts` 每場 $0.02。`toolParams.ttsTimings` 改用 `with-timestamps`，把實測長度和按原稿切分的字幕存入 `outputMeta`。單角色、各場獨立首幀時，20/60 秒約 $0.35/$0.69。
+- 第二段：按實測旁白長度定每場 10–45 整秒及鏡頭切點，旁白超過上限須先縮短。Kling 4.5 Preview（`higgsfield:kling-video/v4.5-preview`）以首尾幀生成，480p $0.0882/s、1080p $0.3546/s，草稿可在分鏡視窗定稿。送出前 `toolParams.pixelReconcile` 讓 `gemini-3.8-flash` 對照實際首尾幀，把提示詞譯成英文並校正（4,000 輸出 tokens、60 秒逾時，Scro 支付）；失敗或結構改變時送出原文。配樂單場用 Lyria 3 Clip（$0.072），多場用 Lyria 3.5（$0.144）。20 秒 480p 約 $1.84，60 秒約 $5.44。
+- 同一條 `ffmpeg:sequence`（1080p、30 fps）合成：片段音效 -14 dB，旁白延後 0.2 秒，配樂 -18 dB 循環並淡出 2 秒，字幕用 `arcade` 靜態樣式。先部署 CPU worker 再部署 Web，否則舊 worker 不寫旁白時間、不校正提示詞，也不套用片段音量。
+
 ### Canvas Explainer Video（2026-12-26）
 
 - `scro:explainer-video` 是 Motion Graphics 的規劃卡。Build 只傳送主題（最多 2,000 字元）及選項，不提交媒體工作。每位畫布成員每分鐘最多 4 次規劃。Web 共用 Scro Assistant Google AI Studio `gemini-3.8-flash` JSON 路徑（憑證及重試見下方 Motion Graphics），輸入上限 12,000 tokens、輸出 4,096 tokens。規劃由 Scro 支付（目前單次預算 $0.02436，2027-01-01 UTC 起 $0.04872），不扣用戶點數。
@@ -75,6 +84,7 @@ Canvas Worker：正式 Web 端使用 `WORKER_QUEUE_ENABLED=1` 排隊。直連 Mo
 
 正式環境的 `ffmpeg:sequence` 使用獨立 CPU `canvas_node` 任務，不在 Next.js `after()` 渲染，也不與 Export 合併。Jeff AWS EC2 `i-089003c53dde14c6c` 現使用 `WORKER_QUEUE_ENABLED=1 WORKER_CPU_ONLY=1 WORKER_CPU_CONCURRENCY=2 npm run worker:start`，直連 MongoDB、Blob 和已設定的外部供應商，處理 CPU lane 的 Sequence、Export、API 任務和 Workflow 排程；不啟動 GPU lane 或本機 Comfy 清理。`WORKER_SEQUENCE_ONLY=1` 保留作單一併發的 Sequence 專用模式。輪詢時，兩分鐘未接單或五分鐘租約失效會提示重試；有效心跳不受一般 30 分鐘期限截斷。費用仍為 $0。
 
+- 影片片段可設 `gainDb`（-40 至 12 dB）調整原聲音量，預覽與 FFmpeg 匯出一致；未設定時保持原音量。
 - 每條時間軸可加 12 個 Motion、Blur、Callout、Spotlight 效果。影片和媒體疊層合成後先運鏡再套用區域效果，最後疊文字和字幕。瀏覽器即時預覽，匯出共用一次 FFmpeg 工作。字幕支援 static、active-word、karaoke 與高亮色。沿用 Auto Captions 逐字時間，修改或貼上後估算，單段超過 1,024 UTF-16 code units 維持靜態。
 - 逐字稿分頁可選字幕字型（標準黑體、特粗黑體、明體、圓體、手寫體、綜藝體、像素體）及 8 款 Sequence 專用藝術字（綜藝花字、糖果、光暈、復古立體、電影、螢光標籤、街機、烈焰），套用於整條字幕軌。字型為 OFL 授權子集，存於 `src/service/canvas/execution/fonts/captions/`，預覽與 libass 輸出共用；缺字改用 Noto Sans CJK TC。費用不變。須先部署 CPU Worker 再部署 Web。
 

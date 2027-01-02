@@ -1,6 +1,7 @@
 // Port types, connection rules, and multi-edge order for the canvas graph.
 // Callers keep importing these from "@/service/canvas/core/graph".
 
+import { isPlannerCard } from "@/service/canvas/directors/explainer-planner";
 import { isUnsettledMediaUpload, type CanvasEdge, type CanvasNode } from "@/model/canvas";
 import {
   type CanvasModelSpec,
@@ -47,7 +48,7 @@ export function getNodeOutputPortType(
   sourceHandle?: string | null,
 ): CanvasPortType | null {
   // Explainer Video publishes through the generated Sequence, not its planning card.
-  if (node.type === 'model' && node.data.modelId === 'scro:explainer-video') return null;
+  if (node.type === 'model' && isPlannerCard(node.data.modelId)) return null;
   // Director outputs are text; the Director has no plain output.
   if (isPlanDirectorNode(node)) return parseDirectorHandle(sourceHandle) ? "text" : null;
   if (node.type === "media") {
@@ -123,7 +124,7 @@ export function validateEdgeConnection(
     return { valid: false, reason: "Source or target node does not exist" };
   }
 
-  if (targetNode.data.modelId === 'scro:explainer-video') {
+  if (isPlannerCard(targetNode.data.modelId)) {
     return { valid: false, reason: 'Enter a topic directly on the Explainer Video card.' };
   }
 

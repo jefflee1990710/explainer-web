@@ -32,6 +32,7 @@ export function describeSequence(g: { nodes: readonly CanvasNode[]; edges: reado
       ...(c.outSec !== undefined ? { outSec: c.outSec } : {}),
       ...(c.speed !== 1 ? { speed: c.speed } : {}),
       ...(c.muted ? { muted: true } : {}),
+      ...(c.gainDb ? { gainDb: c.gainDb } : {}),
       ...(c.transitionIn ? { transition: c.transitionIn.effect, transitionSec: c.transitionIn.durationSec } : {}),
       ...(durations[c.ref] !== undefined ? { sourceSec: durations[c.ref] } : {}),
     })),

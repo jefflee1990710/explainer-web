@@ -25,7 +25,7 @@ export function previewClipFrames(placed: readonly PlacedClip[], time: number): 
     const frame: PreviewClipFrame = {
       placed: p,
       local: p.inSec + (time - p.start) * (p.clip.speed || 1),
-      gain: p.clip.muted ? 0 : progress * (1 - outProgress),
+      gain: p.clip.muted ? 0 : progress * (1 - outProgress) * Math.pow(10, (p.clip.gainDb ?? 0) / 20),
       opacity: incoming && (effect === "fade" || effect === "dissolve") ? progress : 1,
     };
     if (incoming && effect === "wipeleft") frame.clipPath = `inset(0 0 0 ${(1 - progress) * 100}%)`;

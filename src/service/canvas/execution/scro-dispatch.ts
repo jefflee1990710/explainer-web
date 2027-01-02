@@ -14,7 +14,7 @@ import {
   usersCollection,
   videosCollection,
 } from "@/dao";
-import type { CanvasNode, MotionArtwork } from "@/model/canvas";
+import type { CanvasNode, CanvasNodeData, MotionArtwork } from "@/model/canvas";
 import { motionOutputType } from '../catalog/motion-models';
 import type { Character } from "@/model/character";
 import type { JutsuMode, JutsuObjectEditMode } from "@/model/jutsu-job";
@@ -49,7 +49,9 @@ import {
   pollTeleportJobStatusForUser,
   startTeleportJobForUser,
 } from "@/service/teleport/pipeline";
-import { synthesizeSpeech, synthesizeSpeechWithTimestamps } from "@/service/voice/elevenlabs";
+import { synthesizeSpeech, synthesizeSpeechWithTimestamps, type ElevenLabsAlignment } from "@/service/voice/elevenlabs";
+import { durationFromProbe } from "../core/captions";
+import { narrationCues } from "../core/pixel-explainer/timing";
 import {
   FEMALE_NARRATOR_VOICE_ID,
   MALE_NARRATOR_VOICE_ID,
@@ -298,6 +300,9 @@ export type ScroSyncDeps = {
     text: string,
     options: { conversational: true; language: VoLanguage },
   ) => Promise<Buffer>;
+  // Same narrator settings, plus per-character times for captions.
+  synthesizeTimed: (voiceId: string, text: string, options: { language: VoLanguage }) => Promise<{ audio: Buffer; alignment?: ElevenLabsAlignment }>;
+  probeAudioSec: (buffer: Buffer) => Promise<number | null>;
   applyAudioSpeed: (buffer: Buffer, speed: number) => Promise<Buffer>;
   persistAudioBuffer: (buffer: Buffer, pathname: string, contentType: string) => Promise<string>;
   loadCharacterVoiceId: (owner: string, characterId: string, language: VoLanguage) => Promise<string>;
@@ -321,7 +326,7 @@ export async function executeScroSyncNode(
     upstreamScene?: unknown;
   },
   deps?: Partial<ScroSyncDeps>,
-): Promise<{ outputUrl: string; outputKind: "image" | "audio" | "video"; motionArtwork?: MotionArtwork }> {
+): Promise<{ outputUrl: string; outputKind: "image" | "audio" | "video"; motionArtwork?: MotionArtwork; extraNodePatch?: Partial<CanvasNodeData> }> {
   if (motionOutputType(params.modelId)) {
     const { runMotion } = await import('./motion/run');
     return runMotion(params, persistBuffer);
@@ -332,6 +337,8 @@ export async function executeScroSyncNode(
     synthesizeSpeech: (voiceId, text, options) => synthesizeSpeech(voiceId, text, options),
     synthesizeConversational: async (voiceId, text, options) =>
       (await synthesizeSpeechWithTimestamps(voiceId, text, options)).audio,
+    synthesizeTimed: (voiceId, text, options) => synthesizeSpeechWithTimestamps(voiceId, text, { ...options, lockedSpeaker: true }),
+    probeAudioSec: async buffer => durationFromProbe(await (await import('../use-cases/media-meta')).probeMediaBuffer(buffer, 'mp3')),
     applyAudioSpeed: defaultApplyAudioSpeed,
     persistAudioBuffer: persistBuffer,
     loadCharacterVoiceId: async (owner, characterId, language) => {
@@ -372,7 +379,9 @@ export async function executeScroSyncNode(
       voiceIdToUse = await resolved.loadCharacterVoiceId(owner, characterId, language);
     }
 
-    const raw = conversational
+    const timed = !conversational && params.node.data.toolParams?.ttsTimings === true
+      ? await resolved.synthesizeTimed(voiceIdToUse, text, { language }) : undefined;
+    const raw = timed ? timed.audio : conversational
       ? await resolved.synthesizeConversational(voiceIdToUse, text, { conversational: true, language })
       : await resolved.synthesizeSpeech(voiceIdToUse, text, { language });
     const processed =
@@ -382,6 +391,14 @@ export async function executeScroSyncNode(
       `canvas/${params.clerkUserId}/${params.jobIdHex}.mp3`,
       "audio/mpeg",
     );
+    if (timed) {
+      const rate = Math.abs(speed - 1) >= 0.01 ? Math.min(2, Math.max(0.5, speed)) : 1;
+      const spokenSec = (timed.alignment?.character_end_times_seconds?.at(-1) ?? 0) / rate;
+      // The audio is already paid for, so a failed probe falls back to the alignment.
+      const durationSec = await resolved.probeAudioSec(processed).catch(() => null) || spokenSec;
+      if (durationSec > 0) return { outputUrl, outputKind: "audio", extraNodePatch: { outputMeta: {
+        url: outputUrl, durationSec, hasAudio: true, captionTimings: narrationCues(text, timed.alignment, durationSec, rate) } } };
+    }
     return { outputUrl, outputKind: "audio" };
   }
 

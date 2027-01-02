@@ -143,7 +143,8 @@ export function buildSequenceFfmpegArgs(seq: CanvasSequence, local: SequenceLoca
     );
     if (source.hasAudio && !voice && !p.clip.muted) {
       const tempo = Math.abs(speed - 1) >= 0.01 ? `,${atempoChain(speed)}` : "";
-      filters.push(`[${k}:a]asetpts=PTS-STARTPTS${tempo},${AUDIO_FORMAT},apad,atrim=duration=${n(len)}[ca${i}]`);
+      const gain = p.clip.gainDb ? `,volume=${n(p.clip.gainDb)}dB` : "";
+      filters.push(`[${k}:a]asetpts=PTS-STARTPTS${tempo},${AUDIO_FORMAT}${gain},apad,atrim=duration=${n(len)}[ca${i}]`);
     } else {
       filters.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${n(len)}[ca${i}]`);
     }

@@ -111,6 +111,7 @@ export function SequenceInspector({
         <div className="flex items-end pb-1">
           <ToggleField label={t("靜音", "Mute")} value={Boolean(clip.muted)} onChange={(muted) => onChange(patchClip(seq, clip.id, { muted }))} />
         </div>
+        <NumField label={t("音量 (dB)", "Gain (dB)")} value={clip.gainDb ?? 0} min={-40} max={12} step={1} onChange={(v) => onChange(patchClip(seq, clip.id, { gainDb: v || undefined }))} />
         {clipIndex > 0 ? (
           <>
             <SelectField

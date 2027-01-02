@@ -71,6 +71,7 @@ import type { ClipStageSource } from "@/service/clip-stage";
 
 export type CanvasExecutorDeps = {
   enhanceVideoPrompt?: typeof import('../../video-prompt-engine').enhanceVideoPrompt;
+  reconcilePixelPrompt?: typeof import('../../video-prompt-engine').reconcilePixelPrompt;
   ownsCanvasResource: typeof ownsCanvasResource;
   findCanvasFrameProject: (videoId: ObjectId, canvasId: ObjectId) => Promise<Pick<ClipStageSource, 'skillSlug' | 'styleId' | 'styleIds' | 'phaseA'> | null>;
   persistCanvasSubmission: typeof persistCanvasSubmission;

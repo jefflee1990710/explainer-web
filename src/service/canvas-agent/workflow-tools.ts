@@ -1,3 +1,4 @@
+import { isPlannerCard } from '@/service/canvas/directors/explainer-planner';
 import { tool } from 'ai';
 import { textCeiling } from '@/service/canvas/catalog/text-token-price';
 import { z } from 'zod';
@@ -42,7 +43,7 @@ export function price(g: CanvasAgentWorkingGraph, nodeId: string, plannedSourceS
   const spec = style ? styleTransferImageModels(g.catalog).find(m => m.id === readStyleTransferModelId(node))
     : findCanvasModel(modelId, g.catalog);
   if (!spec || spec.available === false) return unknown('Model unavailable');
-  if (modelId === 'scro:explainer-video') {
+  if (isPlannerCard(modelId)) {
     return { nodeId, modelId, costUsd: 0, reason: 'Planning card only; estimate the generated workflow separately.' };
   }
   if (isPlanDirectorNode(node)) {

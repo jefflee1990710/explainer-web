@@ -45,6 +45,7 @@ export type CanvasLightboxItem = {
 export type CanvasNodeActionsContextValue = {
   readOnly?: boolean;
   reframe?: { canvasId: string; save: () => Promise<void>; markStale: (ids: readonly string[]) => void; refresh: () => void };
+  pixelExplainer?: import('../workspace/use-pixel-explainer').PixelExplainerActions;
   catalog: readonly CanvasModelSpec[];
   nodes: readonly CanvasNode[];
   edges: readonly CanvasEdge[];

@@ -125,6 +125,7 @@ import { useCanvasProxies } from "@/app/app/canvas/workspace/use-canvas-proxies"
 import { useCanvasPaneDrop } from "@/app/app/canvas/workspace/use-canvas-pane-drop";
 import { guardCanvasHistorySwipe } from "@/app/app/canvas/workspace/canvas-gesture-guard";
 import { reservedFlowNodes } from './groups/group-run-state';
+import { usePixelExplainer } from './workspace/use-pixel-explainer';
 import { pendingFlowWriters } from '@/service/canvas/core/execution-monitor';
 import { useCanvasGroupActions } from "@/app/app/canvas/groups/use-canvas-group-actions";
 import { FAILED_EDGE_STROKE } from "@/app/app/canvas/workspace/canvas-timing";
@@ -921,8 +922,13 @@ function CanvasWorkspaceInner({
     setShortcut(prev => ({ target: 'assistant', reference: `[node:${target}] ${request}`, seq: (prev?.seq ?? 0) + 1 }));
   }, [isZh]);
 
+  const pixelExplainer = usePixelExplainer({ nodesRef, edgesRef, activeProjectIdRef, setNodes, setEdges, models, locale, isZh, readGraph,
+    withAgentSave, onUpdateNodeData, scheduleAutosave, groups: groupsApi.groups, resetGroups, toggleCollapse: groupsApi.toggleCollapse,
+    runs: activeFlowRuns, busyIds, startFlowRun });
+
   const nodeContextValue = useMemo(
     () => ({
+      pixelExplainer,
       catalog: models,
       nodes: cardInputs,
       edges: domainEdges,
@@ -957,6 +963,7 @@ function CanvasWorkspaceInner({
       onSetDirectorClipJoin: setDirectorClipJoin,
     }),
     [
+      pixelExplainer,
       models,
       activeProjectId, withAgentSave, router, markStale,
       cardInputs,

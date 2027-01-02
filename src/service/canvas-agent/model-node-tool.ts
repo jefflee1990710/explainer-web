@@ -1,3 +1,4 @@
+import { isPlannerCard } from '@/service/canvas/directors/explainer-planner';
 // add_model_node: one model card, plus its prompt node and reference wires in the same call.
 import { nodeRestrictionIssues } from '@/service/canvas/core/model-restrictions';
 import { motionOutputType } from '@/service/canvas/catalog/motion-models';
@@ -52,7 +53,7 @@ export function addModelNode(
     return { error: `Unknown model "${input.modelId}". Call list_models and use an exact id.` };
   }
   // A brief is edited inline and has no media ports. Do not create an orphan prompt.
-  if (spec.id === 'scro:explainer-video') {
+  if (isPlannerCard(spec.id)) {
     if (input.wires?.length) return { error: 'Explainer Video requires an inline prompt, not wires.' };
     input = { ...input, prompt: input.prompt ?? input.promptText, promptText: undefined,
       toolParams: { ...input.toolParams,

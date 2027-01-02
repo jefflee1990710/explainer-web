@@ -59,6 +59,19 @@ export const SCRO_STATIC_MODELS: CanvasModelSpec[] = [
     ],
   },
   {
+    // Planning card for 8-bit explainers. The saved plan and build live beside these settings.
+    id: 'scro:pixel-explainer', provider: 'scro', providerModelId: 'pixel-explainer',
+    name: '8-bit Explainer', category: 'scro-tool', inputs: [promptPort(true)], output: videoOutput(),
+    presets: ['plan'], defaultPresetId: 'plan', basePriceUsd: null, available: true,
+    agentHint: 'Retro 8-bit pixel explainer brief. Set prompt inline. The user plans and generates on the card. Never run or wire from the planner.',
+    toolParams: [
+      num('duration', 20, 90, '20, 45, 60 or 90 seconds'), oneOf('aspectRatio', ['9:16', '16:9', '1:1']),
+      oneOf('language', ['en', 'yue', 'zh-TW', 'zh-CN', 'ja', 'ko']),
+      oneOf('voice', ['bella', 'brian', 'una', 'yu', 'cathy', 'alan']),
+      oneOf('quality', ['480p', '1080p']), flag('captions'), flag('music'),
+    ],
+  },
+  {
     id: DEPTH_ESTIMATION_MODEL_ID,
     provider: 'scro',
     providerModelId: 'depth-estimation',

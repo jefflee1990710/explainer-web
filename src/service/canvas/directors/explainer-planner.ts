@@ -25,9 +25,15 @@ export function isDirectorPlannerNode(node: Pick<CanvasNode, "type" | "data">): 
   );
 }
 
-// Both planners are excluded from rendering, but only legacy Directors use phase A.
+export const PIXEL_EXPLAINER_ID = 'scro:pixel-explainer';
+// Planning cards without ports; their generated Sequence carries the video.
+export function isPlannerCard(modelId: string | undefined): boolean {
+  return modelId === 'scro:explainer-video' || modelId === PIXEL_EXPLAINER_ID;
+}
+
+// Planners are excluded from rendering, but only legacy Directors use phase A.
 export function isExplainerPlannerNode(node: Pick<CanvasNode, 'type' | 'data'>): boolean {
-  return (node.type === 'model' && node.data.modelId === 'scro:explainer-video') || isDirectorPlannerNode(node);
+  return (node.type === 'model' && isPlannerCard(node.data.modelId)) || isDirectorPlannerNode(node);
 }
 
 function str(value: unknown): string | undefined {

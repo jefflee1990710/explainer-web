@@ -40,6 +40,7 @@ const clipSchema = z.object({
   outSec: z.number().min(0).optional().describe("Omit to play to the end of the source."),
   speed: z.number().min(0.25).max(4).optional(),
   muted: z.boolean().optional(),
+  gainDb: z.number().min(-40).max(12).optional().describe("Clip sound level. Omit to keep the current level."),
   transition: z.enum(SEQUENCE_TRANSITIONS).optional().describe("Join into this clip from the previous one. Default cut."),
   transitionSec: z.number().min(0.1).max(2).optional(),
 });
@@ -206,7 +207,8 @@ export function updateSequence(
         id: current.tracks.video.find((x) => x.ref === ref.edgeId)?.id ?? sequenceItemId("clip"),
         ref: ref.edgeId,
         inSec: c.inSec ?? 0,
-        ...defined({ outSec: c.outSec, muted: c.muted }),
+        ...defined({ outSec: c.outSec, muted: c.muted,
+          gainDb: c.gainDb ?? current.tracks.video.find((x) => x.ref === ref.edgeId)?.gainDb }),
         speed: c.speed ?? 1,
         ...(i > 0 && c.transition && c.transition !== "cut"
           ? { transitionIn: { effect: c.transition, durationSec: c.transitionSec ?? 0.5 } }

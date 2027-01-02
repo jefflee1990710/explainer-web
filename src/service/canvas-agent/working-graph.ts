@@ -40,7 +40,7 @@ import { EXPLAINER_CARD_LENGTHS } from "@/service/canvas/directors/explainer-len
 import { isTalkingHeadDirectorNode, talkingHeadDirectorParams } from "@/service/canvas/directors/talking-head-director";
 import { SCRO_GROUP_MODEL_IDS } from "@/service/canvas-agent/scro-group-tool";
 import { runtimeDiagnosis } from './runtime-diagnosis';
-import { readPlannerParams } from '@/service/canvas/directors/explainer-planner';
+import { isPlannerCard, PIXEL_EXPLAINER_ID, readPlannerParams } from '@/service/canvas/directors/explainer-planner';
 import { SEQUENCE_MODEL_ID } from "@/model/canvas-sequence";
 import { describeSequence } from "@/service/canvas-agent/sequence-describe";
 import {
@@ -141,7 +141,7 @@ const TOOL_PARAMS_ALLOWED_KEYS: Record<string, readonly string[]> = {
   "scro:teleport": ["sectionStart", "sectionLength", "sceneText"],
   "scro:life": ["characterId", "poseId"],
   "scro:poster": ["characterId", "productId", "styleId"],
-  "scro:tts": ["characterId", "language", "voiceSource", "voicePreset", "ttsVoiceId", "ttsSpeed", "ttsConversational"],
+  "scro:tts": ["characterId", "language", "voiceSource", "voicePreset", "ttsVoiceId", "ttsSpeed", "ttsConversational", "ttsTimings"],
   "scro:talking-head-clip": ["characterId", "language", "voiceSource", "voicePreset", "ttsVoiceId", "ttsSpeed", "avatarTemplate", "expressiveness"],
   [STYLE_TRANSFER_MODEL_ID]: [STYLE_TRANSFER_IMAGE_MODEL_KEY],
 };
@@ -195,6 +195,10 @@ export function validateToolParamsForModel(
   if (modelId === 'scro:explainer-video' && toolParams.duration !== undefined &&
     (typeof toolParams.duration !== 'number' || ![15, 30, 45, 60].includes(toolParams.duration))) {
     return 'Explainer Video duration must be 15, 30, 45 or 60 seconds.';
+  }
+  if (modelId === PIXEL_EXPLAINER_ID && toolParams.duration !== undefined &&
+    (typeof toolParams.duration !== 'number' || ![20, 45, 60, 90].includes(toolParams.duration))) {
+    return '8-bit Explainer duration must be 20, 45, 60 or 90 seconds.';
   }
   if (modelId === 'scro:tts') {
     const errors = ttsParameterIssues(toolParams);
@@ -286,7 +290,7 @@ export function canvasAgentModelLine(spec: CanvasModelSpec): string {
   if (spec.category === "text") {
     return `${spec.id} | ${spec.name} | ${spec.output.type} | ${ports} | ${formatTextTokenRate(canvasTextUserRates(spec.id), false)}`;
   }
-  if (spec.id === 'scro:explainer-video') return `${spec.id} | ${spec.name} | planner | ${spec.agentHint}`;
+  if (isPlannerCard(spec.id)) return `${spec.id} | ${spec.name} | planner | ${spec.agentHint}`;
   if (spec.basePriceUsd === null) return [`${spec.id} | ${spec.name} | ${spec.output.type} | ${ports} | unpriced`, ...modelRestrictions(spec).hints].join(' | ');
   // Match the resolution assigned by add_model_node rather than a provider's default.
   const resolution = agentDefaultResolution(spec);

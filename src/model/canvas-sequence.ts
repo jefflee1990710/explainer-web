@@ -43,6 +43,8 @@ export const sequenceClipSchema = z.object({
   outSec: z.number().min(0).optional(),
   speed: z.number().min(0.25).max(4).default(1),
   muted: z.boolean().optional(),
+  // Clip sound level; unset keeps the source volume.
+  gainDb: z.number().min(-40).max(12).optional(),
   transitionIn: z
     .object({ effect: z.enum(SEQUENCE_TRANSITIONS), durationSec: z.number().min(0.1).max(2) })
     .optional(),

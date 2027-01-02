@@ -176,6 +176,10 @@ export async function executeDispatchedCanvasJob(
         hasAudio: Boolean(inputs.refAudio || inputs.audios?.length),
       });
       outgoing = { ...inputs, prompt };
+    } else if (node.data.toolParams?.pixelReconcile === true && supportsVideoPromptMode(spec) && inputs.prompt?.trim() &&
+        inputs.startImage && inputs.endImage && !initialJob.inputSnapshot?.finalizeDraftId) {
+      const reconcile = resolved.reconcilePixelPrompt ?? (await import('../../video-prompt-engine')).reconcilePixelPrompt;
+      outgoing = { ...inputs, prompt: await reconcile({ prompt: inputs.prompt, startImageUrl: inputs.startImage, endImageUrl: inputs.endImage }) };
     }
     dispatchStarted = true;
     return await dispatchAdapterFor(prepared.spec.provider).dispatch({

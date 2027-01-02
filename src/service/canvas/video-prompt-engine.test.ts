@@ -4,7 +4,7 @@ import sharp from 'sharp';
 import { canvasAgentModel } from '../canvas-agent/model';
 import { findCanvasModel } from './catalog/model-catalog';
 import { modelPromptSkill } from './model-prompt-skill';
-import { enhanceVideoPrompt } from './video-prompt-engine';
+import { enhanceVideoPrompt, reconcilePixelPrompt } from './video-prompt-engine';
 
 const spec = findCanvasModel('higgsfield:kling-video/v4.5-preview')!;
 const input = { mode: 'enhance', spec, prompt: '她說「慢慢來。」', durationSeconds: 6 } as const;
@@ -92,5 +92,16 @@ test('invalid or oversized frames, empty or excessive text and provider failures
   for (const mock of [fixture('  '), fixture('x'.repeat(12001)), fixture('', 503)]) {
     await assert.rejects(enhanceVideoPrompt(input, mock.deps));
     assert.equal(mock.requests.length, 1);
+  }
+});
+
+test('8-bit reconciliation keeps structure and falls back to the original', async () => {
+  const prompt = '10-second story.\n\nSTART FRAME: 遠景\n\nSHOTS:\nSHOT 1 (0:00-0:10) 走路\n\nSTYLE: pixels';
+  const job = { prompt, startImageUrl: start, endImageUrl: end };
+  const good = fixture('Header\n\nSTART FRAME: Wide\n\nSHOTS:\nSHOT 1 (0:00-0:10) Walks\n\nSTYLE: 3D');
+  assert.equal(await reconcilePixelPrompt(job, good.deps), '10-second story.\n\nSTART FRAME: Wide\n\nSHOTS:\nSHOT 1 (0:00-0:10) Walks\n\nSTYLE: pixels');
+  assert.deepEqual(good.calls, [start, end]);
+  for (const bad of [fixture(prompt.replace('0:10', '0:09')), fixture('nope'), fixture('', 503)]) {
+    assert.equal(await reconcilePixelPrompt(job, bad.deps), prompt);
   }
 });
