@@ -22,6 +22,7 @@ export function splitSequenceClip(seq: CanvasSequence, id: string, time: number,
 
 export function removeSequenceItem(seq: CanvasSequence, selection: SequenceSelection): CanvasSequence {
   if (!selection) return seq;
+  if (selection.kind === "effect") return { ...seq, effects: seq.effects?.filter((item) => item.id !== selection.id) };
   const video = seq.tracks.video.filter((item) => selection.kind !== "clip" || item.id !== selection.id);
   // The primary track closes the gap automatically through sequential placement.
   if (video[0]?.transitionIn) video[0] = { ...video[0], transitionIn: undefined };

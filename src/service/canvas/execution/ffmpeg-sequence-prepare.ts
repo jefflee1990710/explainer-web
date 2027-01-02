@@ -8,8 +8,8 @@ import { cuesFromSubtitleText, cuesToAss } from "@/service/canvas/core/captions"
 import { parseMediaProbe } from "@/service/canvas/core/media-meta";
 import { readSequence } from "@/service/canvas/core/sequence/document";
 import { placeClips, sequenceFrameSize } from "@/service/canvas/core/sequence/timeline";
-import { subtitleAlignment, subtitleAssStyle } from "@/service/canvas/core/subtitle-look-styles";
-import { MISSING_CJK_FONT, resolveSubtitleFont } from "@/service/canvas/execution/edit-fonts";
+import { sequenceCaptionStyle, subtitleAlignment } from "@/service/canvas/core/subtitle-look-styles";
+import { MISSING_CJK_FONT, prepareCaptionFont, resolveSubtitleFont } from "@/service/canvas/execution/edit-fonts";
 import { textOverlayAss } from "@/service/canvas/execution/ffmpeg-edit-more";
 import {
   animateSequenceText,
@@ -103,8 +103,13 @@ export async function prepareSequenceRender(
     }
     if (captions) {
       const look = seq.tracks.captions;
-      const ass = cuesToAss(cuesFromSubtitleText(captions, Math.max(0.5, total)), width, height, font.family, {
-        style: subtitleAssStyle(look?.look ?? "clean"),
+      let style = sequenceCaptionStyle(look?.look ?? "clean", look?.font);
+      const face = await prepareCaptionFont(style.font, dir, font);
+      if (face) local.captionFontsDir = face.directory;
+      else style = sequenceCaptionStyle(look?.look ?? "clean", "sans");
+      const ass = cuesToAss(cuesFromSubtitleText(captions, Math.max(0.5, total)), width, height, face?.family ?? font.family, {
+        style,
+        fallback: face?.fallback,
         mode: look?.mode,
         color: look?.activeColor,
         timed: captionTimingsSchema.safeParse(snapshot.captionTimings).data,

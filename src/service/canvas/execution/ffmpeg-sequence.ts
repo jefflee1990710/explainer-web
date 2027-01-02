@@ -55,6 +55,7 @@ export type SequenceLocalInputs = {
   textFiles: Record<string, string>;
   captionsFile?: string;
   fontsDir?: string;
+  captionFontsDir?: string;
 };
 
 const AUDIO_FORMAT = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo";
@@ -271,7 +272,8 @@ export function buildSequenceFfmpegArgs(seq: CanvasSequence, local: SequenceLoca
     ...(local.captionsFile ? [local.captionsFile] : []),
   ];
   assFiles.forEach((file, t) => {
-    filters.push(`[${video}]subtitles=${escapeFfmpegFilterPath(file)}${fontsdir}[tv${t}]`);
+    const dir = file === local.captionsFile && local.captionFontsDir ? `:fontsdir=${escapeFfmpegFilterPath(local.captionFontsDir)}` : fontsdir;
+    filters.push(`[${video}]subtitles=${escapeFfmpegFilterPath(file)}${dir}[tv${t}]`);
     video = `tv${t}`;
   });
 

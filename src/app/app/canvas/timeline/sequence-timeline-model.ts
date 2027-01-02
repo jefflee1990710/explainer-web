@@ -1,10 +1,10 @@
 // Pure edits on a sequence document for the timeline drawer: reorder, trim, move, and add.
 
-import type { CanvasSequence, SequenceAudio, SequenceClip, SequenceLayer } from "@/model/canvas-sequence";
-import { canvasSequenceSchema } from "@/model/canvas-sequence";
+import type { CanvasSequence, SequenceAudio, SequenceClip, SequenceEffect, SequenceLayer } from "@/model/canvas-sequence";
+import { canvasSequenceSchema, SEQUENCE_LIMITS } from "@/model/canvas-sequence";
 import { sequenceItemId } from "@/service/canvas/core/sequence";
 
-export type SequenceItemKind = "clip" | "layer" | "audio";
+export type SequenceItemKind = "clip" | "layer" | "audio" | "effect";
 export type SequenceSelection = { kind: SequenceItemKind; id: string } | null;
 
 const round = (v: number) => Math.round(v * 100) / 100;
@@ -77,6 +77,16 @@ export function resizeLayer(layer: SequenceLayer, side: "start" | "end", deltaSe
   const end = layer.endSec ?? totalSec;
   if (side === "start") return { startSec: round(Math.min(end - 0.2, Math.max(0, layer.startSec + deltaSec))) };
   return { endSec: round(Math.min(totalSec, Math.max(layer.startSec + 0.2, end + deltaSec))) };
+}
+
+// Moves an effect along the timeline; rendering rejects any effect ending past the total.
+export function shiftEffect(seq: CanvasSequence, effect: SequenceEffect, deltaSec: number, totalSec: number): CanvasSequence {
+  const limit = Math.min(totalSec, SEQUENCE_LIMITS.maxTotalSec);
+  const len = Math.min(effect.endSec - effect.startSec, limit);
+  if (!(len > 0)) return seq;
+  const startSec = Math.min(limit - len, Math.max(0, round(effect.startSec + deltaSec)));
+  const endSec = Math.min(limit, Math.round((startSec + len) * 1000) / 1000);
+  return { ...seq, effects: seq.effects?.map((e) => (e.id === effect.id ? { ...e, startSec, endSec } : e)) };
 }
 
 export function addTextLayer(seq: CanvasSequence, atSec: number, text: string, totalSec: number): { seq: CanvasSequence; id: string } {

@@ -14,6 +14,7 @@ import type {
   CanvasGroup,
   CanvasNode,
   CanvasNodeData,
+  CanvasResolution,
 } from "@/model/canvas";
 import type { CanvasAgentOp, CanvasAgentQuestion } from "@/model/canvas-agent";
 import type {
@@ -257,6 +258,21 @@ export function agentModels(g: CanvasAgentWorkingGraph): CanvasModelSpec[] {
   );
 }
 
+// Shared by node creation, model listings and quotes so planned and built prices match.
+// New image nodes take the cheapest resolution; equal prices keep the usual default.
+export function agentDefaultResolution(spec: CanvasModelSpec): CanvasResolution | undefined {
+  if (!spec.supportsResolution) return undefined;
+  const { resolutions = ['1k', '2k', '4k'], defaultResolution = '2k' } = modelRestrictions(spec);
+  if (spec.category !== 'image' || spec.basePriceUsd === null) return defaultResolution;
+  try {
+    const cost = (resolution: CanvasResolution) => estimateCanvasModelCostUsd(spec, { resolution });
+    return (['1k', '2k', '4k'] as const).filter(r => resolutions.includes(r))
+      .reduce<CanvasResolution>((best, r) => cost(r) < cost(best) ? r : best, defaultResolution);
+  } catch {
+    return defaultResolution; // Unpriced models are reported by the quote itself.
+  }
+}
+
 // One short line per model so the chat prompt stays small.
 export function canvasAgentModelLine(spec: CanvasModelSpec): string {
   const ports = spec.inputs
@@ -273,7 +289,7 @@ export function canvasAgentModelLine(spec: CanvasModelSpec): string {
   if (spec.id === 'scro:explainer-video') return `${spec.id} | ${spec.name} | planner | ${spec.agentHint}`;
   if (spec.basePriceUsd === null) return [`${spec.id} | ${spec.name} | ${spec.output.type} | ${ports} | unpriced`, ...modelRestrictions(spec).hints].join(' | ');
   // Match the resolution assigned by add_model_node rather than a provider's default.
-  const resolution = spec.supportsResolution ? modelRestrictions(spec).defaultResolution ?? '2k' : undefined;
+  const resolution = agentDefaultResolution(spec);
   const cost = estimateCanvasModelCostUsd(spec, { resolution });
   const seconds = spec.output.type === "video" ? spec.defaultDurationSeconds : undefined;
   const price = seconds ? `${cost}/${seconds}s` : String(cost);

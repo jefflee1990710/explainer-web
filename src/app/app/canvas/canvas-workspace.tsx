@@ -78,9 +78,6 @@ import { canvasModelDisplayName } from '@/service/canvas/catalog/model-names';
 import { recoveringDependencyIds } from '@/service/canvas/core/upstream-recovery';
 import { CanvasAgentStatusContext } from './agent/canvas-agent-status-context';
 import { CanvasAgentDock } from "@/app/app/canvas/agent/canvas-agent-dock";
-import { generateSequenceBroll } from "@/app/app/canvas/timeline/sequence-broll-workflow";
-import type { BrollGenerationRequest } from "@/app/app/canvas/timeline/sequence-broll-model";
-import { planSequenceEdit } from '@/presentation/actions/sequence-ai';
 import { SequenceTimelineDrawer } from "@/app/app/canvas/timeline/sequence-timeline-drawer";
 import { useSequenceTimeline } from "@/app/app/canvas/timeline/use-sequence-timeline";
 import { CanvasLightbox } from "@/app/app/canvas/canvas-lightbox";
@@ -765,7 +762,7 @@ function CanvasWorkspaceInner({
     uploadAndPlaceFiles,
   });
 
-  const { layoutNode, timelineNodeId, openTimeline, closeTimeline, copyFormat, convertConcat, setDirectorClipJoin } = useSequenceTimeline({
+  const { timelineNodeId, openTimeline, closeTimeline, copyFormat, convertConcat, setDirectorClipJoin } = useSequenceTimeline({
     models,
     isZh,
     setNodes,
@@ -897,30 +894,6 @@ function CanvasWorkspaceInner({
     void startFlowRun(ids);
   };
 
-  const onGenerateBrollCandidates = useCallback(async (nodeId: string, request: BrollGenerationRequest) => {
-    if (isFlowRunning || planLockRef.current.nodeIds.has(nodeId)) throw new Error("請等待目前生成或規劃完成。");
-    const canvasId = activeProjectIdRef.current;
-    return generateSequenceBroll({
-      nodeId, request, models,
-      readGraph: () => ({ nodes: toDomainNodes(nodesRef.current), edges: toDomainEdges(edgesRef.current) }),
-      commit: (graph) => {
-        const nextNodes = toFlowNodes(graph.nodes);
-        const nextEdges = toFlowEdges(graph.edges, graph.nodes, models);
-        // Execution reads refs immediately, before React's next render.
-        nodesRef.current = nextNodes;
-        edgesRef.current = nextEdges;
-        setNodes(nextNodes);
-        setEdges(nextEdges);
-        scheduleAutosave();
-      },
-      runNode: async (id) => {
-        if (activeProjectIdRef.current !== canvasId) throw new Error("工作區已切換，已停止提交其餘候選。");
-        await onRunNode(id);
-      },
-      newId: () => crypto.randomUUID(),
-    });
-  }, [isFlowRunning, models, onRunNode, nodesRef, edgesRef, planLockRef, activeProjectIdRef, setNodes, setEdges, scheduleAutosave]);
-
   const onConnectInputs = useCallback((target: string, shown: CanvasEdge[]) => {
     // Recheck the entire suggestion before committing either wire; never run the model here.
     const live = toDomainNodes(nodesRef.current);
@@ -979,7 +952,6 @@ function CanvasWorkspaceInner({
       onPlanExplainer,
       onBuildScroDirector: handleBuildScroDirector,
       outdatedNodes,
-      onGenerateBrollCandidates,
       onOpenTimeline: openTimeline,
       onConvertConcat: convertConcat,
       onSetDirectorClipJoin: setDirectorClipJoin,
@@ -1009,7 +981,6 @@ function CanvasWorkspaceInner({
       onPlanExplainer,
       handleBuildScroDirector,
       outdatedNodes,
-      onGenerateBrollCandidates,
       openTimeline,
       convertConcat,
       setDirectorClipJoin,
@@ -1245,7 +1216,7 @@ function CanvasWorkspaceInner({
                   />
                 </ReactFlow>
                 <CanvasCollaborators canvasId={activeProjectId} pane={paneRootRef} avatars={avatarSlot} isZh={isZh} />
-                {timelineNodeId ? <SequenceTimelineDrawer initialLayout={timelineNodeId === layoutNode} canvasId={activeProjectId} planEdit={async input => { await withAgentSave(async () => undefined); return planSequenceEdit(input); }} nodeId={timelineNodeId} onClose={closeTimeline} onCopyFormat={copyFormat} /> : null}
+                {timelineNodeId ? <SequenceTimelineDrawer nodeId={timelineNodeId} onClose={closeTimeline} onCopyFormat={copyFormat} /> : null}
               </CanvasGroupActionsContext.Provider>
               </PlanLockProvider>
             </CanvasNodeActionsContext.Provider>

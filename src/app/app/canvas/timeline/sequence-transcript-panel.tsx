@@ -5,6 +5,7 @@ import { Play, Trash2 } from "lucide-react";
 import { useState } from "react";
 import type { CanvasSequence } from "@/model/canvas-sequence";
 import type { SequenceDurations } from "@/service/canvas/core/sequence/timeline";
+import { SequenceCaptionStylePicker } from "./sequence-caption-style-picker";
 import { formatSec } from "./sequence-timeline-model";
 import { generateTranscriptCut, deleteTranscriptCue, editTranscriptCue, transcriptCues, type TranscriptCutError } from "./sequence-transcript-model";
 
@@ -20,7 +21,8 @@ const CUT_ERRORS: Record<TranscriptCutError, [string, string]> = {
   limits: ["剪接後超出影片或音訊片段數量上限。", "The cut would exceed the video or audio item limit."],
 };
 
-export function SequenceTranscriptPanel({ seq, durations, captionsText, isZh, onSeek, onChange }: {
+export function SequenceTranscriptPanel({ seq, durations, captionsText, time, isZh, onSeek, onChange }: {
+  time: number;
   seq: CanvasSequence;
   durations: SequenceDurations;
   captionsText: string;
@@ -35,6 +37,11 @@ export function SequenceTranscriptPanel({ seq, durations, captionsText, isZh, on
   return (
     <section aria-label={t("逐句剪接", "Transcript editing")} className="space-y-2 text-[11px]">
       <p className="text-white/50">{t("刪句會剪走該句時間範圍並前移後續內容。改字只會更新字幕。", "Deleting a sentence removes its time range and ripples later content. Text edits update captions.")}</p>
+      {cues.length > 0 && <SequenceCaptionStylePicker seq={seq} isZh={isZh} onChange={(next) => {
+        onChange(next);
+        // Jump to the first cue so the new style is visible in the preview.
+        if (!cues.some((cue) => time >= cue.start && time < cue.end)) onSeek(cues[0]!.start);
+      }} />}
       {cues.length > 0 && <div className="space-y-2 rounded-[8px] border border-white/10 p-2 text-white/70">
         <label className="flex items-center justify-between">{t('時長上限', 'Duration limit')}
           <select className="rounded bg-[#12161f] px-2 py-1" value={budget} onChange={event => setBudget(Number(event.target.value))}>

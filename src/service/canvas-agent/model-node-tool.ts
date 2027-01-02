@@ -1,5 +1,5 @@
 // add_model_node: one model card, plus its prompt node and reference wires in the same call.
-import { modelRestrictions, nodeRestrictionIssues } from '@/service/canvas/core/model-restrictions';
+import { nodeRestrictionIssues } from '@/service/canvas/core/model-restrictions';
 import { motionOutputType } from '@/service/canvas/catalog/motion-models';
 import { prepareMotionPatch } from './motion';
 import { DIRECTOR_ERROR, isDirectorModel } from './director-policy';
@@ -13,6 +13,7 @@ import {
 import { SCRO_GROUP_MODEL_IDS } from "@/service/canvas-agent/scro-group-tool";
 import {
   addNode,
+  agentDefaultResolution,
   agentModels,
   clampDuration,
   validateToolParamsForModel,
@@ -81,7 +82,7 @@ export function addModelNode(
           modelId: spec.id,
           presetId: spec.defaultPresetId,
           aspectRatio: spec.supportsAspectRatio ? (input.aspectRatio ?? "9:16") : undefined,
-          resolution: spec.supportsResolution ? (modelRestrictions(spec).defaultResolution ?? "2k") : undefined,
+          resolution: agentDefaultResolution(spec),
           durationSeconds: clampDuration(spec, input.durationSeconds),
           prompt: input.prompt ?? "",
           ...(input.toolParams ? { toolParams: input.toolParams } : {}),

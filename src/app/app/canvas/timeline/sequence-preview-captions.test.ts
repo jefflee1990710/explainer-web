@@ -27,3 +27,14 @@ test('karaoke holds completed words during silence and sweeps the next word', ()
   assert.doesNotMatch(preview('static', 0.1), /#123456/);
   assert.equal(preview('karaoke', 1), '');
 });
+
+test('art looks bring their own font and outer outline, and a chosen font overrides it', () => {
+  const render = (captions: object) => renderToStaticMarkup(createElement(SequencePreviewCaptions, {
+    text: '你好', time: 0, totalSec: 1, settings: canvasSequenceSchema.parse({ tracks: { captions } }).tracks.captions,
+  }));
+  assert.match(render({ look: 'candy' }), /Scro Round.*aria-hidden/);
+  assert.match(render({ look: 'candy', font: 'pixel' }), /Scro Pixel/);
+  assert.doesNotMatch(render({ look: 'clean' }), /Scro|aria-hidden/);
+  // 60px line box on a 1080px-wide frame, as in the render.
+  assert.match(render({ look: 'clean' }), /font-size:3\.83/);
+});

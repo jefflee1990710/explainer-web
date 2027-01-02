@@ -64,6 +64,20 @@
   unicode-range: U+2018-201F;
 }
 
+/* Sequence caption typefaces, shared with the render worker. Downloaded only when used. */
+@font-face { font-family: "Scro Heavy"; src: url("../service/canvas/execution/fonts/captions/heavy.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "Scro Serif"; src: url("../service/canvas/execution/fonts/captions/serif.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "Scro Round"; src: url("../service/canvas/execution/fonts/captions/round.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "Scro Hand"; src: url("../service/canvas/execution/fonts/captions/hand.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "Scro Pop"; src: url("../service/canvas/execution/fonts/captions/pop.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "Scro Pixel"; src: url("../service/canvas/execution/fonts/captions/pixel.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "Scro Heavy Sample"; src: url("../service/canvas/execution/fonts/captions/samples/heavy.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "Scro Serif Sample"; src: url("../service/canvas/execution/fonts/captions/samples/serif.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "Scro Round Sample"; src: url("../service/canvas/execution/fonts/captions/samples/round.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "Scro Hand Sample"; src: url("../service/canvas/execution/fonts/captions/samples/hand.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "Scro Pop Sample"; src: url("../service/canvas/execution/fonts/captions/samples/pop.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "Scro Pixel Sample"; src: url("../service/canvas/execution/fonts/captions/samples/pixel.ttf") format("truetype"); font-display: swap; }
+
 body {
   background: var(--background);
   color: var(--foreground);

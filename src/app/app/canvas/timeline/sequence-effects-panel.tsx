@@ -4,7 +4,16 @@ import { SEQUENCE_LIMITS, type CanvasSequence, type SequenceEffect } from '@/mod
 import { sequenceItemId } from '@/service/canvas/core/sequence/document';
 import { NumField } from './sequence-fields';
 
-export function SequenceEffectsPanel({ seq, time, totalSec, isZh, onChange }: {
+export const effectNames = (isZh: boolean): Record<SequenceEffect['kind'], string> => isZh
+  ? { motion: '推鏡', blur: '模糊', callout: '標示框', spotlight: '聚光燈' }
+  : { motion: 'Motion', blur: 'Blur', callout: 'Callout', spotlight: 'Spotlight' };
+
+// Stable ref so the selected card scrolls into view once, not on every render.
+const reveal = (el: HTMLDivElement | null) => el?.scrollIntoView?.({ block: 'nearest' });
+
+export function SequenceEffectsPanel({ seq, time, totalSec, isZh, selectedId, onSelect, onChange }: {
+  selectedId?: string;
+  onSelect: (id: string) => void;
   seq: CanvasSequence;
   time: number;
   totalSec: number;
@@ -12,7 +21,7 @@ export function SequenceEffectsPanel({ seq, time, totalSec, isZh, onChange }: {
   onChange: (seq: CanvasSequence) => void;
 }) {
   const t = (zh: string, en: string) => isZh ? zh : en;
-  const names = { motion: t('推鏡', 'Motion'), blur: t('模糊', 'Blur'), callout: t('標示框', 'Callout'), spotlight: t('聚光燈', 'Spotlight') };
+  const names = effectNames(isZh);
   const effects = seq.effects ?? [];
   const limit = Math.min(totalSec, SEQUENCE_LIMITS.maxTotalSec);
   const button = 'cursor-pointer rounded-[8px] border border-white/10 px-2 py-1.5 text-[11px] text-white/85 hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40';
@@ -20,7 +29,9 @@ export function SequenceEffectsPanel({ seq, time, totalSec, isZh, onChange }: {
   function add(kind: SequenceEffect['kind']) {
     // At the end of the timeline, place a one-second effect on the final shot.
     const startSec = Math.max(0, time >= limit ? limit - 1 : Math.floor(time * 1000) / 1000);
-    write([...effects, { id: sequenceItemId('fx'), kind, startSec, endSec: Math.min(limit, startSec + 1) }]);
+    const id = sequenceItemId('fx');
+    write([...effects, { id, kind, startSec, endSec: Math.min(limit, startSec + 1) }]);
+    onSelect(id);
   }
   return (
     <section className="space-y-2 text-[11px] text-white/80">
@@ -37,7 +48,9 @@ export function SequenceEffectsPanel({ seq, time, totalSec, isZh, onChange }: {
           <NumField label={`${label} %`} value={effect[field] ?? fallback} min={min} max={field === 'zoomPct' ? 200 : 100} step={1} onChange={v => update({ [field]: v })} />
         );
         return (
-          <div key={id} className="space-y-1 rounded-lg border border-white/10 p-2">
+          <div key={id} onPointerDown={() => onSelect(id)} onFocus={() => onSelect(id)}
+            ref={id === selectedId ? reveal : undefined}
+            className={`space-y-1 rounded-lg border p-2 ${id === selectedId ? 'border-[#c6f24b]' : 'border-white/10'}`}>
             <div className="flex items-center justify-between">
               <span className={time >= startSec && time < endSec ? 'text-[#c6f24b]' : ''}>{names[kind]}</span>
               <button type="button" className={button} onClick={() => write(effects.filter(e => e.id !== id))}>{t('移除', 'Remove')}</button>

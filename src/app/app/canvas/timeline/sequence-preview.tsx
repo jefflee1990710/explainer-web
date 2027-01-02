@@ -126,7 +126,7 @@ export function SequencePreview(props: {
             </div>
           );
         })}
-        <SequencePreviewCaptions text={captionsText} timed={props.captionTimings} settings={seq.tracks.captions} time={time} totalSec={totalSec} />
+        <SequencePreviewCaptions width={width} height={height} text={captionsText} timed={props.captionTimings} settings={seq.tracks.captions} time={time} totalSec={totalSec} />
         {props.safeArea && SAFE_AREAS[props.safeArea] ? (
           <div aria-hidden data-safe-area={props.safeArea} className="pointer-events-none absolute z-20 border border-dashed border-[#c6f24b]"
             style={{ inset: SAFE_AREAS[props.safeArea], boxShadow: '0 0 0 100vmax rgb(0 0 0 / 35%)' }} />

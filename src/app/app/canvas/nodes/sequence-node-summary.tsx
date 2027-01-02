@@ -68,9 +68,6 @@ export function SequenceNodeSummary({ nodeId, isZh }: { nodeId: string; isZh: bo
         <Rows3 className="h-3.5 w-3.5" />
         {isZh ? "開啟時間線" : "Open timeline"}
       </button>
-      <button type="button" className="nodrag nopan flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#c6f24b]/30 bg-[#c6f24b]/5 p-2 text-xs text-[#c6f24b] hover:bg-[#c6f24b]/15" onClick={event => {event.stopPropagation();onOpenTimeline?.(nodeId,true);}}>
-        <Rows3 size={14}/>{isZh ? '影片排版' : 'Video Layout'}
-      </button>
     </div>
   );
 }

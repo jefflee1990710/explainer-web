@@ -164,8 +164,21 @@ function assStamp(seconds: number): string {
   return `${h}:${pad(m)}:${pad(s)}.${pad(centi)}`;
 }
 
-function assText(text: string): string {
+function escapeAss(text: string): string {
   return text.replace(/\\/g, "\\\\").replace(/\n/g, "\\N").replace(/\{/g, "\\{").replace(/\}/g, "\\}");
+}
+
+// libass cannot borrow glyphs from another bundled font, so gaps switch face explicitly.
+function assText(text: string, has?: (ch: string) => boolean, family?: string): string {
+  if (!has) return escapeAss(text);
+  let out = "", missing = false;
+  for (const ch of text) {
+    const gap: boolean = /\s/.test(ch) ? missing : !has(ch);
+    if (gap !== missing) out += gap ? `{\\fn${family}}` : "{\\fn}";
+    missing = gap;
+    out += escapeAss(ch);
+  }
+  return missing ? `${out}{\\fn}` : out;
 }
 
 export function cuesToAss(
@@ -173,18 +186,30 @@ export function cuesToAss(
   width: number,
   height: number,
   fontFamily: string,
-  options?: DynamicOptions & { style?: SubtitleAssStyle; alignment?: 2 | 5 | 8 },
+  options?: DynamicOptions & { style?: SubtitleAssStyle; alignment?: 2 | 5 | 8; fallback?: { family: string; has: (code: number) => boolean } },
 ): string {
-  const style = options?.style ?? subtitleAssStyle("clean");
   const alignment = options?.alignment ?? 2;
   const playResX = Math.max(2, Math.round(width));
   const playResY = Math.max(2, Math.round(height));
+  const base = options?.style ?? subtitleAssStyle("clean");
+  const k = base.art ? Math.min(playResX, playResY) / 1080 : 1;
+  const px = (v: number) => Math.round(v * k * 10) / 10;
+  const style = base.art ? { ...base, outlineWidth: px(base.outlineWidth), shadow: px(base.shadow), spacing: px(base.spacing ?? 0) } : base;
   // Use the short edge so portrait video height cannot inflate subtitle text.
   const fontSize = Math.max(28, Math.round((Math.min(playResX, playResY) / 18) * style.scale));
   const marginX = Math.max(40, Math.round(playResX * 0.04));
   const marginV = Math.max(24, Math.round(playResY * 0.08));
   const flag = (on: boolean | undefined) => (on ? -1 : 0);
-  const events = subtitleEvents(cues, options, style.primary, assText, assStamp);
+  const fallback = options?.fallback;
+  const escape = fallback ? (text: string) => assText(text, (ch) => fallback.has(ch.codePointAt(0)!), fallback.family) : assText;
+  let events = subtitleEvents(cues, options, style.primary, escape, assStamp);
+  const outer = style.art?.outer;
+  if (outer) {
+    // Wider outline on layer 0 behind the caption on layer 1.
+    const tags = `{\\bord${px(outer.width)}\\1c&H${outer.color.slice(4)}&\\3c&H${outer.color.slice(4)}&\\shad0${outer.blur ? `\\blur${px(outer.blur)}` : ""}}`;
+    events = subtitleEvents(cues, undefined, style.primary, escape, assStamp).replace(/^(Dialogue: (?:[^,\n]*,){9})/gm, `$1${tags}`)
+      + "\n" + events.replace(/^Dialogue: 0,/gm, "Dialogue: 1,");
+  }
   return [
     "[Script Info]",
     "ScriptType: v4.00+",

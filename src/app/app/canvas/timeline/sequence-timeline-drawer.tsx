@@ -7,7 +7,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Loader2, Minus, Pause, Play, Plus, Rows3, Type, X, Scissors, Trash2, Undo2, Redo2, StepBack, StepForward, Maximize2 } from "lucide-react";
 import { resolveNodeInputs } from "@/service/canvas/core/graph";
 import { SequenceTranscriptPanel } from "./sequence-transcript-panel";
-import { SequenceBrollPanel } from "./sequence-broll-panel";
 import { SequenceSourcePanel } from "./sequence-source-panel";
 import { removeSequenceItem, splitSequenceClip, stepSequenceFrame } from "./sequence-instance-edits";
 import type { CanvasSequence } from "@/model/canvas-sequence";
@@ -37,14 +36,10 @@ import { useSequenceSources } from "@/app/app/canvas/timeline/use-sequence-sourc
 const ZOOMS = [8, 15, 25, 40, 60, 90];
 
 import { SequenceEffectsPanel } from './sequence-effects-panel';
-import { SequenceAiPanel } from './sequence-ai-panel';
 
 import { SequenceLayoutPanel } from './sequence-layout-panel';
 
 type DrawerProps = {
-  initialLayout?: boolean;
-  canvasId: string;
-  planEdit: typeof import('@/presentation/actions/sequence-ai').planSequenceEdit;
   nodeId: string;
   onClose: () => void;
   onCopyFormat?: (id: string, aspect: CanvasSequence['aspectRatio']) => void;
@@ -55,15 +50,13 @@ export function SequenceTimelineDrawer(props: DrawerProps) {
   return <SequenceTimelineEditor key={props.nodeId} {...props} />;
 }
 
-function SequenceTimelineEditor({ initialLayout, canvasId, planEdit, nodeId, onClose, onCopyFormat }: DrawerProps) {
-  const [region, setRegion] = useState<[number, number]>();
-  const [preview, setPreview] = useState<{ base: string; seq: CanvasSequence }>();
+function SequenceTimelineEditor({ nodeId, onClose, onCopyFormat }: DrawerProps) {
   const [safeArea, setSafeArea] = useState('');
-  const { nodes, edges, catalog, locale, isFlowRunning, onUpdateNodeData, onRunNode, onGenerateBrollCandidates } = useCanvasNodeActions();
+  const { nodes, edges, catalog, locale, isFlowRunning, onUpdateNodeData, onRunNode } = useCanvasNodeActions();
   const isZh = locale === "zh-Hant" || locale === "zh-Hans";
   const t = (zh: string, en: string) => (isZh ? zh : en);
   const [expanded, setExpanded] = useState(false);
-  const [panel, setPanel] = useState<"layout" | "inspector" | "sources" | "transcript" | "broll" | "effects" | "ai">(initialLayout ? "layout" : "inspector");
+  const [panel, setPanel] = useState<"layout" | "inspector" | "transcript" | "effects">("inspector");
   const [history, setHistory] = useState<{ past: CanvasSequence[]; future: CanvasSequence[] }>({ past: [], future: [] });
   const node = nodes.find((n) => n.id === nodeId);
   const toolParams = node?.data.toolParams;
@@ -75,22 +68,17 @@ function SequenceTimelineEditor({ initialLayout, canvasId, planEdit, nodeId, onC
     () => Object.fromEntries(Object.entries(sources).map(([ref, s]) => [ref, s.durationSec])),
     [sources],
   );
-  // Draft playback never feeds the edge-sync autosave or undo history.
   const captions = useMemo(() => resolveNodeInputs(nodeId, nodes, edges, catalog).inputs, [nodeId, nodes, edges, catalog]);
   const captionsText = seq.captionOverride ?? captions.prompt ?? node?.data.prompt ?? '';
-  const base = useMemo(() => panel === 'ai' ? JSON.stringify([seq, sources, captionsText]) : '', [panel, seq, sources, captionsText]);
-  const draft = preview?.base === base ? preview.seq : undefined;
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const running = node?.data.status === "queued" || node?.data.status === "running";
-  const editable = (panel === 'layout' || panel === 'inspector') && !draft && !playing && !running && !isFlowRunning;
+  const editable = (panel === 'layout' || panel === 'inspector') && !playing && !running && !isFlowRunning;
   const [placement, setPlacement] = useState<{base: CanvasSequence; next: CanvasSequence; time: number}>();
   if (placement && (!editable || placement.base !== seq || placement.time !== time)) setPlacement(undefined);
-  const view = draft ?? placement?.next ?? seq;
+  const view = placement?.next ?? seq;
   const placed = useMemo(() => placeClips(view, durations), [view, durations]);
   const totalSec = useMemo(() => sequenceTotalSec(view, durations), [view, durations]);
-  const originalSec = draft ? sequenceTotalSec(seq, durations) : totalSec;
-  const range: [number, number] = region && region[1] <= originalSec ? region : [0, originalSec];
   const lengthKnown = sequenceLengthKnown(seq, durations);
   const issues = useMemo(() => sequenceIssues(seq, durations), [seq, durations]);
 
@@ -141,14 +129,7 @@ function SequenceTimelineEditor({ initialLayout, canvasId, planEdit, nodeId, onC
 
   if (!node) return null;
 
-  const showDraft = (next?: CanvasSequence) => {
-    setPreview(next ? { base, seq: next } : undefined);
-    setSelection(null);
-    onSeek(0);
-  };
   const captionsWired = edges.some((e) => e.target === nodeId && e.targetHandle === "prompt");
-
-
   const removeSelected = () => {
     save(removeSequenceItem(seq, selection));
     setSelection(null);
@@ -156,11 +137,11 @@ function SequenceTimelineEditor({ initialLayout, canvasId, planEdit, nodeId, onC
 
   return (
     <div
-      className={`nodrag nowheel absolute inset-x-0 bottom-0 z-40 flex ${expanded ? "h-[min(780px,90%)]" : "h-[440px]"} flex-col border-t border-white/10 bg-[#0e121a]/97 shadow-[0_-12px_40px_rgba(0,0,0,0.5)] backdrop-blur-md`}
+      className={`nodrag nowheel nokey outline-none absolute inset-x-0 bottom-0 z-40 flex ${expanded ? "h-[min(780px,90%)]" : "h-[440px]"} flex-col border-t border-white/10 bg-[#0e121a]/97 shadow-[0_-12px_40px_rgba(0,0,0,0.5)] backdrop-blur-md`}
+      // `nokey` stops React Flow from deleting the selected canvas node on Delete.
       tabIndex={0}
       onKeyDown={(event) => {
         if ((event.target as HTMLElement).closest("input, textarea, select, [contenteditable=true]")) return;
-        if (draft && !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
         if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z") {
           event.preventDefault();
           restore(event.shiftKey ? "redo" : "undo");
@@ -197,7 +178,6 @@ function SequenceTimelineEditor({ initialLayout, canvasId, planEdit, nodeId, onC
         <span className="w-[86px] font-mono text-[11px] text-white/70">
           {formatSec(time)} / {formatSec(totalSec)}
         </span>
-        <div className="contents" inert={!!draft}>
         <button
           type="button"
           onClick={() => {
@@ -211,7 +191,6 @@ function SequenceTimelineEditor({ initialLayout, canvasId, planEdit, nodeId, onC
           {t("加文字", "Add text")}
         </button>
         <BeatSyncButton seq={seq} sources={sources} durations={durations} isZh={isZh} onChange={save} />
-        </div>
         <div className="flex items-center gap-0.5 rounded-[8px] border border-white/10 px-1">
           <button type="button" aria-label={t("縮小", "Zoom out")} onClick={() => setZoom((z) => Math.max(0, z - 1))} className="cursor-pointer p-1 text-white/70 hover:text-white">
             <Minus className="h-3 w-3" />
@@ -229,7 +208,7 @@ function SequenceTimelineEditor({ initialLayout, canvasId, planEdit, nodeId, onC
         <div className="ml-auto flex items-center gap-2">
           <button
             type="button"
-            disabled={!!draft || running || isFlowRunning || placed.length === 0}
+            disabled={running || isFlowRunning || placed.length === 0}
             onClick={() => {
               const format = `${node.data.label || 'Sequence'} · ${seq.aspectRatio} · ${seq.resolution}`;
               if (window.confirm(t(`確認輸出 ${format}？將執行一次 Run，可能扣除點數。`, `Render ${format}? This runs one job and may use credits.`))) onRunNode(nodeId);
@@ -247,11 +226,10 @@ function SequenceTimelineEditor({ initialLayout, canvasId, planEdit, nodeId, onC
 
       <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-white/8 px-3 py-1">
         {([
-          ["layout", t("影片排版", "Video Layout")], ["inspector", t("設定", "Inspector")], ["sources", t("來源", "Sources")],
-          ["transcript", t("逐字稿", "Transcript")], ["broll", "B-roll"],
-          ['effects', t('效果', 'Effects')], ['ai', t('AI 剪輯', 'AI Editor')],
+          ["layout", t("影片排版", "Video Layout")], ["inspector", t("設定", "Inspector")],
+          ["transcript", t("逐字稿", "Transcript")], ['effects', t('效果', 'Effects')],
         ] as const).map(([key, label]) => (
-          <button key={key} type="button" onClick={() => { if (key !== panel) { if (preview) showDraft(); setPanel(key); } }} className={`cursor-pointer rounded px-2 py-1 text-xs ${panel === key ? "bg-white/15 text-white" : "text-white/50 hover:text-white"}`}>{label}</button>
+          <button key={key} type="button" onClick={() => setPanel(key)} className={`cursor-pointer rounded px-2 py-1 text-xs ${panel === key ? "bg-white/15 text-white" : "text-white/50 hover:text-white"}`}>{label}</button>
         ))}
         <div className="mx-2 h-4 border-l border-white/15" />
         {([
@@ -266,7 +244,7 @@ function SequenceTimelineEditor({ initialLayout, canvasId, planEdit, nodeId, onC
           [t("刪除補位", "Ripple delete"), Trash2, removeSelected, selection === null],
           [expanded ? t("縮小介面", "Collapse editor") : t("放大介面", "Expand editor"), Maximize2, () => setExpanded((value) => !value), false],
         ] as const).map(([label, Icon, action, disabled]) => (
-          <button key={label} type="button" aria-label={label} title={label} onClick={action} disabled={disabled || (!!draft && Icon !== StepBack && Icon !== StepForward && Icon !== Maximize2)}
+          <button key={label} type="button" aria-label={label} title={label} onClick={action} disabled={disabled}
             className="cursor-pointer rounded p-1.5 text-white/70 hover:bg-white/10 disabled:opacity-30"><Icon className="h-3.5 w-3.5" /></button>
         ))}
         <label className="ml-2 flex shrink-0 items-center gap-1 text-[11px] text-white/65" title={t('概略範圍，僅供預覽', 'Approximate guides, preview only')}>
@@ -313,9 +291,6 @@ function SequenceTimelineEditor({ initialLayout, canvasId, planEdit, nodeId, onC
             </div>
           ) : (
             <SequenceTracks
-              readOnly={!!draft}
-              region={panel === 'ai' && !draft ? range : undefined}
-              onRegion={panel === 'ai' && !draft ? setRegion : undefined}
               seq={view}
               placed={placed}
               totalSec={totalSec}
@@ -324,21 +299,18 @@ function SequenceTimelineEditor({ initialLayout, canvasId, planEdit, nodeId, onC
               time={time}
               selection={selection}
               isZh={isZh}
-              onSelect={setSelection}
+              onSelect={(next) => {
+                setSelection(next);
+                if (next?.kind === "effect") setPanel("effects");
+              }}
               onSeek={onSeek}
               onChange={save}
             />
           )}
         </div>
         <div className="w-[250px] shrink-0 overflow-y-auto border-l border-white/8 p-3">
-          {panel === 'effects' && <SequenceEffectsPanel seq={seq} time={time} totalSec={totalSec} isZh={isZh} onChange={save} />}
-          {panel === 'ai' && <SequenceAiPanel canvasId={canvasId} nodeId={nodeId} planEdit={planEdit} base={base}
-            seq={seq} captionsText={captionsText} sources={sources} totalSec={originalSec} region={range} onRegion={setRegion}
-            disabled={running || isFlowRunning || !lengthKnown || !originalSec || !!issues.length} isZh={isZh}
-            previewing={!!draft} onPreview={showDraft} onApply={next => { showDraft(); setRegion(undefined); save(next); }} />}
-          {panel === "sources" && <SequenceSourcePanel seq={seq} sources={sources} isZh={isZh} onChange={save} />}
-          {panel === "transcript" && <SequenceTranscriptPanel seq={seq} durations={durations} captionsText={captionsText} isZh={isZh} onSeek={onSeek} onChange={save} />}
-          {panel === "broll" && <SequenceBrollPanel seq={seq} sources={sources} time={time} totalSec={totalSec} isZh={isZh} onChange={save} onGenerateCandidates={onGenerateBrollCandidates ? (request) => onGenerateBrollCandidates(nodeId, request) : undefined} />}
+          {panel === 'effects' && <SequenceEffectsPanel selectedId={selection?.kind === 'effect' ? selection.id : undefined} onSelect={id => setSelection({ kind: 'effect', id })} seq={seq} time={time} totalSec={totalSec} isZh={isZh} onChange={save} />}
+          {panel === "transcript" && <SequenceTranscriptPanel time={time} seq={seq} durations={durations} captionsText={captionsText} isZh={isZh} onSeek={onSeek} onChange={save} />}
           {panel === 'layout' && <fieldset disabled={running || isFlowRunning}><SequenceLayoutPanel seq={view} selection={selection} onSelect={setSelection} sources={sources} isZh={isZh} onChange={save}/></fieldset>}
           {panel === "inspector" && <CanvasTextSettings nodeId={nodeId} nodes={nodes} edges={edges} isZh={isZh}>
           <SequenceInspector
@@ -355,6 +327,7 @@ function SequenceTimelineEditor({ initialLayout, canvasId, planEdit, nodeId, onC
             onCaptionsText={(captionOverride) => save({ ...seq, captionOverride })}
             onRemove={removeSelected}
           />
+          <SequenceSourcePanel seq={seq} sources={sources} isZh={isZh} onChange={save} />
           </CanvasTextSettings>}
         </div>
       </div>

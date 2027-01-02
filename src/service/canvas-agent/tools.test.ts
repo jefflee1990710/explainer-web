@@ -86,6 +86,16 @@ describe("canvas agent tools", () => {
     assert.ok(g.edges.some(edge => edge.target === node.id && edge.targetHandle === 'refImages'));
   });
 
+  it('creates image nodes at the cheapest resolution and keeps 2k on equal prices', () => {
+    const g = fresh();
+    const listed = T.list_models(g) as { models: string[] };
+    for (const [modelId, expected] of [['google:gemini-nano-banana-3', '1k'], ['openrouter:bytedance-seed/seedream-5-5', '1k'], ['google:gemini-3-pro-image', '2k']]) {
+      const created = T.add_model_node(g, { modelId, prompt: 'A fox' });
+      assert.equal(g.nodes.find(n => n.id === created.nodeId)!.data.resolution, expected);
+      assert.ok(listed.models.find(line => line.startsWith(`${modelId} |`))!.includes(`quoted at ${expected}`));
+    }
+  });
+
   it('creates Seedance with supported defaults and reports end-frame dependency before Run', () => {
     const g = fresh([{ id: 'photo', type: 'media', position: { x: 0, y: 0 }, data: { mediaKind: 'image', mediaUrl: asset.url } }]);
     const created = T.add_model_node(g, { modelId: 'openrouter:bytedance/seedance-2.0-mini', wires: [{ sourceId: 'photo', targetPort: 'endImage' }] });

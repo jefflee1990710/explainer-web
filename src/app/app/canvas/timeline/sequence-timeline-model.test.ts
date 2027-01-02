@@ -7,6 +7,7 @@ import {
   formatSec,
   reorderClips,
   resizeLayer,
+  shiftEffect,
   shiftWindow,
   trimClip,
 } from "@/app/app/canvas/timeline/sequence-timeline-model";
@@ -55,4 +56,13 @@ describe("sequence timeline edits", () => {
     assert.equal(fitZoomIndex(zooms, 600, 9.4, 80), 3);
     assert.equal(fitZoomIndex(zooms, 300, 120, 80), 0);
   });
+});
+
+it("moves an effect without pushing it past the timeline end", () => {
+  const effect = { id: "fx", kind: "blur" as const, startSec: 2, endSec: 3 };
+  const base = { ...seq, effects: [effect] };
+  const at = (delta: number) => { const e = shiftEffect(base, effect, delta, 10.007).effects![0]!; return [e.startSec, e.endSec]; };
+  assert.deepEqual(at(1.5), [3.5, 4.5]);
+  assert.deepEqual(at(-9), [0, 1]);
+  assert.equal(at(99)[1], 10.007);
 });

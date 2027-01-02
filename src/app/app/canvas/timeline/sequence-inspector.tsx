@@ -18,8 +18,7 @@ import {
   type SequenceTransition,
 } from "@/model/canvas-sequence";
 import { DEFAULT_ACTIVE_COLOR } from '@/service/canvas/core/dynamic-captions';
-import type { SubtitleLook } from "@/model/subtitle-look-id";
-import { SUBTITLE_LOOK_OPTIONS } from "@/app/app/canvas/nodes/ffmpeg-param-field-table";
+import { SEQUENCE_LOOK_OPTIONS } from "./sequence-caption-style-picker";
 import { FieldRow, NumField, SelectField, TextAreaField, ToggleField } from "@/app/app/canvas/timeline/sequence-fields";
 import {
   patchAudio,
@@ -253,8 +252,8 @@ export function SequenceInspector({
       </p>
       <SelectField
         label={t("字幕樣式", "Caption look")}
-        value={(captions?.look ?? "clean") as SubtitleLook}
-        options={SUBTITLE_LOOK_OPTIONS.map(([value, zh, en]) => ({ value: value as SubtitleLook, label: t(zh, en) }))}
+        value={captions?.look ?? "clean"}
+        options={SEQUENCE_LOOK_OPTIONS.map(([value, zh, en]) => ({ value, label: t(zh, en) }))}
         onChange={(look) => patchCaptions({ look })}
       />
       <SelectField

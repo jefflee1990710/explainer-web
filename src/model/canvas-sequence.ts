@@ -2,7 +2,7 @@
 // the source of truth: every clip, layer, and audio item points at one wired edge (`ref`).
 
 import { z } from "zod";
-import { SUBTITLE_LOOK_IDS } from "@/model/subtitle-look-id";
+import { CAPTION_FONT_IDS, SEQUENCE_LOOK_IDS } from "@/model/subtitle-look-id";
 
 export const SEQUENCE_MODEL_ID = "ffmpeg:sequence";
 export const SEQUENCE_ASPECTS = ["9:16", "16:9", "1:1", "4:5", "21:9"] as const;
@@ -138,7 +138,9 @@ const sequenceEditSchema = z.object({
       captions: z
         .object({
           anchor: z.object({x:percent,y:percent}).optional(),
-        look: z.enum(SUBTITLE_LOOK_IDS).default("clean"),
+        look: z.enum(SEQUENCE_LOOK_IDS).default("clean"),
+          // Unset follows the look's own typeface.
+          font: z.enum(CAPTION_FONT_IDS).optional(),
           mode: z.enum(["static", "active-word", "karaoke"]).optional(),
           activeColor: z.string().regex(/^#[\da-f]{6}$/i).optional(),
           position: z.enum(["bottom", "middle", "top"]).default("bottom"),

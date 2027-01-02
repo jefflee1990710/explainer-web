@@ -7,6 +7,7 @@ import { useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Film, ImageIcon, Music, Type } from "lucide-react";
 import type { CanvasSequence } from "@/model/canvas-sequence";
 import { audioItemSec, type PlacedClip } from "@/service/canvas/core/sequence";
+import { effectNames } from "./sequence-effects-panel";
 import { BeatMarkers } from "@/app/app/canvas/timeline/beat-markers";
 import { SequenceTrackMedia } from "./sequence-track-media";
 import {
@@ -15,6 +16,7 @@ import {
   patchLayer,
   reorderClips,
   resizeLayer,
+  shiftEffect,
   shiftWindow,
   trimClip,
   type SequenceSelection,
@@ -33,6 +35,8 @@ function startDrag(
 ) {
   event.stopPropagation();
   event.preventDefault();
+  // preventDefault blocks focus, which the drawer's Delete and undo shortcuts need.
+  (event.currentTarget as HTMLElement).closest<HTMLElement>("[tabindex]")?.focus({ preventScroll: true });
   const startX = event.clientX;
   const move = (e: PointerEvent) => onMove((e.clientX - startX) / pps);
   const up = (e: PointerEvent) => {
@@ -66,11 +70,7 @@ export function SequenceTracks({
   onSelect,
   onSeek,
   onChange,
-  region, onRegion, readOnly,
 }: {
-  readOnly?: boolean;
-  region?: [number, number];
-  onRegion?: (region: [number, number]) => void;
   seq: CanvasSequence;
   placed: readonly PlacedClip[];
   totalSec: number;
@@ -115,9 +115,6 @@ export function SequenceTracks({
 
   return (
     <div className="nowheel relative min-w-max select-none">
-      {region && region[1] > region[0] && <div className="pointer-events-none absolute inset-y-0 z-10 border-x border-[#c6f24b] bg-[#c6f24b]/10"
-        style={{ left: LABEL_W + region[0] * pps, width: (region[1] - region[0]) * pps }} />}
-      {/* In Ask AI, drag the ruler to select a range. */}
       <div className="flex h-6 border-b border-white/8">
         <div className="sticky left-0 z-20 shrink-0 border-r border-white/8 bg-[#10141c]" style={{ width: LABEL_W }} />
         <div
@@ -129,8 +126,7 @@ export function SequenceTracks({
             const anchor = Math.min(totalSec, Math.max(0, (e.clientX - rect.left) / pps));
             startDrag(e, pps, (d) => {
               const end = Math.max(0, Math.min(totalSec, anchor + d));
-              if (onRegion && end !== anchor) onRegion([Math.min(anchor, end), Math.max(anchor, end)]);
-              else onSeek(end);
+              onSeek(end);
             });
           }}
         >
@@ -146,7 +142,6 @@ export function SequenceTracks({
         </div>
       </div>
 
-      <div inert={readOnly}>
       {lane(isZh ? "影片" : "Video", <Film className="h-3 w-3" />, 46, (
         <>
           {placed.map((p, index) => {
@@ -311,10 +306,15 @@ export function SequenceTracks({
       ))}
 
       {!!seq.effects?.length && lane(isZh ? '效果' : 'Effects', <Film className="h-3 w-3" />, seq.effects.length * ROW,
-        seq.effects.map((fx, i) => <button type="button" key={fx.id} onClick={() => onSeek(fx.startSec)}
-          className="absolute truncate rounded bg-purple-400/30 px-1 text-left text-[10px] text-purple-100"
-          style={{ top: i * ROW, height: ROW - 3, left: fx.startSec * pps, width: Math.max(4, (fx.endSec - fx.startSec) * pps) }}>{fx.kind}</button>))}
-      </div>
+        seq.effects.map((fx, i) => <button type="button" key={fx.id} aria-pressed={isSel('effect', fx.id)}
+          title={effectNames(isZh)[fx.kind]}
+          onClick={() => { onSelect({ kind: 'effect', id: fx.id }); onSeek(fx.startSec); }}
+          onPointerDown={(e) => {
+            onSelect({ kind: 'effect', id: fx.id });
+            startDrag(e, pps, (d) => { if (d) onChange(shiftEffect(seq, fx, d, totalSec)); });
+          }}
+          className={`absolute cursor-grab truncate rounded border px-1 text-left text-[10px] active:cursor-grabbing ${isSel('effect', fx.id) ? 'border-[#c6f24b] bg-[#3b4a1a] text-white' : 'border-purple-400/50 bg-purple-400/30 text-purple-100'}`}
+          style={{ top: i * ROW, height: ROW - 3, left: fx.startSec * pps, width: Math.max(8, (fx.endSec - fx.startSec) * pps) }}>{effectNames(isZh)[fx.kind]}</button>))}
       {/* Playhead */}
       <div
         className="pointer-events-none absolute top-0 bottom-0 z-30 w-px bg-[#c6f24b]"

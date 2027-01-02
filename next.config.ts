@@ -19,6 +19,8 @@ const PUBLIC_TRACE_EXCLUDES = [
   "public/home/**/*",
   "public/**/*.mp4",
   "public/**/*.webm",
+  // Caption typefaces are only for the render worker; browsers get them through globals.css.
+  "src/service/canvas/execution/fonts/captions/**/*",
 ];
 
 const nextConfig: NextConfig = {

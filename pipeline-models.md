@@ -69,17 +69,18 @@ Canvas `ffmpeg:frame-grab` 預設 JPEG，可設定 `ffmpegFrameFormat: "png"` �
 
 擁有者手動請求後，沿用 Canvas Assistant 的 Google AI Studio（`gemini-3.8-flash`，`GOOGLE_GENERATIVE_AI_API_KEY` 或 `GOOGLE_API_KEY`）。取已儲存畫布前 40 個節點的類型、清理後標籤（最多 60）及提示文字（最多 320），另附最多 80 條以序號表示的連線。無媒體、工具參數或聊天紀錄。依介面語言回傳繁中或英文標題（最多 120）及描述（最多 2,000），長度均按 UTF-16 碼元計。僅供編輯，不自動發佈。上限 3,200 輸出 tokens、30 秒，無重試或備援。費率同 Canvas Assistant 的 Gemini 3.8 Flash，由 Scro 承擔，不扣使用者額度。
 
-### Sequence 原生剪輯與 AI 草稿
+### Sequence 原生剪輯
 
 Canvas Worker：正式 Web 端使用 `WORKER_QUEUE_ENABLED=1` 排隊。直連 MongoDB 的 CPU Worker 在兩個席位下分開 FFmpeg 與 API／Workflow；可另設 `WORKER_FFMPEG_CONCURRENCY`、`WORKER_API_CONCURRENCY`、`WORKER_WORKFLOW_CONCURRENCY`。渲染租約 120 秒、每 40 秒續約，發布前核對任務與渲染擁有權。`canvas_proxy` 安全下載後本機轉檔，不要求音軌。上游完成或失敗後喚醒相關流程；無活動工作時等待 15 秒或受阻 60 秒回查。過期輸入限明確確認的版本；新失敗任務以同一交易寫入錢包、退款標記和 `canvas_refund_events`，定時補償未完成退款，不自動推斷舊帳。模型與價格不變。
 
 正式環境的 `ffmpeg:sequence` 使用獨立 CPU `canvas_node` 任務，不在 Next.js `after()` 渲染，也不與 Export 合併。Jeff AWS EC2 `i-089003c53dde14c6c` 現使用 `WORKER_QUEUE_ENABLED=1 WORKER_CPU_ONLY=1 WORKER_CPU_CONCURRENCY=2 npm run worker:start`，直連 MongoDB、Blob 和已設定的外部供應商，處理 CPU lane 的 Sequence、Export、API 任務和 Workflow 排程；不啟動 GPU lane 或本機 Comfy 清理。`WORKER_SEQUENCE_ONLY=1` 保留作單一併發的 Sequence 專用模式。輪詢時，兩分鐘未接單或五分鐘租約失效會提示重試；有效心跳不受一般 30 分鐘期限截斷。費用仍為 $0。
 
 - 每條時間軸可加 12 個 Motion、Blur、Callout、Spotlight 效果。影片和媒體疊層合成後先運鏡再套用區域效果，最後疊文字和字幕。瀏覽器即時預覽，匯出共用一次 FFmpeg 工作。字幕支援 static、active-word、karaoke 與高亮色。沿用 Auto Captions 逐字時間，修改或貼上後估算，單段超過 1,024 UTF-16 code units 維持靜態。
-- Timeline Ask AI 與 Auto Editor 共用 Canvas Assistant 的 Gemini 3.8 Flash，使用者規劃費用為零。依已接線素材分析字幕、最多兩個影片區間（每段最多 120 秒、3 幀，影片上限 32 MiB）與一條音軌節拍。取樣與節拍按使用者、畫布、節點、來源版本在程序內快取 5 分鐘。每次重新驗權。
-- 選區只追加區間內效果、標題、B-roll 和音效。全片 Auto 可另選精華保留或節拍剪接，不能混用，含轉場時停用裁剪。草稿通過伺服器及本機驗證後預覽，Apply 一次寫入，輸出仍須另行確認。
+- 逐字稿分頁可選字幕字型（標準黑體、特粗黑體、明體、圓體、手寫體、綜藝體、像素體）及 8 款 Sequence 專用藝術字（綜藝花字、糖果、光暈、復古立體、電影、螢光標籤、街機、烈焰），套用於整條字幕軌。字型為 OFL 授權子集，存於 `src/service/canvas/execution/fonts/captions/`，預覽與 libass 輸出共用；缺字改用 Noto Sans CJK TC。費用不變。須先部署 CPU Worker 再部署 Web。
 
 最後更新日期：2026-12-17
+
+**Assistant 圖片預設解析度（2027-01-02）**　Assistant 新建的圖片節點（角色、場景、參考圖等）、模型列表及 `quote_plan` 一律採用該模型最便宜的解析度（1K / 2K / 4K 之中），例如 Nano Banana 3 與 Seedream 5.5 為 1K；同價時保留原預設。只有用戶明確要求才改用較高解析度。影片、SVG 工具、手動新增及既有節點不受影響。
 
 **Canvas 整體預算（2026-12-28）**　Assistant `quote_plan` 比較 Starter / Premium，沿用即時模型目錄。Run Flow 及 Assistant 確認按實際執行範圍排除可重用結果及僅觀察的輸入，於 MongoDB 交易內檢查付款者餘額（包括有效試用額）、歷史未退款費用及專案／流程／節點上限。`canvas_flow_holds` 索引活躍流程；尚未提交的付費工作及未結算文字工作保留可用額，並非預扣。文字節點以當期費率計算 `max(16384, inline prompt UTF-8 bytes + 4096)` 輸入、8192 輸出 tokens 的金額上限，並非模型 token 限制；按實際費用結算，超出上限則該文字工作失敗且不扣款。未能定價的流程不啟動。無上限的獨立文字任務仍受原有畫布限制。模型與供應商單價不變。
 
@@ -101,7 +102,7 @@ Canvas Worker：正式 Web 端使用 `WORKER_QUEUE_ENABLED=1` 排隊。直連 Mo
 
 > **Canvas Assistant 網頁工具（2026-12-17）**：Agent 每回合可查詢 4 次。Google AI Studio `gemini-3.8-flash` generateContent（`GOOGLE_GENERATIVE_AI_API_KEY` 或 `GOOGLE_API_KEY`）透過 Google Search 提供 `web_search` 最多 6 個來源，透過 URL Context 提供 `web_fetch` 當前訊息或搜尋來源的頁面摘要，核對網址與成功狀態。每次 30 秒、3,000 輸出 tokens、摘要上限 8,000 UTF-16 單位。模型費率見 Flash 條目，搜尋及擷取依 Google 實際計費，由 Scro 承擔，不扣使用者 credits。
 
-> **Canvas Assistant 模型更新（2026-12-18）**：Agent、時間線規劃與 `inspect_output` 固定使用 Google AI Studio `gemini-3.8-flash`（`GOOGLE_GENERATIVE_AI_API_KEY` 或 `GOOGLE_API_KEY`），透過 `@ai-sdk/google` 傳送文字、圖片、PDF 及工具呼叫，續接保留工具結果及思考簽章。失敗不切換供應商或模型；尚未輸出前遇到可重試錯誤（429、5xx）最多以同一模型重試 2 次，並遵守 `retry-after`。聊天每步最多輸出 16,384 tokens，限時 300 秒，`thinkingConfig.thinkingLevel` 為 low（Plan 模式 medium）。同一回合的系統提示詞與工具集固定，以利 Gemini 重用前綴快取；畫布快照與專案記憶附在最新使用者訊息。連續的唯讀工具呼叫並行執行，第三次相同參數的連續呼叫會略過；最後一步停用工具以產生回覆，修補回合沿用同一段對話，只在沒有回覆或自動接線改動圖後才另外總結。串流首段輸出限時 120 秒，之後閒置上限 90 秒。保留 Zod 工具參數驗證、12 步主回合／6 步修復限制及人工執行確認；`ask_user`／`request_execution` 立即停止工具回合。供應商每百萬輸入／輸出 tokens 至 2026-12-31 為 $0.75／$3.75，其後 $1.50／$7.50。助手對話、規劃與輸出檢查目前不扣使用者 credits，供應商成本由 Scro 承擔；使用者確認後執行的生成節點仍按原有規則收費。
+> **Canvas Assistant 模型更新（2026-12-18）**：Agent 與 `inspect_output` 固定使用 Google AI Studio `gemini-3.8-flash`（`GOOGLE_GENERATIVE_AI_API_KEY` 或 `GOOGLE_API_KEY`），透過 `@ai-sdk/google` 傳送文字、圖片、PDF 及工具呼叫，續接保留工具結果及思考簽章。失敗不切換供應商或模型；尚未輸出前遇到可重試錯誤（429、5xx）最多以同一模型重試 2 次，並遵守 `retry-after`。聊天每步最多輸出 16,384 tokens，限時 300 秒，`thinkingConfig.thinkingLevel` 為 low（Plan 模式 medium）。同一回合的系統提示詞與工具集固定，以利 Gemini 重用前綴快取；畫布快照與專案記憶附在最新使用者訊息。連續的唯讀工具呼叫並行執行，第三次相同參數的連續呼叫會略過；最後一步停用工具以產生回覆，修補回合沿用同一段對話，只在沒有回覆或自動接線改動圖後才另外總結。串流首段輸出限時 120 秒，之後閒置上限 90 秒。保留 Zod 工具參數驗證、12 步主回合／6 步修復限制及人工執行確認；`ask_user`／`request_execution` 立即停止工具回合。供應商每百萬輸入／輸出 tokens 至 2026-12-31 為 $0.75／$3.75，其後 $1.50／$7.50。助手對話、規劃與輸出檢查目前不扣使用者 credits，供應商成本由 Scro 承擔；使用者確認後執行的生成節點仍按原有規則收費。
 
 > **助手模式與對話串**　助手只提供 Agent 模式。除需核准的提案外，通過驗證的畫布修改會直接套用。套用修改與確認付費執行分開進行。每個使用者可在同一畫布建立、搜尋、重新命名及置頂對話串。各串共用畫布，對話紀錄、創作記憶、提案及報價確認按使用者、畫布和對話串區分。舊訊息歸入預設對話串，只有相符的對話串可復原畫布最近一次可復原的助手修改。
 
@@ -120,8 +121,6 @@ Canvas Worker：正式 Web 端使用 `WORKER_QUEUE_ENABLED=1` 排隊。直連 Mo
 > **Canvas Assistant 原生場景**：Google AI Studio `gemini-3.8-flash` 自行規劃，不建立或執行 Director。`create_scene` 的預設圖片／影片為 Seedream 5.5、Seedance 2.5，支援從目錄指定相容模型。影片的首圖與動態分別使用可見的文字模型節點（優先相容的 Gemini Flash，依 token 計費），單張圖片使用內嵌提示詞。旁白沿用 Scro TTS，可使用 FFmpeg audio mux 或交由 Sequence 編輯。模型價格及人工執行確認不變。`inspect_output` 可額外呼叫同一 Assistant 模型做視覺分析，每回合最多兩次，每次最多兩張參考圖。圖片上限 8 MiB，影片上限 32 MiB。可指定 `startSec`、`endSec` 檢查長影片中的局部區段，單次檢查區段最多 120 秒。FFmpeg 在區段的 0%、50%、90% 抽幀後以 JPEG 送出，不含音訊。
 
 **Canvas 執行與後製**：Run Flow 可沿用有效的已完成輸出、只執行文字與圖片草稿、只重試失敗節點，或重新生成。草稿不改原模型或解析度。Sequence 圖片與影片疊層可使用位置、縮放、旋轉及透明度關鍵幀，支援線性、緩入、緩出、緩入緩出及 Ken Burns 預設，預覽與 FFmpeg 匯出共用時間點。文字疊層可使用 ASS 淡入淡出或上移淡入。Assistant 的 Plan first 可按相依群組審閱修改，套用後另行確認執行，部分套用需重新報價。若啟用專案、流程或節點預算，無固定收費上限的文字工作會被阻擋。
-
-**Sequence 補鏡**使用者確認後提交兩個獨立的 Google 圖片節點，各以模型目錄既有單價計費。優先使用 Nano Banana 2.1（`google:gemini-nano-banana-2.1`），若無法選用則採用目錄中可用的 Google 圖片模型。每個候選請求 1K，4:5 成片使用 3:4 候選素材。套用後由 FFmpeg 在指定時段裁切填滿畫面，保留主片長度及原有音軌。
 
 > **2026-12-20 安全備援更新**：Seedream 只走 OpenRouter，不重送不明結果。Seedance 仍優先 ArgoLink，但僅兩邊實際目錄交集的同一影片模型可備援 OpenRouter：Seedance 2.0／2.0 Fast／2.0 Mini／2.5／2.5 Flash。別名會正規化回相同 OpenRouter 模型 ID；不以 Seed 前綴推定支援，不換模型。MAGI-2 只列於 ArgoLink，其他非 Seed 模型未找到雙邊媒體路由，不新增備援。須有 `OPENROUTER_API_KEY`，且僅提交前的 HTTP 429 或明確 service-unavailable 的 502／503／504 可轉送一次；驗證、審核、認證／計費錯誤、網路錯誤、逾時、成功但缺失結果、已有任務／媒體受理證據均不重送。圖片同步備援亦不重試模糊失敗。ArgoLink typed HTTP error 保留 status、payload、submit/poll 階段。備援由原始輸入重新建立 OpenRouter payload，使用其原始目錄能力（不是 ArgoLink 的 adaptive 首幀強制轉換），保留可支援的參考素材、時長、解析度及 callback；OpenRouter 解析度不支援時沿既有目錄規則選可用值。任務受理後不跨供應商備援，輪詢依已儲存的實際供應商 status URL，輪詢暫時故障不會新增付費任務。用戶價格不變；ArgoLink 成本見下，備援成本依 OpenRouter 相同模型目錄價格。
 >
